@@ -474,6 +474,8 @@ async function publico<T>(path: string, options: RequestInit = {}): Promise<T> {
 
 export const api = {
   // ── Sesión ────────────────────────────────────────────────────────────────
+  /** Cambia el token vigente por uno nuevo de 7 días (ver `lib/sesion.ts`). */
+  renovarSesion: () => request<{ accessToken: string }>("/auth/renovar", { method: "POST" }),
   /** El alias del negocio es obligatorio en la práctica: sin él responde 401. */
   login: (username: string, password: string, negocio: string) =>
     request<LoginResponse>("/auth/login", {

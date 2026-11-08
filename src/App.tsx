@@ -29,6 +29,8 @@ const RutasLink = lazy(() => import("./pages/pagina/RutasLink"));
 const RutasTv = lazy(() => import("./publico/tv/TvBillar"));
 /** «Mirá tu cuenta» (`/mesa/<llave>`): la cuenta de una mesa del billar para quien escanea su QR, sin sesión. */
 const CuentaMesa = lazy(() => import("./publico/cuenta/CuentaMesa"));
+/** La pantalla del QR de marcado de la sucursal, con la credencial de su equipo. */
+const PantallaMarcado = lazy(() => import("./publico/marcado/PantallaMarcado"));
 
 /** El gris de la página pública mientras llega su pantalla. */
 const ESPERA_PAGINA = <div style={{ minHeight: "100dvh", background: "#F6F7F9" }} />;
@@ -95,6 +97,18 @@ export default function App() {
             element={
               <Suspense fallback={<div className="min-h-dvh bg-fondo" aria-busy="true" />}>
                 <SoporteNegocio />
+              </Suspense>
+            }
+          />
+          {/* Fuera del AuthProvider, como la TV: la pantalla del QR de
+              marcado no tiene sesión (sólo la credencial de su equipo), y si
+              esa compu tiene una sesión abierta en otra ventana, la pantalla
+              no la lee ni la cierra con un 401 (PLAN-MARCADO-QR §0.8). */}
+          <Route
+            path="/pantalla-marcado"
+            element={
+              <Suspense fallback={<div className="min-h-dvh bg-[#111]" />}>
+                <PantallaMarcado />
               </Suspense>
             }
           />

@@ -14,5 +14,14 @@
     { "src": "/pwa-qa-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/pwa-qa-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "/pwa-qa-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    {
+      "name": "Marcar asistencia",
+      "short_name": "Marcar",
+      "description": "Abre el lector para marcar tu entrada o tu salida con el QR de la sucursal.",
+      "url": "/marcar",
+      "icons": [{ "src": "/pwa-qa-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
   ]
 }

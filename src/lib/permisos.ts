@@ -339,7 +339,14 @@ export type Seccion =
   /** Las listas de precios por número de personas. */
   | "precios_tamano"
   /** «Cargar producción» (10-dic): lo que se prepara en el local entra al stock sin ser una compra. */
-  | "cargar_produccion";
+  | "cargar_produccion"
+  // ── Marcado de asistencia con QR (extra `marcado_qr`, PLAN-MARCADO-QR) ──
+  /** Marcar la propia entrada o salida con el lector de la app. Cualquiera con sesión. */
+  | "marcar"
+  /** Asistencia de hoy: quién marcó, a qué hora, quién falta, para revisar. */
+  | "marcado_hoy"
+  /** Qué se marca, el resumen del día y los equipos de cada sucursal. */
+  | "marcado_config";
 
 /**
  * Qué pide cada sección: un permiso (o varios, con `tambien`: alcanza con
@@ -359,6 +366,12 @@ export type Seccion =
  */
 interface Requisito {
   permiso: string;
+  /**
+   * La sección no pide permiso: alcanza con la sesión y la feature. Es la de
+   * marcar la propia asistencia (`marcar`): todo usuario es una persona del
+   * negocio, y el backend la deja con `@SoloSesion`.
+   */
+  sinPermiso?: boolean;
   tambien?: string[];
   /**
    * Otro permiso que hace falta ADEMÁS (los dos a la vez, no cualquiera): «Día
@@ -606,6 +619,10 @@ const REQUISITOS: Record<Seccion, Requisito> = {
   precios_tamano: { permiso: "catalogo.editar", feature: "venta_por_tamanos" },
   // Sumar lo que salió de la cocina es mover stock: el mismo permiso que Movimientos (el Cajero no lo tiene).
   cargar_produccion: { permiso: "inventario.mover", feature: "inventario" },
+  // ── Marcado de asistencia (extra `marcado_qr`, todos los rubros) ──
+  marcar: { permiso: "", sinPermiso: true, feature: "marcado_qr" },
+  marcado_hoy: { permiso: "marcado.ver", feature: "marcado_qr" },
+  marcado_config: { permiso: "marcado.configurar", feature: "marcado_qr" },
 };
 
 /**
@@ -677,6 +694,8 @@ const FEATURES_ESTRICTAS: Feature[] = [
   "venta_por_tamanos",
   "precio_libre",
   "pedidos_encargo",
+  // El marcado de asistencia con QR (08-nov): un extra que se prende a mano.
+  "marcado_qr",
 ];
 
 /**
@@ -964,6 +983,7 @@ export function veSoloSuAgenda(usuario: ConPermisos): boolean {
 }
 
 function cumplePermiso(ctx: ContextoPermisos, req: Requisito): boolean {
+  if (req.sinPermiso) return true;
   const permisos = ctx.permisos ?? [];
   const codigo = [req.permiso, ...(req.tambien ?? [])].find((c) => permisos.includes(c));
   if (!codigo) return false;
