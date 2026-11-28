@@ -956,6 +956,8 @@ function Enviada({
       (d.pago.modo === "FIJO" && !!d.qr && d.pago.opciones.length > 0) ||
       // El QR del banco no lleva imagen fija: la pantalla pide el suyo.
       (d.pago.modo === "AUTOMATIZADO" && d.pago.opciones.length > 0));
+  // El carnet ya estaba inscrito en este horario: no se le habla de preinscripción.
+  const yaInscrito = !!d && d.pago.estado !== "PREINSCRITA";
   return (
     <div className="space-y-5 p-5">
       <div className="text-center">
@@ -966,9 +968,17 @@ function Enviada({
         >
           <Icon name="check" size={28} />
         </span>
-        <h1 className="text-xl font-bold text-[#111827]">¡Listo, {nombre}!</h1>
-        <p className="mt-1 text-sm font-semibold text-[#111827]">Quedaste preinscrito. Para asegurar tu cupo, pagá lo que corresponde.</p>
-        <p className="mt-1 text-sm text-[#4B5563]">Podés pagar ahora desde esta página o acercarte al instituto. Sólo el pago asegura tu lugar.</p>
+        <h1 className="text-xl font-bold text-[#111827]">{yaInscrito ? `Ya estás inscrito, ${nombre}` : `¡Listo, ${nombre}!`}</h1>
+        {yaInscrito ? (
+          <p className="mt-1 text-sm text-[#4B5563]">Tu lugar en este horario ya está asegurado: no hace falta inscribirte de nuevo.</p>
+        ) : (
+          estado.listo && (
+            <>
+              <p className="mt-1 text-sm font-semibold text-[#111827]">Quedaste preinscrito. Para asegurar tu cupo, pagá lo que corresponde.</p>
+              <p className="mt-1 text-sm text-[#4B5563]">Podés pagar ahora desde esta página o acercarte al instituto. Sólo el pago asegura tu lugar.</p>
+            </>
+          )
+        )}
       </div>
       <dl aria-label="Tu inscripción" className="divide-y divide-[#E5E7EB] rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-4 py-1 text-sm">
         <Fila etiqueta="Curso">
@@ -984,13 +994,13 @@ function Enviada({
           {fechaCorta(r.grupo.fechaInicio)}
           {variasSedes ? ` · Sede ${r.grupo.sede}` : ""}
         </Fila>
-        {forma && <Fila etiqueta="Forma de pago">{forma}</Fila>}
+        {forma && !yaInscrito && <Fila etiqueta="Forma de pago">{forma}</Fila>}
       </dl>
       {!estado.listo ? (
         <div aria-busy="true" className="h-24 rounded-xl bg-[#F9FAFB]" />
       ) : pagaAca && d && r.token ? (
         <PagoEnLineaPublico d={d} sub={sub} token={r.token} color={color} whatsapp={whatsapp} onCambio={estado.recargar} />
-      ) : primerPago != null && (
+      ) : primerPago != null && !yaInscrito && (
         <section
           aria-label="Tu primer pago"
           className="space-y-1.5 rounded-xl border-2 p-4 text-sm"
@@ -1015,7 +1025,9 @@ function Enviada({
           {whatsapp ? ` o ${sinFotos.length === 1 ? "mandala" : "mandalas"} por WhatsApp` : ""}: el instituto las usa para tu certificado.
         </p>
       )}
-      <p className="text-[13px] text-[#4B5563]">Cuando estés inscrito te mandamos por WhatsApp el enlace a tu estado de cuenta: ahí ves siempre lo que pagaste y lo que falta.</p>
+      {!yaInscrito && (
+        <p className="text-[13px] text-[#4B5563]">Cuando estés inscrito te mandamos por WhatsApp el enlace a tu estado de cuenta: ahí ves siempre lo que pagaste y lo que falta.</p>
+      )}
       <div className="flex flex-col gap-2">
         {!pagaAca && (
           <a
@@ -1023,7 +1035,7 @@ function Enviada({
             className="rounded-xl py-3.5 text-center text-[15px] font-semibold text-white"
             style={{ background: color, boxShadow: "0 2px 6px rgba(15, 23, 42, 0.18)" }}
           >
-            Pagar mi inscripción
+            {yaInscrito ? "Ver mi cuenta" : "Pagar mi inscripción"}
           </a>
         )}
         {whatsapp && (
