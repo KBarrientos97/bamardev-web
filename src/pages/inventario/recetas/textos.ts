@@ -1,6 +1,7 @@
 import { fmtCantidad, fmtMoney } from "../../../lib/format";
-import { round2 } from "../../../lib/recetas/calculo";
+import { estaConfigurado, round2 } from "../../../lib/recetas/calculo";
 import type { AvisoPlato, CausaAviso, InsumoQueQueda, LineaRecetaPlato } from "../../../lib/recetas/tipos";
+import { PALABRAS_BASE, baseDeNombre, cantidadConUnidad } from "../../../lib/recetas/unidades";
 import { normalizar } from "../../../lib/texto";
 import type { PartesInsumo } from "../../../types";
 
@@ -111,6 +112,107 @@ export function textoPresas(cuantas: number | null, partes: PartesInsumo | null,
   if (pollo && elegirPresa && cuantas === 2)
     return "Al vender: «Ala» es pecho y ala; «Pierna» es pierna y contra. Si el cliente pide otra (contra y ala), el cajero la arma.";
   return "No se pregunta al vender: sale de la presa que haya.";
+}
+
+// ── Qué es una porción y cuánto es en el plato (28-nov) ─────────────────────
+
+/** Lo que hace falta de un insumo para decir qué es su porción y cuánto es en el plato. */
+export interface PorcionDeInsumo {
+  /** La unidad base del insumo: «Kilogramo», «Litro», «Unidad»… */
+  unidad?: string | null;
+  /** «Con cuánto», en la unidad base. */
+  rindeCantidad?: number | null;
+  /** «Sirvo cuántas». */
+  rindePorciones?: number | null;
+  /** Cómo se llama lo que sirve, en singular: «porción», «presa»… */
+  porcionNombre?: string | null;
+}
+
+/** «1 kilo», «20 litros», «1 unidad», «2 bolsas»: la unidad base dicha con todas sus letras. */
+function enUnidadBase(n: number, unidad: string | null | undefined): string {
+  const base = baseDeNombre(unidad);
+  if (!base) return cantidadDe(n, nombreDeUnidad(unidad));
+  return `${fmtCantidad(n)} ${n === 1 ? PALABRAS_BASE[base].singular : PALABRAS_BASE[base].plural}`;
+}
+
+/**
+ * Qué es una porción del insumo, dicho con su rinde: «1 kilo rinde 12
+ * porciones», «20 litros rinden 500 porciones», «1 unidad rinde 8 presas».
+ * Null sin el rinde completo (un backend que todavía no lo manda) o si no dice
+ * nada nuevo («1 unidad rinde 1 unidad»).
+ */
+export function queEsLaPorcion(i: PorcionDeInsumo): string | null {
+  if (!estaConfigurado(i)) return null;
+  const cantidad = enUnidadBase(i.rindeCantidad!, i.unidad);
+  const porciones = cantidadDe(i.rindePorciones!, i.porcionNombre!.trim());
+  if (normalizar(cantidad) === normalizar(porciones)) return null;
+  return `${cantidad} ${i.rindeCantidad === 1 ? "rinde" : "rinden"} ${porciones}`;
+}
+
+/** El número a tantos decimales, y si para eso hubo que redondear. */
+function aDecimales(valor: number, decimales: number): { n: number; redondeado: boolean } {
+  const escalado = valor * 10 ** decimales;
+  const entero = Math.round(escalado);
+  // El ruido del punto flotante (0,29 × 100 = 28,999999999999996) no es redondear.
+  return { n: entero / 10 ** decimales, redondeado: Math.abs(escalado - entero) > 1e-6 };
+}
+
+/**
+ * Cuánto es, en la unidad del insumo, lo que el plato lleva en porciones:
+ * «3 porciones = 250 g», «2 porciones = 80 ml», «2 presas = 0,25 unidades».
+ * La cuenta es `porciones × rindeCantidad ÷ rindePorciones`. En kilos o
+ * litros, por debajo de 1 va en gramos o mililitros enteros y desde 1 en kg o
+ * L con hasta 2 decimales; en unidades (o en otra unidad, con su nombre), con
+ * hasta 2 decimales. Si para decirlo hubo que redondear, va «≈» en lugar de
+ * «=». Null sin porciones, sin el rinde completo o si no dice nada nuevo («2
+ * unidades = 2 unidades»).
+ */
+export function cuantoEsEnElPlato(porciones: number | null | undefined, i: PorcionDeInsumo): string | null {
+  if (porciones == null || !(porciones > 0) || !estaConfigurado(i)) return null;
+  const base = baseDeNombre(i.unidad);
+  let cuanto: string;
+  let redondeado: boolean;
+  if (base === "KILO" || base === "LITRO") {
+    const chica = base === "KILO" ? "g" : "ml";
+    // Multiplicar antes de dividir: 2 × 20 × 1000 ÷ 500 da 80 ml justos.
+    const milesimos = aDecimales((porciones * i.rindeCantidad! * 1000) / i.rindePorciones!, 0);
+    if (milesimos.n < 1000) {
+      // Una pizca que no llega a 1 g no es «0 g».
+      cuanto = milesimos.n > 0 ? `${fmtCantidad(milesimos.n, 0)} ${chica}` : `menos de 1 ${chica}`;
+      redondeado = milesimos.n > 0 && milesimos.redondeado;
+    } else {
+      const entera = aDecimales((porciones * i.rindeCantidad!) / i.rindePorciones!, 2);
+      cuanto = cantidadConUnidad(entera.n, base);
+      redondeado = entera.redondeado;
+    }
+  } else {
+    const r = aDecimales((porciones * i.rindeCantidad!) / i.rindePorciones!, 2);
+    const conUnidad = (n: number) =>
+      base === "UNIDAD" ? cantidadConUnidad(n, "UNIDAD") : cantidadDe(n, nombreDeUnidad(i.unidad));
+    cuanto = r.n > 0 ? conUnidad(r.n) : `menos de ${conUnidad(0.01)}`;
+    redondeado = r.n > 0 && r.redondeado;
+  }
+  const lleva = cantidadDe(porciones, i.porcionNombre!.trim());
+  if (!redondeado && normalizar(lleva) === normalizar(cuanto)) return null;
+  return `${lleva} ${redondeado ? "≈" : "="} ${cuanto}`;
+}
+
+/**
+ * Lo que dice a la derecha el encabezado de cada parte de la receta: «3
+ * insumos · Bs 2,34». La plata, sólo para quien ve costos; si ninguno de esos
+ * insumos tiene costo todavía, «sin costo» (un «Bs 0,00» se leería como que no
+ * cuesta nada). Null si la parte está vacía.
+ */
+export function textoParte(cantidad: number, costo: number | null, veCostos: boolean): string | null {
+  if (cantidad <= 0) return null;
+  const insumos = cantidadDe(cantidad, "insumo");
+  if (!veCostos) return insumos;
+  return `${insumos} · ${costo != null ? fmtMoney(costo) : "sin costo"}`;
+}
+
+/** La ayuda del «puro», una sola vez debajo de lo que se puede quitar: doble porción o la misma, según el ajuste. */
+export function ayudaPuro(puroDoble: boolean): string {
+  return `«Pura papa»: va sólo la papa y descuenta ${puroDoble ? "doble porción" : "la misma porción"}.`;
 }
 
 /**

@@ -1,15 +1,19 @@
 import { describe, expect, it } from "vitest";
 import {
+  ayudaPuro,
   cantidadDe,
   conArticulo,
+  cuantoEsEnElPlato,
   esDePresas,
   nombreDeUnidad,
   plural,
+  queEsLaPorcion,
   resumenReceta,
   textoAlcanza,
   textoCausa,
   textoDiferencia,
   textoGanancia,
+  textoParte,
   textoPresas,
   textoQueQueda,
   tituloAviso,
@@ -123,6 +127,79 @@ describe("la receta", () => {
       ]),
     ).toBe("Lleva siempre Aceite y Bandeja · Guarnición: Arroz y Papa · 2 presas de Pollo para broaster");
     expect(resumenReceta([])).toBe("Todavía no lleva ningún insumo.");
+  });
+});
+
+describe("qué es una porción y cuánto es en el plato (28-nov)", () => {
+  const ARROZ = { unidad: "Kilogramo", rindeCantidad: 1, rindePorciones: 12, porcionNombre: "porción" };
+  const ACEITE = { unidad: "Litro", rindeCantidad: 20, rindePorciones: 500, porcionNombre: "porción" };
+  const POLLO = { unidad: "Unidad", rindeCantidad: 1, rindePorciones: 8, porcionNombre: "presa" };
+  const BOLSA = { unidad: "Bolsa", rindeCantidad: 1, rindePorciones: 4, porcionNombre: "porción" };
+  // Un pan que se sirve entero: la porción es la unidad misma.
+  const PAN = { unidad: "Unidad", rindeCantidad: 1, rindePorciones: 1, porcionNombre: "unidad" };
+
+  it("la porción dicha con su rinde: «rinde» con uno, «rinden» con más", () => {
+    expect(queEsLaPorcion(ARROZ)).toBe("1 kilo rinde 12 porciones");
+    expect(queEsLaPorcion(ACEITE)).toBe("20 litros rinden 500 porciones");
+    expect(queEsLaPorcion(POLLO)).toBe("1 unidad rinde 8 presas");
+    expect(queEsLaPorcion({ ...ARROZ, unidad: "kg" })).toBe("1 kilo rinde 12 porciones");
+    expect(queEsLaPorcion({ ...BOLSA, rindeCantidad: 2, rindePorciones: 30 })).toBe("2 bolsas rinden 30 porciones");
+  });
+
+  it("sin el rinde (un backend de antes) o sin nada nuevo que decir, no hay línea", () => {
+    expect(queEsLaPorcion({ unidad: "Kilogramo", porcionNombre: "porción" })).toBeNull();
+    expect(queEsLaPorcion({ ...ARROZ, rindePorciones: null })).toBeNull();
+    expect(queEsLaPorcion({ ...ARROZ, porcionNombre: "" })).toBeNull();
+    expect(queEsLaPorcion(PAN)).toBeNull();
+  });
+
+  it("en kilos: gramos enteros por debajo de 1 kg; desde 1 kg, kg con hasta 2 decimales", () => {
+    expect(cuantoEsEnElPlato(3, ARROZ)).toBe("3 porciones = 250 g");
+    expect(cuantoEsEnElPlato(1, ARROZ)).toBe("1 porción ≈ 83 g");
+    expect(cuantoEsEnElPlato(0.5, ARROZ)).toBe("0,5 porciones ≈ 42 g");
+    expect(cuantoEsEnElPlato(12, ARROZ)).toBe("12 porciones = 1 kg");
+    expect(cuantoEsEnElPlato(15, ARROZ)).toBe("15 porciones = 1,25 kg");
+    expect(cuantoEsEnElPlato(13, ARROZ)).toBe("13 porciones ≈ 1,08 kg");
+  });
+
+  it("en litros: mililitros por debajo de 1 L; desde 1 L, en L", () => {
+    expect(cuantoEsEnElPlato(2, ACEITE)).toBe("2 porciones = 80 ml");
+    expect(cuantoEsEnElPlato(25, ACEITE)).toBe("25 porciones = 1 L");
+    expect(cuantoEsEnElPlato(40, ACEITE)).toBe("40 porciones = 1,6 L");
+  });
+
+  it("en unidades, con hasta 2 decimales; en otra unidad, con su nombre", () => {
+    expect(cuantoEsEnElPlato(2, POLLO)).toBe("2 presas = 0,25 unidades");
+    expect(cuantoEsEnElPlato(8, POLLO)).toBe("8 presas = 1 unidad");
+    expect(cuantoEsEnElPlato(1, POLLO)).toBe("1 presa ≈ 0,13 unidades");
+    expect(cuantoEsEnElPlato(3, BOLSA)).toBe("3 porciones = 0,75 bolsas");
+  });
+
+  it("lo que no llega a lo más chico que se muestra no es «0 g»", () => {
+    expect(cuantoEsEnElPlato(1, { unidad: "Kilogramo", rindeCantidad: 1, rindePorciones: 5000, porcionNombre: "pizca" })).toBe(
+      "1 pizca = menos de 1 g",
+    );
+  });
+
+  it("sin porciones, sin el rinde o sin nada nuevo que decir, no hay línea", () => {
+    expect(cuantoEsEnElPlato(null, ARROZ)).toBeNull();
+    expect(cuantoEsEnElPlato(0, ARROZ)).toBeNull();
+    expect(cuantoEsEnElPlato(2, { unidad: "Kilogramo", porcionNombre: "porción" })).toBeNull();
+    expect(cuantoEsEnElPlato(2, PAN)).toBeNull();
+  });
+
+  it("el encabezado de cada parte: cuántos insumos y lo que suman (la plata, sólo con costos)", () => {
+    expect(textoParte(3, 2.34, true)).toBe("3 insumos · Bs 2,34");
+    expect(textoParte(1, 0.62, true)).toBe("1 insumo · Bs 0,62");
+    // Ninguno con costo todavía: no es «Bs 0,00».
+    expect(textoParte(2, null, true)).toBe("2 insumos · sin costo");
+    expect(textoParte(3, 2.34, false)).toBe("3 insumos");
+    expect(textoParte(0, null, true)).toBeNull();
+  });
+
+  it("la ayuda del «puro», según el ajuste", () => {
+    expect(ayudaPuro(true)).toBe("«Pura papa»: va sólo la papa y descuenta doble porción.");
+    expect(ayudaPuro(false)).toBe("«Pura papa»: va sólo la papa y descuenta la misma porción.");
   });
 });
 

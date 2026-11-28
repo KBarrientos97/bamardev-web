@@ -33,6 +33,15 @@ export interface LineaRecetaPlato {
   puro: boolean;
   /** Cómo se llama lo que sirve el insumo, en singular: «porción», «presa»… */
   porcionNombre: string | null;
+  /**
+   * La unidad base del insumo (Kilogramo, Litro, Unidad) y su rinde («con 1 kilo
+   * sirvo 12 porciones»), para decir cuánto es en el plato («3 porciones = 250
+   * g»). No son plata: llegan también sin `costos.ver`. Opcionales: un backend
+   * de antes del 28-nov no los manda y esa línea no se dibuja.
+   */
+  unidad?: string | null;
+  rindeCantidad?: number | null;
+  rindePorciones?: number | null;
   partes: PartesInsumo | null;
   /** «Lo cuento» (true) / «lo estimo» (false). */
   seCuenta: boolean;
@@ -87,6 +96,13 @@ export interface InsumoReceta {
   /** La unidad base del insumo (Kilogramo, Litro, Unidad). */
   unidad: string | null;
   porcionNombre: string | null;
+  /**
+   * El rinde: «con `rindeCantidad` (en la unidad base) sirvo `rindePorciones`».
+   * No es plata: llega también sin `costos.ver`. Opcional: un backend de antes
+   * del 28-nov no lo manda (la pantalla no dice el equivalente).
+   */
+  rindeCantidad?: number | null;
+  rindePorciones?: number | null;
   /** Tiene su rinde completo: recién entonces entra en una receta. */
   configurado: boolean;
   seCuenta: boolean;
