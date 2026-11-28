@@ -88,14 +88,14 @@ describe("InscribirmePagina: el grupo de la dirección", () => {
 
   it("sin grupo, llega elegido el primero con lugar", async () => {
     await montar("/p/horizonte/inscribirme");
-    await screen.findByText("Elegí tu horario", { selector: "h1" });
+    await screen.findByText("¿A qué hora venís?", { selector: "h1" });
     expect(elegido()).toContain("10:00");
     expect(screen.queryByText(AVISO)).toBeNull();
   });
 
   it("con un grupo que se publica, ese", async () => {
     await montar("/p/horizonte/inscribirme/3");
-    await screen.findByText("Elegí tu horario", { selector: "h1" });
+    await screen.findByText("¿A qué hora venís?", { selector: "h1" });
     expect(elegido()).toContain("15:00");
     expect(screen.getByTestId("ruta").textContent).toBe("/p/horizonte/inscribirme/3");
   });
@@ -125,7 +125,7 @@ describe("InscribirmePagina: completar es más fácil (28-nov)", () => {
 
   async function hastaLosDatos() {
     await montar("/p/horizonte/inscribirme");
-    await screen.findByText("Elegí tu horario", { selector: "h1" });
+    await screen.findByText("¿A qué hora venís?", { selector: "h1" });
     siguiente();
     fireEvent.change(screen.getByLabelText("Carnet de identidad"), { target: { value: "1234567" } });
     siguiente();
@@ -134,7 +134,7 @@ describe("InscribirmePagina: completar es más fácil (28-nov)", () => {
 
   it("sin pedir fotos son 3 pasos, y «Siguiente» marca lo que falta", async () => {
     await hastaLosDatos();
-    expect(screen.getByText(/Paso 2 de 3/)).toBeTruthy();
+    expect(screen.getByRole("progressbar", { name: "Paso 2 de 3: Tus datos" })).toBeTruthy();
     expect(screen.queryByText("Escribí tus apellidos.")).toBeNull();
     siguiente();
     expect(screen.getByText("Escribí tus apellidos.")).toBeTruthy();
@@ -148,7 +148,7 @@ describe("InscribirmePagina: completar es más fácil (28-nov)", () => {
     siguiente();
     // Del 2 se pasa al pago: sin el paso de las fotos.
     expect(screen.getByText("¿Cómo querés pagar?")).toBeTruthy();
-    expect(screen.getByText(/Paso 3 de 3/)).toBeTruthy();
+    expect(screen.getByRole("progressbar", { name: "Paso 3 de 3: Pago" })).toBeTruthy();
   });
 
   it("al recargar vuelve lo escrito y el paso", async () => {
@@ -187,13 +187,13 @@ describe("InscribirmePagina: hay que pagar para inscribirse (28-nov)", () => {
 
   async function hastaElPago() {
     await montar("/p/horizonte/inscribirme");
-    await screen.findByText("Elegí tu horario", { selector: "h1" });
+    await screen.findByText("¿A qué hora venís?", { selector: "h1" });
     tocar("Siguiente");
     fireEvent.change(screen.getByLabelText("Carnet de identidad"), { target: { value: "1234567" } });
     tocar("Siguiente");
     await screen.findByText(/ya tenemos tus datos/);
     tocar("Siguiente");
-    await screen.findByText("Pagá para inscribirte");
+    await screen.findByText("Reservá tu cupo", { selector: "h1" });
     fireEvent.click(screen.getByRole("checkbox"));
   }
 
@@ -211,7 +211,7 @@ describe("InscribirmePagina: hay que pagar para inscribirse (28-nov)", () => {
     vi.mocked(apiAcademiaPublica.solicitud).mockResolvedValue({ estado: "ESPERANDO", venceEn: QR.venceEn });
     await hastaElPago();
     // La reserva viene elegida: es lo más barato.
-    expect(elegido()).toContain("Reservar mi cupo");
+    expect(elegido()).toContain("Reserva");
     tocar(/Pagar con QR/);
     await screen.findByRole("link", { name: /Guardar el QR/ });
     expect(vi.mocked(apiAcademiaPublica.preinscribir).mock.calls[0][1]).toMatchObject({ opcion: "ADELANTO", planPagoId: 1, conocido: true });
@@ -222,7 +222,95 @@ describe("InscribirmePagina: hay que pagar para inscribirse (28-nov)", () => {
     vi.mocked(apiAcademiaPublica.estadoCuenta).mockResolvedValue({ pago: { enRevision: null } } as never);
     await montar("/p/horizonte/inscribirme");
     await screen.findByText(/Quedaste inscrito/);
+    // Y se le recuerda cómo completar: el resto del primer mes o del curso.
+    expect(screen.getByRole("heading", { name: "¡Tu cupo está reservado, Ana!" })).toBeTruthy();
+    expect(screen.getByText("El primer mes").parentElement?.textContent).toContain("Bs 400");
     expect(screen.getByRole("link", { name: "Ver mi estado de cuenta" }).getAttribute("href")).toContain("/pagar/tok1234567890");
+  });
+
+  const conDescuento = () => ({
+    ...conPago(),
+    materias: ["Modulo 1: Fundamentos", "Modulo 2: Sombreado", "Modulo 3: Perfeccionamiento"],
+    precioModulo: 500,
+    grupos: [
+      {
+        ...conPago().grupos[0],
+        opciones: [
+          { clave: "COMPLETO" as const, titulo: "", detalle: "", monto: 1300, ahorro: 200, planPagoId: 2 },
+          ...conPago().grupos[0].opciones!,
+        ],
+      },
+    ],
+  });
+
+  it("dice cómo se completa la reserva, sin hacer elegir un plan", async () => {
+    vi.mocked(apiAcademiaPublica.cursos).mockResolvedValue([conDescuento()]);
+    await hastaElPago();
+    expect(screen.getByText("El primer mes").parentElement?.textContent).toContain("Bs 400");
+    expect(screen.getByText("O todo el curso").parentElement?.textContent).toContain("Bs 1.200");
+    expect(screen.getByText("Con descuento, antes del 11 ene")).toBeTruthy();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    // Eligiendo otra cosa, el detalle de la reserva se va y cambia el botón.
+    fireEvent.click(screen.getByRole("radio", { name: /Todo el curso/ }));
+    expect(screen.queryByText("O todo el curso")).toBeNull();
+    expect(screen.getByRole("button", { name: "Pagar con QR · Bs 1.300" })).toBeTruthy();
+  });
+
+  it("la primera pantalla va corta y el detalle sale en los botones de información", async () => {
+    vi.mocked(apiAcademiaPublica.cursos).mockResolvedValue([conDescuento()]);
+    await montar("/p/horizonte/inscribirme");
+    await screen.findByText("¿A qué hora venís?", { selector: "h1" });
+    expect(screen.getByText(/reservás con/).textContent).toBe("3 meses · reservás con Bs 100");
+    expect(screen.getByText("Lu · Mi · Vi")).toBeTruthy();
+    expect(screen.getByText("Empieza el domingo 11 de enero")).toBeTruthy();
+    expect(screen.getByText("Mañana")).toBeTruthy();
+    // Con una sola sede no se la nombra, y los módulos no están a la vista.
+    expect(screen.queryByText(/Sede Central/)).toBeNull();
+    expect(screen.queryByText("Sombreado")).toBeNull();
+
+    tocar("Info");
+    const info = screen.getByRole("dialog").textContent;
+    expect(info).toContain("Sombreado");
+    expect(info).toContain("Sede Central");
+    expect(info).toContain("Asegurá tu lugar con Bs 100");
+    expect(info).toContain("3 × Bs 500 = Bs 1.500");
+    expect(info).toContain("Bs 1.300 (ahorrás Bs 200)");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    tocar("Info");
+    tocar("Entendido");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("avisa los lugares sólo cuando quedan 5 o menos", async () => {
+    const c = conPago();
+    const g = (id: number, hora: string, libres: number) => ({ ...c.grupos[0], id, horaInicio: hora, cuposLibres: libres });
+    vi.mocked(apiAcademiaPublica.cursos).mockResolvedValue([
+      { ...c, grupos: [g(1, "08:00", 6), g(2, "10:00", 5), g(3, "15:00", 2), g(4, "17:00", 1), g(5, "19:00", 0)] },
+    ]);
+    await montar("/p/horizonte/inscribirme");
+    await screen.findByText("¿A qué hora venís?", { selector: "h1" });
+    const hora = (h: string) => screen.getByRole("radio", { name: new RegExp(`^${h}`) });
+    expect(hora("08:00").textContent).toBe("08:00a 23:00");
+    expect(hora("10:00").textContent).toContain("Quedan 5");
+    expect(hora("15:00").textContent).toContain("Quedan 2");
+    expect(hora("17:00").textContent).toContain("Último cupo");
+    expect(hora("19:00").textContent).toContain("Lleno");
+    // Con el grupo lleno no se puede elegir.
+    fireEvent.click(hora("19:00"));
+    expect(elegido()).toContain("08:00");
+  });
+
+  it("con dos sedes sí dice en cuál es cada horario", async () => {
+    const c = conPago();
+    vi.mocked(apiAcademiaPublica.cursos).mockResolvedValue([
+      { ...c, grupos: [c.grupos[0], { ...grupo(3, "15:00", 5), sede: { id: 2, nombre: "Norte" } }] },
+    ]);
+    await montar("/p/horizonte/inscribirme");
+    await screen.findByText("¿A qué hora venís?", { selector: "h1" });
+    expect(screen.getByText(/Sede Central/)).toBeTruthy();
+    expect(screen.getByText(/Sede Norte/)).toBeTruthy();
   });
 
   it("si el banco no genera el QR ofrece WhatsApp", async () => {

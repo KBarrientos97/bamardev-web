@@ -5,10 +5,9 @@ import { apiAcademiaPublica, ErrorPublico } from "../../lib/academia/apiPublica"
 import { fotosQueFaltan, listaDeFotos, textoFaltanFotos } from "../../lib/academia/fotos";
 import {
   conBarrasDeFecha,
-  diasTexto,
+  diasCortos,
   edadDe,
   EXPEDIDOS,
-  fechaConDia,
   fechaCorta,
   isoDeFechaEscrita,
   MAYORIA_DE_EDAD,
@@ -31,6 +30,11 @@ import { faltaTexto } from "../../lib/texto";
 import { siteKeyTurnstile } from "../../lib/turnstile";
 import { Icon } from "../../components/Icon";
 import CapturaFotos from "../academia/CapturaFotos";
+import ElegirHorario from "./ElegirHorario";
+import ElegirPago from "./ElegirPago";
+import { BotonInfo, InfoDelCurso, InfoDelPago } from "./InfoInscripcion";
+import { bs, tinte } from "./piezasInscripcion";
+import { ORDEN_DE_PAGO, restoDespuesDeReservar } from "./restos";
 import { NoDisponible } from "./PaginaPublica";
 import PagoEnLineaPublico from "./PagoEnLineaPublico";
 import PagoParaInscribir, { guardarCobro, leerCobro, type CobroAbierto } from "./PagoParaInscribir";
@@ -50,42 +54,6 @@ interface EnvioHecho {
   sinFotos: TipoFoto[];
 }
 const TITULOS: Record<Paso, string> = { 1: "Curso y horario", 2: "Tus datos", 3: "Fotos", 4: "Pago" };
-const NOMBRE_DIA = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
-
-/** "Martes y jueves", "Lunes a viernes": los días como los dice una persona. */
-function diasLargo(dias: number[]): string {
-  const corto = diasTexto(dias);
-  if (corto.includes("-")) {
-    const [a, b] = corto.split("-");
-    const i = ["D", "L", "Ma", "Mi", "J", "V", "S"];
-    return `${capital(NOMBRE_DIA[i.indexOf(a)] ?? a)} a ${NOMBRE_DIA[i.indexOf(b)] ?? b}`;
-  }
-  const orden = [...dias].sort((x, y) => ((x + 6) % 7) - ((y + 6) % 7)).map((d) => NOMBRE_DIA[d]);
-  if (orden.length <= 1) return capital(orden[0] ?? "");
-  return capital(`${orden.slice(0, -1).join(", ")} y ${orden[orden.length - 1]}`);
-}
-const capital = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
-const bs = (n: number) => `Bs ${n.toLocaleString("es-BO")}`;
-/** Un fondo apenas teñido con el color de la marca, para lo elegido; gris si el color no es `#RRGGBB`. */
-const tinte = (color: string) => (/^#[0-9a-f]{6}$/i.test(color) ? `${color}0F` : "#F9FAFB");
-
-/** Cómo se le dice al horario: es lo primero que busca quien trabaja o estudia. */
-const turno = (horaInicio: string) => (horaInicio < "12:00" ? "Mañana" : horaInicio < "18:00" ? "Tarde" : "Noche");
-
-/** Los grupos de un curso juntados por fecha de inicio, en el orden en que llegan. */
-function porInicio(grupos: GrupoPublico[]): [string, GrupoPublico[]][] {
-  const m = new Map<string, GrupoPublico[]>();
-  for (const g of grupos) m.set(g.fechaInicio, [...(m.get(g.fechaInicio) ?? []), g]);
-  return [...m];
-}
-
-/** Cómo se nombra cada cosa que se puede pagar al inscribirse, de la más barata a la más cara. */
-const PAGOS: Record<OpcionPagoClave, { orden: number; titulo: string }> = {
-  ADELANTO: { orden: 0, titulo: "Reservar mi cupo" },
-  CUOTA: { orden: 1, titulo: "Primer mes" },
-  COMPLETO: { orden: 2, titulo: "Curso completo" },
-};
-
 const DATOS_VACIOS = { ci: "", ciExpedido: "SC", apellidos: "", nombres: "", fechaTexto: "", telefono: "" };
 
 /**
@@ -140,12 +108,6 @@ function Marca({ on, color }: { on: boolean; color: string }) {
       {on && <span className="h-2.5 w-2.5 rounded-full" style={{ background: color }} />}
     </span>
   );
-}
-
-/** Hoy en la hora del celular, `AAAA-MM-DD`. */
-function hoyLocal(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 /**
@@ -346,7 +308,6 @@ function Formulario({
   const [privacidad, setPrivacidad] = useState(false);
   const [pideTutor, setPideTutor] = useState(borrador?.pideTutor ?? false);
   const [pagoElegido, setPagoElegido] = useState<OpcionPagoClave | null>(null);
-  const [otroMonto, setOtroMonto] = useState("");
   // El banco no generó el QR: se ofrece WhatsApp.
   const [sinQr, setSinQr] = useState(false);
   const [telefonoMal, setTelefonoMal] = useState(false);
@@ -383,6 +344,8 @@ function Formulario({
 
   const curso = cursos.find((x) => x.id === cursoId) ?? cursoInicial;
   const grupo = curso.grupos.find((g) => g.id === grupoId) ?? null;
+  // Con una sola sede no se la nombra: está en «El curso», con su dirección.
+  const variasSedes = new Set(cursos.flatMap((x) => x.grupos.map((g) => g.sede.id))).size > 1;
   const adelanto = grupo?.adelantoDesde ?? null;
   const modulos = curso.modulos?.length ? curso.modulos : curso.materias;
   const planes = curso.planes ?? [];
@@ -398,16 +361,11 @@ function Formulario({
   const edad = fechaMal ? null : edadDe(nacimiento);
   const esMenor = pideTutor || (edad != null && edad < MAYORIA_DE_EDAD);
   const faltanFotos = fotosQueFaltan(fotos);
-  const opciones = [...(grupo?.opciones ?? [])].sort((a, b) => PAGOS[a.clave].orden - PAGOS[b.clave].orden);
+  const opciones = [...(grupo?.opciones ?? [])].sort((a, b) => ORDEN_DE_PAGO[a.clave] - ORDEN_DE_PAGO[b.clave]);
   const pagaAhora = curso.pagoObligatorio === true && opciones.length > 0;
   const pago = pagaAhora ? (opciones.find((o) => o.clave === pagoElegido) ?? opciones[0]) : null;
-  const maximo = pago?.montoMaximo ?? pago?.monto ?? 0;
-  const eligeMonto = !!pago && maximo > pago.monto;
-  const montoEscrito = eligeMonto && otroMonto.trim() ? Number(otroMonto.replace(",", ".")) : (pago?.monto ?? 0);
-  const montoMal =
-    pago && eligeMonto && !(montoEscrito >= pago.monto && montoEscrito <= maximo)
-      ? `Elegí un monto de ${bs(pago.monto)} a ${bs(maximo)}`
-      : "";
+  // Con la reserva en venta, la pantalla habla de reservar.
+  const reserva = pagaAhora ? (opciones.find((o) => o.clave === "ADELANTO") ?? null) : null;
   const visto = carnetVisto != null && carnetVisto === datos.ci.trim();
   const esConocido = visto && conocido != null;
 
@@ -436,7 +394,6 @@ function Formulario({
     }
     // M4: las fotos no bloquean (el instituto las pide en persona si no llegan).
     if (p === 3) return "";
-    if (montoMal) return montoMal;
     const f: string[] = [];
     if (!privacidad) f.push("aceptar la política de privacidad");
     if (siteKey && !captcha) f.push("completar la verificación anti-robots");
@@ -486,7 +443,8 @@ function Formulario({
     setEnviando(true);
     // Con el pago obligatorio el plan sale de lo que paga.
     const planEnviado = pago ? pago.planPagoId : (plan?.id ?? null);
-    const loQuePaga = pago ? { opcion: pago.clave, ...(eligeMonto ? { monto: montoEscrito } : {}) } : {};
+    // La reserva se paga por su mínimo: el servidor lo pone si no va un monto.
+    const loQuePaga = pago ? { opcion: pago.clave } : {};
     try {
       const base = {
         grupoId: grupoId!,
@@ -526,7 +484,8 @@ function Formulario({
           solicitud: r.solicitud,
           qr: r.qr,
           nombre: esConocido ? conocido! : datos.nombres.trim().split(" ")[0],
-          resumen: `${curso.nombre} · ${diasLargo(grupo.dias)}, ${grupo.horaInicio} a ${grupo.horaFin}`,
+          resumen: `${curso.nombre} · ${diasCortos(grupo.dias)} · ${grupo.horaInicio} a ${grupo.horaFin}`,
+          ...(pago?.clave === "ADELANTO" ? { restos: restoDespuesDeReservar(grupo, r.qr.monto) } : {}),
         });
         return;
       }
@@ -588,26 +547,25 @@ function Formulario({
   const boton = { background: color, boxShadow: "0 2px 6px rgba(15, 23, 42, 0.18)" };
   return (
     <div ref={formulario}>
-      {/* Los pasos en su banda, arriba de la tarjeta: dónde está y cuánto falta. */}
-      <div className="border-b border-[#E5E7EB] bg-[#F9FAFB] px-5 py-4">
-        <div className="flex items-baseline justify-between gap-2 text-[12px] text-[#6B7280]">
-          <span className="font-semibold uppercase tracking-wide">
-            {negocio} · Paso {pasos.indexOf(paso) + 1} de {pasos.length}
-          </span>
-          <span className="font-semibold text-[#111827]">{TITULOS[paso]}</span>
-        </div>
-        <div role="progressbar" aria-label="Avance de la inscripción" aria-valuemin={1} aria-valuemax={pasos.length} aria-valuenow={pasos.indexOf(paso) + 1} className="mt-2 flex gap-1">
-          {pasos.map((i) => (
-            <span key={i} className="h-1.5 flex-1 rounded-full" style={{ background: i <= paso ? color : "#E5E7EB" }} />
-          ))}
-        </div>
+      {/* Dónde está y cuánto falta: el título de cada paso dice el resto. */}
+      <div
+        role="progressbar"
+        aria-label={`Paso ${pasos.indexOf(paso) + 1} de ${pasos.length}: ${TITULOS[paso]}`}
+        aria-valuemin={1}
+        aria-valuemax={pasos.length}
+        aria-valuenow={pasos.indexOf(paso) + 1}
+        className="flex gap-1 px-5 pt-4"
+      >
+        {pasos.map((i) => (
+          <span key={i} className="h-1.5 flex-1 rounded-full" style={{ background: i <= paso ? color : "#E5E7EB" }} />
+        ))}
       </div>
 
       <div className="space-y-5 p-5">
 
         {paso === 1 && (
           <div className="space-y-4">
-            <h1 className="text-xl font-bold text-[#111827]">{cursos.length > 1 ? "¿Qué querés estudiar?" : "Elegí tu horario"}</h1>
+            {cursos.length > 1 && <h1 className="text-xl font-bold text-[#111827]">¿Qué querés estudiar?</h1>}
             {cambiado && (
               <p role="status" className="rounded-xl bg-[#FFFBEB] px-3.5 py-2.5 text-[13px] text-[#92400E]">
                 El horario de ese enlace ya no recibe inscripciones. Revisá cuál querés antes de seguir.
@@ -637,66 +595,32 @@ function Formulario({
                 })}
               </div>
             )}
-            <div className="space-y-0.5 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-4 text-sm">
-              <p className="font-semibold text-[#111827]">
-                {curso.nombre}
-                {modulos.length ? ` · ${modulos.length} ${modulos.length === 1 ? "módulo" : "módulos"}` : ""}
-              </p>
-              {modulos.length > 0 && <p className="text-[#4B5563]">{modulos.join(" · ")}</p>}
-              {curso.precioModulo != null && (
-                <p className="pt-1 text-[#4B5563]">
-                  <strong className="text-[#111827]">{bs(curso.precioModulo)}</strong> por módulo · cada módulo dura un mes
+            <div className="flex items-center justify-between gap-3 border-b border-[#EEF0F3] pb-3">
+              <div className="min-w-0">
+                <p className="text-[15px] font-bold text-[#111827]">{curso.nombre}</p>
+                <p className="text-[13px] text-[#6B7280]">
+                  {modulos.length > 0 &&
+                    (curso.precioModulo != null
+                      ? `${modulos.length} ${modulos.length === 1 ? "mes" : "meses"}`
+                      : `${modulos.length} ${modulos.length === 1 ? "módulo" : "módulos"}`)}
+                  {modulos.length > 0 && (reserva || curso.precioModulo != null) && " · "}
+                  {reserva ? (
+                    <>
+                      reservás con <strong style={{ color }}>{bs(reserva.monto)}</strong>
+                    </>
+                  ) : (
+                    curso.precioModulo != null && `${bs(curso.precioModulo)} por mes`
+                  )}
                 </p>
-              )}
+              </div>
+              <BotonInfo texto="Info" titulo={curso.nombre} color={color}>
+                <InfoDelCurso curso={curso} color={color} />
+                <h3 className="mb-3 mt-5 border-t border-[#EEF0F3] pt-4 text-base font-bold text-[#111827]">Cómo se paga</h3>
+                <InfoDelPago curso={curso} grupo={grupo} color={color} />
+              </BotonInfo>
             </div>
-            <fieldset className="space-y-4">
-              <legend className={cursos.length > 1 ? "mb-2 text-sm font-semibold text-[#111827]" : "sr-only"}>Elegí tu horario</legend>
-              {porInicio(curso.grupos).map(([inicio, delDia]) => (
-                <div key={inicio} className="space-y-2">
-                  <p className="text-[13px] font-semibold text-[#374151]">
-                    {inicio <= hoyLocal() ? "Empezó el" : "Empieza el"} {fechaConDia(inicio)}
-                  </p>
-                  {delDia.map((g) => {
-                    const on = g.id === grupoId;
-                    const lleno = g.cuposLibres === 0;
-                    return (
-                      <button
-                        key={g.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={on}
-                        aria-disabled={lleno || undefined}
-                        onClick={() => {
-                          if (!lleno) setGrupoId(g.id);
-                        }}
-                        className={`flex w-full items-start gap-3 rounded-xl border px-3.5 py-3 text-left ${lleno ? "cursor-not-allowed opacity-60" : ""}`}
-                        style={{ borderColor: on ? color : "#E5E7EB", borderWidth: on ? 2 : 1, background: on ? tinte(color) : "#ffffff" }}
-                      >
-                        <Marca on={on && !lleno} color={color} />
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-lg font-bold leading-6 text-[#111827]">
-                            {g.horaInicio} – {g.horaFin}
-                          </span>
-                          <span className="block text-[13px] text-[#4B5563]">
-                            {turno(g.horaInicio)} · {diasLargo(g.dias)}
-                          </span>
-                          <span className="block text-[13px] text-[#6B7280]">Sede {g.sede.nombre}</span>
-                        </span>
-                        {g.cuposLibres != null && (
-                          <span
-                            className={`shrink-0 rounded-full px-2.5 py-0.5 text-[12px] font-semibold ${
-                              g.cuposLibres > 0 ? "border border-[#E5E7EB] bg-white text-[#4B5563]" : "bg-[#FEE2E2] text-[#B91C1C]"
-                            }`}
-                          >
-                            {g.cuposLibres > 0 ? `${g.cuposLibres} libres` : "lleno"}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              ))}
-            </fieldset>
+            {cursos.length === 1 && <h1 className="text-xl font-bold text-[#111827]">¿A qué hora venís?</h1>}
+            <ElegirHorario grupos={curso.grupos} elegido={grupoId} onElegir={setGrupoId} color={color} conSede={variasSedes} />
           </div>
         )}
 
@@ -705,7 +629,7 @@ function Formulario({
             <div>
               <h1 className="text-xl font-bold text-[#111827]">Tus datos</h1>
               <p className="text-[13px] text-[#6B7280]">
-                {visto ? "Como figuran en tu carnet." : "Empezá por tu carnet: si ya estudiaste acá, no hace falta que escribas todo de nuevo."}
+                {visto ? "Como figuran en tu carnet." : "Empezá por tu carnet."}
               </p>
             </div>
             <div className="grid grid-cols-[1fr_90px] gap-3">
@@ -790,8 +714,7 @@ function Formulario({
             <div>
               <h1 className="text-xl font-bold text-[#111827]">Tus fotos</h1>
               <p className="text-[13px] text-[#6B7280]">
-                <strong className="font-semibold text-[#374151]">Son opcionales.</strong> Si las subís ahora, no tenés que traerlas
-                después: el instituto las usa para tu certificado y para confirmar que sos vos, y sólo las ve su dirección.
+                <strong className="font-semibold text-[#374151]">Son opcionales.</strong> Se usan para tu certificado y sólo las ve la dirección.
               </p>
             </div>
             <CapturaFotos
@@ -804,68 +727,21 @@ function Formulario({
               compacto
               color={color}
             />
-            <p className="text-[13px] text-[#6B7280]">"Tomar foto" abre la cámara de tu celular; "De la galería", una que ya tengas.</p>
           </div>
         )}
 
         {paso === 4 && (
           <div className="space-y-4">
             <div>
-              <h1 className="text-xl font-bold text-[#111827]">{pagaAhora ? "Pagá para inscribirte" : "¿Cómo querés pagar?"}</h1>
+              <h1 className="text-xl font-bold text-[#111827]">{reserva ? "Reservá tu cupo" : pagaAhora ? "Pagá para inscribirte" : "¿Cómo querés pagar?"}</h1>
               <p className="text-[13px] text-[#6B7280]">
-                {curso.nombre}
-                {grupo ? ` · ${diasLargo(grupo.dias).toLowerCase()}, ${grupo.horaInicio} a ${grupo.horaFin} · Sede ${grupo.sede.nombre}` : ""}
+                {grupo
+                  ? `${diasCortos(grupo.dias)} · ${grupo.horaInicio} a ${grupo.horaFin} · ${fechaCorta(grupo.fechaInicio).replace("-", " ")}${variasSedes ? ` · Sede ${grupo.sede.nombre}` : ""}`
+                  : curso.nombre}
               </p>
             </div>
-            {pago && (
-              <div role="radiogroup" aria-label="Qué vas a pagar" className="space-y-2">
-                {opciones.map((o) => {
-                  const on = o.clave === pago.clave;
-                  const desde = (o.montoMaximo ?? o.monto) > o.monto;
-                  return (
-                    <button
-                      key={o.clave}
-                      type="button"
-                      role="radio"
-                      aria-checked={on}
-                      onClick={() => {
-                        setPagoElegido(o.clave);
-                        setOtroMonto("");
-                      }}
-                      className="flex w-full items-start gap-3 rounded-xl border px-3.5 py-3 text-left"
-                      style={{ borderColor: on ? color : "#E5E7EB", borderWidth: on ? 2 : 1, background: on ? tinte(color) : "#ffffff" }}
-                    >
-                      <Marca on={on} color={color} />
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-baseline justify-between gap-2">
-                          <span className="text-sm font-bold text-[#111827]">{PAGOS[o.clave].titulo}</span>
-                          <span className="whitespace-nowrap text-base font-bold text-[#111827]">
-                            {desde ? "desde " : ""}
-                            {bs(o.monto)}
-                          </span>
-                        </span>
-                        {o.ahorro != null && o.ahorro > 0 && (
-                          <span className="mt-1 inline-block rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[12px] font-semibold text-[#047857]">Ahorrás {bs(o.ahorro)}</span>
-                        )}
-                        <span className="block text-[13px] text-[#6B7280]">
-                          {o.clave === "ADELANTO" ? "Se descuenta de tu primer mes" : o.clave === "CUOTA" ? "El resto, mes a mes" : "Todos los módulos"}
-                        </span>
-                      </span>
-                    </button>
-                  );
-                })}
-                {eligeMonto && (
-                  <CampoP etiqueta="¿Querés pagar más? (opcional)" error={montoMal}>
-                    <input
-                      value={otroMonto}
-                      onChange={(e) => setOtroMonto(e.target.value)}
-                      inputMode="decimal"
-                      placeholder={String(pago.monto)}
-                      {...marcado(!!montoMal)}
-                    />
-                  </CampoP>
-                )}
-              </div>
+            {pago && grupo && (
+              <ElegirPago curso={curso} grupo={grupo} opciones={opciones} elegida={pago.clave} onElegir={setPagoElegido} color={color} />
             )}
             {!pagaAhora && planes.length > 0 && (
               <div role="radiogroup" aria-label="Forma de pago" className="space-y-2">
@@ -912,9 +788,12 @@ function Formulario({
                 ¿No podés pagar todo ahora? Asegurás tu cupo pagando una parte, desde <strong className="text-[#111827]">{bs(adelanto)}</strong>.
               </p>
             )}
-            <CampoP etiqueta="¿Algo que quieras preguntar? (opcional)">
-              <textarea value={mensaje} onChange={(e) => setMensaje(e.target.value.slice(0, 500))} rows={2} className={`${INPUT} resize-y`} />
-            </CampoP>
+            {/* Pagando ahora, la pantalla es sólo para pagar: las preguntas van por WhatsApp. */}
+            {!pagaAhora && (
+              <CampoP etiqueta="¿Algo que quieras preguntar? (opcional)">
+                <textarea value={mensaje} onChange={(e) => setMensaje(e.target.value.slice(0, 500))} rows={2} className={`${INPUT} resize-y`} />
+              </CampoP>
+            )}
             <label className={`flex items-start gap-2 text-[13px] ${marcar && !privacidad ? "rounded-xl border border-[#B91C1C] bg-[#FEF2F2] p-2.5 text-[#B91C1C]" : "text-[#374151]"}`}>
               <input type="checkbox" checked={privacidad} onChange={(e) => setPrivacidad(e.target.checked)} aria-invalid={(marcar && !privacidad) || undefined} className="mt-0.5" style={{ accentColor: color }} />
               <span>
@@ -939,7 +818,7 @@ function Formulario({
           <a
             href={urlWhatsappConTexto(
               whatsapp,
-              `Hola, quiero inscribirme en ${curso.nombre}${grupo ? ` (${diasLargo(grupo.dias).toLowerCase()}, ${grupo.horaInicio} a ${grupo.horaFin}, empieza el ${fechaCorta(grupo.fechaInicio)})` : ""}. No me salió el QR para pagar.${esConocido ? "" : ` Soy ${datos.nombres.trim()} ${datos.apellidos.trim()}.`}`,
+              `Hola, quiero inscribirme en ${curso.nombre}${grupo ? ` (${diasCortos(grupo.dias)}, ${grupo.horaInicio} a ${grupo.horaFin}, empieza el ${fechaCorta(grupo.fechaInicio)})` : ""}. No me salió el QR para pagar.${esConocido ? "" : ` Soy ${datos.nombres.trim()} ${datos.apellidos.trim()}.`}`,
             )}
             target="_blank"
             rel="noreferrer"
@@ -989,7 +868,7 @@ function Formulario({
                 className="flex-1 rounded-xl py-3.5 text-[15px] font-semibold text-white disabled:opacity-60"
                 style={boton}
               >
-                {pago ? (enviando ? "Generando el QR…" : `Pagar con QR · ${bs(montoMal ? pago.monto : montoEscrito)}`) : enviando ? "Enviando…" : "Enviar inscripción"}
+                {pago ? (enviando ? "Generando el QR…" : `Pagar con QR · ${bs(pago.monto)}`) : enviando ? "Enviando…" : "Enviar inscripción"}
               </button>
             )}
           </div>
@@ -1001,7 +880,9 @@ function Formulario({
             {paso < 4 || (marcar && bloqueo)
               ? bloqueo || notaFotos
               : pagaAhora
-                ? "Quedás inscrito cuando el banco confirme tu pago."
+                ? pago?.clave === "ADELANTO"
+                  ? "Tu cupo queda reservado cuando el banco confirme el pago."
+                  : "Quedás inscrito cuando el banco confirme tu pago."
                 : adelanto != null
                   ? "Después de enviar podés pagar desde esta página, todo o una parte, o en el instituto."
                   : "Después de enviar podés pagar desde esta página o en el instituto."}
@@ -1064,6 +945,7 @@ function Enviada({
   urlMiCuenta: string;
 }) {
   const n = (curso.modulos?.length ? curso.modulos : curso.materias).length;
+  const variasSedes = new Set(curso.grupos.map((g) => g.sede.id)).size > 1;
   const estado = useEstadoDeLaInscripcion(sub, r.token);
   const d = estado.d;
   // Con el QR de cobro del instituto se paga acá mismo; si no, como siempre
@@ -1095,11 +977,12 @@ function Enviada({
         </Fila>
         {grupo && (
           <Fila etiqueta="Horario">
-            {diasLargo(grupo.dias)} · {grupo.horaInicio} a {grupo.horaFin}
+            {diasCortos(grupo.dias)} · {grupo.horaInicio} a {grupo.horaFin}
           </Fila>
         )}
         <Fila etiqueta="Empieza">
-          {fechaCorta(r.grupo.fechaInicio)} · Sede {r.grupo.sede}
+          {fechaCorta(r.grupo.fechaInicio)}
+          {variasSedes ? ` · Sede ${r.grupo.sede}` : ""}
         </Fila>
         {forma && <Fila etiqueta="Forma de pago">{forma}</Fila>}
       </dl>
@@ -1118,7 +1001,7 @@ function Enviada({
             <span className="text-xl font-bold text-[#111827]">{bs(primerPago)}</span>
           </p>
           <p className="text-[13px] text-[#4B5563]">
-            Pagalo en la sede {r.grupo.sede}
+            Pagalo en {variasSedes ? `la sede ${r.grupo.sede}` : "el instituto"}
             {r.grupo.direccion ? `, ${r.grupo.direccion}` : ""}. Llevá tu carnet (y el de tu tutor, si sos menor).
           </p>
           <a href={urlMiCuenta} className="block text-[13px] font-semibold underline" style={{ color }}>
