@@ -42,6 +42,12 @@ export function diasTexto(dias: number[]): string {
   return orden.map((d) => CORTO[d]).join(" ");
 }
 
+/**
+ * Desde cuántos lugares libres la página pública avisa "quedan N" (pedido del
+ * dueño, 28-nov): con más lugares que eso el número no apura a nadie.
+ */
+export const POCOS_CUPOS = 5;
+
 const BREVE = ["Dom", "Lu", "Ma", "Mi", "Ju", "Vi", "Sáb"];
 
 /**

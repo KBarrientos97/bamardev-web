@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { Icon } from "../../components/Icon";
 import { urlDeImagen } from "../../lib/pagina/apiPagina";
 import type { TonosPagina } from "../../lib/pagina/estilosPagina";
-import { diaYMes, diasEnPalabras, fechaCorta, sinPrefijoModulo } from "../../lib/academia/formato";
+import { diaYMes, diasEnPalabras, fechaCorta, POCOS_CUPOS, sinPrefijoModulo } from "../../lib/academia/formato";
 import type { CursoPublico } from "../../lib/academia/tipos";
 
 /**
@@ -467,7 +467,7 @@ function TarjetaCurso({
                         {!unaSede && ` · ${g.sede.nombre}`}
                       </p>
                     </div>
-                    {g.cuposLibres != null && g.cuposLibres <= 10 && (
+                    {g.cuposLibres != null && g.cuposLibres <= POCOS_CUPOS && (
                       <span
                         style={{
                           flexShrink: 0,
