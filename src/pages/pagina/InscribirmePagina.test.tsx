@@ -33,6 +33,7 @@ vi.mock("../../lib/academia/apiPublica", async (importOriginal) => {
       solicitud: vi.fn(),
       cancelarSolicitud: vi.fn(),
       estadoCuenta: vi.fn(),
+      estadoQr: vi.fn(),
     },
   };
 });
@@ -226,6 +227,38 @@ describe("InscribirmePagina: hay que pagar para inscribirse (28-nov)", () => {
     expect(screen.getByRole("heading", { name: "¡Tu cupo está reservado, Ana!" })).toBeTruthy();
     expect(screen.getByText("El primer mes").parentElement?.textContent).toContain("Bs 400");
     expect(screen.getByRole("link", { name: "Ver mi estado de cuenta" }).getAttribute("href")).toContain("/pagar/tok1234567890");
+  });
+
+  /** El carnet ya estaba anotado en el grupo: el servidor contesta su cuenta. */
+  async function yaAnotado(pago: Record<string, unknown>) {
+    vi.mocked(apiAcademiaPublica.preinscribir).mockResolvedValue({
+      ok: true,
+      grupo: { nombre: "g", sede: "Central", fechaInicio: "2099-01-11", direccion: null },
+      token: "tok1234567890",
+    });
+    vi.mocked(apiAcademiaPublica.estadoCuenta).mockResolvedValue({
+      instituto: { nombre: "Horizonte" },
+      grupo: { sede: "Central" },
+      qr: null,
+      pago: { modo: "AUTOMATIZADO", grupoLleno: false, enRevision: null, opciones: conPago().grupos[0].opciones, ...pago },
+    } as never);
+    vi.mocked(apiAcademiaPublica.estadoQr).mockResolvedValue({ estado: "ESPERANDO", venceEn: QR.venceEn });
+    await hastaElPago();
+    tocar(/Pagar con QR/);
+  }
+
+  it("si ya estaba preinscrito sale el QR sin volver a elegir", async () => {
+    await yaAnotado({ estado: "PREINSCRITA", esperando: { ...QR, opcion: "ADELANTO" } });
+    expect(await screen.findByRole("dialog", { name: "Pagar con QR" })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "QR para pagar Bs 100" })).toBeTruthy();
+    expect(screen.queryByRole("radiogroup", { name: "Qué vas a pagar" })).toBeNull();
+  });
+
+  it("si ya está inscrito se lo dice, sin hablar de preinscripción", async () => {
+    await yaAnotado({ estado: "ACTIVA" });
+    expect(await screen.findByRole("heading", { name: "Ya estás inscrito, Ana" })).toBeTruthy();
+    expect(screen.queryByText(/Quedaste preinscrito/)).toBeNull();
+    expect(screen.queryByText(/Cuando estés inscrito/)).toBeNull();
   });
 
   const conDescuento = () => ({
