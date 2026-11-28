@@ -1,7 +1,6 @@
 import { useId, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import { Buscador } from "../../../components/filtros";
 import { Icon } from "../../../components/Icon";
 import { AvisoOk, Boton, Cargando, Confirmar, ErrorMsg, Input, Modal } from "../../../components/ui";
 import { api } from "../../../lib/api";
@@ -17,6 +16,7 @@ import {
   sinCosto as sinCostoDe,
 } from "../../../lib/recetas/calculo";
 import { recetasDe } from "../../../lib/recetas/donde";
+import { MAX_PORCIONES, MAX_RENGLONES, porcionesValidas } from "../../../lib/recetas/planilla";
 import type {
   GrupoReceta,
   InsumoReceta,
@@ -24,18 +24,20 @@ import type {
   LineaRecetaPlato,
   RecetaPlato,
 } from "../../../lib/recetas/tipos";
-import { contiene } from "../../../lib/texto";
 import { useApi } from "../../../lib/useApi";
 import { useAuth } from "../../../store/AuthContext";
 import type { PartesInsumo } from "../../../types";
 import { RUTA_REGISTRAR_COMPRA } from "../Movimientos";
+import { Agregar } from "./Agregar";
 import {
+  SACALO,
   ayudaPuro,
   cantidadDe,
   cuantoEsEnElPlato,
   esDePresas,
   queEsLaPorcion,
   textoAlcanza,
+  textoFueraDeLosInsumos,
   textoParte,
   textoPresas,
   unir,
@@ -92,21 +94,14 @@ interface Vista {
   rindePorciones: number | null;
 }
 
-const MAX_RENGLONES = 40;
-const MAX_PORCIONES = 1000;
 const CANTIDADES_PRESA = [1, 2, 4, 8];
 const ORDEN: GrupoReceta[] = ["FIJO", "GUARNICION", "PRESA"];
 /** «Cargar un insumo nuevo» lleva a la lista de Insumos. */
 const RUTA_INSUMOS = "/inventario/insumos";
-const SACALO = "Ya no está entre tus insumos listos para recetas: sacalo para guardar.";
 
-/** Las porciones tecleadas, o null si no valen: más de 0, hasta 1000 y con 3 decimales como mucho. */
-function porcionesValidas(texto: string): number | null {
-  const n = parsearMonto(texto);
-  if (n == null || !(n > 0) || n > MAX_PORCIONES) return null;
-  if (Math.abs(Math.round(n * 1000) - n * 1000) > 1e-6) return null;
-  return n;
-}
+// La lectura de las porciones (`porcionesValidas`), los topes del backend y el
+// selector «Agregar…» son los mismos de la «Planilla de recetas»: viven en
+// `lib/recetas/planilla.ts` y en `./Agregar`.
 
 const aTres = (n: number) => Math.round(n * 1000) / 1000;
 
@@ -163,6 +158,8 @@ export default function EditorReceta({
   const puroDoble = ajustes?.puroDoble !== false;
   // «Cargar un insumo nuevo» lleva a Insumos: sólo a quien puede abrirla.
   const cargaInsumos = puede("insumos");
+  // La guía nombra la «Planilla de recetas» sólo a quien puede abrir «Costos de platos», donde vive.
+  const conPlanilla = puede("costos_platos");
   const navigate = useNavigate();
 
   // Con la clave del plato: si el editor pasa a otro, no se ve el anterior mientras llega.
@@ -302,8 +299,7 @@ export default function EditorReceta({
     if (!vistas.length) return "Agregá al menos un insumo a la receta.";
     if (vistas.length > MAX_RENGLONES) return `Una receta lleva hasta ${MAX_RENGLONES} insumos.`;
     const fuera = vistas.find((v) => !v.vigente);
-    if (fuera)
-      return `«${fuera.nombre}» ya no está entre tus insumos listos para recetas: sacalo de la receta para guardar.`;
+    if (fuera) return textoFueraDeLosInsumos(fuera.nombre);
     if (presa && !presa.r.porciones.trim()) return "Elegí cuántas presas lleva el plato.";
     const mal = vistas.find((v) => porcionesValidas(v.r.porciones) == null);
     if (mal) return `Revisá las porciones de «${mal.nombre}»: tienen que ser más de 0 y hasta 1000.`;
@@ -413,7 +409,7 @@ export default function EditorReceta({
 
             <div className="min-w-0 space-y-5 lg:col-start-1 lg:row-start-1">
               {/* Abierta si el plato todavía no tiene receta; con renglones, plegada. */}
-              <Guia abiertaAlEntrar={guardada.lineas.length === 0} />
+              <Guia abiertaAlEntrar={guardada.lineas.length === 0} conPlanilla={conPlanilla} />
               <ErrorMsg>{error}</ErrorMsg>
               {insumos.error && (
                 <ErrorMsg onReintentar={insumos.recargar}>No se pudieron traer tus insumos: {insumos.error}</ErrorMsg>
@@ -582,8 +578,12 @@ export default function EditorReceta({
   );
 }
 
-/** «Cómo se arma una receta»: tres pasos cortos. Se abre y se pliega al tocar. */
-function Guia({ abiertaAlEntrar }: { abiertaAlEntrar: boolean }) {
+/**
+ * «Cómo se arma una receta»: tres pasos cortos. Se abre y se pliega al tocar.
+ * Con `conPlanilla`, el paso 3 dice además dónde se cargan varios tamaños juntos
+ * (es texto, no un enlace: la planilla vive en «Costos de platos»).
+ */
+function Guia({ abiertaAlEntrar, conPlanilla }: { abiertaAlEntrar: boolean; conPlanilla: boolean }) {
   const [abierta, setAbierta] = useState(abiertaAlEntrar);
   const id = useId();
   const paso = (n: number, texto: ReactNode) => (
@@ -624,7 +624,11 @@ function Guia({ abiertaAlEntrar }: { abiertaAlEntrar: boolean }) {
           )}
           {paso(
             3,
-            "Cada tamaño es un plato con su receta. Si el grande lleva 3 porciones de arroz y el chico 1, lo decís en cada uno. Para no empezar de cero, copiá la receta de otro plato y cambiá las cantidades.",
+            <>
+              Cada tamaño es un plato con su receta. Si el grande lleva 3 porciones de arroz y el chico 1, lo decís en
+              cada uno. Para no empezar de cero, copiá la receta de otro plato y cambiá las cantidades.
+              {conPlanilla && " O cargá todos los tamaños juntos en «Planilla de recetas», dentro de Costos de platos."}
+            </>,
           )}
         </ol>
       )}
@@ -827,96 +831,6 @@ function Fila({
   );
 }
 
-/**
- * Sumar un insumo: los que tienen su rinde completo y todavía no están en la
- * receta. Uno sin completar aparece apagado, para que se sepa por qué no está.
- * Si falta uno que no existe, «Cargar un insumo nuevo» lleva a Insumos.
- */
-function Agregar({
-  abierto,
-  etiqueta,
-  opciones,
-  cargando,
-  onAbrir,
-  onCerrar,
-  onElegir,
-  onCargarNuevo,
-}: {
-  abierto: boolean;
-  etiqueta: string;
-  opciones: InsumoReceta[];
-  cargando: boolean;
-  onAbrir: () => void;
-  onCerrar: () => void;
-  onElegir: (i: InsumoReceta) => void;
-  /** Sin él (no puede abrir Insumos), no se ofrece. */
-  onCargarNuevo?: () => void;
-}) {
-  const [q, setQ] = useState("");
-  if (!abierto) {
-    return (
-      <Boton variante="soft" icono="plus" className="min-h-11" onClick={onAbrir}>
-        {etiqueta}
-      </Boton>
-    );
-  }
-  const visibles = q.trim() ? opciones.filter((i) => contiene(i.nombre, q)) : opciones;
-  return (
-    <div className="space-y-2.5 rounded-xl bg-muted p-3">
-      <p className="text-[13px] font-semibold text-texto-2">{etiqueta}</p>
-      {opciones.length > 8 && <Buscador valor={q} onChange={setQ} placeholder="Buscar un insumo" etiqueta="Buscar un insumo" />}
-      {cargando ? (
-        <p className="text-[13px] text-texto-3">Trayendo tus insumos…</p>
-      ) : visibles.length === 0 ? (
-        <p className="text-[13px] text-texto-3">
-          {opciones.length === 0
-            ? "No queda ningún insumo para sumar. Los nuevos se cargan en Insumos."
-            : "Ningún insumo se llama así."}
-        </p>
-      ) : (
-        <div className="flex flex-wrap gap-2">
-          {visibles.map((i) =>
-            i.configurado ? (
-              <button
-                key={i.id}
-                type="button"
-                onClick={() => onElegir(i)}
-                className="min-h-11 rounded-full bg-primary-50 px-4 text-[13px] font-semibold text-primary-700 hover:bg-primary-100"
-              >
-                + {i.nombre}
-              </button>
-            ) : (
-              <button
-                key={i.id}
-                type="button"
-                disabled
-                className="flex min-h-11 items-center gap-1.5 rounded-full border border-dashed border-borde bg-white px-4 text-[13px] text-texto-3"
-              >
-                {i.nombre}
-                <span className="text-[11px] font-semibold text-warning-text">Falta completar</span>
-              </button>
-            ),
-          )}
-        </div>
-      )}
-      <div className="flex flex-wrap items-center gap-2">
-        {onCargarNuevo && (
-          <button
-            type="button"
-            onClick={onCargarNuevo}
-            className="min-h-11 rounded-lg px-1 text-[13px] font-semibold text-primary-700 underline-offset-2 hover:underline"
-          >
-            Cargar un insumo nuevo
-          </button>
-        )}
-        <Boton variante="ghost" className="ml-auto min-h-11" onClick={onCerrar}>
-          Listo
-        </Boton>
-      </div>
-    </div>
-  );
-}
-
 /** Las presas del pollo: de qué insumo y cuántas (1, 2, 4, 8 u otra cantidad). */
 function Presas({
   presa,
@@ -993,12 +907,7 @@ function Presas({
           {!presa.vigente ? (
             <p className="text-xs text-danger-text">{SACALO}</p>
           ) : (
-            <>
-              <QueEsYCuanto vista={presa} porciones={n} palabra="presa" />
-              <p className="text-xs text-texto-3">
-                {n == null ? "Elegí cuántas presas lleva." : textoPresas(n, presa.partes, elegirPresa)}
-              </p>
-            </>
+            <QueEsYCuanto vista={presa} porciones={n} palabra="presa" />
           )}
         </div>
         {veCostos && n != null && (
@@ -1016,6 +925,12 @@ function Presas({
           <Icon name="trash" size={17} />
         </button>
       </div>
+      {/* A todo el ancho, debajo: al lado de la cifra, en el teléfono quedaba en una columna de tres palabras. */}
+      {presa.vigente && (
+        <p className="text-xs text-texto-3">
+          {n == null ? "Elegí cuántas presas lleva." : textoPresas(n, presa.partes, elegirPresa)}
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Cuántas presas">
         {CANTIDADES_PRESA.map((c) => (
           <button

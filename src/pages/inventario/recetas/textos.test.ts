@@ -12,10 +12,16 @@ import {
   textoAlcanza,
   textoCausa,
   textoDiferencia,
+  textoFueraDeLosInsumos,
   textoGanancia,
+  textoGuardadoParcial,
+  textoGuardarRecetas,
   textoParte,
   textoPresas,
+  textoProblema,
+  textoPuroDeFila,
   textoQueQueda,
+  textoRecetasGuardadas,
   tituloAviso,
   unir,
 } from "./textos";
@@ -200,6 +206,56 @@ describe("qué es una porción y cuánto es en el plato (28-nov)", () => {
   it("la ayuda del «puro», según el ajuste", () => {
     expect(ayudaPuro(true)).toBe("«Pura papa»: va sólo la papa y descuenta doble porción.");
     expect(ayudaPuro(false)).toBe("«Pura papa»: va sólo la papa y descuenta la misma porción.");
+  });
+});
+
+describe("la planilla de recetas (28-nov)", () => {
+  it("lo que no deja guardar, con el nombre del plato", () => {
+    expect(textoProblema({ tipo: "numero", platoId: 1, insumoId: 2, grupo: "FIJO" }, "Chaufa chico", "Arroz")).toBe(
+      "Chaufa chico: las porciones de Arroz tienen que ser más de 0 y hasta 1000.",
+    );
+    expect(textoProblema({ tipo: "numero", platoId: 1, insumoId: 5, grupo: "PRESA" }, "Cuarto", "Pollo")).toBe(
+      "Cuarto: las presas de Pollo tienen que ser más de 0 y hasta 1000.",
+    );
+    expect(textoProblema({ tipo: "dosVeces", platoId: 1, insumoId: 2 }, "Chaufa grande", "Arroz")).toBe(
+      "Chaufa grande: Arroz está dos veces. Dejalo en una sola parte.",
+    );
+    expect(textoProblema({ tipo: "presas", platoId: 1 }, "Medio")).toBe("Medio: las presas van en un solo insumo.");
+    expect(textoProblema({ tipo: "sinInsumos", platoId: 1 }, "Hamburguesa doble")).toBe(
+      "Hamburguesa doble se quedó sin insumos. Para sacarle la receta, abrí el plato y tocá «Volver a Elaborado».",
+    );
+    expect(textoProblema({ tipo: "muchos", platoId: 1 }, "Parrillada")).toBe("Parrillada: una receta lleva hasta 40 insumos.");
+    // Un insumo dado de baja: la misma frase del editor, con el plato adelante.
+    expect(textoFueraDeLosInsumos("Plátano")).toBe(
+      "«Plátano» ya no está entre tus insumos listos para recetas: sacalo de la receta para guardar.",
+    );
+    expect(textoProblema({ tipo: "fuera", platoId: 1, insumoId: 4 }, "Cuarto", "Plátano")).toBe(
+      "Cuarto: «Plátano» ya no está entre tus insumos listos para recetas: sacalo de la receta para guardar.",
+    );
+  });
+
+  it("el «puro» de una fila", () => {
+    expect(textoPuroDeFila("si")).toBe("Se puede pedir «puro»: sí");
+    expect(textoPuroDeFila("no")).toBe("Se puede pedir «puro»: no");
+    expect(textoPuroDeFila("algunos")).toBe("Se puede pedir «puro»: en algunos");
+  });
+
+  it("el botón de guardar cuenta las recetas; sin cambios, «Guardar»", () => {
+    expect(textoGuardarRecetas(3)).toBe("Guardar 3 recetas");
+    expect(textoGuardarRecetas(1)).toBe("Guardar 1 receta");
+    expect(textoGuardarRecetas(0)).toBe("Guardar");
+  });
+
+  it("si alguno no se guardó, cuántos sí y qué revisar", () => {
+    expect(textoGuardadoParcial(2, 3)).toBe("Se guardaron 2 de 3. Revisá el que quedó marcado.");
+    expect(textoGuardadoParcial(1, 3)).toBe("Se guardó 1 de 3. Revisá los que quedaron marcados.");
+    expect(textoGuardadoParcial(0, 3)).toBe("No se guardó ninguna. Revisá los que quedaron marcados.");
+    expect(textoGuardadoParcial(0, 1)).toBe("No se pudo guardar. Revisá el que quedó marcado.");
+  });
+
+  it("el aviso al terminar: una receta o varias", () => {
+    expect(textoRecetasGuardadas(["Brasa cuarto"])).toBe("Receta de Brasa cuarto guardada.");
+    expect(textoRecetasGuardadas(["Brasa cuarto", "Brasa medio"])).toBe("Recetas guardadas: Brasa cuarto, Brasa medio.");
   });
 });
 

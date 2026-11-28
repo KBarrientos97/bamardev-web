@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { costoRenglon } from "../../../lib/recetas/calculo";
@@ -399,6 +399,20 @@ describe("EditorReceta", () => {
     expect(screen.queryByText(/^«Pura papa»/)).not.toBeInTheDocument();
     // Sin renglones no hay resumen.
     expect(screen.queryByRole("table", { name: "Resumen del plato" })).not.toBeInTheDocument();
+  });
+
+  it("la guía nombra la «Planilla de recetas» sólo a quien puede abrir «Costos de platos» (es texto, no un enlace)", async () => {
+    await montar(VACIA);
+    const paso3 = () => screen.getByText(/^Cada tamaño es un plato con su receta/);
+    expect(paso3()).not.toHaveTextContent(/Planilla de recetas/);
+    cleanup();
+
+    sesion.secciones = ["insumos", "costos_platos"];
+    await montar(VACIA);
+    expect(paso3()).toHaveTextContent(
+      /cambiá las cantidades\. O cargá todos los tamaños juntos en «Planilla de recetas», dentro de Costos de platos\.$/,
+    );
+    expect(within(paso3()).queryByRole("link")).not.toBeInTheDocument();
   });
 
   it("con renglones la guía va plegada en una línea y se abre al tocar", async () => {

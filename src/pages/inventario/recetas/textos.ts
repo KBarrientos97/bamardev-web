@@ -1,5 +1,7 @@
 import { fmtCantidad, fmtMoney } from "../../../lib/format";
 import { estaConfigurado, round2 } from "../../../lib/recetas/calculo";
+import { MAX_PORCIONES, MAX_RENGLONES } from "../../../lib/recetas/planilla";
+import type { EstadoPuro, ProblemaPlanilla } from "../../../lib/recetas/planilla";
 import type { AvisoPlato, CausaAviso, InsumoQueQueda, LineaRecetaPlato } from "../../../lib/recetas/tipos";
 import { PALABRAS_BASE, baseDeNombre, cantidadConUnidad } from "../../../lib/recetas/unidades";
 import { normalizar } from "../../../lib/texto";
@@ -213,6 +215,57 @@ export function textoParte(cantidad: number, costo: number | null, veCostos: boo
 /** La ayuda del «puro», una sola vez debajo de lo que se puede quitar: doble porción o la misma, según el ajuste. */
 export function ayudaPuro(puroDoble: boolean): string {
   return `«Pura papa»: va sólo la papa y descuenta ${puroDoble ? "doble porción" : "la misma porción"}.`;
+}
+
+/** Debajo del nombre de un insumo que ya no se puede usar (dado de baja o sin su rinde completo). */
+export const SACALO = "Ya no está entre tus insumos listos para recetas: sacalo para guardar.";
+
+/** Lo que no deja guardar una receta con un insumo que ya no se puede usar (el editor y la planilla). */
+export function textoFueraDeLosInsumos(nombre: string): string {
+  return `«${nombre}» ya no está entre tus insumos listos para recetas: sacalo de la receta para guardar.`;
+}
+
+// ── La planilla de recetas: varios platos juntos (28-nov) ───────────────────
+
+/** Lo que no deja guardar la planilla, con el nombre del plato (y del insumo, si es de uno). */
+export function textoProblema(p: ProblemaPlanilla, plato: string, insumo = ""): string {
+  switch (p.tipo) {
+    case "numero":
+      return `${plato}: ${p.grupo === "PRESA" ? "las presas" : "las porciones"} de ${insumo} tienen que ser más de 0 y hasta ${MAX_PORCIONES}.`;
+    case "fuera":
+      return `${plato}: ${textoFueraDeLosInsumos(insumo)}`;
+    case "dosVeces":
+      return `${plato}: ${insumo} está dos veces. Dejalo en una sola parte.`;
+    case "presas":
+      return `${plato}: las presas van en un solo insumo.`;
+    case "muchos":
+      return `${plato}: una receta lleva hasta ${MAX_RENGLONES} insumos.`;
+    case "sinInsumos":
+      return `${plato} se quedó sin insumos. Para sacarle la receta, abrí el plato y tocá «Volver a Elaborado».`;
+  }
+}
+
+/** El interruptor del «puro» de una fila: lo de todos los platos que la llevan, o «en algunos». */
+export function textoPuroDeFila(estado: EstadoPuro): string {
+  return `Se puede pedir «puro»: ${estado === "si" ? "sí" : estado === "no" ? "no" : "en algunos"}`;
+}
+
+/** «Guardar 3 recetas», «Guardar 1 receta»; sin cambios, «Guardar». */
+export function textoGuardarRecetas(cuantas: number): string {
+  return cuantas > 0 ? `Guardar ${cantidadDe(cuantas, "receta")}` : "Guardar";
+}
+
+/** Si alguno no se pudo guardar: «Se guardaron 2 de 3. Revisá el que quedó marcado.» */
+export function textoGuardadoParcial(guardadas: number, total: number): string {
+  const revisa = total - guardadas === 1 ? "Revisá el que quedó marcado." : "Revisá los que quedaron marcados.";
+  if (guardadas <= 0) return `${total === 1 ? "No se pudo guardar." : "No se guardó ninguna."} ${revisa}`;
+  return `${guardadas === 1 ? "Se guardó" : "Se guardaron"} ${guardadas} de ${total}. ${revisa}`;
+}
+
+/** El aviso de «Costos de platos» al terminar la planilla: «Receta de X guardada.» / «Recetas guardadas: A, B.» */
+export function textoRecetasGuardadas(nombres: string[]): string {
+  if (nombres.length === 1) return `Receta de ${nombres[0]} guardada.`;
+  return `Recetas guardadas: ${nombres.join(", ")}.`;
 }
 
 /**

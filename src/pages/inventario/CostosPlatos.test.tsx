@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RecetaPlato, TableroCostos } from "../../lib/recetas/tipos";
@@ -59,6 +59,26 @@ vi.mock("./recetas/EditorReceta", () => ({
       >
         Guardar la receta
       </button>
+    </div>
+  ),
+}));
+
+// La planilla tiene su propio test: acá importa cuándo se ofrece, con qué platos y qué pasa al cerrarla.
+vi.mock("./recetas/PlanillaRecetas", () => ({
+  default: ({
+    platos,
+    onGuardadas,
+    onClose,
+  }: {
+    platos: { id: number; nombre: string; conReceta: boolean }[];
+    onGuardadas: (nombres: string[]) => void;
+    onClose: (huboGuardadas: boolean) => void;
+  }) => (
+    <div role="dialog" aria-label="Planilla de recetas">
+      <p>{platos.map((p) => `${p.nombre}${p.conReceta ? "" : " (sin receta)"}`).join(", ")}</p>
+      <button onClick={() => onGuardadas(["Broaster cuarto", "Alitas"])}>Guardar las recetas</button>
+      <button onClick={() => onClose(true)}>Cerrar después de una falla</button>
+      <button onClick={() => onClose(false)}>Cerrar sin guardar</button>
     </div>
   ),
 }));
@@ -260,6 +280,65 @@ describe("Costos de platos", () => {
     expect(screen.getByText("Alitas")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Registrar compra" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Ver todos los insumos" })).not.toBeInTheDocument();
+  });
+
+  it("«Planilla de recetas» abre la planilla con todos los platos; al guardar se recarga el tablero y avisa", async () => {
+    await montar();
+
+    fireEvent.click(screen.getByRole("button", { name: "Planilla de recetas" }));
+    const planilla = screen.getByRole("dialog", { name: "Planilla de recetas" });
+    // Los que tienen receta y después los que no.
+    expect(
+      within(planilla).getByText("Broaster cuarto, Brasa económico, Broaster entero, Alitas (sin receta)"),
+    ).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(within(planilla).getByRole("button", { name: "Guardar las recetas" }));
+    });
+    expect(screen.queryByRole("dialog", { name: "Planilla de recetas" })).not.toBeInTheDocument();
+    expect(apiRecetas.costos).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("Recetas guardadas: Broaster cuarto, Alitas.")).toBeInTheDocument();
+  });
+
+  it("cerrar la planilla después de una falla a medias también recarga el tablero; sin guardar nada, no", async () => {
+    await montar();
+
+    fireEvent.click(screen.getByRole("button", { name: "Planilla de recetas" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar sin guardar" }));
+    expect(screen.queryByRole("dialog", { name: "Planilla de recetas" })).not.toBeInTheDocument();
+    expect(apiRecetas.costos).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Planilla de recetas" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Cerrar después de una falla" }));
+    });
+    expect(screen.queryByRole("dialog", { name: "Planilla de recetas" })).not.toBeInTheDocument();
+    expect(apiRecetas.costos).toHaveBeenCalledTimes(2);
+  });
+
+  it("sin `catalogo.editar` no hay planilla (con él, está junto a «Registrar compra»)", async () => {
+    await montar();
+    expect(screen.getByRole("button", { name: "Planilla de recetas" }).parentElement).toBe(
+      screen.getByRole("button", { name: "Registrar compra" }).parentElement,
+    );
+    cleanup();
+
+    sesion.permisos = ["costos.ver"];
+    await montar();
+    expect(screen.queryByRole("button", { name: "Planilla de recetas" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Registrar compra" })).toBeInTheDocument();
+  });
+
+  it("sin ningún plato (ni con receta ni sin ella) no hay planilla", async () => {
+    vi.mocked(apiRecetas.costos).mockResolvedValue({
+      ...TABLERO,
+      aviso: { platos: [], causas: [] },
+      platos: [],
+      sinReceta: [],
+      insumos: [],
+    });
+    await montar();
+
+    expect(screen.queryByRole("button", { name: "Planilla de recetas" })).not.toBeInTheDocument();
   });
 
   it("sin platos con receta todavía", async () => {
