@@ -42,6 +42,20 @@ export function diasTexto(dias: number[]): string {
   return orden.map((d) => CORTO[d]).join(" ");
 }
 
+const BREVE = ["Dom", "Lu", "Ma", "Mi", "Ju", "Vi", "Sáb"];
+
+/**
+ * Los días para la inscripción desde el celular: "Lu · Mi · Vi", "Sáb" y
+ * "Lu a Vi" (3 o más seguidos). La semana empieza el lunes.
+ */
+export function diasCortos(dias: number[]): string {
+  const orden = [...new Set(dias)].filter((d) => d >= 0 && d <= 6).sort((a, b) => SEMANA.indexOf(a) - SEMANA.indexOf(b));
+  const pos = orden.map((d) => SEMANA.indexOf(d));
+  const seguidos = pos.every((p, i) => i === 0 || p === pos[i - 1] + 1);
+  if (seguidos && orden.length >= 3) return `${BREVE[orden[0]]} a ${BREVE[orden[orden.length - 1]]}`;
+  return orden.map((d) => BREVE[d]).join(" · ");
+}
+
 /** "L-V 10:00–12:00". */
 export function horarioGrupo(g: { dias: number[]; horaInicio: string; horaFin: string }): string {
   return `${diasTexto(g.dias)} ${g.horaInicio}–${g.horaFin}`.trim();
@@ -360,6 +374,9 @@ export function isoDeFechaEscrita(texto: string): string {
 
 const MESES_LARGOS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const DIAS_LARGOS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+
+/** "2027-01-11" → "enero". Vacío si no se lee. */
+export const mesLargo = (iso: string) => MESES_LARGOS[Number(iso.slice(5, 7)) - 1] ?? "";
 
 /** "lunes 11 de enero", con el año si no es el de `hoy`. */
 export function fechaConDia(iso: string, hoy = new Date()): string {

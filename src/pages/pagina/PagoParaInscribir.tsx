@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
 import { apiAcademiaPublica } from "../../lib/academia/apiPublica";
 import type { QrDelBanco } from "../../lib/academia/tipos";
+import ListaDeRestos from "./ListaDeRestos";
+import type { Resto } from "./restos";
 
 /** El QR que quedó abierto, para seguir donde estaba si la pestaña se recarga. */
 export interface CobroAbierto {
@@ -11,6 +13,8 @@ export interface CobroAbierto {
   nombre: string;
   /** "Tatuajes · Lunes… 08:00 a 10:00". */
   resumen: string;
+  /** Pagó sólo la reserva: cómo se completa después. */
+  restos?: Resto[];
 }
 
 const clave = (sub: string) => `bamar:inscribirme:${sub}:qr`;
@@ -125,13 +129,21 @@ export default function PagoParaInscribir({
           <Icon name="check" size={28} />
         </span>
         <div className="space-y-1">
-          <h1 className="text-xl font-bold text-[#111827]">¡Listo, {cobro.nombre}!</h1>
+          <h1 className="text-xl font-bold text-[#111827]">
+            {cobro.restos && !estado.enRevision ? `¡Tu cupo está reservado, ${cobro.nombre}!` : `¡Listo, ${cobro.nombre}!`}
+          </h1>
           <p className="text-sm font-semibold text-[#111827]">
             Recibimos tu pago de {bs(cobro.qr.monto)}.{" "}
             {estado.enRevision ? "El instituto lo está confirmando y te avisa por WhatsApp." : "Quedaste inscrito."}
           </p>
           <p className="text-[13px] text-[#4B5563]">{cobro.resumen}</p>
         </div>
+        {!!cobro.restos?.length && !estado.enRevision && (
+          <div className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3.5 py-3 text-left">
+            <p className="text-[13px] font-semibold text-[#111827]">Cuando quieras, pagás el resto desde tu estado de cuenta:</p>
+            <ListaDeRestos restos={cobro.restos} />
+          </div>
+        )}
         <div className="space-y-2">
           {estado.token && (
             <a href={urlEstado(estado.token)} className={`${boton} text-white`} style={{ background: color }}>
@@ -162,7 +174,7 @@ export default function PagoParaInscribir({
   return (
     <section aria-label="Pagar con QR" className="space-y-4 p-5">
       <div className="text-center">
-        <p className="text-[13px] font-semibold text-[#6B7280]">{cobro.qr.etiqueta}</p>
+        <p className="text-[13px] font-semibold text-[#6B7280]">{cobro.restos ? "Reserva de tu cupo" : cobro.qr.etiqueta}</p>
         <h1 className="text-3xl font-extrabold text-[#111827]">{bs(cobro.qr.monto)}</h1>
         <p className="text-[13px] text-[#4B5563]">{cobro.resumen}</p>
       </div>

@@ -1632,7 +1632,8 @@ export interface EstudiantesAcademia {
 
 export interface GrupoPublico {
   id: number;
-  sede: Ref;
+  /** La dirección la manda el backend desde el 26-oct. */
+  sede: Ref & { direccion?: string | null };
   dias: number[];
   horaInicio: string;
   horaFin: string;
