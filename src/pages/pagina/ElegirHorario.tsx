@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { diasCortos, diaYMes, fechaConDia } from "../../lib/academia/formato";
+import { diasCortos, diaYMes, fechaConDia, POCOS_CUPOS } from "../../lib/academia/formato";
 import type { GrupoPublico } from "../../lib/academia/tipos";
 import { hoyLocal } from "./piezasInscripcion";
 
@@ -20,12 +20,9 @@ const DIBUJOS: Record<Turno, ReactNode> = {
   Noche: <path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z" />,
 };
 
-/** Desde cuántos lugares se avisa (pedido del dueño, 28-nov). */
-const POCOS = 5;
-
 /** La etiqueta de los lugares: nada si sobran; ámbar si quedan pocos, rojo en los dos últimos. */
 function avisoDeCupos(libres: number | null): { texto: string; clases: string } | null {
-  if (libres == null || libres > POCOS) return null;
+  if (libres == null || libres > POCOS_CUPOS) return null;
   if (libres <= 0) return { texto: "Lleno", clases: "bg-[#6B7280] text-white" };
   if (libres === 1) return { texto: "Último cupo", clases: "bg-[#DC2626] text-white" };
   return { texto: `Quedan ${libres}`, clases: libres === 2 ? "bg-[#DC2626] text-white" : "bg-[#F59E0B] text-[#422006]" };
