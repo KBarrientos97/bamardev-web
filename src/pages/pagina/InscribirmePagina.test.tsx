@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CursoPublico, GrupoPublico } from "../../lib/academia/tipos";
@@ -414,6 +414,40 @@ describe("InscribirmePagina: hay que pagar para inscribirse (28-nov)", () => {
     // Mismo día y fecha en dos sedes: una ficha por cada una.
     expect(screen.getByText(/Sede Central/)).toBeTruthy();
     expect(screen.getByText(/Sede Norte/)).toBeTruthy();
+  });
+
+  it("el anti-robot no se ve: el botón espera la verificación y sigue solo", async () => {
+    vi.stubEnv("VITE_TURNSTILE_SITE_KEY", "0xCLAVE_PUBLICA");
+    let widget: Parameters<NonNullable<Window["turnstile"]>["render"]>[1] | undefined;
+    window.turnstile = {
+      render: vi.fn((_caja, o) => {
+        widget = o;
+        return "w1";
+      }),
+      reset: vi.fn(),
+      remove: vi.fn(),
+    };
+    try {
+      await montar("/p/horizonte/inscribirme");
+      await screen.findByText("¿A qué hora venís?", { selector: "h1" });
+      tocar("Siguiente");
+      await act(async () => {});
+      expect(widget?.appearance).toBe("interaction-only");
+      fireEvent.change(screen.getByLabelText("Carnet de identidad"), { target: { value: "1234567" } });
+      tocar("Siguiente");
+      expect(screen.getByRole("button", { name: "Verificando…" })).toBeTruthy();
+      expect(apiAcademiaPublica.carnet).not.toHaveBeenCalled();
+
+      // Cloudflare duda: recién ahí se pide tildar.
+      act(() => widget!["before-interactive-callback"]!());
+      expect(screen.getByText(/Tildá el recuadro/)).toBeTruthy();
+      await act(async () => widget!.callback!("tok-1"));
+      await screen.findByText("Reservá tu cupo", { selector: "h1" });
+      expect(vi.mocked(apiAcademiaPublica.carnet).mock.calls[0][1]).toMatchObject({ captcha: "tok-1" });
+    } finally {
+      vi.unstubAllEnvs();
+      delete window.turnstile;
+    }
   });
 
   it("si el banco no genera el QR ofrece WhatsApp", async () => {

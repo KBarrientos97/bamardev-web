@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Navigate, useLocation, useParams } from "react-router-dom";
-import Captcha from "../../publico/Captcha";
+import Verificacion from "../../publico/Verificacion";
+import { useVerificacion } from "../../publico/useVerificacion";
 import { apiAcademiaPublica, ErrorPublico } from "../../lib/academia/apiPublica";
 import { fotosQueFaltan, listaDeFotos, textoFaltanFotos } from "../../lib/academia/fotos";
 import {
@@ -27,7 +28,6 @@ import { enlaceWhatsapp, urlWhatsappConTexto } from "../../lib/pagina/catalogo";
 import { urlInscribirmeDe, urlMiCuentaDe, urlPaginaDe, urlPrivacidadDe } from "../../lib/pagina/rutas";
 import { usePaginaPublica } from "../../lib/pagina/usePaginaPublica";
 import { faltaTexto } from "../../lib/texto";
-import { siteKeyTurnstile } from "../../lib/turnstile";
 import { Icon } from "../../components/Icon";
 import CapturaFotos from "../academia/CapturaFotos";
 import ElegirHorario from "./ElegirHorario";
@@ -314,14 +314,10 @@ function Formulario({
   // El banco no generó el QR: se ofrece WhatsApp.
   const [sinQr, setSinQr] = useState(false);
   const [telefonoMal, setTelefonoMal] = useState(false);
-  const siteKey = siteKeyTurnstile();
-  const [captcha, setCaptcha] = useState<string | null>(null);
-  const [vueltaCaptcha, setVueltaCaptcha] = useState(0);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState("");
   // El carnet ya revisado (para no preguntar de nuevo) y, si es de un
-  // estudiante, su nombre de pila. El captcha de esa pregunta es otro: el
-  // token de Turnstile se gasta en un pedido.
+  // estudiante, su nombre de pila.
   const [carnetVisto, setCarnetVisto] = useState<string | null>(borrador?.carnetVisto ?? null);
   const [conocido, setConocido] = useState<string | null>(borrador?.conocido ?? null);
   const [grupoRevisado, setGrupoRevisado] = useState<number | null>(borrador?.grupoRevisado ?? borrador?.grupoId ?? null);
@@ -345,8 +341,6 @@ function Formulario({
     mal?.focus({ preventScroll: true });
   }, [intento]);
   const [buscando, setBuscando] = useState(false);
-  const [captchaCarnet, setCaptchaCarnet] = useState<string | null>(null);
-  const [vueltaCaptchaCarnet, setVueltaCaptchaCarnet] = useState(0);
 
   const curso = cursos.find((x) => x.id === cursoId) ?? cursoInicial;
   const grupo = curso.grupos.find((g) => g.id === grupoId) ?? null;
@@ -378,6 +372,11 @@ function Formulario({
   const visto = carnetVisto != null && carnetVisto === datos.ci.trim() && (conocido == null || grupoRevisado === grupoId);
   const esConocido = visto && conocido != null;
 
+  // El carnet y el envío se verifican por separado: el token de Turnstile se
+  // gasta en un pedido.
+  const verCarnet = useVerificacion(() => void revisarCarnet(), paso === 2 && !visto);
+  const verEnvio = useVerificacion(() => void enviar(), paso === 4);
+
   /** Lo que no deja seguir en cada paso, dicho en una línea. */
   function motivo(p: Paso): string {
     if (p === 1) {
@@ -387,8 +386,7 @@ function Formulario({
     }
     if (p === 2) {
       if (!visto) {
-        if (!datos.ci.trim()) return "Falta tu carnet";
-        return siteKey && !captchaCarnet ? "Falta completar la verificación anti-robots" : "";
+        return datos.ci.trim() ? "" : "Falta tu carnet";
       }
       if (esConocido) return "";
       const f: string[] = [];
@@ -405,7 +403,6 @@ function Formulario({
     if (p === 3) return "";
     const f: string[] = [];
     if (!privacidad) f.push("aceptar la política de privacidad");
-    if (siteKey && !captcha) f.push("completar la verificación anti-robots");
     return f.length ? `Falta ${f.join(", ")}` : "";
   }
   const bloqueo = motivo(paso);
@@ -434,7 +431,7 @@ function Formulario({
       const r = await apiAcademiaPublica.carnet(sub, {
         ci,
         ...(grupoId != null ? { grupoId } : {}),
-        ...(siteKey && captchaCarnet ? { captcha: captchaCarnet } : {}),
+        ...(verCarnet.token ? { captcha: verCarnet.token } : {}),
       });
       if (r.nombre && r.tokenInscrito) {
         // No se da por revisado: si vuelve, se pregunta de nuevo.
@@ -453,10 +450,7 @@ function Formulario({
       setCarnetVisto(ci);
     } finally {
       setBuscando(false);
-      if (siteKey) {
-        setCaptchaCarnet(null);
-        setVueltaCaptchaCarnet((v) => v + 1);
-      }
+      verCarnet.reiniciar();
     }
   }
 
@@ -478,7 +472,7 @@ function Formulario({
         ...loQuePaga,
         ...(mensaje.trim() ? { mensaje: mensaje.trim() } : {}),
         privacidad: true as const,
-        ...(siteKey && captcha ? { captcha } : {}),
+        ...(verEnvio.token ? { captcha: verEnvio.token } : {}),
       };
       const r = esConocido
         ? await apiAcademiaPublica.preinscribir(sub, { ...base, conocido: true })
@@ -498,7 +492,7 @@ function Formulario({
           ...loQuePaga,
           ...(mensaje.trim() ? { mensaje: mensaje.trim() } : {}),
           privacidad: true,
-          ...(siteKey && captcha ? { captcha } : {}),
+          ...(verEnvio.token ? { captcha: verEnvio.token } : {}),
         },
         pideFotos ? fotos : {},
       );
@@ -559,10 +553,7 @@ function Formulario({
         setError(e instanceof Error ? e.message : "No se pudo enviar. Probá de nuevo.");
       }
       // El token de Turnstile es de un solo uso: el backend ya lo gastó.
-      if (siteKey) {
-        setCaptcha(null);
-        setVueltaCaptcha((v) => v + 1);
-      }
+      verEnvio.reiniciar();
     } finally {
       setEnviando(false);
     }
@@ -715,7 +706,7 @@ function Formulario({
                 </select>
               </CampoP>
             </div>
-            {!visto && siteKey && <Captcha key={`carnet-${vueltaCaptchaCarnet}`} siteKey={siteKey} onToken={setCaptchaCarnet} />}
+            {!visto && <Verificacion v={verCarnet} color={color} />}
             {esConocido && (
               <div role="status" className="flex items-start gap-3 rounded-xl border p-4" style={{ borderColor: color, background: tinte(color) }}>
                 <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white" style={{ background: color }}>
@@ -902,7 +893,7 @@ function Formulario({
                 de {negocio} y que me escriban por WhatsApp.
               </span>
             </label>
-            {siteKey && <Captcha key={vueltaCaptcha} siteKey={siteKey} onToken={setCaptcha} />}
+            <Verificacion v={verEnvio} color={color} />
           </div>
         )}
 
@@ -944,29 +935,40 @@ function Formulario({
             {paso < 4 ? (
               <button
                 type="button"
-                disabled={buscando}
+                disabled={buscando || verCarnet.esperando}
                 aria-describedby="motivo-paso"
                 onClick={() => {
                   // El botón no se apaga (28-nov): si falta algo, dice qué.
                   if (bloqueo) return marcarFaltantes();
                   setError("");
-                  if (paso === 2 && !visto) return void revisarCarnet();
+                  if (paso === 2 && !visto) return verCarnet.correr();
                   setPaso(paso === 2 && (esConocido || !pideFotos) ? 4 : ((paso + 1) as Paso));
                 }}
                 className="flex-1 rounded-xl py-3.5 text-[15px] font-semibold text-white disabled:opacity-50"
                 style={boton}
               >
-                {buscando ? "Buscando…" : paso === 3 && faltanFotos.length === 3 ? "Seguir sin fotos" : "Siguiente"}
+                {verCarnet.esperando ? "Verificando…" : buscando ? "Buscando…" : paso === 3 && faltanFotos.length === 3 ? "Seguir sin fotos" : "Siguiente"}
               </button>
             ) : (
               <button
                 type="button"
-                onClick={() => void enviar()}
-                disabled={enviando}
+                onClick={() => {
+                  if (bloqueo) return marcarFaltantes();
+                  verEnvio.correr();
+                }}
+                disabled={enviando || verEnvio.esperando}
                 className="flex-1 rounded-xl py-3.5 text-[15px] font-semibold text-white disabled:opacity-60"
                 style={boton}
               >
-                {pago ? (enviando ? "Generando el QR…" : `Pagar con QR · ${bs(pago.monto)}`) : enviando ? "Enviando…" : "Enviar inscripción"}
+                {verEnvio.esperando
+                  ? "Verificando…"
+                  : pago
+                    ? enviando
+                      ? "Generando el QR…"
+                      : `Pagar con QR · ${bs(pago.monto)}`
+                    : enviando
+                      ? "Enviando…"
+                      : "Enviar inscripción"}
               </button>
             )}
           </div>
