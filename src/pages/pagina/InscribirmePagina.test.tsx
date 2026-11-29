@@ -34,6 +34,7 @@ vi.mock("../../lib/academia/apiPublica", async (importOriginal) => {
       cancelarSolicitud: vi.fn(),
       estadoCuenta: vi.fn(),
       estadoQr: vi.fn(),
+      cancelarQr: vi.fn(),
     },
   };
 });
@@ -248,11 +249,52 @@ describe("InscribirmePagina: hay que pagar para inscribirse (28-nov)", () => {
     tocar(/Pagar con QR/);
   }
 
-  it("si ya estaba preinscrito sale el QR sin volver a elegir", async () => {
-    await yaAnotado({ estado: "PREINSCRITA", esperando: { ...QR, opcion: "ADELANTO" } });
-    expect(await screen.findByRole("dialog", { name: "Pagar con QR" })).toBeTruthy();
+  /** El preinscrito: el servidor manda el QR y el enlace de su cuenta. */
+  async function preinscrito() {
+    vi.mocked(apiAcademiaPublica.preinscribir).mockResolvedValue({
+      ok: true,
+      grupo: { nombre: "g", sede: "Central", fechaInicio: "2099-01-11", direccion: null },
+      token: "tok1234567890",
+      requierePago: true,
+      qr: QR,
+    });
+    vi.mocked(apiAcademiaPublica.estadoQr).mockResolvedValue({ estado: "ESPERANDO", venceEn: QR.venceEn });
+    await hastaElPago();
+    tocar(/Pagar con QR/);
+    await screen.findByRole("link", { name: /Guardar el QR/ });
+  }
+
+  it("el preinscrito ve el mismo QR, y «Elegir otra cosa» vuelve al pago sin decirle «¡Listo!»", async () => {
+    vi.mocked(apiAcademiaPublica.cancelarQr).mockResolvedValue({ ok: true });
+    await preinscrito();
     expect(screen.getByRole("img", { name: "QR para pagar Bs 100" })).toBeTruthy();
-    expect(screen.queryByRole("radiogroup", { name: "Qué vas a pagar" })).toBeNull();
+    tocar("Elegir otra cosa para pagar");
+    await screen.findByText("Reservá tu cupo", { selector: "h1" });
+    expect(apiAcademiaPublica.cancelarQr).toHaveBeenCalledWith("horizonte", "tok1234567890");
+    expect(screen.queryByText(/¡Listo|Quedaste|Ya estás inscrito/)).toBeNull();
+  });
+
+  it("el preinscrito paga y queda inscrito en esa misma pantalla", async () => {
+    await preinscrito();
+    vi.mocked(apiAcademiaPublica.estadoQr).mockResolvedValue({ estado: "ACREDITADO", monto: 100, etiqueta: "Adelanto" });
+    cleanup();
+    await montar("/p/horizonte/inscribirme");
+    expect(await screen.findByRole("heading", { name: "¡Tu cupo está reservado, Ana!" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Ver mi estado de cuenta" }).getAttribute("href")).toContain("/pagar/tok1234567890");
+  });
+
+  it("si al cancelar resulta que ya pagó, no vuelve a ofrecerle pagar", async () => {
+    vi.mocked(apiAcademiaPublica.cancelarQr).mockResolvedValue({ ok: true, pagado: true });
+    await preinscrito();
+    await act(async () => tocar("Elegir otra cosa para pagar"));
+    expect(screen.getByRole("link", { name: /Guardar el QR/ })).toBeTruthy();
+    expect(screen.queryByText("Reservá tu cupo")).toBeNull();
+  });
+
+  it("sin QR por un pago en revisión, no dice «¡Listo!» ni que quedó inscrito", async () => {
+    await yaAnotado({ estado: "PREINSCRITA", opciones: [], enRevision: { monto: 100, etiqueta: "Adelanto", enviadoEn: "2099-01-01", viaBanco: true } });
+    expect(await screen.findByRole("heading", { name: "Estamos revisando tu pago, Ana" })).toBeTruthy();
+    expect(screen.queryByText(/¡Listo|Quedaste preinscrito/)).toBeNull();
   });
 
   it("si ya está inscrito se lo dice, sin hablar de preinscripción", async () => {

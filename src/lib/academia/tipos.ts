@@ -1873,7 +1873,11 @@ export interface PreinscripcionEnviada {
    * misma pantalla (un backend anterior no lo manda).
    */
   token?: string | null;
-  /** Con el pago obligatorio: todavía no hay inscripción; hay que pagar este QR. */
+  /**
+   * Con el pago obligatorio: hay que pagar este QR. Un estudiante nuevo todavía
+   * no tiene inscripción y se sigue por `solicitud`; el que ya estaba
+   * preinscrito, por `token`.
+   */
   requierePago?: boolean;
   solicitud?: string;
   qr?: QrDelBanco;
