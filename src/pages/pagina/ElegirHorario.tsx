@@ -17,6 +17,10 @@ function avisoDeCupos(libres: number | null): { texto: string; clases: string } 
   return { texto: `Quedan ${libres}`, clases: libres === 2 ? "bg-[#DC2626] text-white" : "bg-[#F59E0B] text-[#422006]" };
 }
 
+const DIAS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+/** En la ficha de una fecha: "Sábado", o "Lu·Mi·Vi" bien junto. */
+const diasDeFicha = (dias: number[]) => (dias.length === 1 ? DIAS[dias[0]] : diasCortos(dias).split(" · ").join("·"));
+
 /** "lunes 11 de enero": el año no hace falta al lado del cuadrito. */
 const sinAno = (iso: string) => fechaConDia(iso, new Date(Number(iso.slice(0, 4)), 5, 1));
 
@@ -95,9 +99,9 @@ export default function ElegirHorario({
                   : { background: llena ? "#F3F4F6" : "#ffffff", borderColor: "#D1D5DB", color: llena ? "#9CA3AF" : "#111827" }),
               }}
             >
-              <span className="text-[11px] font-bold opacity-75">{fecha?.mes}</span>
+              <span className={`text-[11px] font-bold ${on ? "" : "text-[#6B7280]"}`}>{fecha?.mes}</span>
               <span className="text-[19px] font-extrabold">{fecha?.dia}</span>
-              <span className="text-[11px]">{diasCortos(f.dias)}</span>
+              <span className="mt-0.5 text-[11.5px]">{diasDeFicha(f.dias)}</span>
               {conSede && <span className="text-[11px] opacity-80">Sede {f.sede.nombre}</span>}
               {llena && <span className="text-[10px] font-bold">Lleno</span>}
             </button>
@@ -106,7 +110,8 @@ export default function ElegirHorario({
       </div>
 
       <p className="text-[13px] text-[#6B7280]">
-        {g0.fechaInicio <= hoy ? "Empezó" : "Empieza"} el {sinAno(g0.fechaInicio)}
+        {/* Que ya arrancó hay que decirlo: en la ficha sólo se ve la fecha. */}
+        {g0.fechaInicio <= hoy ? `Empezó el ${sinAno(g0.fechaInicio)}. ` : ""}Elegí la hora:
       </p>
 
       <div role="radiogroup" aria-label="Elegí tu horario" className="space-y-2.5">
@@ -131,7 +136,7 @@ export default function ElegirHorario({
                       onClick={() => {
                         if (!lleno) onElegir(g.id);
                       }}
-                      className={`relative flex h-11 items-center justify-center gap-1 whitespace-nowrap rounded-xl border-[1.5px] ${lleno ? "cursor-not-allowed border-dashed" : ""}`}
+                      className={`relative flex h-11 items-center justify-center gap-1 whitespace-nowrap rounded-[10px] border-[1.5px] ${lleno ? "cursor-not-allowed border-dashed" : ""}`}
                       style={
                         on
                           ? { background: color, borderColor: color, color: "#ffffff" }

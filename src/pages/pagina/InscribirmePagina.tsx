@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Navigate, useLocation, useParams } from "react-router-dom";
 import Verificacion from "../../publico/Verificacion";
 import { useVerificacion } from "../../publico/useVerificacion";
@@ -53,6 +53,7 @@ interface EnvioHecho {
   /** Las fotos que no subió: se piden en el instituto o por WhatsApp. */
   sinFotos: TipoFoto[];
 }
+const ESQUINAS = { "--radius-xl": "12px" } as CSSProperties;
 const TITULOS: Record<Paso, string> = { 1: "Curso y horario", 2: "Tus datos", 3: "Fotos", 4: "Pago" };
 const DATOS_VACIOS = { ci: "", ciExpedido: "SC", apellidos: "", nombres: "", fechaTexto: "", telefono: "" };
 
@@ -188,7 +189,9 @@ export default function InscribirmePagina() {
 
   const c = paleta(pagina.color.hex);
   return (
-    <div style={{ minHeight: "100dvh", background: "#F6F7F9", fontFamily: "Roboto, system-ui, sans-serif" }}>
+    // Esquinas poco redondeadas en toda la inscripción (boceto elegido, 29-nov):
+    // los 20 px de la app dejaban los botones casi ovalados.
+    <div style={{ minHeight: "100dvh", background: "#F6F7F9", fontFamily: "Roboto, system-ui, sans-serif", ...ESQUINAS }}>
       <div className="mx-auto w-full max-w-[480px] px-4 py-6">
         <header className="mb-4 flex items-center gap-3">
           <a
