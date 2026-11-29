@@ -142,8 +142,16 @@ export function pluralPorcion(nombre: string): string {
 }
 
 /**
+ * «unas» porciones, presas o unidades; «unos» platos o vasos. Lo que sirve una
+ * cocina se llama con una de esas cinco palabras (`NOMBRES_PORCION`).
+ */
+export function unosUnas(nombre: string | null | undefined): "unos" | "unas" {
+  return /^(plato|vaso)s?$/i.test(nombre?.trim() ?? "") ? "unos" : "unas";
+}
+
+/**
  * «552 porciones», «1 presa»; lo que no da justo, para abajo («unas 107
- * porciones»): es lo que alcanza, no lo que sobra.
+ * porciones», «unos 107 platos»): es lo que alcanza, no lo que sobra.
  */
 export function textoPorciones(n: number, nombre: string | null | undefined): string {
   const singular = nombre?.trim() || "porción";
@@ -152,7 +160,7 @@ export function textoPorciones(n: number, nombre: string | null | undefined): st
     const entero = Math.round(n);
     return `${fmtNum(entero)} ${Math.abs(entero) === 1 ? singular : plural}`;
   }
-  if (n > 2) return `unas ${fmtNum(Math.floor(n))} ${plural}`;
+  if (n > 2) return `${unosUnas(singular)} ${fmtNum(Math.floor(n))} ${plural}`;
   return `${fmtCantidad(n, 2)} ${plural}`;
 }
 
@@ -199,6 +207,17 @@ export function resumenInsumo(i: Insumo) {
     porciones: i.porciones !== undefined ? i.porciones : porcionesEnStock(i.stock, i),
     /** Cómo se llama lo que sirve, en singular («porción» si todavía no se dijo). */
     porcion: i.porcionNombre?.trim() || "porción",
+    /**
+     * Sin rinde no hay porción: lo que cuenta es su unidad («Cada kilo Bs
+     * 6,30»). Un insumo así entra igual en las recetas, medido en gramos,
+     * mililitros o unidades (29-nov).
+     */
+    cadaBase: (() => {
+      const base = baseDeUnidad(i.unidad);
+      return base ? PALABRAS_BASE[base].singular : i.unidad?.nombre?.trim().toLowerCase() || "unidad";
+    })(),
+    /** Lo que cuesta esa unidad (el costo de la ficha); null si nunca se compró. */
+    costoBase: costo,
     costoPorcion:
       i.costoPorcion !== undefined
         ? i.costoPorcion
@@ -263,7 +282,7 @@ export function textoCompraQueEntra(
   const nombre = porcionNombre?.trim();
   if (c.porciones != null && nombre) {
     const n = Math.round(c.porciones);
-    texto += n === 1 ? `, 1 ${nombre}` : `, unas ${fmtNum(n)} ${pluralPorcion(nombre)}`;
+    texto += n === 1 ? `, 1 ${nombre}` : `, ${unosUnas(nombre)} ${fmtNum(n)} ${pluralPorcion(nombre)}`;
   }
   texto += ".";
   if (c.costoPorcion != null && nombre) texto += ` Cada ${nombre} te sale ${fmtMoney(c.costoPorcion)}.`;

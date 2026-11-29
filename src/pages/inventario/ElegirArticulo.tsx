@@ -28,12 +28,15 @@ export default function ElegirArticulo({
   onElegir,
   bloqueado,
   autoFocus,
+  placeholder = "Buscá el artículo para agregarlo…",
 }: {
   articulos: ArticuloMovimiento[];
   onElegir: (articulo: ArticuloMovimiento) => void;
   /** Por qué todavía no se puede elegir ("Elegí primero un almacén…"). */
   bloqueado?: string;
   autoFocus?: boolean;
+  /** Lo que dice el campo vacío. Sin esto, el de Movimientos. La merma (29-nov) pregunta qué se perdió. */
+  placeholder?: string;
 }) {
   const { rubro, negocio } = useAuth();
   // Restaurante: el renglón de un insumo va sin stock. Ahí vender un plato no
@@ -137,7 +140,7 @@ export default function ElegirArticulo({
           aria-autocomplete="list"
           aria-activedescendant={visible && encontrados.length ? idOpcion(marcado) : undefined}
           aria-label="Buscar artículo"
-          placeholder={bloqueado ?? "Buscá el artículo para agregarlo…"}
+          placeholder={bloqueado ?? placeholder}
           className="w-full rounded-xl border border-borde bg-white py-2.5 pl-10 pr-3.5 text-sm text-texto outline-none transition-colors placeholder:text-texto-4 focus:border-primary focus:ring-2 focus:ring-primary-100 disabled:bg-muted"
         />
       </div>
@@ -171,10 +174,17 @@ export default function ElegirArticulo({
                   }`}
                 >
                   <span className="min-w-0 truncate font-semibold">{a.nombre}</span>
-                  {a.esInsumo && (
-                    <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-texto-3">
-                      insumo
+                  {/* Un preparado (con «Preparaciones y producción» prendido) se marca así: no es un insumo que se compra. */}
+                  {a.sePrepara === true ? (
+                    <span className="shrink-0 rounded-md bg-primary-50 px-1.5 py-0.5 text-[11px] font-semibold text-primary-700">
+                      preparado
                     </span>
+                  ) : (
+                    a.esInsumo && (
+                      <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-texto-3">
+                        insumo
+                      </span>
+                    )
                   )}
                   <span className="ml-auto shrink-0 text-xs text-texto-3">
                     {/* La unidad sí: dice en qué se compra (kg, litro, bolsa).

@@ -5,14 +5,17 @@ import { Icon } from "../../../components/Icon";
 import { Boton, Confirmar, ErrorMsg, Input, Modal } from "../../../components/ui";
 import { fmtMoney } from "../../../lib/format";
 import { apiRecetas } from "../../../lib/recetas/api";
-import { costoRenglon, loQueDeja } from "../../../lib/recetas/calculo";
+import { costoCantidad, costoRenglon, loQueDeja } from "../../../lib/recetas/calculo";
 import { recetasDe } from "../../../lib/recetas/donde";
+import { cantidadValida, unidadInicial } from "../../../lib/recetas/medida";
+import type { UnidadMedidaRenglon } from "../../../lib/recetas/medida";
 import {
   MAX_PLATOS,
   PARTES,
   alternarPuro,
   armarFilas,
   cambiados,
+  cambiarUnidadDeFila,
   claveFila,
   cuentaDelPlato,
   cuerpoDe,
@@ -28,11 +31,13 @@ import type { GrupoReceta, InsumoReceta, RecetaPlato } from "../../../lib/receta
 import { contiene } from "../../../lib/texto";
 import { useAuth } from "../../../store/AuthContext";
 import { Agregar } from "./Agregar";
+import { SelectorUnidad } from "./Medida";
 import {
   SACALO,
   ayudaPuro,
   esDePresas,
   queEsLaPorcion,
+  reglaDeCantidad,
   textoGuardadoParcial,
   textoGuardarRecetas,
   textoProblema,
@@ -59,6 +64,11 @@ import {
  * En el teléfono la tabla se desliza de costado dentro de su caja, con la
  * columna del insumo fija; esa caja lleva `data-sin-arrastre` para que el dedo
  * sobre la tabla nunca arrastre la hoja (`useHojaArrastrable`).
+ *
+ * Cada fila tiene su unidad (29-nov, CONTRATO-produccion-mermas §2.3): el
+ * selector debajo del nombre del insumo («en porciones», «en gramos», «en
+ * kg»…) vale para todas sus celdas, y cambiarlo las convierte. Las presas van
+ * siempre en presas.
  */
 
 /** Un plato que se puede sumar a la planilla. */
@@ -147,7 +157,10 @@ export default function PlanillaRecetas({
   const insumos = useMemo(() => insumosDePlanilla(cargado?.insumos ?? [], cargado?.recetas ?? []), [cargado]);
   const porGuardar = cambiados(filas, recetas);
   const hayCambios = porGuardar.length > 0;
-  const problemas = problemasDe(filas, recetas, (id) => insumos.get(id)?.vigente === true);
+  // Por cantidad alcanza con que el insumo siga vigente; por porciones, además, con su rinde.
+  const problemas = problemasDe(filas, recetas, (id, porCantidad) =>
+    porCantidad ? insumos.get(id)?.enLista === true : insumos.get(id)?.vigente === true,
+  );
   // Sin `costos.ver` las recetas llegan sin plata: no se dibuja ninguna cifra.
   const veCostos = recetas.length > 0 && recetas.every((r) => r.costo != null);
   // Las presas, sólo si el negocio cargó un pollo que las sirva o si una receta ya
@@ -213,7 +226,9 @@ export default function PlanillaRecetas({
   const cambiarFila = (clave: string, cambio: (f: FilaPlanilla) => FilaPlanilla) =>
     setFilas((fs) => fs.map((f) => (claveFila(f) === clave ? cambio(f) : f)));
   const quitarFila = (clave: string) => setFilas((fs) => fs.filter((f) => claveFila(f) !== clave));
-  const agregarFila = (i: InsumoReceta, grupo: GrupoReceta) => setFilas((fs) => [...fs, filaNueva(i.id, grupo)]);
+  // Con rinde entra por porciones; sin rinde, en su unidad exacta. Las presas, en presas.
+  const agregarFila = (i: InsumoReceta, grupo: GrupoReceta) =>
+    setFilas((fs) => [...fs, filaNueva(i.id, grupo, grupo === "PRESA" ? "PORCION" : unidadInicial(i))]);
   /** Los que se pueden sumar a una parte: no los que ya son fila de ESA parte; en Presas, sólo los pollos. */
   const opcionesDe = (g: GrupoReceta) =>
     (cargado?.insumos ?? []).filter(
@@ -378,6 +393,10 @@ export default function PlanillaRecetas({
                             veCostos={veCostos}
                             onEscribir={(platoId, texto) => cambiarFila(clave, (x) => escribirCelda(x, platoId, texto))}
                             onPuro={() => cambiarFila(clave, alternarPuro)}
+                            onUnidad={(unidad) => {
+                              const insumo = insumos.get(f.insumoId);
+                              if (insumo) cambiarFila(clave, (x) => cambiarUnidadDeFila(x, unidad, insumo));
+                            }}
                             onQuitar={() => quitarFila(clave)}
                           />
                         );
@@ -394,6 +413,7 @@ export default function PlanillaRecetas({
                             onCerrar={() => setAgregandoEn(null)}
                             onElegir={(i) => agregarFila(i, g)}
                             onCargarNuevo={cargarNuevo}
+                            soloConRinde={g === "PRESA"}
                           />
                         </div>
                       </td>
@@ -409,18 +429,22 @@ export default function PlanillaRecetas({
                 aria-label="Lo que no deja guardar"
                 className="space-y-1.5 rounded-xl bg-danger-bg px-3.5 py-2.5 text-[13px] text-danger-text"
               >
-                {problemas.map((p, i) => (
-                  <li key={i} className="flex items-start gap-2">
-                    <Icon name="alert" size={15} className="mt-0.5 shrink-0" />
-                    <span className="min-w-0">
-                      {textoProblema(
-                        p,
-                        nombrePlato(p.platoId),
-                        "insumoId" in p ? (insumos.get(p.insumoId)?.nombre ?? "") : undefined,
-                      )}
-                    </span>
-                  </li>
-                ))}
+                {problemas.map((p, i) => {
+                  const insumo = "insumoId" in p ? insumos.get(p.insumoId) : undefined;
+                  return (
+                    <li key={i} className="flex items-start gap-2">
+                      <Icon name="alert" size={15} className="mt-0.5 shrink-0" />
+                      <span className="min-w-0">
+                        {textoProblema(
+                          p,
+                          nombrePlato(p.platoId),
+                          "insumoId" in p ? (insumo?.nombre ?? "") : undefined,
+                          p.tipo === "numero" && p.unidad && insumo ? reglaDeCantidad(p.unidad, insumo) : undefined,
+                        )}
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
             )}
             {/* Una sola vez, no en cada fila: depende del ajuste de Configuración. */}
@@ -547,8 +571,9 @@ function EncabezadoPlato({ receta: r, falla }: { receta: RecetaPlato; falla?: st
 }
 
 /**
- * Una fila: el insumo (fijo a la izquierda) con qué es su porción, el «puro» si
- * es de lo que se puede quitar y el tacho; después, lo que lleva cada plato.
+ * Una fila: el insumo (fijo a la izquierda) con qué es su porción, la unidad
+ * en que van sus celdas, el «puro» si es de lo que se puede quitar y el tacho;
+ * después, lo que lleva cada plato.
  */
 function FilaInsumo({
   fila: f,
@@ -557,6 +582,7 @@ function FilaInsumo({
   veCostos,
   onEscribir,
   onPuro,
+  onUnidad,
   onQuitar,
 }: {
   fila: FilaPlanilla;
@@ -565,11 +591,15 @@ function FilaInsumo({
   veCostos: boolean;
   onEscribir: (platoId: number, texto: string) => void;
   onPuro: () => void;
+  /** Cambiar la unidad de la fila: convierte todas sus celdas. */
+  onUnidad: (unidad: UnidadMedidaRenglon) => void;
   onQuitar: () => void;
 }) {
   const nombre = insumo?.nombre ?? `Insumo ${f.insumoId}`;
   const queEs = insumo ? queEsLaPorcion(insumo) : null;
   const puro = f.grupo === "GUARNICION" ? puroDeFila(f) : null;
+  // Por cantidad alcanza con que siga entre los insumos; por porciones, además, con su rinde.
+  const usable = f.unidad === "PORCION" ? insumo?.vigente : insumo?.enLista;
   return (
     <tr>
       <th
@@ -579,7 +609,7 @@ function FilaInsumo({
         <div className="flex items-start gap-1">
           <div className="min-w-0 flex-1 pt-1">
             <p className="break-words text-[14px] font-semibold leading-snug text-texto">{nombre}</p>
-            {!insumo?.vigente ? (
+            {!usable ? (
               <p className="mt-0.5 text-xs text-danger-text">{SACALO}</p>
             ) : (
               queEs && <p className="mt-0.5 text-xs text-texto-3">{queEs}</p>
@@ -594,6 +624,17 @@ function FilaInsumo({
             <Icon name="trash" size={17} />
           </button>
         </div>
+        {/* La unidad de la fila, a lo ancho de la columna (al lado del tacho no entraba «en porciones»).
+            Las presas van siempre en presas. */}
+        {f.grupo !== "PRESA" && (
+          <SelectorUnidad
+            insumo={insumo ?? { nombre }}
+            unidad={f.unidad}
+            prefijo="en "
+            onCambiar={onUnidad}
+            className="mt-1.5 block w-full"
+          />
+        )}
         {puro && (
           <button
             type="button"
@@ -618,6 +659,7 @@ function FilaInsumo({
           receta={r}
           nombre={nombre}
           costoPorcion={insumo?.costoPorcion ?? null}
+          costoBase={insumo?.costoBase ?? null}
           veCostos={veCostos}
           onEscribir={(texto) => onEscribir(r.platoId, texto)}
         />
@@ -627,14 +669,16 @@ function FilaInsumo({
 }
 
 /**
- * Cuántas porciones lleva ese plato (vacío: no lo lleva). Un texto que no vale
- * pinta la celda en rojo. Con `costos.ver`, debajo, lo que cuesta eso en el plato.
+ * Cuánto lleva ese plato, en la unidad de la fila (vacío: no lo lleva). Un
+ * texto que no vale pinta la celda en rojo. Con `costos.ver`, debajo, lo que
+ * cuesta eso en el plato.
  */
 function Celda({
   fila: f,
   receta: r,
   nombre,
   costoPorcion,
+  costoBase,
   veCostos,
   onEscribir,
 }: {
@@ -642,20 +686,28 @@ function Celda({
   receta: RecetaPlato;
   nombre: string;
   costoPorcion: number | null;
+  /** Lo que cuesta la unidad base del insumo: el de una fila por cantidad. */
+  costoBase: number | null;
   veCostos: boolean;
   onEscribir: (texto: string) => void;
 }) {
   const texto = f.celdas[r.platoId] ?? "";
-  const n = porcionesValidas(texto);
+  const porPorciones = f.unidad === "PORCION";
+  // Por porciones, cuántas; por cantidad, cuánto en la unidad base del insumo.
+  const n = porPorciones ? porcionesValidas(texto) : cantidadValida(texto, f.unidad);
   const mal = texto.trim() !== "" && n == null;
-  const costo = n != null ? costoRenglon(costoPorcion, n) : null;
+  const costo = n == null ? null : porPorciones ? costoRenglon(costoPorcion, n) : costoCantidad(costoBase, n);
   return (
     <td className={`border-b border-b-borde-soft px-1.5 py-2 align-top ${mal ? "bg-danger-bg" : ""}`}>
       <div className="mx-auto flex min-w-20 flex-col items-center">
         <div className="w-[4.5rem]">
           <Input
             type="number"
-            aria-label={`${f.grupo === "PRESA" ? "Presas" : "Porciones"} de ${nombre} en ${r.nombre}`}
+            aria-label={
+              porPorciones
+                ? `${f.grupo === "PRESA" ? "Presas" : "Porciones"} de ${nombre} en ${r.nombre}`
+                : `Cuánto ${nombre} en ${r.nombre}`
+            }
             aria-invalid={mal || undefined}
             value={texto}
             onChange={(e) => onEscribir(e.target.value)}

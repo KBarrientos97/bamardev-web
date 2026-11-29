@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { costoRenglon } from "../../../lib/recetas/calculo";
+import { costoCantidad, costoRenglon } from "../../../lib/recetas/calculo";
 import type { GrupoReceta, InsumoReceta, LineaRecetaPlato, RecetaPlato } from "../../../lib/recetas/tipos";
 
 /**
@@ -215,14 +215,15 @@ describe("EditorReceta", () => {
     expect(within(cuanto()).getByText("Costo del plato").nextSibling).toHaveTextContent("Bs 12,25");
   });
 
-  it("para sumar se ofrecen los insumos listos; el que no tiene rinde, apagado", async () => {
+  it("para sumar se ofrecen los insumos que no están; el que no tiene rinde entra en su unidad exacta", async () => {
     await montar(RECETA);
 
     fireEvent.click(screen.getByRole("button", { name: "Agregar un insumo" }));
     // Ni lo que ya está en la receta ni el pollo (va en Presas).
     expect(screen.queryByRole("button", { name: "+ Arroz" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "+ Pollo para broaster" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Comino.*Falta completar/ })).toBeDisabled();
+    // Desde el 29-nov (CONTRATO-produccion-mermas §2.3) ya no va apagado: entra en gramos.
+    expect(screen.getByRole("button", { name: "+ Comino En gramos" })).toBeEnabled();
 
     fireEvent.click(screen.getByRole("button", { name: "+ Yuca" }));
     expect(within(fila("Yuca")).getByText("1 porción ≈ 167 g")).toBeInTheDocument();
@@ -562,5 +563,413 @@ describe("EditorReceta", () => {
     fireEvent.click(screen.getByRole("button", { name: "Agregar un insumo" }));
     expect(screen.getByRole("button", { name: "+ Yuca" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Cargar un insumo nuevo" })).not.toBeInTheDocument();
+  });
+});
+
+// ── Porciones o gramos (CONTRATO-produccion-mermas §2.3, 29-nov) ─────────────
+
+/** Lo que cuesta la unidad base de cada insumo (el costo de su ficha): el kilo de arroz, el litro de aceite… */
+const COSTO_BASE: Record<number, number> = { 1: 15.5, 2: 6.3, 3: 3.2, 4: 2.5, 5: 36.9, 7: 80 };
+/** Los mismos insumos con el costo de su unidad base, como los manda el backend desde el 29-nov. */
+const CON_BASE: InsumoReceta[] = INSUMOS.map((i) => ({ ...i, costoBase: COSTO_BASE[i.id] ?? null }));
+
+/** Un renglón guardado por cantidad, en la unidad base del insumo. */
+function porCantidad(insumoId: number, grupo: GrupoReceta, cantidad: number, puro = false): LineaRecetaPlato {
+  const i = CON_BASE.find((x) => x.id === insumoId)!;
+  return {
+    ...linea(insumoId, grupo, 1, puro),
+    porciones: null,
+    cantidad,
+    costoBase: i.costoBase,
+    costo: costoCantidad(i.costoBase, cantidad),
+  };
+}
+
+/** El cuarto pesado: 5 g de comino (sin rinde), 150 g de arroz y 1,2 kg de papa; lo demás, por porciones. */
+const POR_CANTIDAD: RecetaPlato = {
+  ...RECETA,
+  lineas: [
+    linea(1, "FIJO", 1),
+    porCantidad(7, "FIJO", 0.005),
+    porCantidad(2, "GUARNICION", 0.15, true),
+    porCantidad(3, "GUARNICION", 1.2, true),
+    linea(4, "GUARNICION", 1),
+    linea(5, "PRESA", 2),
+  ],
+  // 0,62 + 0,40 + 0,95 + 3,84 + 1,25 + 9,23
+  costo: 16.29,
+};
+
+const unidadDe = (nombre: string) => within(fila(nombre)).getByRole("combobox", { name: `Unidad de ${nombre}` });
+const opciones = (select: HTMLElement) => Array.from((select as HTMLSelectElement).options).map((o) => o.textContent);
+
+describe("EditorReceta · porciones o gramos", () => {
+  it("cambiar la unidad convierte lo escrito, no lo borra: 3 porciones de arroz son 250 g, y se guarda la cantidad", async () => {
+    vi.mocked(apiRecetas.insumos).mockResolvedValue(CON_BASE);
+    await montar(RECETA);
+
+    fireEvent.click(screen.getByRole("button", { name: "Más Arroz" }));
+    fireEvent.click(screen.getByRole("button", { name: "Más Arroz" }));
+    expect(screen.getByRole("textbox", { name: "Porciones de Arroz" })).toHaveValue("3");
+    // La porción del insumo y sus unidades exactas.
+    expect(opciones(unidadDe("Arroz"))).toEqual(["porciones", "gramos", "kg"]);
+    expect(opciones(unidadDe("Plátano"))).toEqual(["porciones", "unidades"]);
+    expect(opciones(unidadDe("Aceite"))).toEqual(["porciones", "ml", "litros"]);
+    // Las presas no cambian: siempre en presas.
+    expect(screen.queryByRole("combobox", { name: "Unidad de Pollo para broaster" })).not.toBeInTheDocument();
+
+    fireEvent.change(unidadDe("Arroz"), { target: { value: "CHICA" } });
+    expect(screen.getByRole("textbox", { name: "Cuánto Arroz" })).toHaveValue("250");
+    expect(within(fila("Arroz")).getByText("250 g = 3 porciones")).toBeInTheDocument();
+    // Qué es la porción se sigue diciendo: el rinde no cambió.
+    expect(within(fila("Arroz")).getByText("1 kilo rinde 12 porciones")).toBeInTheDocument();
+    // A la derecha, lo que suma (6,30 × 0,25) y lo que cuesta el kilo.
+    expect(within(fila("Arroz")).getByText("Bs 1,58")).toBeInTheDocument();
+    expect(within(fila("Arroz")).getByText("Bs 6,30 el kilo")).toBeInTheDocument();
+
+    fireEvent.change(unidadDe("Arroz"), { target: { value: "BASE" } });
+    expect(screen.getByRole("textbox", { name: "Cuánto Arroz" })).toHaveValue("0.25");
+    expect(within(fila("Arroz")).getByText("0,25 kg = 3 porciones")).toBeInTheDocument();
+
+    fireEvent.change(unidadDe("Arroz"), { target: { value: "PORCION" } });
+    expect(screen.getByRole("textbox", { name: "Porciones de Arroz" })).toHaveValue("3");
+    expect(within(fila("Arroz")).getByText("3 porciones = 250 g")).toBeInTheDocument();
+    expect(within(fila("Arroz")).getByText("Bs 0,53 cada porción")).toBeInTheDocument();
+
+    // En gramos se guarda la cantidad en la unidad base; lo demás, como siempre.
+    fireEvent.change(unidadDe("Arroz"), { target: { value: "CHICA" } });
+    expect(screen.getByRole("textbox", { name: "Cuánto Arroz" })).toHaveValue("250");
+    expect(within(resumen()).getAllByRole("row")[2]).toHaveTextContent("Arroz250 g (3 porciones)Bs 1,58");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    });
+    expect(apiRecetas.guardar).toHaveBeenCalledWith(12, {
+      conReceta: true,
+      lineas: [
+        { insumoId: 1, porciones: 1, grupo: "FIJO", puro: false },
+        { insumoId: 2, cantidad: 0.25, grupo: "GUARNICION", puro: true },
+        { insumoId: 3, porciones: 1, grupo: "GUARNICION", puro: true },
+        { insumoId: 4, porciones: 1, grupo: "GUARNICION", puro: false },
+        { insumoId: 5, porciones: 2, grupo: "PRESA", puro: false },
+      ],
+    });
+  });
+
+  it("al volver a porciones sin tocar el número vuelve lo escrito (1 porción → 83 g → 1 porción); si se tocó, se convierte", async () => {
+    await montar(RECETA);
+
+    fireEvent.change(unidadDe("Arroz"), { target: { value: "CHICA" } });
+    expect(screen.getByRole("textbox", { name: "Cuánto Arroz" })).toHaveValue("83");
+    // 83 g son 0,996 porciones: se dice con «≈».
+    expect(within(fila("Arroz")).getByText("83 g ≈ 1 porción")).toBeInTheDocument();
+    fireEvent.change(unidadDe("Arroz"), { target: { value: "PORCION" } });
+    expect(screen.getByRole("textbox", { name: "Porciones de Arroz" })).toHaveValue("1");
+    // Volver a como estaba no es un cambio.
+    expect(screen.getByText("Alcanza para 120 platos")).toBeInTheDocument();
+
+    fireEvent.change(unidadDe("Arroz"), { target: { value: "CHICA" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Cuánto Arroz" }), { target: { value: "100" } });
+    fireEvent.change(unidadDe("Arroz"), { target: { value: "PORCION" } });
+    expect(screen.getByRole("textbox", { name: "Porciones de Arroz" })).toHaveValue("1.2");
+  });
+
+  it("un insumo sin rinde entra en gramos, vacío, y cuesta lo que cuesta su kilo", async () => {
+    vi.mocked(apiRecetas.insumos).mockResolvedValue(CON_BASE);
+    await montar(RECETA);
+
+    fireEvent.click(screen.getByRole("button", { name: "Agregar un insumo" }));
+    fireEvent.click(screen.getByRole("button", { name: "+ Comino En gramos" }));
+    const campo = within(fila("Comino")).getByRole("textbox", { name: "Cuánto Comino" });
+    // Vacío de entrada, y sin tomar el foco solo.
+    expect(campo).toHaveValue("");
+    expect(campo).not.toHaveFocus();
+    expect(unidadDe("Comino")).toHaveValue("CHICA");
+    expect(opciones(unidadDe("Comino"))).toEqual(["gramos", "kg"]);
+    expect(within(fila("Comino")).getByText("Poné cuántos gramos")).toBeInTheDocument();
+    // Sin rinde no hay qué es una porción ni equivalencia.
+    expect(within(fila("Comino")).queryByText(/rinde|=|≈|Falta completar/)).not.toBeInTheDocument();
+    expect(within(fila("Comino")).getByText("Bs 80,00 el kilo")).toBeInTheDocument();
+
+    // Vacío no se guarda.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    });
+    expect(screen.getByText("Revisá la cantidad de «Comino»: tiene que ser más de 0 y en gramos enteros.")).toBeInTheDocument();
+    expect(apiRecetas.guardar).not.toHaveBeenCalled();
+
+    fireEvent.change(campo, { target: { value: "5" } });
+    expect(within(fila("Comino")).getByText("Bs 0,40")).toBeInTheDocument();
+    expect(within(fila("Comino")).queryByText("Poné cuántos gramos")).not.toBeInTheDocument();
+    // Los botones van de a 10 gramos; por debajo de 10, «menos» se apaga.
+    fireEvent.click(within(fila("Comino")).getByRole("button", { name: "Más Comino" }));
+    expect(campo).toHaveValue("15");
+    fireEvent.click(within(fila("Comino")).getByRole("button", { name: "Menos Comino" }));
+    expect(campo).toHaveValue("5");
+    expect(within(fila("Comino")).getByRole("button", { name: "Menos Comino" })).toBeDisabled();
+    // Lo de siempre suma 0,62 + 0,40; el plato, 12,43 + 0,40.
+    expect(screen.getByText("2 insumos · Bs 1,02")).toBeInTheDocument();
+    expect(within(cuanto()).getByText("Costo del plato").nextSibling).toHaveTextContent("Bs 12,83");
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    });
+    expect(apiRecetas.guardar).toHaveBeenCalledWith(12, {
+      conReceta: true,
+      lineas: [
+        { insumoId: 1, porciones: 1, grupo: "FIJO", puro: false },
+        { insumoId: 7, cantidad: 0.005, grupo: "FIJO", puro: false },
+        { insumoId: 2, porciones: 1, grupo: "GUARNICION", puro: true },
+        { insumoId: 3, porciones: 1, grupo: "GUARNICION", puro: true },
+        { insumoId: 4, porciones: 1, grupo: "GUARNICION", puro: false },
+        { insumoId: 5, porciones: 2, grupo: "PRESA", puro: false },
+      ],
+    });
+  });
+
+  it("medio gramo no vale: se dice qué vale y no se guarda", async () => {
+    vi.mocked(apiRecetas.insumos).mockResolvedValue(CON_BASE);
+    await montar(RECETA);
+
+    fireEvent.click(screen.getByRole("button", { name: "Agregar un insumo" }));
+    fireEvent.click(screen.getByRole("button", { name: "+ Comino En gramos" }));
+    fireEvent.change(within(fila("Comino")).getByRole("textbox", { name: "Cuánto Comino" }), { target: { value: "2,5" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    });
+    expect(screen.getByText("Revisá la cantidad de «Comino»: tiene que ser más de 0 y en gramos enteros.")).toBeInTheDocument();
+    expect(apiRecetas.guardar).not.toHaveBeenCalled();
+  });
+
+  it("una receta guardada por cantidad se reabre en gramos (o en kilos) y el resumen dice la equivalencia", async () => {
+    vi.mocked(apiRecetas.insumos).mockResolvedValue(CON_BASE);
+    await montar(POR_CANTIDAD);
+
+    expect(within(fila("Arroz")).getByRole("textbox", { name: "Cuánto Arroz" })).toHaveValue("150");
+    expect(unidadDe("Arroz")).toHaveValue("CHICA");
+    expect(within(fila("Arroz")).getByText("150 g = 1,8 porciones")).toBeInTheDocument();
+    expect(within(fila("Arroz")).getByText("Bs 0,95")).toBeInTheDocument();
+    expect(within(fila("Arroz")).getByText("Bs 6,30 el kilo")).toBeInTheDocument();
+    // Desde 1 kg, en kilos.
+    expect(within(fila("Papa")).getByRole("textbox", { name: "Cuánto Papa" })).toHaveValue("1.2");
+    expect(unidadDe("Papa")).toHaveValue("BASE");
+    expect(within(fila("Papa")).getByText("1,2 kg = 4,8 porciones")).toBeInTheDocument();
+    expect(within(fila("Comino")).getByRole("textbox", { name: "Cuánto Comino" })).toHaveValue("5");
+    // Sin cambios: lo que dijo el backend.
+    expect(screen.getByText("Alcanza para 120 platos")).toBeInTheDocument();
+    expect(within(cuanto()).getByText("Costo del plato").nextSibling).toHaveTextContent("Bs 16,29");
+
+    expect(within(resumen()).getAllByRole("row").map((f) => f.textContent)).toEqual([
+      "InsumoEn este platoCosto",
+      "Aceite1 porciónBs 0,62",
+      "Comino5 gBs 0,40",
+      "Arroz150 g (1,8 porciones)Bs 0,95",
+      "Papa1,2 kg (4,8 porciones)Bs 3,84",
+      "Plátano1 porciónBs 1,25",
+      "Pollo para broaster2 presasBs 9,23",
+      "Costo del platoBs 16,29",
+      "Precio de ventaBs 28,00",
+      "Te quedanBs 11,71",
+    ]);
+
+    // De gramos a kilos se manda lo mismo: no es un cambio.
+    fireEvent.change(unidadDe("Arroz"), { target: { value: "BASE" } });
+    expect(screen.getByRole("textbox", { name: "Cuánto Arroz" })).toHaveValue("0.15");
+    expect(screen.getByText("Alcanza para 120 platos")).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    });
+    expect(apiRecetas.guardar).toHaveBeenCalledWith(12, {
+      conReceta: true,
+      lineas: [
+        { insumoId: 1, porciones: 1, grupo: "FIJO", puro: false },
+        { insumoId: 7, cantidad: 0.005, grupo: "FIJO", puro: false },
+        { insumoId: 2, cantidad: 0.15, grupo: "GUARNICION", puro: true },
+        { insumoId: 3, cantidad: 1.2, grupo: "GUARNICION", puro: true },
+        { insumoId: 4, porciones: 1, grupo: "GUARNICION", puro: false },
+        { insumoId: 5, porciones: 2, grupo: "PRESA", puro: false },
+      ],
+    });
+  });
+
+  it("sin `costos.ver`, un renglón por cantidad tampoco muestra plata", async () => {
+    vi.mocked(apiRecetas.insumos).mockResolvedValue(CON_BASE.map((i) => ({ ...i, costoPorcion: null, costoBase: null })));
+    await montar({
+      ...POR_CANTIDAD,
+      lineas: POR_CANTIDAD.lineas.map((l) => ({ ...l, costoPorcion: null, costoBase: null, costo: null })),
+      costo: null,
+      costoMinimo: null,
+      costoMaximo: null,
+    });
+
+    // El rinde no es plata: la equivalencia se sigue viendo.
+    expect(within(fila("Arroz")).getByText("150 g = 1,8 porciones")).toBeInTheDocument();
+    expect(within(fila("Arroz")).queryByText(/Bs/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/sin costo|falta su primera compra/i)).not.toBeInTheDocument();
+    expect(within(resumen()).getAllByRole("row")[3]).toHaveTextContent(/^Arroz150 g \(1,8 porciones\)$/);
+    expect(within(resumen()).queryByText(/Bs/)).not.toBeInTheDocument();
+  });
+
+  it("«Volver a Elaborado» guarda los renglones por cantidad con su cantidad", async () => {
+    vi.mocked(apiRecetas.insumos).mockResolvedValue(CON_BASE);
+    await montar(POR_CANTIDAD);
+
+    fireEvent.click(screen.getByRole("button", { name: "Volver a Elaborado" }));
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole("dialog", { name: "Volver a Elaborado" })).getByRole("button", { name: "Volver a Elaborado" }));
+    });
+    const lineas = vi.mocked(apiRecetas.guardar).mock.calls[0][1].lineas;
+    expect(lineas).toHaveLength(6);
+    expect(lineas[1]).toEqual({ insumoId: 7, cantidad: 0.005, grupo: "FIJO", puro: false });
+  });
+
+  it("la guía suma un punto: «¿Porciones o gramos?»", async () => {
+    await montar(VACIA);
+
+    expect(screen.getByText("¿Porciones o gramos?")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /^Si en tu cocina se sirve «a ojo», dejalo en porciones: vos dijiste para cuánto alcanza cada insumo y el sistema hace la cuenta\. Si pesás, o es algo que no va por plato \(sal, aceite\), cambiá la unidad del renglón a gramos o mililitros\.$/,
+      ),
+    ).toBeInTheDocument();
+  });
+});
+
+// ── Preparados en la receta de un plato (CONTRATO-produccion-mermas §3.5 y §3.6) ──
+
+describe("EditorReceta · con preparados", () => {
+  /**
+   * Con «Preparaciones y producción» prendido, `GET /recetas-plato/insumos`
+   * trae los preparados marcados (`sePrepara`) y lo que lleva cada uno en su
+   * receta (`lleva`, un nivel).
+   */
+  const LLAJUA: InsumoReceta = {
+    id: 30,
+    nombre: "Llajua",
+    unidad: "Litro",
+    porcionNombre: null,
+    rindeCantidad: null,
+    rindePorciones: null,
+    configurado: false,
+    seCuenta: false,
+    partes: null,
+    costoPorcion: null,
+    costoBase: 18,
+    sePrepara: true,
+    lleva: [1, 6],
+  };
+  /** Un pollo que la cocina deja listo: sus presas van en «Presas»; su receta lleva el pollo crudo y aceite. */
+  const BROASTER: InsumoReceta = {
+    id: 31,
+    nombre: "Pollo broaster",
+    unidad: "Unidad",
+    porcionNombre: "presa",
+    rindeCantidad: 1,
+    rindePorciones: 8,
+    configurado: true,
+    seCuenta: true,
+    partes: "POLLO_8",
+    costoPorcion: 3.3,
+    costoBase: 26.4,
+    sePrepara: true,
+    lleva: [5, 1],
+  };
+  const CON_PREPARADOS: InsumoReceta[] = [...INSUMOS, LLAJUA, BROASTER];
+
+  /** Un renglón de un preparado en la receta, como lo devuelve el backend. */
+  function deUnPreparado(i: InsumoReceta, grupo: GrupoReceta, medida: { porciones: number | null; cantidad?: number | null }): LineaRecetaPlato {
+    return {
+      insumoId: i.id,
+      nombre: i.nombre,
+      grupo,
+      ...medida,
+      puro: false,
+      porcionNombre: i.porcionNombre,
+      unidad: i.unidad,
+      rindeCantidad: i.rindeCantidad,
+      rindePorciones: i.rindePorciones,
+      partes: i.partes,
+      seCuenta: i.seCuenta,
+      costoPorcion: i.costoPorcion,
+      costo: null,
+    };
+  }
+
+  it("«Agregar un insumo» marca los preparados con la pastilla «Preparado»", async () => {
+    vi.mocked(apiRecetas.insumos).mockResolvedValue(CON_PREPARADOS);
+    await montar(RECETA);
+
+    fireEvent.click(screen.getByRole("button", { name: "Agregar un insumo" }));
+    // Sin rinde, además dice en qué entra.
+    expect(screen.getByRole("button", { name: "+ Llajua Preparado En ml" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "+ Yuca" })).toBeInTheDocument();
+  });
+
+  it("un insumo que el plato lleva suelto y también dentro de un preparado del plato: se avisa, en ámbar, y se guarda igual", async () => {
+    vi.mocked(apiRecetas.insumos).mockResolvedValue(CON_PREPARADOS);
+    await montar({
+      ...RECETA,
+      lineas: [...RECETA.lineas, deUnPreparado(LLAJUA, "FIJO", { porciones: null, cantidad: 0.05 })],
+    });
+
+    expect(within(fila("Aceite")).getByRole("note")).toHaveTextContent(
+      "Aceite ya va en la receta de Llajua. Si lo dejás también acá, se descuenta dos veces.",
+    );
+    // Los demás renglones (y el preparado mismo) no dicen nada.
+    expect(within(fila("Arroz")).queryByRole("note")).not.toBeInTheDocument();
+    expect(within(fila("Llajua")).queryByRole("note")).not.toBeInTheDocument();
+
+    // No frena: se guarda la receta entera.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    });
+    expect(apiRecetas.guardar).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(apiRecetas.guardar).mock.calls[0][1].lineas).toContainEqual({
+      insumoId: 30,
+      cantidad: 0.05,
+      grupo: "FIJO",
+      puro: false,
+    });
+
+    // Sacar el preparado saca el aviso.
+    fireEvent.click(screen.getByRole("button", { name: "Sacar Llajua de la receta" }));
+    expect(within(fila("Aceite")).queryByRole("note")).not.toBeInTheDocument();
+  });
+
+  it("también con las presas: el pollo crudo en «Presas» y un preparado que ya lo lleva", async () => {
+    vi.mocked(apiRecetas.insumos).mockResolvedValue(CON_PREPARADOS);
+    // Lo fijo lleva el pollo broaster preparado (que ya usa el pollo crudo); las presas, el pollo crudo.
+    await montar({
+      ...RECETA,
+      lineas: [deUnPreparado(BROASTER, "FIJO", { porciones: null, cantidad: 0.25 }), linea(5, "PRESA", 2)],
+    });
+
+    const presas = screen.getByRole("heading", { name: "Presas" }).closest("section")!;
+    expect(within(presas).getByRole("note")).toHaveTextContent(
+      "Pollo para broaster ya va en la receta de Pollo broaster. Si lo dejás también acá, se descuenta dos veces.",
+    );
+  });
+
+  it("un preparado sin costo no «falta su primera compra» (no se compra): le falta costo a su receta", async () => {
+    vi.mocked(apiRecetas.insumos).mockResolvedValue([...INSUMOS, { ...LLAJUA, costoBase: null }, BROASTER]);
+    await montar({
+      ...RECETA,
+      lineas: [...RECETA.lineas, linea(6, "GUARNICION", 1), deUnPreparado(LLAJUA, "FIJO", { porciones: null, cantidad: 0.05 })],
+    });
+    expect(within(fila("Llajua")).getByText("Sin costo")).toBeInTheDocument();
+    expect(within(fila("Llajua")).getByText("le falta costo a su receta")).toBeInTheDocument();
+    expect(within(fila("Llajua")).queryByText("falta su primera compra")).not.toBeInTheDocument();
+    // Un insumo común sin compras, como siempre.
+    expect(within(fila("Yuca")).getByText("Sin costo")).toBeInTheDocument();
+    expect(within(fila("Yuca")).getByText("falta su primera compra")).toBeInTheDocument();
+  });
+
+  it("sin «Preparaciones y producción» no viaja `lleva`: no hay aviso", async () => {
+    vi.mocked(apiRecetas.insumos).mockResolvedValue([...INSUMOS, { ...LLAJUA, sePrepara: undefined, lleva: undefined }]);
+    await montar({
+      ...RECETA,
+      lineas: [...RECETA.lineas, deUnPreparado(LLAJUA, "FIJO", { porciones: null, cantidad: 0.05 })],
+    });
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
   });
 });

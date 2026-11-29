@@ -1,3 +1,4 @@
+import { vaPorCantidad } from "../../../lib/recetas/calculo";
 import { apiRecetas } from "../../../lib/recetas/api";
 
 /**
@@ -9,14 +10,24 @@ import { apiRecetas } from "../../../lib/recetas/api";
  *
  * Se guardan los renglones cuyos insumos siguen listos para recetas: uno dado de
  * baja haría rechazar el `PUT`, y entonces el plato no se podría cambiar de tipo.
+ * Un renglón por cantidad (29-nov) sólo pide que el insumo siga vigente; uno por
+ * porciones, además, su rinde. Cada uno viaja con su medida: `porciones` o
+ * `cantidad`, nunca las dos.
  */
 export async function apagarReceta(platoId: number): Promise<void> {
   const [receta, insumos] = await Promise.all([apiRecetas.receta(platoId), apiRecetas.insumos()]);
-  const listos = new Set(insumos.filter((i) => i.configurado).map((i) => i.id));
+  const porId = new Map(insumos.map((i) => [i.id, i]));
+  const sirve = (l: (typeof receta.lineas)[number]) => {
+    const i = porId.get(l.insumoId);
+    return !!i && (vaPorCantidad(l) || i.configurado);
+  };
   await apiRecetas.guardar(platoId, {
     conReceta: false,
-    lineas: receta.lineas
-      .filter((l) => listos.has(l.insumoId))
-      .map((l) => ({ insumoId: l.insumoId, porciones: l.porciones, grupo: l.grupo, puro: l.grupo === "GUARNICION" && l.puro })),
+    lineas: receta.lineas.filter(sirve).map((l) => ({
+      insumoId: l.insumoId,
+      ...(vaPorCantidad(l) ? { cantidad: l.cantidad! } : { porciones: l.porciones! }),
+      grupo: l.grupo,
+      puro: l.grupo === "GUARNICION" && l.puro,
+    })),
   });
 }

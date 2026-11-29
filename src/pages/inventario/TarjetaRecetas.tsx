@@ -22,7 +22,9 @@ import TarjetaPlegable from "./TarjetaPlegable";
  *
  * Con las recetas prendidas, cuatro ajustes más: desde qué % de cambio se
  * avisa del costo de un plato, de dónde sale el costo de cada insumo, si el
- * punto de venta pregunta la presa y cuánto descuenta un «puro».
+ * punto de venta pregunta la presa y cuánto descuenta un «puro». Y desde el
+ * 29-nov un quinto, «Preparaciones y producción» (apagado de fábrica): sólo si
+ * el backend lo conoce (uno anterior no lo manda y la tarjeta queda como antes).
  *
  * Mismo permiso que el resto de la pantalla (`negocio.configurar`). Cada cambio
  * se guarda al tocarlo (el % al salir del campo) y la sesión se entera en el
@@ -50,7 +52,13 @@ export default function TarjetaRecetas() {
       const nueva = await api.cambiarConfigRecetas(cambio);
       estado.setDatos(nueva);
       // La sesión se entera ahora: Insumos, Movimientos y el POS cambian sin volver a entrar.
-      fijarRecetas?.({ activas: nueva.activas, elegirPresa: nueva.elegirPresa, puroDoble: nueva.puroDoble });
+      fijarRecetas?.({
+        activas: nueva.activas,
+        elegirPresa: nueva.elegirPresa,
+        puroDoble: nueva.puroDoble,
+        // «Producción» aparece o se va del menú en el acto. Un backend anterior no lo manda.
+        ...(nueva.produccion !== undefined ? { produccion: nueva.produccion } : {}),
+      });
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo cambiar el ajuste");
       // El campo vuelve a lo guardado: no se queda un número que no se guardó.
@@ -121,19 +129,22 @@ export default function TarjetaRecetas() {
                   Avisarme cuando el costo de un plato cambie
                 </label>
                 <div className="mt-1.5 flex items-center gap-2">
-                  <Input
-                    id={idAviso}
-                    type="number"
-                    inputMode="decimal"
-                    value={aviso}
-                    onChange={(e) => setAviso(e.target.value)}
-                    onBlur={guardarAviso}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") e.currentTarget.blur();
-                    }}
-                    className="w-24 text-right"
-                  />
-                  <span className="text-sm text-texto-2">% o más</span>
+                  {/* El ancho va en la caja: la clase del campo lo estira a todo el renglón y «% o más» quedaba partido en dos. */}
+                  <div className="w-24 shrink-0">
+                    <Input
+                      id={idAviso}
+                      type="number"
+                      inputMode="decimal"
+                      value={aviso}
+                      onChange={(e) => setAviso(e.target.value)}
+                      onBlur={guardarAviso}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") e.currentTarget.blur();
+                      }}
+                      className="text-right"
+                    />
+                  </div>
+                  <span className="shrink-0 whitespace-nowrap text-sm text-texto-2">% o más</span>
                 </div>
               </div>
 
@@ -173,6 +184,16 @@ export default function TarjetaRecetas() {
                   ]}
                 />
               </div>
+
+              {/* Sólo si el backend conoce el ajuste: uno anterior no lo manda. */}
+              {datos.produccion !== undefined && (
+                <SiNo
+                  activo={datos.produccion}
+                  onCambiar={(v) => void cambiar({ produccion: v })}
+                  etiqueta="Preparaciones y producción"
+                  detalle="Para lo que dejás listo antes de vender (pollo marinado, llajua, silpancho empanizado): lo preparás con tus insumos, el sistema descuenta lo que usaste y los platos gastan lo preparado. Suma «Producción» al menú de Inventario."
+                />
+              )}
             </div>
           )}
 

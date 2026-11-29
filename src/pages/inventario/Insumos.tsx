@@ -20,7 +20,7 @@ import {
 import { api } from "../../lib/api";
 import { fmtCantidad, fmtFecha, fmtMoney } from "../../lib/format";
 import { finDeMes, hoyIso, inicioDeMes } from "../../lib/gastos";
-import { recetasActivas } from "../../lib/recetas/donde";
+import { produccionPrendida, recetasActivas } from "../../lib/recetas/donde";
 import type { InsumoSugerido } from "../../lib/recetas/sugeridos";
 import { resumenInsumo, textoPorciones } from "../../lib/recetas/unidades";
 import { DESCARTABLES_A_GASTOS, insumosSinStock } from "../../lib/rubro";
@@ -316,6 +316,7 @@ export default function Insumos() {
         insumo={editando}
         sinStock={sinStock}
         recetas={recetas}
+        produccion={produccionPrendida(negocio)}
         plantilla={plantilla}
         registraCompras={puede("movimientos")}
         categorias={categorias.datos ?? []}
@@ -650,22 +651,26 @@ function ParaLasRecetas({ insumo: i }: { insumo: Insumo }) {
     <section aria-label="Para las recetas">
       <h4 className="mb-2 text-[13px] font-bold text-texto">Para las recetas</h4>
       {!r.configurado && (
-        <p role="note" className="mb-2 rounded-lg bg-warning-bg px-3 py-2 text-[12px] text-warning-text">
-          Falta completar para cuánto te alcanza: sin eso no entra en ninguna receta.
+        <p role="note" className="mb-2 rounded-lg bg-muted px-3 py-2 text-[12px] text-texto-2">
+          Todavía no dijiste para cuánto te alcanza: en las recetas se mide por {r.cadaBase === "kilo" ? "gramos o kilos" : r.cadaBase === "litro" ? "mililitros o litros" : "unidades"}. Si lo completás, también lo podés medir por porciones.
         </p>
       )}
       <dl className="grid grid-cols-2 gap-3">
         <Dato label="Cómo lo comprás" valor={r.compra ?? "Sin decir"} />
-        <Dato label="Rinde" valor={r.rinde ?? "Falta completar"} />
+        <Dato label="Rinde" valor={r.rinde ?? "Sin decir"} />
         <Dato label="Cómo lo controlás" valor={i.seCuenta ? "Lo cuento" : "Lo estimo"} />
         <Dato
           label={i.seCuenta ? "Alcanza para" : "Debería alcanzar para"}
           valor={r.porciones != null ? textoPorciones(r.porciones, r.porcion) : "—"}
         />
-        <Dato
-          label={`Cada ${r.porcion}`}
-          valor={r.costoPorcion != null ? fmtMoney(r.costoPorcion) : r.sinCosto ? "Todavía sin costo" : "—"}
-        />
+        {r.configurado ? (
+          <Dato
+            label={`Cada ${r.porcion}`}
+            valor={r.costoPorcion != null ? fmtMoney(r.costoPorcion) : r.sinCosto ? "Todavía sin costo" : "—"}
+          />
+        ) : (
+          <Dato label={`Cada ${r.cadaBase}`} valor={r.costoBase != null ? fmtMoney(r.costoBase) : "Todavía sin costo"} />
+        )}
         {i.enRecetas != null && (
           <Dato
             label="En recetas"
@@ -707,6 +712,7 @@ function FormInsumo({
   insumo,
   sinStock,
   recetas,
+  produccion,
   plantilla,
   registraCompras,
   categorias,
@@ -720,6 +726,8 @@ function FormInsumo({
   sinStock: boolean;
   /** Recetas del plato: el formulario por bulto y rinde, sin precio (`FormInsumoReceta`). */
   recetas: boolean;
+  /** «Preparaciones y producción» prendido: la edición ofrece pasar el insumo a Producción. */
+  produccion: boolean;
   /** Con recetas, el insumo típico elegido en la «Lista sugerida» (sólo en un alta). */
   plantilla: InsumoSugerido | null;
   /** Puede abrir Movimientos (el botón «Registrar una compra» del formulario con recetas). */
@@ -741,8 +749,9 @@ function FormInsumo({
         categorias={categorias}
         unidades={unidades}
         registraCompras={registraCompras}
+        produccion={produccion}
         onClose={onClose}
-        onGuardado={onGuardado}
+        onGuardado={() => onGuardado()}
       />
     );
   }

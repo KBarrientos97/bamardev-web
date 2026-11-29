@@ -1,9 +1,17 @@
 import { fmtCantidad, fmtMoney } from "../../../lib/format";
 import { estaConfigurado, round2 } from "../../../lib/recetas/calculo";
+import {
+  MAX_CANTIDAD_RENGLON,
+  aBase,
+  cantidadEnUnidad,
+  nombreDeLaUnidad,
+  unidadInicial,
+} from "../../../lib/recetas/medida";
+import type { InsumoMedible, UnidadMedidaRenglon } from "../../../lib/recetas/medida";
 import { MAX_PORCIONES, MAX_RENGLONES } from "../../../lib/recetas/planilla";
 import type { EstadoPuro, ProblemaPlanilla } from "../../../lib/recetas/planilla";
 import type { AvisoPlato, CausaAviso, InsumoQueQueda, LineaRecetaPlato } from "../../../lib/recetas/tipos";
-import { PALABRAS_BASE, baseDeNombre, cantidadConUnidad } from "../../../lib/recetas/unidades";
+import { PALABRAS_BASE, baseDeNombre, cantidadConUnidad, unosUnas } from "../../../lib/recetas/unidades";
 import { normalizar } from "../../../lib/texto";
 import type { PartesInsumo } from "../../../types";
 
@@ -199,6 +207,107 @@ export function cuantoEsEnElPlato(porciones: number | null | undefined, i: Porci
   return `${lleva} ${redondeado ? "≈" : "="} ${cuanto}`;
 }
 
+// ── Por porciones o en una cantidad exacta (29-nov) ─────────────────────────
+
+/** «Bs 6,30 el kilo», «Bs 12,00 el litro», «Bs 2,50 la unidad»: lo que cuesta la unidad base del insumo. */
+export function textoCostoBase(costoBase: number, unidad: string | null | undefined): string {
+  return `${fmtMoney(costoBase)} ${conArticulo(nombreDeUnidad(unidad))}`;
+}
+
+/**
+ * Cuántas porciones son una cantidad exacta (en la unidad base): «3 porciones»,
+ * «1,8 porciones», con hasta 2 decimales y si para decirlo hubo que redondear.
+ * Null sin el rinde completo.
+ */
+export function porcionesDeLaCantidad(cantidadBase: number, i: PorcionDeInsumo): { texto: string; aprox: boolean } | null {
+  if (!(cantidadBase > 0) || !estaConfigurado(i)) return null;
+  const nombre = i.porcionNombre!.trim();
+  // Multiplicar antes de dividir, como en `cuantoEsEnElPlato`.
+  const r = aDecimales((cantidadBase * i.rindePorciones!) / i.rindeCantidad!, 2);
+  if (r.n > 0) return { texto: cantidadDe(r.n, nombre), aprox: r.redondeado };
+  // Una pizca que no llega a 0,01 porciones no es «0 porciones».
+  return { texto: `menos de ${cantidadDe(0.01, nombre)}`, aprox: false };
+}
+
+/**
+ * Debajo del nombre, en un renglón por cantidad: lo escrito y cuántas
+ * porciones son, «250 g = 3 porciones» o «83 g ≈ 1 porción» (el «≈» sólo si
+ * se redondeó). `numero` está en `unidad` (gramos, kg, ml…). Null sin rinde o si
+ * no dice nada nuevo («2 unidades = 2 unidades»).
+ */
+export function cuantoEnPorciones(
+  numero: number | null | undefined,
+  unidad: UnidadMedidaRenglon,
+  i: PorcionDeInsumo,
+): string | null {
+  if (numero == null || !(numero > 0) || unidad === "PORCION") return null;
+  const base = aBase(numero, unidad, i);
+  const porciones = base != null ? porcionesDeLaCantidad(base, i) : null;
+  if (!porciones) return null;
+  const escrito = cantidadEnUnidad(numero, unidad, i);
+  if (!porciones.aprox && normalizar(escrito) === normalizar(porciones.texto)) return null;
+  return `${escrito} ${porciones.aprox ? "≈" : "="} ${porciones.texto}`;
+}
+
+/**
+ * En el «Resumen del plato», un renglón por cantidad: lo escrito y, entre
+ * paréntesis, cuántas porciones son: «250 g (3 porciones)», «83 g (≈ 1
+ * porción)». Sin rinde, sólo lo escrito («250 g»).
+ */
+export function textoCantidadEnResumen(numero: number, unidad: UnidadMedidaRenglon, i: PorcionDeInsumo): string {
+  const escrito = cantidadEnUnidad(numero, unidad, i);
+  const base = unidad === "PORCION" ? null : aBase(numero, unidad, i);
+  const porciones = base != null ? porcionesDeLaCantidad(base, i) : null;
+  if (!porciones || (!porciones.aprox && normalizar(escrito) === normalizar(porciones.texto))) return escrito;
+  return `${escrito} (${porciones.aprox ? "≈ " : ""}${porciones.texto})`;
+}
+
+/** Debajo del nombre, mientras falta el número: «Poné cuántas porciones», «Poné cuántos gramos»… */
+export function textoPoneCuanto(unidad: UnidadMedidaRenglon, i: InsumoMedible): string {
+  if (unidad === "PORCION") return "Poné cuántas porciones";
+  const base = baseDeNombre(i.unidad);
+  if (unidad === "CHICA") return base === "LITRO" ? "Poné cuántos mililitros" : "Poné cuántos gramos";
+  if (base === "KILO") return "Poné cuántos kilos";
+  if (base === "LITRO") return "Poné cuántos litros";
+  if (base === "UNIDAD") return "Poné cuántas unidades";
+  return "Poné cuánto lleva";
+}
+
+/**
+ * Qué vale en una unidad exacta: «más de 0 y en gramos enteros» (1 g es lo
+ * más chico que se guarda) o «más de 0 y hasta 100.000 kg, con 3 decimales
+ * como mucho».
+ */
+export function reglaDeCantidad(unidad: "CHICA" | "BASE", i: InsumoMedible): string {
+  if (unidad === "CHICA") return `más de 0 y en ${baseDeNombre(i.unidad) === "LITRO" ? "mililitros" : "gramos"} enteros`;
+  return `más de 0 y hasta ${cantidadEnUnidad(MAX_CANTIDAD_RENGLON, "BASE", i)}, con 3 decimales como mucho`;
+}
+
+/** Lo que no deja guardar un renglón por cantidad que no vale: «Revisá la cantidad de «Sal»: tiene que ser…». */
+export function textoCantidadMal(nombre: string, unidad: "CHICA" | "BASE", i: InsumoMedible): string {
+  return `Revisá la cantidad de «${nombre}»: tiene que ser ${reglaDeCantidad(unidad, i)}.`;
+}
+
+/**
+ * La pastilla gris de un insumo sin rinde en «Agregar un insumo»: entra medido
+ * en su unidad exacta, «En gramos», «En ml», «En unidades».
+ */
+export function textoEnSuUnidad(i: InsumoMedible): string {
+  return `En ${nombreDeLaUnidad(unidadInicial({ ...i, configurado: false }), i)}`;
+}
+
+/**
+ * El aviso de un renglón que el plato lleva suelto y también dentro de un
+ * preparado que el plato lleva (CONTRATO-produccion-mermas §3.6): «Aceite ya va
+ * en la receta de Pollo broaster. Si lo dejás también acá, se descuenta dos
+ * veces.» Avisa, no frena: puede ser a propósito. Con dos o más, «en las
+ * recetas de Pollo broaster y Llajua».
+ */
+export function textoDosVeces(insumo: string, preparados: string[]): string {
+  const donde = preparados.length > 1 ? "en las recetas de" : "en la receta de";
+  return `${insumo} ya va ${donde} ${unir(preparados)}. Si lo dejás también acá, se descuenta dos veces.`;
+}
+
 /**
  * Lo que dice a la derecha el encabezado de cada parte de la receta: «3
  * insumos · Bs 2,34». La plata, sólo para quien ve costos; si ninguno de esos
@@ -227,10 +336,15 @@ export function textoFueraDeLosInsumos(nombre: string): string {
 
 // ── La planilla de recetas: varios platos juntos (28-nov) ───────────────────
 
-/** Lo que no deja guardar la planilla, con el nombre del plato (y del insumo, si es de uno). */
-export function textoProblema(p: ProblemaPlanilla, plato: string, insumo = ""): string {
+/**
+ * Lo que no deja guardar la planilla, con el nombre del plato (y del insumo, si
+ * es de uno). En una fila por cantidad, `regla` dice qué vale ahí
+ * (`reglaDeCantidad`).
+ */
+export function textoProblema(p: ProblemaPlanilla, plato: string, insumo = "", regla?: string): string {
   switch (p.tipo) {
     case "numero":
+      if (p.unidad) return `${plato}: la cantidad de ${insumo} tiene que ser ${regla ?? "más de 0"}.`;
       return `${plato}: ${p.grupo === "PRESA" ? "las presas" : "las porciones"} de ${insumo} tienen que ser más de 0 y hasta ${MAX_PORCIONES}.`;
     case "fuera":
       return `${plato}: ${textoFueraDeLosInsumos(insumo)}`;
@@ -300,7 +414,7 @@ export function textoQueQueda(i: InsumoQueQueda): string {
     const porciones = Math.floor(i.porciones + 1e-9);
     // «Quedan 12 unidades, 12 unidades» no dice nada nuevo.
     const repite = normalizar(i.porcionNombre).trim() === unidad && Math.abs(porciones - i.stock) < 1e-9;
-    if (!repite) cola = `, ${i.seCuenta ? "" : "unas "}${cantidadDe(porciones, i.porcionNombre.trim())}`;
+    if (!repite) cola = `, ${i.seCuenta ? "" : `${unosUnas(i.porcionNombre)} `}${cantidadDe(porciones, i.porcionNombre.trim())}`;
   }
   return `${i.seCuenta ? "Quedan" : "Deberían quedar"} ${cantidadDe(i.stock, unidad)}${cola}.`;
 }

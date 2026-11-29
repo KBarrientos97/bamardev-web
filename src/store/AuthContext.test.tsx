@@ -784,6 +784,54 @@ describe("recetas del plato: negocio.recetas sigue al estado de la licencia (27-
     expect(screen.getByText(esperado)).toBeInTheDocument();
   });
 
+  it.each([
+    [{ ...PRENDIDAS, produccion: true }, "produccion:true"],
+    [{ ...PRENDIDAS, produccion: false }, "produccion:false"],
+    // Un backend viejo no manda el campo: apagado.
+    [PRENDIDAS, "produccion:false"],
+    // Sin las recetas no hay preparados, aunque el ajuste haya quedado prendido.
+    [{ ...PRENDIDAS, activas: false, produccion: true }, "produccion:false"],
+  ])("«Producción» sigue a «Preparaciones y producción» (CONTRATO-produccion-mermas §3.5): %o", async (recetas, esperado) => {
+    function SondaMenu() {
+      const { puede } = useAuth();
+      return <p>produccion:{String(puede("produccion"))}</p>;
+    }
+    localStorage.setItem(USER_KEY, JSON.stringify({ ...ADMIN, permisos: ["insumos.gestionar"] }));
+    localStorage.setItem(NEGOCIO_KEY, JSON.stringify(RESTAURANTE));
+    vi.mocked(api.licencia).mockResolvedValue({ ...ESTADO, recetas });
+    await act(async () => {
+      render(
+        <AuthProvider>
+          <SondaMenu />
+        </AuthProvider>,
+      );
+    });
+    expect(screen.getByText(esperado)).toBeInTheDocument();
+  });
+
+  it.each([
+    [PRENDIDAS, "mermas:true"],
+    // No depende de la producción.
+    [{ ...PRENDIDAS, produccion: true }, "mermas:true"],
+    [{ ...PRENDIDAS, activas: false }, "mermas:false"],
+  ])("«Mermas» sigue a las recetas (CONTRATO-produccion-mermas §4.2): %o", async (recetas, esperado) => {
+    function SondaMenu() {
+      const { puede } = useAuth();
+      return <p>mermas:{String(puede("mermas"))}</p>;
+    }
+    localStorage.setItem(USER_KEY, JSON.stringify({ ...ADMIN, permisos: ["insumos.gestionar"] }));
+    localStorage.setItem(NEGOCIO_KEY, JSON.stringify(RESTAURANTE));
+    vi.mocked(api.licencia).mockResolvedValue({ ...ESTADO, recetas });
+    await act(async () => {
+      render(
+        <AuthProvider>
+          <SondaMenu />
+        </AuthProvider>,
+      );
+    });
+    expect(screen.getByText(esperado)).toBeInTheDocument();
+  });
+
   it("si el chequeo dice lo mismo, la sesión guardada no se reescribe", async () => {
     localStorage.setItem(NEGOCIO_KEY, JSON.stringify({ ...RESTAURANTE, recetas: PRENDIDAS }));
     vi.mocked(api.licencia).mockResolvedValue({ ...ESTADO, recetas: { ...PRENDIDAS } });
