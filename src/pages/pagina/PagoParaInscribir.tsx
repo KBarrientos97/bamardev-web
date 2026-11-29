@@ -52,7 +52,8 @@ type Estado = { que: "esperando" } | { que: "vencido" } | { que: "pagado"; token
 /**
  * La inscripción con pago obligatorio (28-nov): el QR, y la espera hasta que el
  * banco confirme. Recién ahí existe la inscripción. En el celular nadie puede
- * escanear su propia pantalla, así que lo primero es guardar la imagen.
+ * escanear su propia pantalla, así que lo primero es el botón para guardar la
+ * imagen. Sin instrucciones (pedido del dueño, 29-nov).
  */
 export default function PagoParaInscribir({
   sub,
@@ -183,17 +184,9 @@ export default function PagoParaInscribir({
         <Icon name="download" size={18} />
         Guardar el QR
       </a>
-      <ol className="list-decimal space-y-1 rounded-xl bg-[#F9FAFB] py-3 pl-8 pr-3.5 text-[13px] text-[#374151]">
-        <li>Guardá el QR en tu celular.</li>
-        <li>Abrí la app de tu banco y elegí pagar con QR.</li>
-        <li>Elegí la imagen de tu galería y confirmá. El monto ya está puesto.</li>
-      </ol>
       <p role="status" className="flex items-center justify-center gap-2 text-center text-sm font-semibold text-[#374151]">
         <Icon name="clock" size={16} />
         Esperando tu pago… {restante > 0 ? `vence en ${mmss(restante)}` : "venciendo"}
-      </p>
-      <p className="text-center text-[12px] text-[#6B7280]">
-        Quedás inscrito cuando el banco confirme el pago; esta pantalla lo dice sola. No cierres esta pestaña.
       </p>
       <div className="flex flex-col items-center gap-3">
         <button type="button" onClick={() => void elegirOtra()} disabled={saliendo} className="text-[13px] font-semibold underline" style={{ color }}>

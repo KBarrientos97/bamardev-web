@@ -539,16 +539,12 @@ function PagarConQr({
             </button>
           </div>
           <div className="flex flex-1 flex-col justify-center gap-4 px-5 py-4">
-            <p className="text-center text-[13px] text-[#6B7280]">Escaneá el QR con la app de tu banco. El monto ya está puesto: no lo cambies.</p>
             <img
               src={qr.imagenQr}
               alt={`QR para pagar ${bs(qr.monto)}`}
               className="mx-auto aspect-square w-[min(100%,46dvh)] rounded-xl border border-[#E5E7EB] bg-white sm:w-[min(400px,46dvh)]"
             />
             {espera}
-            <p className="text-center text-[12px] text-[#6B7280]">
-              Apenas el banco confirme el pago, esta pantalla lo dice sola y queda sumado a tu cuenta. No hace falta subir ningún comprobante.
-            </p>
           </div>
           <div className="space-y-3 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
             {descargar}
@@ -563,7 +559,6 @@ function PagarConQr({
           <p className="text-sm font-bold text-[#111827]">
             Pagá {bs(qr.monto)} · {qr.etiqueta}
           </p>
-          <p className="text-[13px] text-[#6B7280]">Escaneá el QR con la app de tu banco. El monto ya está puesto: no lo cambies.</p>
         </div>
         <img src={qr.imagenQr} alt={`QR para pagar ${bs(qr.monto)}`} className="mx-auto w-full max-w-[260px] rounded-xl border border-[#E5E7EB]" />
         <button
@@ -576,9 +571,6 @@ function PagarConQr({
         </button>
         {espera}
         {descargar}
-        <p className="text-center text-[12px] text-[#6B7280]">
-          Apenas el banco confirme el pago, esta pantalla lo dice y queda sumado a tu cuenta. No hace falta subir ningún comprobante.
-        </p>
         {otraCosa}
       </section>
     );
@@ -629,7 +621,6 @@ function PagarConQr({
           </>
         )}
       </button>
-      <p className="text-center text-[12px] text-[#6B7280]">Pagás desde la app de tu banco y se acredita solo, sin subir comprobante.</p>
     </section>
   );
 }

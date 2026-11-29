@@ -194,7 +194,9 @@ describe("InscribirmePagina: hay que pagar para inscribirse (28-nov)", () => {
     tocar("Siguiente");
     // A un estudiante conocido el carnet lo deja directo en el pago.
     await screen.findByText("Reservá tu cupo", { selector: "h1" });
-    fireEvent.click(screen.getByRole("checkbox"));
+    // Sin casilla: la privacidad se acepta al mandar, y se avisa con su enlace.
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.getByRole("link", { name: "política de privacidad" })).toBeTruthy();
   }
 
   const QR = { monto: 100, etiqueta: "Adelanto", venceEn: "2099-01-01T00:00:00.000Z", imagenQr: "data:image/png;base64,AAAA" };
