@@ -334,8 +334,8 @@ describe("InscribirmePagina: hay que pagar para inscribirse (28-nov)", () => {
     await montar("/p/horizonte/inscribirme");
     await screen.findByText("¿A qué hora venís?", { selector: "h1" });
     expect(screen.getByText(/reservás con/).textContent).toBe("3 meses · reservás con Bs 100");
-    expect(screen.getByText("Lu · Mi · Vi")).toBeTruthy();
-    expect(screen.getByText("Empieza el domingo 11 de enero")).toBeTruthy();
+    expect(screen.getByText("Lu·Mi·Vi")).toBeTruthy();
+    expect(screen.getByText("Elegí la hora:")).toBeTruthy();
     expect(screen.getByText("Mañana")).toBeTruthy();
     // Con una sola sede no se la nombra, y los módulos no están a la vista.
     expect(screen.queryByText(/Sede Central/)).toBeNull();
