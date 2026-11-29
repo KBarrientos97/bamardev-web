@@ -352,6 +352,7 @@ function Formulario({
   const grupo = curso.grupos.find((g) => g.id === grupoId) ?? null;
   // Con una sola sede no se la nombra: está en «El curso», con su dirección.
   const variasSedes = new Set(cursos.flatMap((x) => x.grupos.map((g) => g.sede.id))).size > 1;
+  const variasFechas = new Set(curso.grupos.map((g) => `${g.fechaInicio}:${g.dias.join("")}`)).size > 1;
   const adelanto = grupo?.adelantoDesde ?? null;
   const modulos = curso.modulos?.length ? curso.modulos : curso.materias;
   const planes = curso.planes ?? [];
@@ -689,7 +690,7 @@ function Formulario({
                 <InfoDelPago curso={curso} grupo={grupo} color={color} />
               </BotonInfo>
             </div>
-            {cursos.length === 1 && <h1 className="text-xl font-bold text-[#111827]">¿A qué hora venís?</h1>}
+            {cursos.length === 1 && <h1 className="text-xl font-bold text-[#111827]">{variasFechas ? "¿Cuándo empezás?" : "¿A qué hora venís?"}</h1>}
             <ElegirHorario grupos={curso.grupos} elegido={grupoId} onElegir={setGrupoId} color={color} conSede={variasSedes} />
           </div>
         )}

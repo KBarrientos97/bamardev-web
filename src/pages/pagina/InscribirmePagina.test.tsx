@@ -375,6 +375,35 @@ describe("InscribirmePagina: hay que pagar para inscribirse (28-nov)", () => {
     expect(elegido()).toContain("08:00");
   });
 
+  it("con varias fechas se elige la fecha y abajo salen sólo sus horas", async () => {
+    const c = conPago();
+    const g = (id: number, fechaInicio: string, hora: string, libres = 9) => ({ ...c.grupos[0], id, fechaInicio, horaInicio: hora, cuposLibres: libres });
+    vi.mocked(apiAcademiaPublica.cursos).mockResolvedValue([
+      {
+        ...c,
+        grupos: [g(1, "2099-01-11", "08:00"), g(2, "2099-01-11", "15:00"), g(3, "2099-02-08", "10:00"), g(4, "2099-02-08", "15:00"), g(5, "2099-03-08", "08:00", 0)],
+      },
+    ]);
+    await montar("/p/horizonte/inscribirme");
+    await screen.findByText("¿Cuándo empezás?", { selector: "h1" });
+    const horas = () => screen.getAllByRole("radio").map((r) => r.textContent?.slice(0, 5));
+    const fecha = (nombre: RegExp) => screen.getByRole("button", { name: nombre });
+    expect(horas()).toEqual(["08:00", "15:00"]);
+    expect(fecha(/11 de enero/).getAttribute("aria-pressed")).toBe("true");
+
+    // Se conserva la hora si la otra fecha la tiene.
+    fireEvent.click(screen.getByRole("radio", { name: /^15:00/ }));
+    fireEvent.click(fecha(/8 de febrero/));
+    expect(horas()).toEqual(["10:00", "15:00"]);
+    expect(elegido()).toContain("15:00");
+
+    // Una fecha llena se puede mirar, pero no deja seguir.
+    fireEvent.click(fecha(/8 de marzo.*lleno/));
+    expect(horas()).toEqual(["08:00"]);
+    tocar("Siguiente");
+    expect(screen.getByRole("alert").textContent).toContain("lleno");
+  });
+
   it("con dos sedes sí dice en cuál es cada horario", async () => {
     const c = conPago();
     vi.mocked(apiAcademiaPublica.cursos).mockResolvedValue([
@@ -382,6 +411,7 @@ describe("InscribirmePagina: hay que pagar para inscribirse (28-nov)", () => {
     ]);
     await montar("/p/horizonte/inscribirme");
     await screen.findByText("¿A qué hora venís?", { selector: "h1" });
+    // Mismo día y fecha en dos sedes: una ficha por cada una.
     expect(screen.getByText(/Sede Central/)).toBeTruthy();
     expect(screen.getByText(/Sede Norte/)).toBeTruthy();
   });
