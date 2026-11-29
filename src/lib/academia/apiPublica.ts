@@ -101,10 +101,11 @@ export const apiAcademiaPublica = {
     }),
   /**
    * Derick, 04-nov: si el carnet ya es de un estudiante, su nombre de pila
-   * (para saludarlo y no pedirle los datos otra vez); si no, null.
+   * (para saludarlo y no pedirle los datos otra vez); si no, null. Si ya está
+   * inscrito en ese horario (28-nov), `tokenInscrito` es el enlace a su cuenta.
    */
-  carnet: (subdominio: string, input: { ci: string; captcha?: string }) =>
-    pedir<{ nombre: string | null }>(`/publico/academia/${sub(subdominio)}/carnet`, {
+  carnet: (subdominio: string, input: { ci: string; grupoId?: number; captcha?: string }) =>
+    pedir<{ nombre: string | null; tokenInscrito?: string }>(`/publico/academia/${sub(subdominio)}/carnet`, {
       method: "POST",
       body: JSON.stringify(input),
     }),
