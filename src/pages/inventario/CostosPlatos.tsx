@@ -13,7 +13,17 @@ import { useSucursales } from "../../lib/useSucursales";
 import { useAuth } from "../../store/AuthContext";
 import { RUTA_REGISTRAR_COMPRA } from "./Movimientos";
 import EditorReceta from "./recetas/EditorReceta";
-import { textoAlcanza, textoCausa, textoDiferencia, textoGanancia, textoQueQueda, tituloAviso } from "./recetas/textos";
+import PlanillaRecetas from "./recetas/PlanillaRecetas";
+import type { PlatoDePlanilla } from "./recetas/PlanillaRecetas";
+import {
+  textoAlcanza,
+  textoCausa,
+  textoDiferencia,
+  textoGanancia,
+  textoQueQueda,
+  textoRecetasGuardadas,
+  tituloAviso,
+} from "./recetas/textos";
 
 /**
  * «Costos de platos» (CONTRATO-recetas-plato §3.5): cuánto cuesta hoy cada
@@ -23,7 +33,8 @@ import { textoAlcanza, textoCausa, textoDiferencia, textoGanancia, textoQueQueda
  *
  * Sólo existe con las recetas prendidas y para quien ve los costos (ver
  * `costos_platos` en `lib/permisos.ts`). Tocar un plato abre su receta, si
- * quien mira puede editar el catálogo.
+ * quien mira puede editar el catálogo; esa misma persona tiene la «Planilla de
+ * recetas» para cargar varios platos juntos (CONTRATO-planilla-recetas).
  */
 export default function CostosPlatos() {
   const navigate = useNavigate();
@@ -32,10 +43,21 @@ export default function CostosPlatos() {
   // Con la clave del local: lo de otra sucursal no se ve mientras llega lo nuevo.
   const tablero = useApi(() => apiRecetas.costos(suc.sucursalId), [suc.sucursalId], { clave: suc.sucursalId });
   const [editando, setEditando] = useState<number | null>(null);
+  /** Los platos con que se abrió la planilla (los del tablero en ese momento), o null si está cerrada. */
+  const [planilla, setPlanilla] = useState<PlatoDePlanilla[] | null>(null);
   const [aviso, setAviso] = useAviso();
   // El PUT de la receta pide `catalogo.editar`: sin él, el tablero se mira y nada más.
   const editaRecetas = tienePermiso(usuario, "catalogo.editar");
   const t = tablero.datos;
+  // La planilla, con algún plato para cargar (con receta o sin ella).
+  const paraPlanilla: PlatoDePlanilla[] = t
+    ? [
+        ...t.platos.map((p) => ({ id: p.id, nombre: p.nombre, conReceta: true })),
+        ...t.sinReceta.map((p) => ({ id: p.id, nombre: p.nombre, conReceta: false })),
+      ]
+    : [];
+  const conPlanilla = editaRecetas && paraPlanilla.length > 0;
+  const registraCompras = puede("movimientos");
 
   return (
     <div className="mx-auto max-w-6xl space-y-4 p-4 sm:p-5">
@@ -43,10 +65,20 @@ export default function CostosPlatos() {
         titulo="Costos de platos"
         subtitulo="Cuánto te cuesta hoy cada plato y cuánto te deja. Se actualiza solo con cada compra."
         accion={
-          puede("movimientos") && (
-            <Boton icono="plus" className="min-h-11" onClick={() => navigate(RUTA_REGISTRAR_COMPRA)}>
-              Registrar compra
-            </Boton>
+          (conPlanilla || registraCompras) && (
+            // Uno sobre otro en el teléfono: lado a lado no entran en 360 px sin cortarse.
+            <div className="flex flex-col gap-2 sm:flex-row">
+              {conPlanilla && (
+                <Boton variante="ghost" icono="lista" className="min-h-11" onClick={() => setPlanilla(paraPlanilla)}>
+                  Planilla de recetas
+                </Boton>
+              )}
+              {registraCompras && (
+                <Boton icono="plus" className="min-h-11" onClick={() => navigate(RUTA_REGISTRAR_COMPRA)}>
+                  Registrar compra
+                </Boton>
+              )}
+            </div>
           )
         }
       />
@@ -84,6 +116,23 @@ export default function CostosPlatos() {
             setEditando(null);
             tablero.recargar();
             setAviso(r.conReceta ? `Receta de ${r.nombre} guardada.` : `${r.nombre} volvió a Elaborado.`);
+          }}
+        />
+      )}
+
+      {planilla && (
+        <PlanillaRecetas
+          platos={planilla}
+          sucursalId={suc.sucursalId}
+          onClose={(huboGuardadas) => {
+            setPlanilla(null);
+            // Si alguno se guardó antes de una falla, el tablero ya no es el de antes.
+            if (huboGuardadas) tablero.recargar();
+          }}
+          onGuardadas={(nombres) => {
+            setPlanilla(null);
+            tablero.recargar();
+            setAviso(textoRecetasGuardadas(nombres));
           }}
         />
       )}
