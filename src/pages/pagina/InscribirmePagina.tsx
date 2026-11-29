@@ -128,9 +128,10 @@ function Marca({ on, color }: { on: boolean; color: string }) {
  * primero con lugar, y con uno que ya no se publica (o que no existe) se pasa
  * a `/inscribirme` y se avisa, para que nadie crea que quedó en el que buscaba.
  *
- * El carnet va primero: si ya es de un estudiante, lo saluda por el nombre y
- * no le pide los datos ni las fotos (la ficha que ya existe no se toca desde
- * acá, así que escribirlos era para nada).
+ * El carnet va primero: si ya es de un estudiante, pasa directo al pago con un
+ * saludo (y «No soy yo»), sin pedirle los datos ni las fotos (la ficha que ya
+ * existe no se toca desde acá, así que escribirlos era para nada). Si además ya
+ * está inscrito en ese horario, se lo lleva a sus cuotas.
  */
 export default function InscribirmePagina() {
   const { subdominio = "", grupoId } = useParams();
@@ -443,6 +444,8 @@ function Formulario({
         setConocido(r.nombre);
         setGrupoRevisado(grupoId);
         setCarnetVisto(ci);
+        // A quien ya conocemos no le queda nada que escribir: directo al pago.
+        if (r.nombre) setPaso(4);
       }
     } catch {
       setConocido(null);
@@ -799,6 +802,33 @@ function Formulario({
 
         {paso === 4 && (
           <div className="space-y-4">
+            {esConocido && (
+              <div role="status" className="flex items-center gap-3 rounded-xl border px-3.5 py-2.5" style={{ borderColor: color, background: tinte(color) }}>
+                <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white" style={{ background: color }}>
+                  <Icon name="check" size={16} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-bold text-[#111827]">Hola, {conocido}</span>
+                  <span className="block text-[13px] text-[#4B5563]">Ya tenemos tus datos.</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    // Otra persona: se borra el carnet y lo que había aceptado.
+                    setConocido(null);
+                    setCarnetVisto(null);
+                    setDatos({ ...datos, ci: "" });
+                    setPrivacidad(false);
+                    setError("");
+                    setPaso(2);
+                  }}
+                  className="min-h-10 shrink-0 text-[13px] font-semibold underline"
+                  style={{ color }}
+                >
+                  No soy yo
+                </button>
+              </div>
+            )}
             <div>
               <h1 className="text-xl font-bold text-[#111827]">{reserva ? "Reservá tu cupo" : pagaAhora ? "Pagá para inscribirte" : "¿Cómo querés pagar?"}</h1>
               <p className="text-[13px] text-[#6B7280]">

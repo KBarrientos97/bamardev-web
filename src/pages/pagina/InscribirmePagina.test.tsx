@@ -192,8 +192,7 @@ describe("InscribirmePagina: hay que pagar para inscribirse (28-nov)", () => {
     tocar("Siguiente");
     fireEvent.change(screen.getByLabelText("Carnet de identidad"), { target: { value: "1234567" } });
     tocar("Siguiente");
-    await screen.findByText(/ya tenemos tus datos/);
-    tocar("Siguiente");
+    // A un estudiante conocido el carnet lo deja directo en el pago.
     await screen.findByText("Reservá tu cupo", { selector: "h1" });
     fireEvent.click(screen.getByRole("checkbox"));
   }
@@ -274,6 +273,15 @@ describe("InscribirmePagina: hay que pagar para inscribirse (28-nov)", () => {
         ],
       },
     ],
+  });
+
+  it("el conocido pasa directo al pago, y con «No soy yo» vuelve al carnet", async () => {
+    await hastaElPago();
+    expect(screen.getByText("Hola, Ana")).toBeTruthy();
+    expect(apiAcademiaPublica.carnet).toHaveBeenCalledTimes(1);
+    tocar("No soy yo");
+    expect((screen.getByLabelText("Carnet de identidad") as HTMLInputElement).value).toBe("");
+    expect(screen.queryByText(/ya tenemos tus datos/)).toBeNull();
   });
 
   it("al poner el carnet, el ya inscrito va directo a sus cuotas", async () => {
