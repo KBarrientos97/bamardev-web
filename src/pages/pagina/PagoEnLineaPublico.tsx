@@ -418,11 +418,10 @@ function PagarConQr({
   }
 
   async function elegirOtra() {
-    try {
-      await apiAcademiaPublica.cancelarQr(sub, token);
-    } catch {
-      /* si no se pudo cerrar, el QR vence solo; el servidor cierra el viejo al pedir otro */
-    }
+    // Si no se pudo cerrar, el QR vence solo y el servidor cierra el viejo al pedir otro.
+    const r = await apiAcademiaPublica.cancelarQr(sub, token).catch(() => null);
+    // Ya estaba pagado: el QR se queda y la próxima consulta lo muestra.
+    if (r?.pagado) return;
     setQr(null);
     setGrande(false);
     setError("");

@@ -167,6 +167,9 @@ export default function InscribirmePagina() {
   // sobre todo lo demás: si la pestaña se recarga, se vuelve a él.
   const [cobro, setCobro] = useState<CobroAbierto | null>(() => leerCobro(sub));
   const [pagado, setPagado] = useState(false);
+  // Las fotos viven acá: al volver del QR («Elegir otra cosa») el formulario se
+  // arma de nuevo y se perdían sin avisar.
+  const [fotos, setFotos] = useState<FotosInscripcion>({});
   /** El backend dijo que el grupo ya no se publica o que la inscripción se apagó. */
   const [cerrada, setCerrada] = useState(false);
 
@@ -238,6 +241,8 @@ export default function InscribirmePagina() {
               cursos={cursos.filter((x) => x.grupos.length > 0)}
               cursoInicial={curso}
               grupoInicial={id}
+              fotos={fotos}
+              setFotos={setFotos}
               pedido={pedido}
               cambiado={cambiado}
               color={c.oscuro}
@@ -266,6 +271,8 @@ function Formulario({
   cursos,
   cursoInicial,
   grupoInicial,
+  fotos,
+  setFotos,
   pedido,
   cambiado,
   color,
@@ -279,6 +286,8 @@ function Formulario({
   cursos: CursoPublico[];
   cursoInicial: CursoPublico;
   grupoInicial: number;
+  fotos: FotosInscripcion;
+  setFotos: (f: FotosInscripcion) => void;
   /** El grupo que pedía la dirección, o null. */
   pedido: number | null;
   /** El grupo del enlace ya no se publica: se eligió otro por la persona. */
@@ -307,7 +316,6 @@ function Formulario({
   const [grupoId, setGrupoId] = useState<number | null>(retoma ? borrador!.grupoId : grupoInicial);
   const [datos, setDatos] = useState({ ...DATOS_VACIOS, ...borrador?.datos });
   const [tutor, setTutor] = useState({ nombre: "", telefono: "", ...borrador?.tutor });
-  const [fotos, setFotos] = useState<FotosInscripcion>({});
   const [marcadas, setMarcadas] = useState<TipoFoto[]>([]);
   const [planId, setPlanId] = useState<number | null>(retoma ? borrador!.planId : null);
   const [mensaje, setMensaje] = useState(borrador?.mensaje ?? "");
@@ -496,10 +504,11 @@ function Formulario({
         },
         pideFotos ? fotos : {},
       );
-      if (r.requierePago && r.solicitud && r.qr && grupo) {
+      const seSigue = r.solicitud ? { solicitud: r.solicitud } : r.token ? { token: r.token } : null;
+      if (r.requierePago && r.qr && seSigue && grupo) {
         // El borrador se queda: si no paga y vuelve, no escribe todo de nuevo.
         onCobrar({
-          solicitud: r.solicitud,
+          ...seSigue,
           qr: r.qr,
           nombre: esConocido ? conocido! : datos.nombres.trim().split(" ")[0],
           resumen: `${curso.nombre} · ${diasCortos(grupo.dias)} · ${grupo.horaInicio} a ${grupo.horaFin}`,
@@ -1054,13 +1063,30 @@ function Enviada({
       (d.pago.modo === "AUTOMATIZADO" && d.pago.opciones.length > 0));
   // El carnet ya estaba inscrito en este horario: no se le habla de preinscripción.
   const yaInscrito = !!d && d.pago.estado !== "PREINSCRITA";
+  // Un «¡Listo!» sobre un pago que falta o que todavía se revisa hacía creer que
+  // ya estaba inscrito (29-nov).
+  const enRevision = !yaInscrito && !!d?.pago.enRevision;
+  const faltaPagar = !!d && !yaInscrito && !enRevision && curso.pagoObligatorio === true;
+  const titulo = !estado.listo
+    ? `Un momento, ${nombre}…`
+    : yaInscrito
+    ? `Ya estás inscrito, ${nombre}`
+    : enRevision
+      ? `Estamos revisando tu pago, ${nombre}`
+      : faltaPagar
+        ? `Falta tu pago, ${nombre}`
+        : `¡Listo, ${nombre}!`;
   return (
     <div className="space-y-5 p-5">
       <div className="text-center">
-        <Palomita color={color} />
-        <h1 className="text-xl font-bold text-[#111827]">{yaInscrito ? `Ya estás inscrito, ${nombre}` : `¡Listo, ${nombre}!`}</h1>
+        {!enRevision && !faltaPagar && <Palomita color={color} />}
+        <h1 className="text-xl font-bold text-[#111827]">{titulo}</h1>
         {yaInscrito ? (
           <p className="mt-1 text-sm text-[#4B5563]">Tu lugar en este horario ya está asegurado: no hace falta inscribirte de nuevo.</p>
+        ) : enRevision ? (
+          <p className="mt-1 text-sm text-[#4B5563]">Todavía no estás inscrito: el instituto te avisa por WhatsApp cuando lo confirme.</p>
+        ) : faltaPagar ? (
+          <p className="mt-1 text-sm text-[#4B5563]">Todavía no estás inscrito: tu cupo se asegura recién cuando pagás.</p>
         ) : (
           estado.listo && (
             <>

@@ -443,6 +443,19 @@ describe("QR del banco (PLAN-QR-AUTOMATICO): el pago se acredita solo", () => {
     expect(screen.getByRole("button", { name: /Pagar con QR/ })).toBeInTheDocument();
   });
 
+  it("si al cancelar resulta que ya pagó, el QR se queda: no se paga dos veces", async () => {
+    vi.mocked(apiAcademiaPublica.estadoCuenta).mockResolvedValue(AUTOMATIZADO);
+    vi.mocked(apiAcademiaPublica.pedirQr).mockResolvedValue(QR);
+    vi.mocked(apiAcademiaPublica.cancelarQr).mockResolvedValue({ ok: true, pagado: true });
+    await montar();
+    await pedirElPrimerMes();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Elegir otra cosa para pagar" }));
+    });
+    expect(screen.getByRole("button", { name: "Elegir otra cosa para pagar" })).toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup", { name: "Qué vas a pagar" })).toBeNull();
+  });
+
   it("un rechazo al abrir el QR se muestra y no deja la pantalla trabada", async () => {
     vi.mocked(apiAcademiaPublica.estadoCuenta).mockResolvedValue(AUTOMATIZADO);
     vi.mocked(apiAcademiaPublica.pedirQr).mockRejectedValue(new ErrorPublico("No pudimos generar el QR para pagar.", 409, "QR_NO_GENERADO"));

@@ -5,9 +5,14 @@ import type { QrDelBanco } from "../../lib/academia/tipos";
 import ListaDeRestos from "./ListaDeRestos";
 import type { Resto } from "./restos";
 
-/** El QR que quedó abierto, para seguir donde estaba si la pestaña se recarga. */
+/**
+ * El QR que quedó abierto, para seguir donde estaba si la pestaña se recarga.
+ * Trae `solicitud` (la inscripción todavía no existe) o `token` (ya estaba
+ * preinscrito: es el enlace de su estado de cuenta).
+ */
 export interface CobroAbierto {
-  solicitud: string;
+  solicitud?: string;
+  token?: string;
   qr: QrDelBanco;
   /** El nombre de pila, para saludar. */
   nombre: string;
@@ -22,7 +27,7 @@ const clave = (sub: string) => `bamar:inscribirme:${sub}:qr`;
 export function leerCobro(sub: string): CobroAbierto | null {
   try {
     const c = JSON.parse(sessionStorage.getItem(clave(sub)) ?? "null") as CobroAbierto | null;
-    return c && typeof c.solicitud === "string" && c.qr ? c : null;
+    return c && typeof (c.solicitud ?? c.token) === "string" && c.qr ? c : null;
   } catch {
     return null;
   }
@@ -49,9 +54,25 @@ const bs = (n: number) => `Bs ${n.toLocaleString("es-BO", { minimumFractionDigit
 
 type Estado = { que: "esperando" } | { que: "vencido" } | { que: "pagado"; token: string | null; enRevision: boolean };
 
+/** Cómo va el cobro: null mientras haya que seguir esperando. */
+async function consultarCobro(sub: string, c: CobroAbierto): Promise<Estado | null> {
+  if (c.solicitud) {
+    const r = await apiAcademiaPublica.solicitud(sub, c.solicitud);
+    if (r.estado === "VENCIDO") return { que: "vencido" };
+    if (r.estado !== "PAGADO") return null;
+    // La plata entró; si una regla lo frenó (el grupo se llenó), lo ve la recepción.
+    const cuenta = r.token ? await apiAcademiaPublica.estadoCuenta(sub, r.token).catch(() => null) : null;
+    return { que: "pagado", token: r.token, enRevision: !!cuenta?.pago.enRevision };
+  }
+  const r = await apiAcademiaPublica.estadoQr(sub, c.token!);
+  if (r.estado === "VENCIDO" || r.estado === "SIN_PAGO") return { que: "vencido" };
+  if (r.estado === "ESPERANDO") return null;
+  return { que: "pagado", token: c.token!, enRevision: r.estado === "EN_REVISION" };
+}
+
 /**
  * La inscripción con pago obligatorio (28-nov): el QR, y la espera hasta que el
- * banco confirme. Recién ahí existe la inscripción. En el celular nadie puede
+ * banco confirme. Recién ahí queda inscrito. En el celular nadie puede
  * escanear su propia pantalla, así que lo primero es el botón para guardar la
  * imagen. Sin instrucciones (pedido del dueño, 29-nov).
  */
@@ -68,7 +89,7 @@ export default function PagoParaInscribir({
   sub: string;
   cobro: CobroAbierto;
   color: string;
-  /** La dirección del estado de cuenta de la inscripción recién creada. */
+  /** La dirección del estado de cuenta de la inscripción. */
   urlEstado: (token: string) => string;
   urlPagina: string;
   whatsapp: string | null;
@@ -84,22 +105,18 @@ export default function PagoParaInscribir({
   useEffect(() => {
     pagado.current = onPagado;
   });
+  // Mientras se cancela, una consulta en vuelo diría «venció» del QR que se está cerrando.
+  const cancelando = useRef(false);
 
   useEffect(() => {
     if (estado.que !== "esperando") return;
     let vivo = true;
     const consultar = async () => {
       try {
-        const r = await apiAcademiaPublica.solicitud(sub, cobro.solicitud);
-        if (!vivo) return;
-        if (r.estado === "VENCIDO") setEstado({ que: "vencido" });
-        else if (r.estado === "PAGADO") {
-          // La plata entró; si una regla lo frenó (el grupo se llenó), lo ve la recepción.
-          const cuenta = r.token ? await apiAcademiaPublica.estadoCuenta(sub, r.token).catch(() => null) : null;
-          if (!vivo) return;
-          pagado.current();
-          setEstado({ que: "pagado", token: r.token, enRevision: !!cuenta?.pago.enRevision });
-        }
+        const r = await consultarCobro(sub, cobro);
+        if (!vivo || !r || cancelando.current) return;
+        if (r.que === "pagado") pagado.current();
+        setEstado(r);
       } catch {
         /* sin señal un momento: la próxima consulta lo resuelve */
       }
@@ -112,13 +129,20 @@ export default function PagoParaInscribir({
       clearInterval(id);
       clearInterval(reloj);
     };
-  }, [estado.que, sub, cobro.solicitud]);
+  }, [estado.que, sub, cobro]);
 
   async function elegirOtra() {
     setSaliendo(true);
+    cancelando.current = true;
     // Si no se pudo cerrar, el QR vence solo y el servidor lo cierra al pedir otro.
-    await apiAcademiaPublica.cancelarSolicitud(sub, cobro.solicitud).catch(() => undefined);
-    onSalir();
+    const r = await (cobro.solicitud
+      ? apiAcademiaPublica.cancelarSolicitud(sub, cobro.solicitud)
+      : apiAcademiaPublica.cancelarQr(sub, cobro.token!)
+    ).catch(() => null);
+    if (!r?.pagado) return onSalir();
+    // Ya estaba pagado: se queda acá y la próxima consulta lo muestra.
+    cancelando.current = false;
+    setSaliendo(false);
   }
 
   const boton = "flex min-h-12 w-full items-center justify-center gap-2 rounded-xl text-[15px] font-bold";
@@ -131,7 +155,11 @@ export default function PagoParaInscribir({
         </span>
         <div className="space-y-1">
           <h1 className="text-xl font-bold text-[#111827]">
-            {cobro.restos && !estado.enRevision ? `¡Tu cupo está reservado, ${cobro.nombre}!` : `¡Listo, ${cobro.nombre}!`}
+            {estado.enRevision
+              ? `Estamos revisando tu pago, ${cobro.nombre}`
+              : cobro.restos
+                ? `¡Tu cupo está reservado, ${cobro.nombre}!`
+                : `¡Listo, ${cobro.nombre}!`}
           </h1>
           <p className="text-sm font-semibold text-[#111827]">
             Recibimos tu pago de {bs(cobro.qr.monto)}.{" "}
@@ -163,7 +191,7 @@ export default function PagoParaInscribir({
     return (
       <div className="space-y-4 p-5 text-center">
         <h1 className="text-xl font-bold text-[#111827]">El QR venció sin pagarse</h1>
-        <p className="text-sm text-[#4B5563]">No quedó nada registrado. Si querés inscribirte, generá uno nuevo.</p>
+        <p className="text-sm text-[#4B5563]">No se cobró nada. Para inscribirte, generá uno nuevo.</p>
         <button type="button" onClick={onSalir} className={`${boton} text-white`} style={{ background: color }}>
           Volver a intentar
         </button>
