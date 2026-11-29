@@ -74,6 +74,8 @@ interface Borrador {
   mensaje: string;
   carnetVisto: string | null;
   conocido: string | null;
+  /** El horario con el que se revisó el carnet de un estudiante. */
+  grupoRevisado?: number | null;
   pideTutor: boolean;
 }
 
@@ -321,14 +323,17 @@ function Formulario({
   // token de Turnstile se gasta en un pedido.
   const [carnetVisto, setCarnetVisto] = useState<string | null>(borrador?.carnetVisto ?? null);
   const [conocido, setConocido] = useState<string | null>(borrador?.conocido ?? null);
+  const [grupoRevisado, setGrupoRevisado] = useState<number | null>(borrador?.grupoRevisado ?? borrador?.grupoId ?? null);
+  // Ya está inscrito en el horario elegido: en vez de seguir, va a sus cuotas.
+  const [inscrito, setInscrito] = useState<{ nombre: string; token: string } | null>(null);
   // Tocó «Siguiente» faltando algo: se marca qué (y se lo lleva ahí).
   const [intento, setIntento] = useState(0);
   const [marcar, setMarcar] = useState(false);
   const formulario = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    guardarBorrador(sub, { pedido, paso, cursoId, grupoId, datos, tutor, planId, mensaje, carnetVisto, conocido, pideTutor });
-  }, [sub, pedido, paso, cursoId, grupoId, datos, tutor, planId, mensaje, carnetVisto, conocido, pideTutor]);
+    guardarBorrador(sub, { pedido, paso, cursoId, grupoId, datos, tutor, planId, mensaje, carnetVisto, conocido, grupoRevisado, pideTutor });
+  }, [sub, pedido, paso, cursoId, grupoId, datos, tutor, planId, mensaje, carnetVisto, conocido, grupoRevisado, pideTutor]);
 
   useEffect(() => setMarcar(false), [paso]);
 
@@ -366,7 +371,9 @@ function Formulario({
   const pago = pagaAhora ? (opciones.find((o) => o.clave === pagoElegido) ?? opciones[0]) : null;
   // Con la reserva en venta, la pantalla habla de reservar.
   const reserva = pagaAhora ? (opciones.find((o) => o.clave === "ADELANTO") ?? null) : null;
-  const visto = carnetVisto != null && carnetVisto === datos.ci.trim();
+  // A un estudiante se lo vuelve a revisar si cambia de horario: puede que en
+  // ese ya esté inscrito.
+  const visto = carnetVisto != null && carnetVisto === datos.ci.trim() && (conocido == null || grupoRevisado === grupoId);
   const esConocido = visto && conocido != null;
 
   /** Lo que no deja seguir en cada paso, dicho en una línea. */
@@ -422,12 +429,25 @@ function Formulario({
     setError("");
     setBuscando(true);
     try {
-      const r = await apiAcademiaPublica.carnet(sub, { ci, ...(siteKey && captchaCarnet ? { captcha: captchaCarnet } : {}) });
-      setConocido(r.nombre);
+      const r = await apiAcademiaPublica.carnet(sub, {
+        ci,
+        ...(grupoId != null ? { grupoId } : {}),
+        ...(siteKey && captchaCarnet ? { captcha: captchaCarnet } : {}),
+      });
+      if (r.nombre && r.tokenInscrito) {
+        // No se da por revisado: si vuelve, se pregunta de nuevo.
+        setInscrito({ nombre: r.nombre, token: r.tokenInscrito });
+        setConocido(null);
+        setCarnetVisto(null);
+      } else {
+        setConocido(r.nombre);
+        setGrupoRevisado(grupoId);
+        setCarnetVisto(ci);
+      }
     } catch {
       setConocido(null);
-    } finally {
       setCarnetVisto(ci);
+    } finally {
       setBuscando(false);
       if (siteKey) {
         setCaptchaCarnet(null);
@@ -545,6 +565,53 @@ function Formulario({
   }
 
   const boton = { background: color, boxShadow: "0 2px 6px rgba(15, 23, 42, 0.18)" };
+  if (inscrito && grupo) {
+    return (
+      <div className="space-y-5 p-5">
+        <div className="text-center">
+          <Palomita color={color} />
+          <h1 className="text-xl font-bold text-[#111827]">Ya estás inscrito, {inscrito.nombre}</h1>
+          <p className="mt-1 text-sm text-[#4B5563]">Tu lugar en este horario ya está asegurado. Para pagar, entrá a tus cuotas.</p>
+        </div>
+        <dl aria-label="Tu inscripción" className="divide-y divide-[#E5E7EB] rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-4 py-1 text-sm">
+          <Fila etiqueta="Curso">{curso.nombre}</Fila>
+          <Fila etiqueta="Horario">
+            {diasCortos(grupo.dias)} · {grupo.horaInicio} a {grupo.horaFin}
+          </Fila>
+          <Fila etiqueta="Empieza">
+            {fechaCorta(grupo.fechaInicio)}
+            {variasSedes ? ` · Sede ${grupo.sede.nombre}` : ""}
+          </Fila>
+        </dl>
+        <div className="flex flex-col gap-2">
+          <a href={`${urlPaginaDe(sub)}/pagar/${encodeURIComponent(inscrito.token)}`} className="rounded-xl py-3.5 text-center text-[15px] font-semibold text-white" style={boton}>
+            Ir a mis cuotas
+          </a>
+          <button
+            type="button"
+            onClick={() => {
+              setInscrito(null);
+              setPaso(1);
+            }}
+            className="rounded-xl border border-[#D1D5DB] bg-white py-3.5 text-[15px] font-semibold text-[#374151] hover:bg-[#F9FAFB]"
+          >
+            Elegir otro horario
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setInscrito(null);
+              setDatos({ ...datos, ci: "" });
+            }}
+            className="mx-auto min-h-10 text-[13px] font-semibold underline"
+            style={{ color }}
+          >
+            Usar otro carnet
+          </button>
+        </div>
+      </div>
+    );
+  }
   return (
     <div ref={formulario}>
       {/* Dónde está y cuánto falta: el título de cada paso dice el resto. */}
@@ -961,13 +1028,7 @@ function Enviada({
   return (
     <div className="space-y-5 p-5">
       <div className="text-center">
-        <span
-          aria-hidden="true"
-          className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full text-white"
-          style={{ background: color, boxShadow: `0 0 0 6px ${tinte(color)}` }}
-        >
-          <Icon name="check" size={28} />
-        </span>
+        <Palomita color={color} />
         <h1 className="text-xl font-bold text-[#111827]">{yaInscrito ? `Ya estás inscrito, ${nombre}` : `¡Listo, ${nombre}!`}</h1>
         {yaInscrito ? (
           <p className="mt-1 text-sm text-[#4B5563]">Tu lugar en este horario ya está asegurado: no hace falta inscribirte de nuevo.</p>
@@ -1053,6 +1114,19 @@ function Enviada({
         </a>
       </div>
     </div>
+  );
+}
+
+/** El círculo con el visto bueno que encabeza las pantallas finales. */
+function Palomita({ color }: { color: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full text-white"
+      style={{ background: color, boxShadow: `0 0 0 6px ${tinte(color)}` }}
+    >
+      <Icon name="check" size={28} />
+    </span>
   );
 }
 

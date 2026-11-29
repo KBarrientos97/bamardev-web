@@ -276,6 +276,38 @@ describe("InscribirmePagina: hay que pagar para inscribirse (28-nov)", () => {
     ],
   });
 
+  it("al poner el carnet, el ya inscrito va directo a sus cuotas", async () => {
+    vi.mocked(apiAcademiaPublica.carnet).mockResolvedValue({ nombre: "Ana", tokenInscrito: "tok1234567890" });
+    await montar("/p/horizonte/inscribirme");
+    await screen.findByText("¿A qué hora venís?", { selector: "h1" });
+    tocar("Siguiente");
+    fireEvent.change(screen.getByLabelText("Carnet de identidad"), { target: { value: "1234567" } });
+    tocar("Siguiente");
+    expect(await screen.findByRole("heading", { name: "Ya estás inscrito, Ana" })).toBeTruthy();
+    expect(vi.mocked(apiAcademiaPublica.carnet).mock.calls[0][1]).toMatchObject({ ci: "1234567", grupoId: 2 });
+    expect(screen.getByRole("link", { name: "Ir a mis cuotas" }).getAttribute("href")).toContain("/pagar/tok1234567890");
+    expect(screen.queryByRole("button", { name: "Siguiente" })).toBeNull();
+    expect(apiAcademiaPublica.preinscribir).not.toHaveBeenCalled();
+    // Con otro carnet se vuelve a preguntar.
+    tocar("Usar otro carnet");
+    expect((screen.getByLabelText("Carnet de identidad") as HTMLInputElement).value).toBe("");
+  });
+
+  it("si cambia de horario, al estudiante se le revisa el carnet de nuevo", async () => {
+    vi.mocked(apiAcademiaPublica.cursos).mockResolvedValue([
+      { ...conPago(), grupos: [conPago().grupos[0], { ...conPago().grupos[0], ...grupo(3, "15:00", 5) }] },
+    ]);
+    await hastaElPago();
+    tocar("Atrás");
+    tocar("Atrás");
+    fireEvent.click(screen.getByRole("radio", { name: /15:00/ }));
+    vi.mocked(apiAcademiaPublica.carnet).mockResolvedValue({ nombre: "Ana", tokenInscrito: "tok1234567890" });
+    tocar("Siguiente");
+    tocar("Siguiente");
+    expect(await screen.findByRole("link", { name: "Ir a mis cuotas" })).toBeTruthy();
+    expect(vi.mocked(apiAcademiaPublica.carnet).mock.calls.at(-1)![1]).toMatchObject({ grupoId: 3 });
+  });
+
   it("dice cómo se completa la reserva, sin hacer elegir un plan", async () => {
     vi.mocked(apiAcademiaPublica.cursos).mockResolvedValue([conDescuento()]);
     await hastaElPago();
