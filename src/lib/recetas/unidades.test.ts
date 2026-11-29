@@ -221,3 +221,16 @@ describe("la compra por bulto (Movimientos)", () => {
     expect(cuentaCompra({ cantidad: 3, contenido: 0.1, total: null }).cantidadBase).toBe(0.3);
   });
 });
+
+describe("unos / unas (29-nov)", () => {
+  it("«unos» platos y vasos; «unas» porciones, presas y unidades", async () => {
+    const { unosUnas, textoPorciones } = await import("./unidades");
+    expect(unosUnas("plato")).toBe("unos");
+    expect(unosUnas("Vasos")).toBe("unos");
+    expect(unosUnas("porción")).toBe("unas");
+    expect(unosUnas("presa")).toBe("unas");
+    expect(unosUnas(null)).toBe("unas");
+    expect(textoPorciones(107.4, "plato")).toBe("unos 107 platos");
+    expect(textoPorciones(107.4, "porción")).toBe("unas 107 porciones");
+  });
+});

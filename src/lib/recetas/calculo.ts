@@ -14,6 +14,13 @@ import type { GrupoReceta } from "./tipos";
  *  · el costo de un renglón es `round2(costoPorcion × porciones)` y el del plato
  *    es la suma de los renglones YA redondeados: así cuadra con lo que se ve;
  *  · un insumo sin costo no entra en la cuenta (cuenta 0 y se avisa aparte).
+ *
+ * Desde el 29-nov (CONTRATO-produccion-mermas §2.1) un renglón puede ir por
+ * CANTIDAD en lugar de porciones: `cantidad` en la unidad base del insumo
+ * (0,15 kg), sin necesitar su rinde. Su costo es `round2(costoBase × cantidad)`,
+ * con `costoBase` el costo de la ficha por unidad base; el «puro» doble duplica
+ * la cantidad, y alcanza para `floor(limpio(stock ÷ cantidad))` platos. Un
+ * renglón por porciones da exactamente lo mismo que antes.
  */
 
 /**
@@ -32,6 +39,34 @@ export function round2(n: number): number {
   if (!Number.isFinite(n)) return 0;
   const r = Number(`${Math.round(Number(`${Math.abs(n).toFixed(10)}e2`))}e-2`);
   return n < 0 && r !== 0 ? -r : r;
+}
+
+/**
+ * A tres decimales (lo que se guarda de una cantidad de stock), medio hacia
+ * arriba, con el mismo cuidado del binario que `round2`: 0,1665 da 0,167 (con
+ * `Math.round(n * 1000) / 1000` daba 0,166). Es `round3` del backend
+ * (`src/recetas-plato/receta.ts`): lo que dice «Vas a usar» antes de preparar
+ * tiene que ser lo que después descuenta la producción. Lo que no es un número,
+ * acá es 0 (es pantalla).
+ */
+export function round3(n: number): number {
+  if (!Number.isFinite(n)) return 0;
+  const r = Number(`${Math.round(Number(`${Math.abs(n).toFixed(9)}e3`))}e-3`);
+  return n < 0 && r !== 0 ? -r : r;
+}
+
+/**
+ * Sin el ruido del binario (0,7 ÷ 0,1 = 6,999999999999999): seis decimales
+ * alcanzan para porciones y cantidades, que se guardan con tres. Es `limpio` del
+ * backend (`src/recetas-plato/receta.ts`).
+ */
+export function limpio(n: number): number {
+  return Number.isFinite(n) ? Number(n.toFixed(6)) : n;
+}
+
+/** El renglón va por cantidad (en la unidad base del insumo) y no por porciones. */
+export function vaPorCantidad(r: { porciones?: number | null; cantidad?: number | null }): boolean {
+  return r.cantidad != null && r.porciones == null;
 }
 
 /** Lo que hace falta de un insumo para sus cuentas (los nombres son los del backend). */
@@ -79,24 +114,72 @@ export function costoRenglon(costoPorcion: number | null | undefined, porciones:
   return round2(costoPorcion * porciones);
 }
 
+/**
+ * El costo de un renglón por cantidad: `round2(costoBase × cantidad)`, con
+ * `costoBase` lo que cuesta la unidad base del insumo (el `costo` de su ficha).
+ * Null si el insumo todavía no tiene costo.
+ */
+export function costoCantidad(costoBase: number | null | undefined, cantidad: number): number | null {
+  if (costoBase == null || !(costoBase > 0)) return null;
+  return round2(costoBase * cantidad);
+}
+
+/**
+ * Lo que gasta un renglón de la unidad base de su insumo: la cantidad, o
+ * `porciones × basePorPorcion` (como siempre). Null por porciones sin rinde.
+ */
+export function baseDeRenglon(r: { porciones?: number | null; cantidad?: number | null }, i: RindeInsumo): number | null {
+  if (vaPorCantidad(r)) return r.cantidad!;
+  const porPorcion = basePorPorcion(i);
+  return porPorcion == null || r.porciones == null ? null : r.porciones * porPorcion;
+}
+
 /** Un renglón de la receta para las cuentas de plata. */
 export interface RenglonCosto {
   grupo: GrupoReceta;
-  porciones: number;
+  /** Por porciones: cuántas. Null en un renglón por cantidad. */
+  porciones: number | null;
+  /** Por cantidad: cuánto, en la unidad base del insumo. Null (o sin el campo) en uno por porciones. */
+  cantidad?: number | null;
   /** Sólo cuenta en la guarnición. */
   puro?: boolean;
   costoPorcion: number | null;
+  /** Lo que cuesta la unidad base del insumo: sólo cuenta en un renglón por cantidad. */
+  costoBase?: number | null;
 }
 
-const deRenglon = (r: Pick<RenglonCosto, "porciones" | "costoPorcion">, factor = 1) =>
-  costoRenglon(r.costoPorcion, r.porciones * factor) ?? 0;
+/** Lo que pide un renglón para saber lo que cuesta. */
+type ParaCosto = Pick<RenglonCosto, "porciones" | "cantidad" | "costoPorcion" | "costoBase">;
+
+/**
+ * Lo que cuesta un renglón, por porciones o por cantidad, con `factor` (el
+ * «puro» doble: dos porciones o el doble de la cantidad, redondeado una vez).
+ * Null si el insumo no tiene costo.
+ */
+export function costoDeRenglon(r: ParaCosto, factor = 1): number | null {
+  if (vaPorCantidad(r)) return costoCantidad(r.costoBase, r.cantidad! * factor);
+  return costoRenglon(r.costoPorcion, (r.porciones ?? 0) * factor);
+}
+
+const deRenglon = (r: ParaCosto, factor = 1) => costoDeRenglon(r, factor) ?? 0;
 
 /**
  * El costo del plato tal como sale en cada venta, con la guarnición completa:
  * la suma de los renglones YA redondeados. Lo que no tiene costo suma 0.
  */
-export function costoPlato(renglones: Pick<RenglonCosto, "porciones" | "costoPorcion">[]): number {
+export function costoPlato(renglones: ParaCosto[]): number {
   return round2(renglones.reduce((s, r) => s + deRenglon(r), 0));
+}
+
+/**
+ * Lo que cuesta un preparado por su unidad base (CONTRATO-produccion-mermas
+ * §3.2): su receta entera (la suma de los renglones ya redondeados, como un
+ * plato) dividida por lo que sale con ella, a centavos. 792 ÷ 30 = 26,40. Null
+ * sin lo que sale (todavía no tiene receta). Es `costoDePreparado` del backend.
+ */
+export function costoDePreparado(renglones: ParaCosto[], rinde: number | null | undefined): number | null {
+  if (rinde == null || !(rinde > 0)) return null;
+  return round2(costoPlato(renglones) / rinde);
 }
 
 /**
@@ -127,15 +210,30 @@ export function rangoCosto(renglones: RenglonCosto[], puroDoble: boolean): { min
   return { minimo: round2(fijo + Math.min(...variantes)), maximo: round2(fijo + Math.max(...variantes)) };
 }
 
+/**
+ * El renglón no tiene costo: por porciones, sin costo por porción; por
+ * cantidad, sin el costo de la unidad base. No entra en la cuenta del plato.
+ */
+export function renglonSinCosto(r: Pick<ParaCosto, "costoPorcion"> & Partial<ParaCosto>): boolean {
+  return vaPorCantidad(r) ? !((r.costoBase ?? 0) > 0) : r.costoPorcion == null;
+}
+
 /** Los insumos de la receta que todavía no tienen costo, sin repetir: no entran en la cuenta. */
-export function sinCosto(renglones: { nombre: string; costoPorcion: number | null }[]): string[] {
-  return [...new Set(renglones.filter((r) => r.costoPorcion == null).map((r) => r.nombre))];
+export function sinCosto(
+  renglones: ({ nombre: string; costoPorcion: number | null } & Partial<Pick<RenglonCosto, "porciones" | "cantidad" | "costoBase">>)[],
+): string[] {
+  return [...new Set(renglones.filter(renglonSinCosto).map((r) => r.nombre))];
 }
 
 /** Un renglón para saber para cuántos platos alcanza el stock. */
 export interface RenglonAlcance {
   nombre: string;
-  porciones: number;
+  /** Por porciones: cuántas. Null en un renglón por cantidad. */
+  porciones: number | null;
+  /** Por cantidad: cuánto, en la unidad base (con `stock` en la misma unidad). */
+  cantidad?: number | null;
+  /** El stock del insumo en su unidad base: lo usa un renglón por cantidad. */
+  stock?: number | null;
   seCuenta: boolean;
   /** Para cuántas porciones alcanza el stock del insumo; null sin rinde. */
   porcionesEnStock: number | null;
@@ -143,16 +241,24 @@ export interface RenglonAlcance {
 
 /**
  * Para cuántos platos alcanza lo que se cuenta: el mínimo de
- * `floor(porcionesEnStock ÷ porciones)` y el insumo que limita. Null si nada se
- * cuenta. Puede dar 0 o menos: la venta nunca se frena por un insumo y su stock
- * puede quedar en negativo.
+ * `floor(porcionesEnStock ÷ porciones)` (o `floor(limpio(stock ÷ cantidad))`
+ * en un renglón por cantidad) y el insumo que limita. Null si nada se cuenta.
+ * Puede dar 0 o menos: la venta nunca se frena por un insumo y su stock puede
+ * quedar en negativo.
  */
 export function alcanzaPlato(renglones: RenglonAlcance[]): { alcanza: number | null; limite: string | null } {
   let alcanza: number | null = null;
   let limite: string | null = null;
   for (const r of renglones) {
-    if (!r.seCuenta || r.porcionesEnStock == null || !(r.porciones > 0)) continue;
-    const n = Math.floor(r.porcionesEnStock / r.porciones);
+    if (!r.seCuenta) continue;
+    let n: number;
+    if (vaPorCantidad(r)) {
+      if (r.stock == null || !(r.cantidad! > 0)) continue;
+      n = Math.floor(limpio(r.stock / r.cantidad!));
+    } else {
+      if (r.porcionesEnStock == null || r.porciones == null || !(r.porciones > 0)) continue;
+      n = Math.floor(r.porcionesEnStock / r.porciones);
+    }
     if (alcanza == null || n < alcanza) {
       alcanza = n;
       limite = r.nombre;

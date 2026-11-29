@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { Icon } from "../../components/Icon";
-import { Badge, Boton, Campo, ErrorMsg, Input, Modal, Select } from "../../components/ui";
+import { Badge, Boton, Campo, Confirmar, ErrorMsg, Input, Modal, Select } from "../../components/ui";
 import { api } from "../../lib/api";
 import { parsearMonto } from "../../lib/dinero";
 import { fmtCantidad, fmtFecha, fmtMoney } from "../../lib/format";
@@ -65,6 +65,7 @@ export function TarjetaInsumoReceta({
   const r = resumenInsumo(i);
   const unidad = i.unidad?.abreviatura ?? i.unidad?.nombre ?? "";
   const comoLoCompra = [r.compra, r.rinde].filter(Boolean).join(" · ");
+  const costoDeCada = r.configurado ? r.costoPorcion : r.costoBase;
 
   return (
     <li>
@@ -83,9 +84,8 @@ export function TarjetaInsumoReceta({
         </p>
 
         {/* En su renglón y con salto: tres pastillas al lado del ícono no entraban en un teléfono. */}
-        {(!r.configurado || r.sinCosto || estado !== "ok" || !i.habilitado) && (
+        {(r.sinCosto || estado !== "ok" || !i.habilitado) && (
           <div className="mt-2 flex flex-wrap gap-1.5">
-            {!r.configurado && <Badge tono="amarillo">Falta completar</Badge>}
             {r.sinCosto && <Badge tono="gris">Todavía sin costo</Badge>}
             {estado === "sin" && <Badge tono="rojo">Sin stock</Badge>}
             {estado === "bajo" && <Badge tono="amarillo">Reponer</Badge>}
@@ -105,9 +105,10 @@ export function TarjetaInsumoReceta({
             {r.porciones != null && <p className="text-xs text-texto-3">{textoPorciones(r.porciones, r.porcion)}</p>}
           </div>
           <div className="min-w-0">
-            <p className="text-[11px] font-semibold uppercase text-texto-4">Cada {r.porcion}</p>
-            <p className={`text-sm font-bold ${r.costoPorcion != null ? "text-texto" : "text-texto-4"}`}>
-              {r.costoPorcion != null ? fmtMoney(r.costoPorcion) : "—"}
+            {/* Sin rinde no hay porción (ni hace falta: en las recetas va en gramos o unidades): se dice lo que cuesta su unidad. */}
+            <p className="text-[11px] font-semibold uppercase text-texto-4">Cada {r.configurado ? r.porcion : r.cadaBase}</p>
+            <p className={`text-sm font-bold ${costoDeCada != null ? "text-texto" : "text-texto-4"}`}>
+              {costoDeCada != null ? fmtMoney(costoDeCada) : "—"}
             </p>
           </div>
         </div>
@@ -176,6 +177,12 @@ export function ListaSugerida({
 
 // ── El formulario ───────────────────────────────────────────────────────────
 
+/** «En qué lo medís» de un preparado: los chips que son la unidad misma, en el orden del contrato. */
+const MEDIDAS_PREPARADO = ["Unidad", "Kilo", "Litro"] as const;
+const CHIP_DE_BASE: Record<BaseInsumo, (typeof MEDIDAS_PREPARADO)[number]> = { UNIDAD: "Unidad", KILO: "Kilo", LITRO: "Litro" };
+/** Producción: a donde va un insumo que se pasa a preparado. */
+export const RUTA_PRODUCCION = "/inventario/produccion";
+
 /**
  * Alta y edición de un insumo con las recetas prendidas: cuatro bloques (qué
  * es, cómo lo comprás, para cuánto te alcanza, cómo lo controlás) y SIN campo
@@ -183,6 +190,13 @@ export function ListaSugerida({
  *
  * Todo campo arranca vacío, salvo que el usuario haya elegido una plantilla de
  * la «Lista sugerida» (ahí llega con lo típico, y se puede cambiar).
+ *
+ * Con `preparado` (CONTRATO-produccion-mermas §3.5, 29-nov) es el formulario de
+ * un preparado, el mismo y no otro: en vez de «Cómo lo comprás», «En qué lo
+ * medís» (unidad, kilo o litro); el rinde, opcional; el costo sale de su
+ * receta; sin proveedor ni vencimiento. Guarda con `sePrepara: true` y, en la
+ * edición, ofrece volverlo a Insumos. Con `produccion` (el ajuste prendido) la
+ * edición de un insumo ofrece al revés: pasarlo a Producción.
  */
 export function FormInsumoReceta({
   insumo,
@@ -192,6 +206,8 @@ export function FormInsumoReceta({
   registraCompras,
   onClose,
   onGuardado,
+  preparado = false,
+  produccion = false,
 }: {
   insumo: Insumo | null;
   /** El de la «Lista sugerida» que se tocó (sólo en un alta). */
@@ -201,14 +217,22 @@ export function FormInsumoReceta({
   /** Puede abrir Movimientos: sin eso no se ofrece «Registrar una compra». */
   registraCompras: boolean;
   onClose: () => void;
-  onGuardado: () => void;
+  /** Se guardó: lo que devolvió el backend (el preparado recién creado abre su receta con esto). */
+  onGuardado: (guardado?: Insumo) => void;
+  /** El formulario de un preparado: lo que la cocina deja listo con sus insumos. */
+  preparado?: boolean;
+  /** «Preparaciones y producción» prendido: la edición de un insumo ofrece pasarlo a Producción. */
+  produccion?: boolean;
 }) {
   const navigate = useNavigate();
   const ids = useId();
   const esEdicion = !!insumo;
   const desdePlantilla = !insumo && !!plantilla;
   const baseOriginal = baseDeUnidad(insumo?.unidad);
-  const formaOriginal = formaCompra(insumo ? insumo.compraUnidad : plantilla?.compra);
+  // Un preparado no se compra: su chip es su unidad (la que ya tiene, en una edición).
+  const formaOriginal = preparado
+    ? formaCompra(baseOriginal ? CHIP_DE_BASE[baseOriginal] : null)
+    : formaCompra(insumo ? insumo.compraUnidad : plantilla?.compra);
 
   /**
    * Cuánto trae un chip al elegirlo: el de siempre (quintal 46, arroba 11,5) o
@@ -259,6 +283,9 @@ export function FormInsumoReceta({
   const [vencimiento, setVencimiento] = useState((insumo?.vencimiento ?? "").slice(0, 10));
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
+  /** Preguntando si se pasa a Producción (un insumo) o a Insumos (un preparado). */
+  const [pasando, setPasando] = useState(false);
+  const [moviendo, setMoviendo] = useState(false);
 
   // ── Lo que se deriva de lo elegido ──
   const forma = formaCompra(compra);
@@ -307,12 +334,13 @@ export function FormInsumoReceta({
 
     if (!nombre.trim()) return setError("Poné un nombre.");
     // Obligatoria, como siempre: sin categoría desaparece de los reportes de compras agrupados.
-    if (!categoriaId) return setError("Elegí una categoría para el insumo.");
-    if (!forma && !unidadAMano) return setError("Elegí cómo lo comprás.");
+    if (!categoriaId) return setError(preparado ? "Elegí una categoría para el preparado." : "Elegí una categoría para el insumo.");
+    if (!forma && !unidadAMano) return setError(preparado ? "Elegí en qué lo medís." : "Elegí cómo lo comprás.");
     if (!unidadFinal) return setError("Elegí una unidad de medida.");
 
     let compraContenido: number | undefined;
-    if (forma) {
+    // Un preparado no se compra: no lleva bulto (el backend lo limpia igual).
+    if (forma && !preparado) {
       if (forma.esLaBase) compraContenido = 1;
       else {
         if (contenidoNum == null || !(contenidoNum > 0))
@@ -324,28 +352,42 @@ export function FormInsumoReceta({
     if (rindePorciones.trim() !== "" && (rp == null || !(rp > 0)))
       return setError("«Sirvo» tiene que ser un número mayor a 0.");
 
-    const input: InsumoInput = {
-      nombre: nombre.trim(),
-      unidadMedidaId: unidadFinal.id,
-      categoriaId: Number(categoriaId),
-      // Escondido, como en el restaurante de siempre: viaja con el que ya tenía, y un alta nace en 0.
-      puntoReorden: insumo?.puntoReorden ?? 0,
-      proveedor: proveedor.trim(),
-      ...(vencimiento ? { vencimiento } : {}),
-      // Sin `costoCompra`: con recetas el costo entra sólo por las compras.
-      ...(forma ? { compraUnidad: forma.nombre, compraContenido } : {}),
+    const rinde: Pick<InsumoInput, "rindeCantidad" | "rindePorciones" | "porcionNombre" | "seCuenta" | "partes"> = {
       rindeCantidad: redondear3(rc),
       ...(rp != null ? { rindePorciones: redondear3(rp) } : {}),
       ...(nombrePorcion ? { porcionNombre: nombrePorcion } : {}),
       ...(seCuenta != null ? { seCuenta } : {}),
       partes: puedeSerPollo && polloEntero ? "POLLO_8" : null,
     };
+    const input: InsumoInput = preparado
+      ? {
+          // Un preparado: sin bulto, proveedor ni vencimiento (no se compra), y su
+          // costo sale de su receta. El punto de reorden, como en un insumo: un
+          // alta nace en 0 y una edición no lo toca.
+          nombre: nombre.trim(),
+          unidadMedidaId: unidadFinal.id,
+          categoriaId: Number(categoriaId),
+          ...(insumo ? {} : { puntoReorden: 0 }),
+          ...rinde,
+          sePrepara: true,
+        }
+      : {
+          nombre: nombre.trim(),
+          unidadMedidaId: unidadFinal.id,
+          categoriaId: Number(categoriaId),
+          // Escondido, como en el restaurante de siempre: viaja con el que ya tenía, y un alta nace en 0.
+          puntoReorden: insumo?.puntoReorden ?? 0,
+          proveedor: proveedor.trim(),
+          ...(vencimiento ? { vencimiento } : {}),
+          // Sin `costoCompra`: con recetas el costo entra sólo por las compras.
+          ...(forma ? { compraUnidad: forma.nombre, compraContenido } : {}),
+          ...rinde,
+        };
 
     setGuardando(true);
     try {
-      if (insumo) await api.actualizarInsumo(insumo.id, input);
-      else await api.crearInsumo(input);
-      onGuardado();
+      const guardado = insumo ? await api.actualizarInsumo(insumo.id, input) : await api.crearInsumo(input);
+      onGuardado(guardado);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo guardar");
     } finally {
@@ -353,16 +395,41 @@ export function FormInsumoReceta({
     }
   }
 
+  /**
+   * Un insumo que se pasa a Producción (lo prepara la cocina) o un preparado que
+   * vuelve a Insumos (se va a comprar hecho). Su stock y sus recetas siguen
+   * igual; cambia de dónde sale el costo. Un insumo pasado a Producción lleva a
+   * esa pantalla, que es donde ahora vive.
+   */
+  async function pasar() {
+    if (!insumo || moviendo) return;
+    setMoviendo(true);
+    setError("");
+    try {
+      const guardado = await api.actualizarInsumo(insumo.id, { sePrepara: !preparado });
+      setPasando(false);
+      if (preparado) onGuardado(guardado);
+      else navigate(RUTA_PRODUCCION);
+    } catch (err) {
+      setPasando(false);
+      setError(err instanceof Error ? err.message : "No se pudo cambiar");
+    } finally {
+      setMoviendo(false);
+    }
+  }
+
   return (
     <Modal
       abierto
-      titulo={esEdicion ? "Editar insumo" : "Nuevo insumo"}
+      titulo={preparado ? (esEdicion ? "Editar preparado" : "Nuevo preparado") : esEdicion ? "Editar insumo" : "Nuevo insumo"}
       subtitulo={
         esEdicion
           ? insumo.nombre
-          : desdePlantilla
-            ? "Con lo típico ya puesto: cambialo si lo comprás distinto"
-            : "Materia prima que se compra, no se vende"
+          : preparado
+            ? "Lo que dejás listo con tus insumos antes de vender"
+            : desdePlantilla
+              ? "Con lo típico ya puesto: cambialo si lo comprás distinto"
+              : "Materia prima que se compra, no se vende"
       }
       onClose={onClose}
       // Un formulario largo: un toque al costado no lo borra.
@@ -380,10 +447,13 @@ export function FormInsumoReceta({
       }
     >
       <div className="space-y-5">
-        <div className="flex items-start gap-2 rounded-xl bg-primary-50 px-3.5 py-2.5 text-[13px] text-primary-700">
-          <Icon name="info" size={17} className="shrink-0" />
-          <span>{DESCARTABLES_CON_RECETAS}</span>
-        </div>
+        {/* Los descartables son de lo que se compra: un preparado no lo necesita. */}
+        {!preparado && (
+          <div className="flex items-start gap-2 rounded-xl bg-primary-50 px-3.5 py-2.5 text-[13px] text-primary-700">
+            <Icon name="info" size={17} className="shrink-0" />
+            <span>{DESCARTABLES_CON_RECETAS}</span>
+          </div>
+        )}
 
         <Bloque numero={1} titulo="Qué es">
           <Campo label="Nombre">
@@ -402,14 +472,21 @@ export function FormInsumoReceta({
           </Campo>
         </Bloque>
 
-        <Bloque numero={2} titulo="Cómo lo comprás">
+        <Bloque numero={2} titulo={preparado ? "En qué lo medís" : "Cómo lo comprás"}>
           <div className="flex flex-wrap gap-2">
-            {FORMAS_COMPRA.map((f) => (
+            {/* Un preparado no se compra: se mide en la unidad misma (unidad, kilo o litro). */}
+            {(preparado ? MEDIDAS_PREPARADO.map((n) => formaCompra(n)!) : FORMAS_COMPRA).map((f) => (
               <Chip key={f.nombre} activo={f.nombre === forma?.nombre} onClick={() => elegirCompra(f)}>
                 {f.nombre}
               </Chip>
             ))}
           </div>
+          {preparado && (
+            <p className="text-[12px] text-texto-3">
+              Unidad para lo que contás (pollos, silpanchos); kilo o litro para lo que va a granel (llajua, salsa, arroz
+              cocido).
+            </p>
+          )}
 
           {forma && !forma.esLaBase && (
             <div>
@@ -521,10 +598,16 @@ export function FormInsumoReceta({
             </label>
           )}
 
-          <p className="text-[12px] text-texto-3">
-            Para lo que no va plato por plato, como el aceite o el gas: poné cuánto gastás y para cuánto te alcanza. Ej.:
-            con 20 litros sirvo 500 porciones.
-          </p>
+          {preparado ? (
+            <p className="text-[12px] text-texto-3">
+              Si no lo sabés, dejalo vacío: en las recetas lo vas a medir en gramos, litros o unidades.
+            </p>
+          ) : (
+            <p className="text-[12px] text-texto-3">
+              Para lo que no va plato por plato, como el aceite o el gas: poné cuánto gastás y para cuánto te alcanza.
+              Ej.: con 20 litros sirvo 500 porciones.
+            </p>
+          )}
         </Bloque>
 
         <Bloque numero={4} titulo="Cómo lo controlás">
@@ -544,47 +627,101 @@ export function FormInsumoReceta({
           </div>
         </Bloque>
 
-        <section aria-label="Costo" className="rounded-xl border border-borde-soft bg-muted p-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[13px] font-bold text-texto">Costo · sale de tus compras</p>
-            <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-texto-3">No se carga acá</span>
-          </div>
-          {costo != null ? (
-            <>
-              <dl className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {costoBulto != null && forma && <Cifra etiqueta={elBulto(forma)} valor={fmtMoney(costoBulto)} />}
+        {preparado ? (
+          // Un preparado no se compra: su costo sale de lo que pagás por cada insumo de su receta.
+          <section aria-label="Costo" className="rounded-xl border border-borde-soft bg-muted p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[13px] font-bold text-texto">Costo · sale de su receta</p>
+              <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-texto-3">No se carga acá</span>
+            </div>
+            {costo != null ? (
+              <dl className="mt-2.5 grid grid-cols-2 gap-2">
                 <Cifra etiqueta={`Cada ${palabras?.singular ?? insumo?.unidad?.nombre.toLowerCase() ?? "unidad"}`} valor={fmtMoney(costo)} />
                 {costoPorcion != null && <Cifra etiqueta={`Cada ${nombrePorcion || "porción"}`} valor={fmtMoney(costoPorcion)} />}
               </dl>
-              <p className="mt-2 text-[12px] text-texto-3">
-                Es lo que pagaste en tu última compra. Se actualiza solo cada vez que registrás una entrada en Movimientos.
-              </p>
-            </>
-          ) : (
-            <>
+            ) : (
               <p className="mt-1.5 text-sm font-semibold text-texto-2">Todavía sin costo</p>
-              <p className="mt-0.5 text-[12px] text-texto-3">
-                Se carga solo con tu primera compra: registrala en Movimientos como una entrada
-                {forma && !forma.esLaBase ? `, por ${forma.nombre.toLowerCase()} y con lo que pagaste` : ", con lo que pagaste"}.
-              </p>
-            </>
-          )}
-          {esEdicion && registraCompras && (
-            <Boton variante="ghost" icono="cart" className="mt-3" onClick={() => navigate(RUTA_REGISTRAR_COMPRA)}>
-              Registrar una compra
-            </Boton>
-          )}
-        </section>
+            )}
+            <p className="mt-1.5 text-[12px] text-texto-3">
+              Sale de lo que pagás por cada insumo que lleva: se calcula solo al armar su receta y con cada compra.
+            </p>
+          </section>
+        ) : (
+          <section aria-label="Costo" className="rounded-xl border border-borde-soft bg-muted p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[13px] font-bold text-texto">Costo · sale de tus compras</p>
+              <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-texto-3">No se carga acá</span>
+            </div>
+            {costo != null ? (
+              <>
+                <dl className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {costoBulto != null && forma && <Cifra etiqueta={elBulto(forma)} valor={fmtMoney(costoBulto)} />}
+                  <Cifra etiqueta={`Cada ${palabras?.singular ?? insumo?.unidad?.nombre.toLowerCase() ?? "unidad"}`} valor={fmtMoney(costo)} />
+                  {costoPorcion != null && <Cifra etiqueta={`Cada ${nombrePorcion || "porción"}`} valor={fmtMoney(costoPorcion)} />}
+                </dl>
+                <p className="mt-2 text-[12px] text-texto-3">
+                  Es lo que pagaste en tu última compra. Se actualiza solo cada vez que registrás una entrada en Movimientos.
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="mt-1.5 text-sm font-semibold text-texto-2">Todavía sin costo</p>
+                <p className="mt-0.5 text-[12px] text-texto-3">
+                  Se carga solo con tu primera compra: registrala en Movimientos como una entrada
+                  {forma && !forma.esLaBase ? `, por ${forma.nombre.toLowerCase()} y con lo que pagaste` : ", con lo que pagaste"}.
+                </p>
+              </>
+            )}
+            {esEdicion && registraCompras && (
+              <Boton variante="ghost" icono="cart" className="mt-3" onClick={() => navigate(RUTA_REGISTRAR_COMPRA)}>
+                Registrar una compra
+              </Boton>
+            )}
+          </section>
+        )}
 
-        <Campo label="Proveedor">
-          <Input value={proveedor} onChange={(e) => setProveedor(e.target.value)} />
-        </Campo>
+        {/* Un preparado no tiene proveedor ni vencimiento: no se compra. */}
+        {!preparado && (
+          <>
+            <Campo label="Proveedor">
+              <Input value={proveedor} onChange={(e) => setProveedor(e.target.value)} />
+            </Campo>
 
-        <Campo label="Vencimiento" hint="Opcional">
-          <Input type="date" value={vencimiento} onChange={(e) => setVencimiento(e.target.value)} />
-        </Campo>
+            <Campo label="Vencimiento" hint="Opcional">
+              <Input type="date" value={vencimiento} onChange={(e) => setVencimiento(e.target.value)} />
+            </Campo>
+          </>
+        )}
+
+        {/* Discretos, al pie: cambiar de lugar no es lo que se viene a hacer acá. */}
+        {esEdicion && (preparado || produccion) && (
+          <button
+            type="button"
+            onClick={() => setPasando(true)}
+            className="min-h-11 rounded-lg px-1 text-left text-[13px] font-semibold text-texto-3 underline underline-offset-2 hover:text-texto-2"
+          >
+            {preparado ? "Pasarlo a Insumos (lo voy a comprar hecho)" : "Lo preparo yo: pasarlo a Producción"}
+          </button>
+        )}
 
         <ErrorMsg>{error}</ErrorMsg>
+
+        {/* La pregunta se dibuja encima (va al <body>, como todo Modal). */}
+        {esEdicion && (preparado || produccion) && (
+          <Confirmar
+            abierto={pasando}
+            titulo={preparado ? "Pasarlo a Insumos" : "Pasarlo a Producción"}
+            texto={
+              preparado
+                ? `${insumo.nombre} deja de estar en Producción y vuelve a Insumos, para comprarlo hecho. Su stock y sus recetas siguen igual; el costo va a salir de tus compras.`
+                : `${insumo.nombre} deja de estar en Insumos y pasa a Producción. Su stock y sus recetas siguen igual; el costo va a salir de su receta.`
+            }
+            etiquetaOk={preparado ? "Pasarlo a Insumos" : "Pasarlo a Producción"}
+            procesando={moviendo}
+            onCancel={() => setPasando(false)}
+            onOk={() => void pasar()}
+          />
+        )}
       </div>
     </Modal>
   );

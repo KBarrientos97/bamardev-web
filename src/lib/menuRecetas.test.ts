@@ -73,6 +73,8 @@ describe("«Costos de platos» en el menú", () => {
       "  Insumos /inventario/insumos",
       "  Almacenes /inventario/almacenes",
       "  Movimientos /inventario/movimientos",
+      // Con las recetas también llegan las mermas con motivo (29-nov, `menuMermas.test.ts`).
+      "  Mermas /inventario/mermas",
     ]);
     expect(menu(con).filter((b) => b.bloque !== "stock")).toEqual(menu(sin).filter((b) => b.bloque !== "stock"));
     // Entra donde entraba.

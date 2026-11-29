@@ -250,6 +250,14 @@ export interface SesionRecetas {
   elegirPresa: boolean;
   /** «Pura papa» descuenta doble porción. */
   puroDoble: boolean;
+  /**
+   * «Preparaciones y producción» (CONTRATO-produccion-mermas §3.1, 29-nov),
+   * apagado de fábrica. Se lee SIEMPRE con `produccionPrendida` de
+   * `lib/recetas/donde.ts`: sin el dato (sesión o backend viejo) está apagado.
+   * La sesión sólo lo guarda prendido: apagado no se escribe (la sesión queda
+   * como antes).
+   */
+  produccion?: boolean;
 }
 
 /** Cómo se toma el costo de cada insumo para el costo de los platos. */
@@ -263,6 +271,11 @@ export interface ConfigRecetas {
   costoInsumo: CostoInsumoReceta;
   elegirPresa: boolean;
   puroDoble: boolean;
+  /**
+   * «Preparaciones y producción» (29-nov), apagado de fábrica. Un backend
+   * anterior no lo manda: ahí el ajuste no se ofrece.
+   */
+  produccion?: boolean;
   /** El rubro es RESTAURANTE: en otro el backend no deja prenderlas. */
   sePuede: boolean;
 }
@@ -879,6 +892,12 @@ export interface Insumo {
   porciones?: number | null;
   /** En cuántos platos está. */
   enRecetas?: number;
+  // ── Preparados (CONTRATO-produccion-mermas §3.2, 29-nov) ──
+  // Sólo vienen con «Preparaciones y producción» prendido.
+  /** No se compra: se prepara con sus insumos (vive en Producción, no en Insumos). */
+  sePrepara?: boolean;
+  /** Cuánto sale con UNA vez su receta, en su unidad base; null sin receta. */
+  preparaRinde?: number | null;
 }
 
 /** Plantilla de partes de un insumo: hoy sólo el pollo entero (2 alas, 2 pechos, 2 piernas y 2 contras). */
@@ -908,6 +927,12 @@ export interface InsumoInput {
   seCuenta?: boolean;
   /** `null` lo saca (ya no es un pollo entero). */
   partes?: PartesInsumo | null;
+  /**
+   * Es un preparado (29-nov): no se compra, se prepara. Sólo con
+   * «Preparaciones y producción» prendido (apagado, el backend da 400). Ausente
+   * en un insumo de siempre: el cuerpo es el de antes.
+   */
+  sePrepara?: boolean;
 }
 
 /**
@@ -1030,6 +1055,12 @@ export interface ArticuloMovimiento {
   rindePorciones?: number | null;
   porcionNombre?: string | null;
   partes?: PartesInsumo | null;
+  /**
+   * Un preparado (29-nov): sólo viene, en `true`, con «Preparaciones y
+   * producción» prendido. Una ENTRADA no lo ofrece (no se compra); en una
+   * salida, un ajuste o una transferencia va con la marca «preparado».
+   */
+  sePrepara?: boolean;
 }
 
 export interface MovimientoInput {

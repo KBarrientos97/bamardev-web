@@ -27,8 +27,19 @@ export interface LineaRecetaPlato {
   insumoId: number;
   nombre: string;
   grupo: GrupoReceta;
-  /** Cuántas porciones del insumo lleva un plato (hasta 3 decimales). */
-  porciones: number;
+  /**
+   * Cuántas porciones del insumo lleva un plato (hasta 3 decimales). Null si el
+   * renglón va por cantidad (CONTRATO-produccion-mermas §2, 29-nov).
+   */
+  porciones: number | null;
+  /**
+   * Por cantidad: cuánto lleva, en la unidad BASE del insumo (0,15 son 150 g
+   * de un insumo que va en kilos). Null si va por porciones; un backend de
+   * antes del 29-nov no lo manda (todo va por porciones).
+   */
+  cantidad?: number | null;
+  /** Lo que cuesta la unidad base del insumo (su `costo`). Null sin `costos.ver` o sin compras. */
+  costoBase?: number | null;
   /** Sólo en la guarnición: se puede pedir «puro» (pura papa). */
   puro: boolean;
   /** Cómo se llama lo que sirve el insumo, en singular: «porción», «presa»… */
@@ -47,7 +58,10 @@ export interface LineaRecetaPlato {
   seCuenta: boolean;
   /** Lo que cuesta una porción, sin redondear. Null sin `costos.ver` o sin compras. */
   costoPorcion: number | null;
-  /** `round2(costoPorcion × porciones)`. Null sin `costos.ver` o sin compras. */
+  /**
+   * `round2(costoPorcion × porciones)`, o `round2(costoBase × cantidad)` si va
+   * por cantidad. Null sin `costos.ver` o sin compras.
+   */
   costo: number | null;
 }
 
@@ -71,13 +85,19 @@ export interface RecetaPlato {
   sinCosto: string[];
 }
 
+/**
+ * Cómo se mide un renglón al guardarlo: en porciones del insumo O en cantidad
+ * (en su unidad base), nunca las dos. El campo que no se usa no viaja: el
+ * cuerpo de una receta por porciones es el mismo de siempre.
+ */
+export type MedidaRenglon = { porciones: number; cantidad?: undefined } | { cantidad: number; porciones?: undefined };
+
 /** Un renglón como se manda al guardar. */
-export interface LineaRecetaInput {
+export type LineaRecetaInput = {
   insumoId: number;
-  porciones: number;
   grupo: GrupoReceta;
   puro: boolean;
-}
+} & MedidaRenglon;
 
 /**
  * `PUT /recetas-plato/:platoId`: reemplaza la receta entera. Con `conReceta:
@@ -103,12 +123,28 @@ export interface InsumoReceta {
    */
   rindeCantidad?: number | null;
   rindePorciones?: number | null;
-  /** Tiene su rinde completo: recién entonces entra en una receta. */
+  /**
+   * Tiene su rinde completo: entra en una receta por porciones. Sin rinde entra
+   * igual, medido en su unidad exacta (gramos, ml, unidades; 29-nov).
+   */
   configurado: boolean;
   seCuenta: boolean;
   partes: PartesInsumo | null;
   /** Null sin `costos.ver`, sin compras o sin rinde. */
   costoPorcion: number | null;
+  /** Lo que cuesta su unidad base (su `costo`): el de un renglón por cantidad. Null sin `costos.ver` o sin compras. */
+  costoBase?: number | null;
+  /**
+   * Es un preparado (29-nov): «Agregar un insumo» lo marca. Sólo viaja con
+   * «Preparaciones y producción» prendido.
+   */
+  sePrepara?: boolean;
+  /**
+   * Sólo en un preparado: los ids de los insumos de SU receta (un nivel), para
+   * avisar si un plato lleva el mismo insumo suelto y dentro del preparado (se
+   * descontaría dos veces, §3.6). Apagado, no viaja.
+   */
+  lleva?: number[];
 }
 
 /** Un plato cuyo costo cambió desde la última vez que se miró. */

@@ -36,7 +36,7 @@ import {
 import { conPerfilDelEstado } from "../lib/perfilNegocio";
 import { mismaConfigPos, normalizarConfigPos, type ConfigPos } from "../lib/configPos";
 import { mismoConteo, normalizarConfigConteo } from "../lib/conteo";
-import { mismasRecetas, recetasActivas, sesionRecetas } from "../lib/recetas/donde";
+import { mismasRecetas, produccionPrendida, recetasActivas, sesionRecetas } from "../lib/recetas/donde";
 import type { Vocabulario } from "../lib/rubro";
 import type { ConfigConteo, CupoEstado, EstadoLicencia, SesionNegocio, SesionRecetas, SesionUsuario } from "../types";
 
@@ -681,6 +681,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             usaAgregados: negocio?.usaAgregados === true,
             // «Costos de platos» se ve sólo con las recetas prendidas (27-nov).
             recetas: recetasActivas(negocio),
+            // «Producción», además, con «Preparaciones y producción» (29-nov).
+            produccion: produccionPrendida(negocio),
           }
         : null,
     [usuario, negocio, dictaClases],

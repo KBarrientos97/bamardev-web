@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mismasRecetas, recetasActivas, recetasDe, sesionRecetas } from "./donde";
+import { mismasRecetas, produccionPrendida, recetasActivas, recetasDe, sesionRecetas } from "./donde";
 
 /**
  * Las recetas del plato valen sólo en el restaurante y con el ajuste prendido.
@@ -55,5 +55,33 @@ describe("sesionRecetas: lo que llega, completo para guardarlo", () => {
   it("mismasRecetas compara por contenido", () => {
     expect(mismasRecetas(sesionRecetas(PRENDIDAS), { ...PRENDIDAS })).toBe(true);
     expect(mismasRecetas(sesionRecetas(PRENDIDAS), { ...PRENDIDAS, elegirPresa: true })).toBe(false);
+  });
+});
+
+// ── Preparaciones y producción (CONTRATO-produccion-mermas §3.1, 29-nov) ─────
+
+describe("produccionPrendida: las recetas Y el ajuste de producción", () => {
+  it("sólo el restaurante con las recetas y la producción prendidas", () => {
+    expect(produccionPrendida({ tipoNegocio: "RESTAURANTE", recetas: { ...PRENDIDAS, produccion: true } })).toBe(true);
+  });
+
+  it("apagada, sin el dato (una sesión o un backend de antes) o con las recetas apagadas: no", () => {
+    expect(produccionPrendida({ tipoNegocio: "RESTAURANTE", recetas: { ...PRENDIDAS, produccion: false } })).toBe(false);
+    expect(produccionPrendida({ tipoNegocio: "RESTAURANTE", recetas: PRENDIDAS })).toBe(false);
+    expect(produccionPrendida({ tipoNegocio: "RESTAURANTE", recetas: { ...PRENDIDAS, activas: false, produccion: true } })).toBe(false);
+    expect(produccionPrendida({ tipoNegocio: "FARMACIA", recetas: { ...PRENDIDAS, produccion: true } })).toBe(false);
+    expect(produccionPrendida(null)).toBe(false);
+  });
+
+  it("la sesión la guarda sólo prendida: apagada (o sin el dato) queda como antes", () => {
+    expect(sesionRecetas({ ...PRENDIDAS, produccion: true })).toEqual({ ...PRENDIDAS, produccion: true });
+    expect(sesionRecetas({ ...PRENDIDAS, produccion: false })).toEqual(PRENDIDAS);
+    expect(sesionRecetas({ ...PRENDIDAS, produccion: false })).not.toHaveProperty("produccion");
+    expect(sesionRecetas(PRENDIDAS)).not.toHaveProperty("produccion");
+  });
+
+  it("mismasRecetas la mira: prenderla es un cambio; sin el dato es lo mismo que apagada", () => {
+    expect(mismasRecetas(sesionRecetas(PRENDIDAS), sesionRecetas({ ...PRENDIDAS, produccion: true }))).toBe(false);
+    expect(mismasRecetas({ ...PRENDIDAS, produccion: false }, sesionRecetas(PRENDIDAS))).toBe(true);
   });
 });

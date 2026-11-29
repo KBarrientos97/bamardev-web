@@ -24,6 +24,7 @@ import { useApi } from "../../lib/useApi";
 import { useSucursales } from "../../lib/useSucursales";
 import { ofreceAprobarMovimiento } from "../../lib/permisos";
 import { recetasActivas } from "../../lib/recetas/donde";
+import { articulosDelMovimiento } from "../../lib/recetas/produccion";
 import {
   PALABRAS_BASE,
   baseDeNombre,
@@ -1016,7 +1017,8 @@ function FormLineaMovimiento({
             </div>
           ) : (
             <ElegirArticulo
-              articulos={articulos}
+              // En una entrada no se ofrecen los preparados: no se compran, se preparan (29-nov).
+              articulos={articulosDelMovimiento(articulos, m.tipo)}
               autoFocus
               onElegir={(a) => {
                 setProductoId(String(a.id));
@@ -1273,7 +1275,10 @@ function FormMovimientoCuerpo({
     setLineas([]);
   }, [almacenId]);
 
-  const disponibles = (articulos.datos ?? []).filter(
+  // En una entrada no se ofrecen los preparados (29-nov): no se compran, se
+  // preparan en Producción. `sePrepara` sólo viene con «Preparaciones y
+  // producción» prendido: apagado, la lista es la de siempre.
+  const disponibles = articulosDelMovimiento(articulos.datos ?? [], tipo).filter(
     (a) => !lineas.some((l) => l.articuloId === a.id),
   );
 

@@ -51,6 +51,7 @@ vi.mock("../../lib/api", () => ({
 
 import { api } from "../../lib/api";
 import Insumos from "./Insumos";
+import { FormInsumoReceta } from "./InsumosReceta";
 
 function insumo(id: number, nombre: string, extra: Partial<Insumo> = {}): Insumo {
   return {
@@ -612,10 +613,11 @@ describe("Restaurante con las recetas del plato prendidas (27-nov)", { timeout: 
     expect(within(pollo).getByText(fmtMoney(4.6125))).toBeInTheDocument();
   });
 
-  it("el que no tiene rinde dice «Falta completar», el que nunca se compró «Todavía sin costo», y el stock vuelve", async () => {
+  it("el que no tiene rinde ya no dice «Falta completar» (en las recetas va en gramos): dice lo que cuesta su unidad; el que nunca se compró, «Todavía sin costo», y el stock vuelve", async () => {
     montar();
     const yuca = await tarjeta("Yuca");
-    expect(within(yuca).getByText("Falta completar")).toBeInTheDocument();
+    expect(within(yuca).queryByText("Falta completar")).not.toBeInTheDocument();
+    expect(within(yuca).getByText("Cada kilo")).toBeInTheDocument();
     expect(within(yuca).getByText("Todavía sin costo")).toBeInTheDocument();
     expect(within(yuca).getByText("Sin stock")).toBeInTheDocument();
   });
@@ -878,7 +880,9 @@ describe("Restaurante con las recetas del plato prendidas (27-nov)", { timeout: 
     montar();
     await tarjeta("Yuca");
     const detalle = await abrirDetalle("Yuca");
-    expect(within(detalle).getByText(/Falta completar para cuánto te alcanza/)).toBeInTheDocument();
+    // Sin rinde ya entra en las recetas (por gramos o kilos): se dice, no se reclama.
+    expect(within(detalle).getByText(/Todavía no dijiste para cuánto te alcanza: en las recetas se mide por gramos o kilos/)).toBeInTheDocument();
+    expect(within(detalle).queryByText(/Falta completar/)).not.toBeInTheDocument();
     fireEvent.click(within(detalle).getByRole("button", { name: "Editar" }));
     const form = screen.getByRole("dialog", { name: "Editar insumo" });
     for (const b of within(comoLoCompra(form)).getAllByRole("button")) expect(b).toHaveAttribute("aria-pressed", "false");
@@ -914,5 +918,161 @@ describe("Restaurante con las recetas del plato prendidas (27-nov)", { timeout: 
     expect(screen.queryByText("Stock")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Nuevo" }));
     expect(within(screen.getByRole("dialog", { name: "Nuevo insumo" })).getByRole("textbox", { name: "Costo de compra" })).toBeInTheDocument();
+  });
+
+  // ── Preparaciones y producción (CONTRATO-produccion-mermas §3.5, 29-nov) ───
+
+  it("sin «Preparaciones y producción», la edición de un insumo no ofrece pasarlo a Producción", async () => {
+    montar();
+    await tarjeta("Arroz");
+    fireEvent.click(within(await abrirDetalle("Arroz")).getByRole("button", { name: "Editar" }));
+    const form = screen.getByRole("dialog", { name: "Editar insumo" });
+    expect(within(form).queryByRole("button", { name: /pasarlo a Producción/ })).not.toBeInTheDocument();
+  });
+
+  it("con el ajuste prendido, «Lo preparo yo» pasa el insumo a Producción (con confirmación) y lleva ahí", async () => {
+    sesion.recetas = { activas: true, elegirPresa: false, puroDoble: true, produccion: true };
+    render(
+      <MemoryRouter initialEntries={["/inventario/insumos"]}>
+        <Routes>
+          <Route path="/inventario/insumos" element={<Insumos />} />
+          <Route path="/inventario/produccion" element={<Ubicacion />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await tarjeta("Arroz");
+    fireEvent.click(within(await abrirDetalle("Arroz")).getByRole("button", { name: "Editar" }));
+    const form = screen.getByRole("dialog", { name: "Editar insumo" });
+    fireEvent.click(within(form).getByRole("button", { name: "Lo preparo yo: pasarlo a Producción" }));
+    const pregunta = screen.getByRole("dialog", { name: "Pasarlo a Producción" });
+    expect(
+      within(pregunta).getByText(
+        "Arroz deja de estar en Insumos y pasa a Producción. Su stock y sus recetas siguen igual; el costo va a salir de su receta.",
+      ),
+    ).toBeInTheDocument();
+    expect(api.actualizarInsumo).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(within(pregunta).getByRole("button", { name: "Pasarlo a Producción" }));
+    });
+    expect(api.actualizarInsumo).toHaveBeenCalledWith(10, { sePrepara: true });
+    expect(await screen.findByText("ahora en /inventario/produccion")).toBeInTheDocument();
+  });
+});
+
+describe("el formulario en «modo preparado» (CONTRATO-produccion-mermas §3.5)", () => {
+  const KG: UnidadMedida = { id: 1, nombre: "Kilogramo", abreviatura: "kg", activo: true };
+  const LITRO: UnidadMedida = { id: 2, nombre: "Litro", abreviatura: "l", activo: true };
+  const UNIDAD: UnidadMedida = { id: 3, nombre: "Unidad", abreviatura: "und", activo: true };
+
+  function montarForm(insumoEditado: Insumo | null) {
+    const onGuardado = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <MemoryRouter>
+        <FormInsumoReceta
+          preparado
+          insumo={insumoEditado}
+          plantilla={null}
+          categorias={[{ id: 1, nombre: "Cocina" } as never]}
+          unidades={[KG, LITRO, UNIDAD]}
+          registraCompras
+          onClose={onClose}
+          onGuardado={onGuardado}
+        />
+      </MemoryRouter>,
+    );
+    return { onGuardado, onClose };
+  }
+
+  it("el alta: «En qué lo medís» en vez de cómo se compra, el rinde opcional, sin proveedor ni vencimiento, y guarda con `sePrepara`", async () => {
+    const creado = insumo(40, "Silpancho empanizado", { sePrepara: true });
+    vi.mocked(api.crearInsumo).mockResolvedValueOnce(creado);
+    const { onGuardado } = montarForm(null);
+    const form = screen.getByRole("dialog", { name: "Nuevo preparado" });
+    expect(within(form).getByText("Lo que dejás listo con tus insumos antes de vender")).toBeInTheDocument();
+    // Nada de lo que es de comprar.
+    expect(within(form).queryByText(DESCARTABLES_CON_RECETAS)).not.toBeInTheDocument();
+    expect(within(form).queryByRole("group", { name: "Cómo lo comprás" })).not.toBeInTheDocument();
+    expect(within(form).queryByRole("textbox", { name: "Proveedor" })).not.toBeInTheDocument();
+    expect(within(form).queryByText("Vencimiento")).not.toBeInTheDocument();
+
+    const medis = within(form).getByRole("group", { name: "En qué lo medís" });
+    expect(within(medis).getAllByRole("button").map((b) => b.textContent)).toEqual(["Unidad", "Kilo", "Litro"]);
+    for (const b of within(medis).getAllByRole("button")) expect(b).toHaveAttribute("aria-pressed", "false");
+    expect(
+      within(form).getByText(
+        "Unidad para lo que contás (pollos, silpanchos); kilo o litro para lo que va a granel (llajua, salsa, arroz cocido).",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(form).getByText("Si no lo sabés, dejalo vacío: en las recetas lo vas a medir en gramos, litros o unidades."),
+    ).toBeInTheDocument();
+    const costo = within(form).getByRole("region", { name: "Costo" });
+    expect(costo).toHaveTextContent("Costo · sale de su receta");
+    expect(costo).toHaveTextContent("No se carga acá");
+    expect(within(costo).queryByRole("button", { name: "Registrar una compra" })).not.toBeInTheDocument();
+
+    // Sin decir en qué lo medís no se guarda.
+    fireEvent.change(within(form).getByRole("textbox", { name: "Nombre" }), { target: { value: "Silpancho empanizado" } });
+    fireEvent.change(within(form).getByRole("combobox", { name: "Categoría" }), { target: { value: "1" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Guardar" }));
+    expect(await within(form).findByText("Elegí en qué lo medís.")).toBeInTheDocument();
+
+    fireEvent.click(within(medis).getByRole("button", { name: "Unidad" }));
+    fireEvent.click(within(form).getByRole("button", { name: /^Lo cuento/ }));
+    await act(async () => {
+      fireEvent.click(within(form).getByRole("button", { name: "Guardar" }));
+    });
+    expect(api.crearInsumo).toHaveBeenCalledWith({
+      nombre: "Silpancho empanizado",
+      unidadMedidaId: 3,
+      categoriaId: 1,
+      puntoReorden: 0,
+      rindeCantidad: 1,
+      seCuenta: true,
+      partes: null,
+      sePrepara: true,
+    });
+    // Lo creado vuelve: quien lo abrió abre enseguida su receta.
+    expect(onGuardado).toHaveBeenCalledWith(creado);
+  });
+
+  it("la edición: su unidad elegida, el costo que sale de su receta, y «Pasarlo a Insumos» con confirmación", async () => {
+    const llajua = insumo(41, "Llajua", {
+      unidad: { id: 2, nombre: "Litro", abreviatura: "l" },
+      unidadMedidaId: 2,
+      costoCompra: 12,
+      sePrepara: true,
+      seCuenta: false,
+      rindeCantidad: null,
+      rindePorciones: null,
+    });
+    const { onGuardado } = montarForm(llajua);
+    const form = screen.getByRole("dialog", { name: "Editar preparado" });
+    expect(within(within(form).getByRole("group", { name: "En qué lo medís" })).getByRole("button", { name: "Litro" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(within(form).getByRole("region", { name: "Costo" })).toHaveTextContent(`Cada litro${fmtMoney(12)}`);
+
+    // Guardar una edición no toca el punto de reorden (no se sabe el que tenía).
+    await act(async () => {
+      fireEvent.click(within(form).getByRole("button", { name: "Guardar" }));
+    });
+    const enviado = vi.mocked(api.actualizarInsumo).mock.calls[0][1];
+    expect(enviado).toMatchObject({ nombre: "Llajua", unidadMedidaId: 2, sePrepara: true });
+    expect(enviado).not.toHaveProperty("puntoReorden");
+    expect(enviado).not.toHaveProperty("compraUnidad");
+    expect(enviado).not.toHaveProperty("proveedor");
+    vi.mocked(api.actualizarInsumo).mockClear();
+    onGuardado.mockClear();
+
+    fireEvent.click(within(form).getByRole("button", { name: "Pasarlo a Insumos (lo voy a comprar hecho)" }));
+    const pregunta = screen.getByRole("dialog", { name: "Pasarlo a Insumos" });
+    await act(async () => {
+      fireEvent.click(within(pregunta).getByRole("button", { name: "Pasarlo a Insumos" }));
+    });
+    expect(api.actualizarInsumo).toHaveBeenCalledWith(41, { sePrepara: false });
+    expect(onGuardado).toHaveBeenCalled();
   });
 });

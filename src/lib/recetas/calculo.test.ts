@@ -2,19 +2,27 @@ import { describe, expect, it } from "vitest";
 import {
   alcanzaPlato,
   anchoDelCosto,
+  baseDeRenglon,
   basePorPorcion,
+  costoCantidad,
+  costoDePreparado,
+  costoDeRenglon,
   costoPlato,
   costoPorcion,
   costoRenglon,
   estaConfigurado,
+  limpio,
   loQueDeja,
   margenDe,
   ordenarPorLoQueDeja,
   porcionesEnStock,
   promedioQueQueda,
   rangoCosto,
+  renglonSinCosto,
   round2,
+  round3,
   sinCosto,
+  vaPorCantidad,
   type RenglonCosto,
 } from "./calculo";
 
@@ -177,6 +185,150 @@ describe("para cuántos platos alcanza", () => {
       limite: "Pollo",
     });
     expect(alcanzaPlato([{ nombre: "Pollo", porciones: 2, seCuenta: true, porcionesEnStock: 1 }]).alcanza).toBe(0);
+  });
+});
+
+// ── Renglones por cantidad (CONTRATO-produccion-mermas §2.1, 29-nov) ─────────
+
+describe("un renglón por cantidad", () => {
+  // Lo que cuesta la unidad base de cada insumo (el costo de su ficha).
+  const ARROZ_KG = 6.3;
+  const ACEITE_L = 15.5;
+  const ARROZ = { rindeCantidad: 1, rindePorciones: 12, porcionNombre: "porción" };
+
+  it("va por cantidad si trae la cantidad y no las porciones", () => {
+    expect(vaPorCantidad({ porciones: null, cantidad: 0.15 })).toBe(true);
+    expect(vaPorCantidad({ porciones: 1, cantidad: null })).toBe(false);
+    // Un backend de antes no manda `cantidad`.
+    expect(vaPorCantidad({ porciones: 1 })).toBe(false);
+    expect(vaPorCantidad({})).toBe(false);
+  });
+
+  it("lo que gasta de la unidad base: la cantidad, o porciones × lo que gasta una porción", () => {
+    expect(baseDeRenglon({ porciones: null, cantidad: 0.15 }, {})).toBe(0.15);
+    expect(baseDeRenglon({ porciones: 3, cantidad: null }, ARROZ)).toBeCloseTo(0.25, 12);
+    expect(baseDeRenglon({ porciones: 3 }, {})).toBeNull();
+  });
+
+  it("cuesta round2(costo de la unidad base × cantidad); sin costo, null (no es cero: falta)", () => {
+    // 6,30 × 0,25 = 1,575: el medio centavo que esconde el binario sube.
+    expect(costoCantidad(ARROZ_KG, 0.25)).toBe(1.58);
+    expect(costoCantidad(ACEITE_L, 0.04)).toBe(0.62);
+    expect(costoCantidad(80, 0.005)).toBe(0.4);
+    expect(costoCantidad(null, 0.25)).toBeNull();
+    expect(costoCantidad(0, 0.25)).toBeNull();
+    expect(costoCantidad(undefined, 0.25)).toBeNull();
+  });
+
+  it("el costo de cualquier renglón, y el «puro» doble duplica la cantidad (se redondea una vez)", () => {
+    const arroz = { porciones: null, cantidad: 0.083, costoPorcion: 0.525, costoBase: ARROZ_KG };
+    // 6,30 × 0,083 = 0,5229 → 0,52; doble: 6,30 × 0,166 = 1,0458 → 1,05 (no 2 × 0,52 = 1,04).
+    expect(costoDeRenglon(arroz)).toBe(0.52);
+    expect(costoDeRenglon(arroz, 2)).toBe(1.05);
+    // Por porciones, lo de siempre: el costo de la porción, aunque llegue el de la base.
+    expect(costoDeRenglon({ porciones: 1, cantidad: null, costoPorcion: 0.525, costoBase: ARROZ_KG })).toBe(0.53);
+    expect(costoDeRenglon({ porciones: 1, costoPorcion: 0.525 }, 2)).toBe(1.05);
+    expect(costoDeRenglon({ porciones: null, cantidad: 0.25, costoPorcion: null, costoBase: null })).toBeNull();
+  });
+
+  it("el plato suma los renglones YA redondeados, mezclando porciones y cantidades", () => {
+    // Aceite 1 porción (0,62) + arroz 250 g (1,58) + sal 5 g sin compras (0).
+    expect(
+      costoPlato([
+        { porciones: 1, costoPorcion: 0.62 },
+        { porciones: null, cantidad: 0.25, costoPorcion: null, costoBase: ARROZ_KG },
+        { porciones: null, cantidad: 0.005, costoPorcion: null, costoBase: null },
+      ]),
+    ).toBe(2.2);
+  });
+
+  it("el rango, con una guarnición por cantidad que se puede pedir «puro»", () => {
+    const receta: RenglonCosto[] = [
+      { grupo: "FIJO", porciones: 1, costoPorcion: 0.62 },
+      { grupo: "GUARNICION", porciones: null, cantidad: 0.25, puro: true, costoPorcion: null, costoBase: ARROZ_KG },
+      { grupo: "GUARNICION", porciones: 1, puro: true, costoPorcion: 0.8 },
+    ];
+    // La guarnición: completa 2,38 · sin arroz 0,80 · sin papa 1,58 · puro arroz (doble: 6,30 × 0,5) 3,15 · pura papa 1,60.
+    expect(rangoCosto(receta, true)).toEqual({ minimo: 1.42, maximo: 3.77 });
+    expect(rangoCosto(receta, false)).toEqual({ minimo: 1.42, maximo: 3 });
+  });
+
+  it("sin costo: por cantidad, el que no tiene el de su unidad base (aunque no tenga costo por porción)", () => {
+    expect(renglonSinCosto({ porciones: null, cantidad: 0.25, costoPorcion: null, costoBase: ARROZ_KG })).toBe(false);
+    expect(renglonSinCosto({ porciones: null, cantidad: 0.005, costoPorcion: null, costoBase: null })).toBe(true);
+    expect(renglonSinCosto({ porciones: 1, costoPorcion: null, costoBase: ARROZ_KG })).toBe(true);
+    expect(
+      sinCosto([
+        { nombre: "Sal", porciones: null, cantidad: 0.005, costoPorcion: null, costoBase: null },
+        { nombre: "Arroz", porciones: null, cantidad: 0.25, costoPorcion: null, costoBase: ARROZ_KG },
+        { nombre: "Yuca", costoPorcion: null },
+      ]),
+    ).toEqual(["Sal", "Yuca"]);
+  });
+
+  it("alcanza para floor(limpio(stock ÷ cantidad)) platos, junto con los que van por porciones", () => {
+    // 0,7 kg ÷ 0,1 kg es 6,999999999999999 en binario: sin limpiar daría 6.
+    expect(0.7 / 0.1).toBeLessThan(7);
+    expect(
+      alcanzaPlato([{ nombre: "Carne", porciones: null, cantidad: 0.1, stock: 0.7, seCuenta: true, porcionesEnStock: null }]),
+    ).toEqual({ alcanza: 7, limite: "Carne" });
+    expect(
+      alcanzaPlato([
+        { nombre: "Carne", porciones: null, cantidad: 0.15, stock: 4.5, seCuenta: true, porcionesEnStock: null },
+        { nombre: "Pan", porciones: 1, seCuenta: true, porcionesEnStock: 20 },
+        // Lo que se estima no frena la cuenta.
+        { nombre: "Sal", porciones: null, cantidad: 0.005, stock: 0.01, seCuenta: false, porcionesEnStock: null },
+      ]),
+    ).toEqual({ alcanza: 20, limite: "Pan" });
+    // Puede dar menos de cero: el stock queda negativo y la venta sigue.
+    expect(
+      alcanzaPlato([{ nombre: "Carne", porciones: null, cantidad: 0.25, stock: -1, seCuenta: true, porcionesEnStock: null }]),
+    ).toEqual({ alcanza: -4, limite: "Carne" });
+    // Sin el stock no hay cuenta.
+    expect(
+      alcanzaPlato([{ nombre: "Carne", porciones: null, cantidad: 0.25, seCuenta: true, porcionesEnStock: null }]),
+    ).toEqual({ alcanza: null, limite: null });
+  });
+
+  it("limpio: seis decimales se llevan el ruido del binario", () => {
+    expect(limpio(0.7 / 0.1)).toBe(7);
+    expect(limpio(0.3 / 0.1)).toBe(3);
+    expect(limpio(0.1234567)).toBe(0.123457);
+    expect(Number.isNaN(limpio(Number.NaN))).toBe(true);
+  });
+});
+
+// ── Preparados (CONTRATO-produccion-mermas §3.2, 29-nov) ─────────────────────
+
+describe("round3: lo que se descuenta del stock, como el backend", () => {
+  it("medio hacia arriba sobre el decimal que se lee: 0,1665 es 0,167", () => {
+    expect(round3(0.1665)).toBe(0.167);
+    expect(round3(3.3333333)).toBe(3.333);
+    expect(round3(0.6)).toBe(0.6);
+    expect(round3(10 / 3)).toBe(3.333);
+  });
+
+  it("nunca -0 ni NaN", () => {
+    expect(Object.is(round3(-0.0001), 0)).toBe(true);
+    expect(round3(-1.0005)).toBe(-1.001);
+    expect(round3(Number.NaN)).toBe(0);
+  });
+});
+
+describe("el costo de un preparado", () => {
+  it("su receta entera ÷ lo que sale, a centavos: 792 ÷ 30 = 26,40", () => {
+    // 30 pollos a Bs 26 y 600 g de sal a Bs 20 el kilo: 780 + 12.
+    const receta = [
+      { porciones: null, cantidad: 30, costoPorcion: null, costoBase: 26 },
+      { porciones: null, cantidad: 0.6, costoPorcion: null, costoBase: 20 },
+    ];
+    expect(costoDePreparado(receta, 30)).toBe(26.4);
+    expect(costoDePreparado(receta, 7)).toBe(113.14);
+  });
+
+  it("sin lo que sale (todavía no tiene receta) no hay costo", () => {
+    expect(costoDePreparado([], null)).toBeNull();
+    expect(costoDePreparado([{ porciones: 1, costoPorcion: 2 }], 0)).toBeNull();
   });
 });
 

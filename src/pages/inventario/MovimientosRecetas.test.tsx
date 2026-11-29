@@ -326,3 +326,31 @@ describe("el detalle de un movimiento con una compra por bulto", () => {
     expect(within(dialogo).getByText("10 Kilogramo en stock")).toBeInTheDocument();
   });
 });
+
+describe("con «Preparaciones y producción» prendido (29-nov)", () => {
+  // Un preparado: no se compra, se prepara en Producción. Sólo con el ajuste viene `sePrepara`.
+  const BROASTER = articulo(8, "Pollo broaster", { esInsumo: true, sePrepara: true, stock: 30 });
+
+  beforeEach(() => {
+    sesion.recetas = { activas: true, elegirPresa: false, puroDoble: true, produccion: true };
+    vi.mocked(api.getArticulosMovimiento).mockResolvedValue([ARROZ, SAL, ACEITE, COCA, BROASTER]);
+  });
+
+  it("una entrada no ofrece los preparados; una salida sí, con la marca «preparado»", async () => {
+    const { form, buscador } = await abrirNuevo();
+    // ENTRADA (la de arranque): el preparado no está.
+    fireEvent.change(buscador, { target: { value: "pollo" } });
+    expect(within(screen.getByRole("listbox")).getByText("Ningún artículo coincide con «pollo».")).toBeInTheDocument();
+    fireEvent.change(buscador, { target: { value: "" } });
+
+    fireEvent.change(within(form).getByRole("combobox", { name: "Tipo" }), { target: { value: "SALIDA" } });
+    fireEvent.change(buscador, { target: { value: "pollo" } });
+    const opcion = within(screen.getByRole("listbox")).getByRole("option");
+    expect(opcion).toHaveTextContent("Pollo broaster");
+    expect(within(opcion).getByText("preparado")).toBeInTheDocument();
+    expect(within(opcion).queryByText("insumo")).not.toBeInTheDocument();
+    // Un insumo de siempre sigue con su marca.
+    fireEvent.change(buscador, { target: { value: "arroz" } });
+    expect(within(screen.getByRole("listbox")).getByText("insumo")).toBeInTheDocument();
+  });
+});

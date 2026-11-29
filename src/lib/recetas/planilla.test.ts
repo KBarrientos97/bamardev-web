@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { costoRenglon } from "./calculo";
+import { costoCantidad, costoRenglon } from "./calculo";
 import {
   MAX_RENGLONES,
   alternarPuro,
   armarFilas,
   cambiados,
+  cambiarUnidadDeFila,
   cambio,
   claveFila,
   cuentaDelPlato,
@@ -355,5 +356,141 @@ describe("los insumos y lo que cuesta cada plato", () => {
     expect(cuentaDelPlato(conYuca, 1, insumos)).toEqual({ costo: 11.18, incompleto: true });
     // Lo que no vale cuenta 0, como en el editor.
     expect(cuentaDelPlato(escribir(filas, "PRESA", 5, 1, "dos"), 1, insumos)).toEqual({ costo: 1.95, incompleto: false });
+  });
+});
+
+// ── Filas por cantidad (CONTRATO-produccion-mermas §2.3, 29-nov) ─────────────
+
+describe("una fila por cantidad", () => {
+  /** Lo que cuesta la unidad base de cada insumo (el costo de su ficha): el kilo de arroz, el litro de aceite… */
+  const COSTO_BASE: Record<number, number> = { 1: 15.5, 2: 6.3, 3: 3.2, 4: 2.5, 5: 36.9, 8: 40 };
+  const CON_BASE: InsumoReceta[] = INSUMOS.map((i) => ({ ...i, costoBase: COSTO_BASE[i.id] ?? null }));
+
+  /** Un renglón guardado por cantidad, en la unidad base del insumo. */
+  function porCantidad(insumoId: number, grupo: GrupoReceta, cantidad: number, puro = false): LineaRecetaPlato {
+    const i = CON_BASE.find((x) => x.id === insumoId)!;
+    return {
+      ...linea(insumoId, grupo, 1, puro),
+      porciones: null,
+      cantidad,
+      costoBase: i.costoBase,
+      costo: costoCantidad(i.costoBase, cantidad),
+    };
+  }
+
+  /** El mediano: 40 ml de aceite y 5 g de comino (sin rinde) en lo de siempre; 150 g de arroz que se pueden quitar. */
+  const MEDIANO = receta(5, "Mediano", [
+    porCantidad(1, "FIJO", 0.04),
+    porCantidad(7, "FIJO", 0.005),
+    porCantidad(2, "GUARNICION", 0.15, true),
+  ]);
+  const filaDe = (filas: FilaPlanilla[], clave: string) => filas.find((f) => claveFila(f) === clave)!;
+
+  it("lo que unos platos llevan por porciones y otros por cantidad va en filas distintas del mismo insumo", () => {
+    const filas = armarFilas([CHICO, MEDIANO]);
+    expect(filas.map(claveFila)).toEqual([
+      "FIJO:1",
+      "GUARNICION:2",
+      "GUARNICION:3",
+      "PRESA:5",
+      "FIJO:1:cantidad",
+      "FIJO:7:cantidad",
+      "GUARNICION:2:cantidad",
+    ]);
+    expect(filaDe(filas, "FIJO:1").unidad).toBe("PORCION");
+    expect(filaDe(filas, "FIJO:1").celdas).toEqual({ 1: "1" });
+    // Menos de un litro (o de un kilo): en mililitros (o gramos).
+    expect(filaDe(filas, "FIJO:1:cantidad")).toMatchObject({ unidad: "CHICA", celdas: { 5: "40" } });
+    expect(filaDe(filas, "FIJO:7:cantidad")).toMatchObject({ unidad: "CHICA", celdas: { 5: "5" } });
+    expect(filaDe(filas, "GUARNICION:2:cantidad")).toMatchObject({ unidad: "CHICA", celdas: { 5: "150" }, puro: { 5: true } });
+  });
+
+  it("la unidad de la fila sirve a todos sus platos: en gramos si todos llevan menos de un kilo; si no, en kilos", () => {
+    const grande = receta(6, "Grande", [porCantidad(2, "GUARNICION", 1.2)]);
+    const enGramos = armarFilas([MEDIANO, grande]);
+    expect(filaDe(enGramos, "GUARNICION:2:cantidad")).toMatchObject({ unidad: "CHICA", celdas: { 5: "150", 6: "1200" } });
+    const enKilos = armarFilas([grande, receta(7, "Familiar", [porCantidad(2, "GUARNICION", 2.5)])]);
+    expect(filaDe(enKilos, "GUARNICION:2:cantidad")).toMatchObject({ unidad: "BASE", celdas: { 6: "1.2", 7: "2.5" } });
+  });
+
+  it("el cuerpo del PUT manda `cantidad` en la unidad base, y las porciones como siempre", () => {
+    const filas = armarFilas([CHICO, MEDIANO]);
+    expect(cuerpoDe(filas, MEDIANO)).toEqual({
+      conReceta: true,
+      lineas: [
+        { insumoId: 1, cantidad: 0.04, grupo: "FIJO", puro: false },
+        { insumoId: 7, cantidad: 0.005, grupo: "FIJO", puro: false },
+        { insumoId: 2, cantidad: 0.15, grupo: "GUARNICION", puro: true },
+      ],
+    });
+    // El chico, por porciones: el mismo cuerpo de siempre (sin `cantidad`).
+    expect(lineasDe(filas, 1)[0]).toEqual({ insumoId: 1, porciones: 1, grupo: "FIJO", puro: false });
+    expect(lineasDe(filas, 1)[0]).not.toHaveProperty("cantidad");
+  });
+
+  it("cambiar la unidad de la fila convierte todas sus celdas; al volver, vuelve lo escrito", () => {
+    const arroz = filaDe(armarFilas([CHICO, MEDIANO]), "GUARNICION:2");
+    const conVacia = escribirCelda(arroz, 9, "");
+    const enGramos = cambiarUnidadDeFila(conVacia, "CHICA", INSUMOS[1]);
+    // 1 porción de un arroz que rinde 12 por kilo son 83 g; lo vacío queda vacío.
+    expect(enGramos).toMatchObject({ unidad: "CHICA", celdas: { 1: "83", 9: "" } });
+    expect(cambiarUnidadDeFila(enGramos, "BASE", INSUMOS[1]).celdas[1]).toBe("0.083");
+    expect(cambiarUnidadDeFila(enGramos, "PORCION", INSUMOS[1]).celdas[1]).toBe("1");
+    // La clave no cambia con la unidad: la fila sigue siendo la misma.
+    expect(claveFila(enGramos)).toBe("GUARNICION:2");
+    expect(cambiarUnidadDeFila(enGramos, "CHICA", INSUMOS[1])).toBe(enGramos);
+  });
+
+  it("qué cambió: de gramos a kilos nada; de porciones a gramos, sí (se manda otra cosa)", () => {
+    const filas = armarFilas([CHICO, MEDIANO]);
+    expect(cambiados(filas, [CHICO, MEDIANO])).toEqual([]);
+    const enKilos = filas.map((f) => (claveFila(f) === "GUARNICION:2:cantidad" ? cambiarUnidadDeFila(f, "BASE", INSUMOS[1]) : f));
+    expect(filaDe(enKilos, "GUARNICION:2:cantidad").celdas[5]).toBe("0.15");
+    expect(cambiados(enKilos, [CHICO, MEDIANO])).toEqual([]);
+    const chicoEnGramos = filas.map((f) => (claveFila(f) === "GUARNICION:2" ? cambiarUnidadDeFila(f, "CHICA", INSUMOS[1]) : f));
+    expect(cambiados(chicoEnGramos, [CHICO, MEDIANO])).toEqual([CHICO]);
+    expect(lineasDe(chicoEnGramos, 1)[1]).toEqual({ insumoId: 2, cantidad: 0.083, grupo: "GUARNICION", puro: true });
+    // Otro número en gramos sí es un cambio.
+    const otro = filas.map((f) => (claveFila(f) === "FIJO:7:cantidad" ? escribirCelda(f, 5, "10") : f));
+    expect(cambiados(otro, [CHICO, MEDIANO])).toEqual([MEDIANO]);
+  });
+
+  it("lo que no deja guardar: gramos que no son enteros, y el mismo insumo por porciones y por cantidad en un plato", () => {
+    const filas = armarFilas([CHICO, MEDIANO]);
+    const recetas = [CHICO, MEDIANO];
+    const comoSiempre = (id: number, enCantidad: boolean) => enCantidad || INSUMOS.find((i) => i.id === id)!.configurado;
+    // El comino no tiene rinde: por cantidad se puede usar igual.
+    expect(problemasDe(filas, recetas, comoSiempre)).toEqual([]);
+    const medioGramo = filas.map((f) => (claveFila(f) === "FIJO:7:cantidad" ? escribirCelda(f, 5, "2,5") : f));
+    expect(problemasDe(medioGramo, recetas, comoSiempre)).toEqual([
+      { tipo: "numero", platoId: 5, insumoId: 7, grupo: "FIJO", unidad: "CHICA" },
+    ]);
+    // El chico ya lleva arroz por porciones en lo que se puede quitar: dos veces.
+    const dosVeces = filas.map((f) => (claveFila(f) === "GUARNICION:2:cantidad" ? escribirCelda(f, 1, "100") : f));
+    expect(problemasDe(dosVeces, recetas, comoSiempre)).toEqual([{ tipo: "dosVeces", platoId: 1, insumoId: 2 }]);
+    // Por porciones, un insumo sin rinde no se puede usar.
+    const cominoEnPorciones = [...filas, escribirCelda(filaNueva(7, "GUARNICION"), 1, "1")];
+    expect(problemasDe(cominoEnPorciones, recetas, comoSiempre)).toEqual([{ tipo: "fuera", platoId: 1, insumoId: 7 }]);
+  });
+
+  it("cada insumo con lo que cuesta su unidad base, y si se puede usar por cantidad aunque no tenga rinde", () => {
+    const insumos = insumosDePlanilla(CON_BASE, [MEDIANO]);
+    expect(insumos.get(2)).toMatchObject({ costoBase: 6.3, vigente: true, enLista: true, configurado: true });
+    expect(insumos.get(7)).toMatchObject({ costoBase: null, vigente: false, enLista: true, configurado: false });
+    // Dado de baja: ni por porciones ni por cantidad.
+    expect(insumosDePlanilla(CON_BASE.filter((i) => i.id !== 2), [MEDIANO]).get(2)).toMatchObject({
+      vigente: false,
+      enLista: false,
+      costoBase: 6.3,
+    });
+  });
+
+  it("lo que cuesta el plato: la unidad base por la cantidad; el comino, sin compras, lo deja incompleto", () => {
+    const insumos = insumosDePlanilla(CON_BASE, [CHICO, MEDIANO]);
+    const filas = armarFilas([CHICO, MEDIANO]);
+    // Aceite 15,50 × 0,04 = 0,62 · arroz 6,30 × 0,15 = 0,945 → 0,95 · comino sin costo.
+    expect(cuentaDelPlato(filas, 5, insumos)).toEqual({ costo: 1.57, incompleto: true });
+    // El chico, por porciones, como siempre.
+    expect(cuentaDelPlato(filas, 1, insumos)).toEqual({ costo: 11.18, incompleto: false });
   });
 });

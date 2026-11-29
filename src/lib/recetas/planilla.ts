@@ -1,6 +1,15 @@
 import type { PartesInsumo } from "../../types";
-import { parsearMonto } from "../dinero";
-import { costoPlato, sinCosto } from "./calculo";
+import { costoPlato, estaConfigurado, sinCosto, vaPorCantidad } from "./calculo";
+import {
+  MAX_PORCIONES,
+  cambiarDeUnidad,
+  cantidadValida,
+  deBase,
+  medidaDeTexto,
+  porcionesValidas,
+  unidadParaMostrar,
+} from "./medida";
+import type { InsumoMedible, Recuerdo, UnidadMedidaRenglon } from "./medida";
 import type {
   GrupoReceta,
   GuardarRecetaInput,
@@ -26,10 +35,17 @@ import type {
  * filas, una en cada parte, si dos platos lo llevan distinto (en uno se puede
  * quitar y en el otro no). Lo que no puede es estar dos veces en el mismo
  * plato: el backend lo rechaza, y la planilla lo dice antes.
+ *
+ * Desde el 29-nov (CONTRATO-produccion-mermas §2.3) cada fila tiene su unidad,
+ * que vale para todas sus celdas: porciones del insumo, como siempre, o una
+ * unidad exacta (gramos, kg, ml, litros, unidades); cambiarla convierte las
+ * celdas. Los platos que llevan un insumo por porciones y los que lo llevan por
+ * cantidad van en filas distintas del mismo insumo.
  */
 
-/** Hasta cuántas porciones acepta el backend en un renglón. */
-export const MAX_PORCIONES = 1000;
+// Las porciones de una celda se leen como en el editor de un plato: viven en
+// `medida.ts` y se siguen ofreciendo desde acá.
+export { MAX_PORCIONES, porcionesValidas };
 /** Hasta cuántos renglones acepta el backend en una receta. */
 export const MAX_RENGLONES = 40;
 /** Hasta cuántos platos entran juntos en la planilla. */
@@ -38,22 +54,17 @@ export const MAX_PLATOS = 8;
 /** Las partes, en el orden de la pantalla de la receta: lo fijo, lo que se puede quitar y las presas. */
 export const PARTES: readonly GrupoReceta[] = ["FIJO", "GUARNICION", "PRESA"];
 
-/**
- * Las porciones tecleadas, o null si no valen: más de 0, hasta 1000 y con 3
- * decimales como mucho, con coma o con punto (lo que acepta el backend). Es la
- * lectura del editor de un plato y la de cada celda de la planilla.
- */
-export function porcionesValidas(texto: string | null | undefined): number | null {
-  const n = parsearMonto(texto);
-  if (n == null || !(n > 0) || n > MAX_PORCIONES) return null;
-  if (Math.abs(Math.round(n * 1000) - n * 1000) > 1e-6) return null;
-  return n;
-}
-
 /** Un insumo en una parte de la receta, con lo que lleva de él cada plato. */
 export interface FilaPlanilla {
+  /**
+   * Quién es la fila, para dibujarla y cambiarla: la parte y el insumo (y
+   * «cantidad», la del mismo insumo por cantidad). No cambia con la unidad.
+   */
+  clave: string;
   insumoId: number;
   grupo: GrupoReceta;
+  /** En qué están escritas todas sus celdas: porciones del insumo o una unidad exacta. Las presas, en porciones. */
+  unidad: UnidadMedidaRenglon;
   /** Lo escrito en cada plato, por su id: se puede estar tecleando «0,5». Vacío (o sin clave): ese plato no lo lleva. */
   celdas: Record<number, string>;
   /**
@@ -64,11 +75,16 @@ export interface FilaPlanilla {
   puro: Record<number, boolean>;
   /** Lo que dice el «puro» de la fila mientras ningún plato la lleva. */
   puroFila: boolean;
+  /** Lo escrito en cada unidad, por plato: al volver a una unidad sin tocar el número, vuelve lo que se escribió. */
+  recuerdos?: Record<number, Recuerdo>;
 }
 
-/** Una fila por parte e insumo. */
-export function claveFila(f: Pick<FilaPlanilla, "grupo" | "insumoId">): string {
-  return `${f.grupo}:${f.insumoId}`;
+/** La fila va en una unidad exacta: sus celdas se mandan en `cantidad`. */
+const porCantidad = (f: Pick<FilaPlanilla, "unidad">) => f.unidad !== "PORCION";
+
+/** Una fila por parte e insumo (y otra, si hace falta, del mismo insumo por cantidad). */
+export function claveFila(f: Pick<FilaPlanilla, "clave">): string {
+  return f.clave;
 }
 
 /** El plato lleva ese insumo en esa parte: su celda no está vacía. */
@@ -83,33 +99,72 @@ function quienesLlevan(f: FilaPlanilla): number[] {
     .filter((id) => lleva(f, id));
 }
 
-/** Una fila recién agregada: vacía en todos los platos. */
-export function filaNueva(insumoId: number, grupo: GrupoReceta): FilaPlanilla {
-  return { insumoId, grupo, celdas: {}, puro: {}, puroFila: false };
+/**
+ * Una fila recién agregada: vacía en todos los platos, en la unidad con que
+ * entra el insumo (por porciones si tiene rinde; si no, en su unidad exacta).
+ */
+export function filaNueva(insumoId: number, grupo: GrupoReceta, unidad: UnidadMedidaRenglon = "PORCION"): FilaPlanilla {
+  return { clave: `${grupo}:${insumoId}`, insumoId, grupo, unidad, celdas: {}, puro: {}, puroFila: false };
 }
 
 /**
  * Las filas que salen de las recetas: las del primer plato en su orden, después
  * las que suman los demás. Lo que no está en una receta queda vacío en ese plato.
+ *
+ * Un insumo que unos platos llevan por porciones y otros por cantidad son dos
+ * filas. La fila por cantidad va en gramos (o mililitros) si todos los platos
+ * llevan menos de un kilo (o de un litro); si no, en la unidad base.
  */
 export function armarFilas(recetas: Pick<RecetaPlato, "platoId" | "lineas">[]): FilaPlanilla[] {
   const filas: FilaPlanilla[] = [];
   const porClave = new Map<string, FilaPlanilla>();
+  /** Lo que lleva cada plato de una fila por cantidad, en la base, y el insumo (para elegir su unidad al final). */
+  const enBase = new Map<FilaPlanilla, { insumo: InsumoMedible; cantidades: [number, number][] }>();
   for (const r of recetas) {
     for (const l of r.lineas) {
-      let f = porClave.get(claveFila(l));
+      const exacta = vaPorCantidad(l);
+      const clave = `${l.grupo}:${l.insumoId}${exacta ? ":cantidad" : ""}`;
+      let f = porClave.get(clave);
       if (!f) {
-        f = filaNueva(l.insumoId, l.grupo);
-        porClave.set(claveFila(l), f);
+        f = { ...filaNueva(l.insumoId, l.grupo, exacta ? "BASE" : "PORCION"), clave };
+        porClave.set(clave, f);
         filas.push(f);
       }
-      f.celdas[r.platoId] = String(l.porciones);
+      if (exacta) {
+        const fila = enBase.get(f) ?? { insumo: l, cantidades: [] };
+        fila.cantidades.push([r.platoId, l.cantidad!]);
+        enBase.set(f, fila);
+      } else {
+        f.celdas[r.platoId] = String(l.porciones ?? "");
+      }
       f.puro[r.platoId] = l.grupo === "GUARNICION" && l.puro;
     }
+  }
+  for (const [f, { insumo, cantidades }] of enBase) {
+    f.unidad = unidadParaMostrar(Math.min(...cantidades.map(([, c]) => c)), insumo);
+    for (const [platoId, c] of cantidades) f.celdas[platoId] = String(deBase(c, f.unidad, insumo));
   }
   // Mientras ningún plato la lleve, la fila dice lo que decían todos los que la traían.
   for (const f of filas) f.puroFila = puroDeFila(f) === "si";
   return filas;
+}
+
+/**
+ * Cambiar la unidad de la fila: CONVIERTE todas sus celdas (3 platos ↔ 250 g),
+ * con el recuerdo de cada plato para volver sin perder (1 plato → 83 g → 1
+ * plato). Lo vacío queda vacío.
+ */
+export function cambiarUnidadDeFila(f: FilaPlanilla, unidad: UnidadMedidaRenglon, insumo: InsumoMedible): FilaPlanilla {
+  if (unidad === f.unidad) return f;
+  const celdas: Record<number, string> = {};
+  const recuerdos: Record<number, Recuerdo> = {};
+  for (const [id, texto] of Object.entries(f.celdas)) {
+    const platoId = Number(id);
+    const cambio = cambiarDeUnidad(texto, f.unidad, unidad, insumo, f.recuerdos?.[platoId]);
+    celdas[platoId] = cambio.texto;
+    recuerdos[platoId] = cambio.recuerdo;
+  }
+  return { ...f, unidad, celdas, recuerdos };
 }
 
 /** En el orden de la pantalla: lo fijo, lo que se puede quitar y las presas; dentro de cada parte, el de las filas. */
@@ -156,7 +211,8 @@ export function escribirCelda(f: FilaPlanilla, platoId: number, texto: string): 
 
 /**
  * Los renglones del plato como se mandan: en el orden de la planilla, con el
- * «puro» sólo en la guarnición. Se arman cuando no hay problemas (todas las
+ * «puro» sólo en la guarnición, y `porciones` o `cantidad` (en la unidad base)
+ * según la unidad de la fila. Se arman cuando no hay problemas (todas las
  * celdas valen); una que no valiera iría en 0 y el backend la rechazaría.
  */
 export function lineasDe(filas: FilaPlanilla[], platoId: number): LineaRecetaInput[] {
@@ -164,7 +220,7 @@ export function lineasDe(filas: FilaPlanilla[], platoId: number): LineaRecetaInp
     .filter((f) => lleva(f, platoId))
     .map((f) => ({
       insumoId: f.insumoId,
-      porciones: porcionesValidas(f.celdas[platoId]) ?? 0,
+      ...(medidaDeTexto(f.celdas[platoId], f.unidad) ?? (porCantidad(f) ? { cantidad: 0 } : { porciones: 0 })),
       grupo: f.grupo,
       puro: f.grupo === "GUARNICION" && f.puro[platoId] === true,
     }));
@@ -180,33 +236,40 @@ export function cuerpoDe(filas: FilaPlanilla[], plato: Pick<RecetaPlato, "platoI
   return { conReceta: true, lineas };
 }
 
-/** La receta para compararla: insumo, parte, porciones y «puro», sin importar el orden. */
-function firma(lineas: { insumoId: number; grupo: GrupoReceta; porciones: number | string; puro: boolean }[]): string {
+/** Cómo va un renglón para compararlo: en porciones («P») o en cantidad («C», en la base), con el número (o lo escrito, si no vale). */
+type MedidaFirma = readonly ["P" | "C", number | string];
+
+/** La receta para compararla: insumo, parte, medida y «puro», sin importar el orden. */
+function firma(lineas: { insumoId: number; grupo: GrupoReceta; medida: MedidaFirma; puro: boolean }[]): string {
   return JSON.stringify(
-    lineas
-      .map((l) => [l.grupo, l.insumoId, l.porciones, l.grupo === "GUARNICION" && l.puro] as const)
-      .sort((a, b) => (a[0] === b[0] ? a[1] - b[1] : a[0] < b[0] ? -1 : 1)),
+    lineas.map((l) => JSON.stringify([l.grupo, l.insumoId, ...l.medida, l.grupo === "GUARNICION" && l.puro])).sort(),
   );
 }
 
 /**
  * Si el plato cambió respecto de lo que se trajo (o de lo que devolvió su
  * `PUT`). El orden no cuenta: las filas siguen al primer plato, y el segundo no
- * cambió por eso. Un número que no vale es un cambio (y un problema).
+ * cambió por eso. Un número que no vale es un cambio (y un problema). Pasar la
+ * fila de gramos a kilos no cambia nada; de porciones a gramos, sí (se manda
+ * otra cosa).
  */
 export function cambio(filas: FilaPlanilla[], original: Pick<RecetaPlato, "platoId" | "lineas">): boolean {
   const ahora = filas
     .filter((f) => lleva(f, original.platoId))
     .map((f) => {
       const texto = f.celdas[original.platoId] ?? "";
-      return {
-        insumoId: f.insumoId,
-        grupo: f.grupo,
-        porciones: porcionesValidas(texto) ?? texto.trim(),
-        puro: f.puro[original.platoId] === true,
-      };
+      const medida: MedidaFirma = porCantidad(f)
+        ? ["C", cantidadValida(texto, f.unidad) ?? `${f.unidad}:${texto.trim()}`]
+        : ["P", porcionesValidas(texto) ?? texto.trim()];
+      return { insumoId: f.insumoId, grupo: f.grupo, medida, puro: f.puro[original.platoId] === true };
     });
-  return firma(ahora) !== firma(original.lineas);
+  const antes = original.lineas.map((l) => ({
+    insumoId: l.insumoId,
+    grupo: l.grupo,
+    medida: (vaPorCantidad(l) ? ["C", l.cantidad!] : ["P", l.porciones ?? ""]) as MedidaFirma,
+    puro: l.puro,
+  }));
+  return firma(ahora) !== firma(antes);
 }
 
 /** Los platos que cambiaron, en el orden de las columnas: los únicos que se guardan. */
@@ -218,9 +281,12 @@ export function cambiados<T extends Pick<RecetaPlato, "platoId" | "lineas">>(fil
 
 /** Algo que impide guardar, de un plato. La frase la arma `textoProblema` (recetas/textos.ts). */
 export type ProblemaPlanilla =
-  /** Un número que no vale en una celda. */
-  | { tipo: "numero"; platoId: number; insumoId: number; grupo: GrupoReceta }
-  /** Un insumo dado de baja (o sin su rinde completo) que sigue con número en el plato. */
+  /**
+   * Un número que no vale en una celda. `unidad`, sólo en una fila por cantidad
+   * (gramos, kg…): la frase dice qué vale ahí.
+   */
+  | { tipo: "numero"; platoId: number; insumoId: number; grupo: GrupoReceta; unidad?: "CHICA" | "BASE" }
+  /** Un insumo dado de baja (o, por porciones, sin su rinde completo) que sigue con número en el plato. */
   | { tipo: "fuera"; platoId: number; insumoId: number }
   /** El mismo insumo en dos partes del plato. */
   | { tipo: "dosVeces"; platoId: number; insumoId: number }
@@ -235,25 +301,34 @@ export type ProblemaPlanilla =
  * Lo que no deja guardar, plato por plato y en el orden de las columnas. Se
  * mira en todos los platos de la planilla: un insumo dado de baja en uno que no
  * se tocó también se dice (como en el editor: hay que sacarlo para guardar).
+ *
+ * `vigente` dice si un insumo se puede usar: `porCantidad` es que el plato lo
+ * lleva sólo en filas por cantidad (le alcanza con estar entre los insumos);
+ * por porciones, además, tiene que tener su rinde completo.
  */
 export function problemasDe(
   filas: FilaPlanilla[],
   recetas: Pick<RecetaPlato, "platoId" | "conReceta">[],
-  vigente: (insumoId: number) => boolean,
+  vigente: (insumoId: number, porCantidad: boolean) => boolean,
 ): ProblemaPlanilla[] {
   const problemas: ProblemaPlanilla[] = [];
   const ordenadas = enOrden(filas);
   for (const { platoId, conReceta } of recetas) {
     const suyas = ordenadas.filter((f) => lleva(f, platoId));
     for (const f of suyas) {
-      if (porcionesValidas(f.celdas[platoId]) == null) {
-        problemas.push({ tipo: "numero", platoId, insumoId: f.insumoId, grupo: f.grupo });
+      if (f.unidad === "PORCION") {
+        if (porcionesValidas(f.celdas[platoId]) == null) {
+          problemas.push({ tipo: "numero", platoId, insumoId: f.insumoId, grupo: f.grupo });
+        }
+      } else if (cantidadValida(f.celdas[platoId], f.unidad) == null) {
+        problemas.push({ tipo: "numero", platoId, insumoId: f.insumoId, grupo: f.grupo, unidad: f.unidad });
       }
     }
     const ids = suyas.map((f) => f.insumoId);
     const distintos = [...new Set(ids)];
     for (const insumoId of distintos) {
-      if (!vigente(insumoId)) problemas.push({ tipo: "fuera", platoId, insumoId });
+      const soloPorCantidad = suyas.every((f) => f.insumoId !== insumoId || porCantidad(f));
+      if (!vigente(insumoId, soloPorCantidad)) problemas.push({ tipo: "fuera", platoId, insumoId });
     }
     for (const insumoId of distintos) {
       if (ids.filter((id) => id === insumoId).length > 1) problemas.push({ tipo: "dosVeces", platoId, insumoId });
@@ -274,8 +349,14 @@ export interface InsumoDePlanilla {
   porcionNombre: string;
   /** Null sin `costos.ver` o sin compras. */
   costoPorcion: number | null;
-  /** Está entre los insumos que se pueden usar: vigente y con su rinde completo. */
+  /** Lo que cuesta su unidad base (un renglón por cantidad). Null sin `costos.ver` o sin compras. */
+  costoBase: number | null;
+  /** Está entre los insumos que se pueden usar por porciones: vigente y con su rinde completo. */
   vigente: boolean;
+  /** Está entre los insumos vigentes: se puede usar por cantidad aunque no tenga rinde. */
+  enLista: boolean;
+  /** Tiene su rinde completo: se puede escribir en porciones. */
+  configurado: boolean;
   unidad: string | null;
   rindeCantidad: number | null;
   rindePorciones: number | null;
@@ -295,16 +376,21 @@ export function insumosDePlanilla(
     [...ids].map((id): [number, InsumoDePlanilla] => {
       const i = deLista.get(id);
       const l = deReceta.get(id);
+      const rindeCantidad = i?.rindeCantidad ?? l?.rindeCantidad ?? null;
+      const rindePorciones = i?.rindePorciones ?? l?.rindePorciones ?? null;
       return [
         id,
         {
           nombre: i?.nombre ?? l?.nombre ?? `Insumo ${id}`,
           porcionNombre: (i?.porcionNombre ?? l?.porcionNombre ?? "").trim() || "porción",
           costoPorcion: i ? i.costoPorcion : (l?.costoPorcion ?? null),
+          costoBase: i ? (i.costoBase ?? null) : (l?.costoBase ?? null),
           vigente: !!i && i.configurado,
+          enLista: !!i,
+          configurado: i ? i.configurado : estaConfigurado({ rindeCantidad, rindePorciones, porcionNombre: l?.porcionNombre }),
           unidad: i?.unidad ?? l?.unidad ?? null,
-          rindeCantidad: i?.rindeCantidad ?? l?.rindeCantidad ?? null,
-          rindePorciones: i?.rindePorciones ?? l?.rindePorciones ?? null,
+          rindeCantidad,
+          rindePorciones,
           partes: i?.partes ?? l?.partes ?? null,
         },
       ];
@@ -315,7 +401,8 @@ export function insumosDePlanilla(
 /**
  * Lo que cuesta el plato con lo que tiene escrito: `costoPlato` de sus renglones
  * (lo que no vale cuenta 0, como en el editor) y si algún insumo todavía no
- * tiene costo («Costo incompleto»).
+ * tiene costo («Costo incompleto»). Una fila por cantidad cuesta lo de su
+ * unidad base por la cantidad.
  */
 export function cuentaDelPlato(
   filas: FilaPlanilla[],
@@ -324,10 +411,16 @@ export function cuentaDelPlato(
 ): { costo: number; incompleto: boolean } {
   const renglones = filas
     .filter((f) => lleva(f, platoId))
-    .map((f) => ({
-      nombre: insumos.get(f.insumoId)?.nombre ?? `Insumo ${f.insumoId}`,
-      porciones: porcionesValidas(f.celdas[platoId]) ?? 0,
-      costoPorcion: insumos.get(f.insumoId)?.costoPorcion ?? null,
-    }));
+    .map((f) => {
+      const i = insumos.get(f.insumoId);
+      const texto = f.celdas[platoId];
+      return {
+        nombre: i?.nombre ?? `Insumo ${f.insumoId}`,
+        porciones: porCantidad(f) ? null : (porcionesValidas(texto) ?? 0),
+        cantidad: porCantidad(f) ? (cantidadValida(texto, f.unidad) ?? 0) : null,
+        costoPorcion: i?.costoPorcion ?? null,
+        costoBase: i?.costoBase ?? null,
+      };
+    });
   return { costo: costoPlato(renglones), incompleto: sinCosto(renglones).length > 0 };
 }

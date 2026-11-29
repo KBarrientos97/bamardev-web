@@ -4,19 +4,22 @@ import { useNavigate } from "react-router-dom";
 import { Icon } from "../../../components/Icon";
 import { AvisoOk, Boton, Cargando, Confirmar, ErrorMsg, Input, Modal } from "../../../components/ui";
 import { api } from "../../../lib/api";
-import { parsearMonto } from "../../../lib/dinero";
 import { fmtMoney, fmtPlata } from "../../../lib/format";
 import { apiRecetas } from "../../../lib/recetas/api";
 import {
   anchoDelCosto,
+  costoDeRenglon,
   costoPlato,
-  costoRenglon,
   loQueDeja,
   rangoCosto,
+  renglonSinCosto,
   sinCosto as sinCostoDe,
+  vaPorCantidad,
 } from "../../../lib/recetas/calculo";
 import { recetasDe } from "../../../lib/recetas/donde";
-import { MAX_PORCIONES, MAX_RENGLONES, porcionesValidas } from "../../../lib/recetas/planilla";
+import { cantidadValida, deBase, medidaDeTexto, unidadInicial, unidadParaMostrar } from "../../../lib/recetas/medida";
+import type { UnidadMedidaRenglon } from "../../../lib/recetas/medida";
+import { MAX_RENGLONES, porcionesValidas } from "../../../lib/recetas/planilla";
 import type {
   GrupoReceta,
   InsumoReceta,
@@ -29,16 +32,23 @@ import { useAuth } from "../../../store/AuthContext";
 import type { PartesInsumo } from "../../../types";
 import { RUTA_REGISTRAR_COMPRA } from "../Movimientos";
 import { Agregar } from "./Agregar";
+import { Medida } from "./Medida";
+import { Plata } from "./Plata";
 import {
   SACALO,
   ayudaPuro,
   cantidadDe,
+  cuantoEnPorciones,
   cuantoEsEnElPlato,
   esDePresas,
   queEsLaPorcion,
   textoAlcanza,
+  textoCantidadEnResumen,
+  textoCantidadMal,
+  textoDosVeces,
   textoFueraDeLosInsumos,
   textoParte,
+  textoPoneCuanto,
   textoPresas,
   unir,
 } from "./textos";
@@ -63,6 +73,12 @@ import {
  * Nada se guarda hasta «Guardar» (`PUT /recetas-plato/:id`, la receta entera).
  * «Volver a Elaborado» guarda los renglones pero el plato deja de calcular su
  * costo y de descontar insumos.
+ *
+ * Porciones o gramos (CONTRATO-produccion-mermas §2.3, 29-nov): cada renglón de
+ * lo de siempre y de lo que se puede quitar se mide con `Medida`, en porciones
+ * del insumo (como siempre) o en una cantidad exacta (g, kg, ml, litros,
+ * unidades). Un insumo sin rinde entra igual, en su unidad exacta. Las presas
+ * van siempre en presas.
  */
 
 /** Un plato del que se puede copiar la receta. */
@@ -74,8 +90,13 @@ export interface PlatoParaCopiar {
 interface Renglon {
   insumoId: number;
   grupo: GrupoReceta;
-  /** Como está escrito: se puede estar tecleando «0,5». Vacío en las presas hasta elegir cuántas. */
-  porciones: string;
+  /**
+   * Como está escrito, en `unidad`: se puede estar tecleando «0,5». Vacío en las
+   * presas hasta elegir cuántas, y en un renglón nuevo por cantidad.
+   */
+  valor: string;
+  /** En qué está escrito: porciones del insumo o una unidad exacta. Las presas, siempre en porciones. */
+  unidad: UnidadMedidaRenglon;
   puro: boolean;
 }
 
@@ -85,13 +106,22 @@ interface Vista {
   nombre: string;
   porcionNombre: string;
   costoPorcion: number | null;
+  /** Lo que cuesta la unidad base del insumo: el costo de un renglón por cantidad. */
+  costoBase: number | null;
   partes: PartesInsumo | null;
-  /** Está entre los insumos que se pueden usar: vigente y con su rinde completo. */
+  /**
+   * Está entre los insumos que se pueden usar: vigente y, si va por porciones,
+   * con su rinde completo (por cantidad no hace falta).
+   */
   vigente: boolean;
+  /** Tiene su rinde completo: se puede escribir en porciones. */
+  configurado: boolean;
   /** La unidad base y el rinde del insumo, para decir qué es una porción y cuánto es en el plato. Null si no llegaron. */
   unidad: string | null;
   rindeCantidad: number | null;
   rindePorciones: number | null;
+  /** Es un preparado (con «Preparaciones y producción»): sin costo, le falta a su receta, no una compra. */
+  sePrepara: boolean;
 }
 
 const CANTIDADES_PRESA = [1, 2, 4, 8];
@@ -99,19 +129,24 @@ const ORDEN: GrupoReceta[] = ["FIJO", "GUARNICION", "PRESA"];
 /** «Cargar un insumo nuevo» lleva a la lista de Insumos. */
 const RUTA_INSUMOS = "/inventario/insumos";
 
-// La lectura de las porciones (`porcionesValidas`), los topes del backend y el
+// La lectura de las porciones y de las cantidades, los topes del backend y el
 // selector «Agregar…» son los mismos de la «Planilla de recetas»: viven en
-// `lib/recetas/planilla.ts` y en `./Agregar`.
+// `lib/recetas/medida.ts`, `lib/recetas/planilla.ts` y `./Agregar`.
 
-const aTres = (n: number) => Math.round(n * 1000) / 1000;
-
+/**
+ * Un renglón guardado, como se edita: por porciones, como siempre; por
+ * cantidad, en gramos (o ml) si es menos de un kilo (o un litro) y si no en su
+ * unidad base (0,15 kg se reabre como 150 g).
+ */
 function desdeGuardada(lineas: LineaRecetaPlato[]): Renglon[] {
-  return lineas.map((l) => ({
-    insumoId: l.insumoId,
-    grupo: l.grupo,
-    porciones: String(l.porciones),
-    puro: l.grupo === "GUARNICION" && l.puro,
-  }));
+  return lineas.map((l) => {
+    const base = { insumoId: l.insumoId, grupo: l.grupo, puro: l.grupo === "GUARNICION" && l.puro };
+    if (vaPorCantidad(l)) {
+      const unidad = unidadParaMostrar(l.cantidad!, l);
+      return { ...base, valor: String(deBase(l.cantidad!, unidad, l)), unidad };
+    }
+    return { ...base, valor: String(l.porciones ?? ""), unidad: "PORCION" as const };
+  });
 }
 
 /** En el orden de la pantalla: lo fijo, lo que se puede quitar y las presas. */
@@ -120,16 +155,40 @@ function ordenados<T extends { r: Renglon } | Renglon>(lista: T[]): T[] {
   return ORDEN.flatMap((g) => lista.filter((x) => grupo(x) === g));
 }
 
-/** La receta como se mandaría: para saber si hay algo sin guardar. */
+/** Lo escrito, leído: las porciones, o la cantidad en la unidad base. Null si no vale. */
+function leido(r: Renglon): number | null {
+  return r.unidad === "PORCION" ? porcionesValidas(r.valor) : cantidadValida(r.valor, r.unidad);
+}
+
+/**
+ * La receta como se mandaría: para saber si hay algo sin guardar. Pasar de
+ * gramos a kilos no es un cambio (se manda lo mismo); de porciones a gramos, sí.
+ */
 function firma(renglones: Renglon[]): string {
   return JSON.stringify(
     ordenados(renglones).map((r) => [
       r.insumoId,
       r.grupo,
-      porcionesValidas(r.porciones) ?? r.porciones.trim(),
+      r.unidad === "PORCION" ? "P" : "C",
+      leido(r) ?? `${r.unidad}:${r.valor.trim()}`,
       r.grupo === "GUARNICION" && r.puro,
     ]),
   );
+}
+
+/**
+ * Un renglón para las cuentas de plata (`lib/recetas/calculo.ts`): por
+ * porciones o por cantidad en la base, con lo que cuesta cada una. Lo que no
+ * vale cuenta 0.
+ */
+function enCuentas(v: Vista) {
+  const porCantidad = v.r.unidad !== "PORCION";
+  return {
+    porciones: porCantidad ? null : (porcionesValidas(v.r.valor) ?? 0),
+    cantidad: porCantidad ? (cantidadValida(v.r.valor, v.r.unidad) ?? 0) : null,
+    costoPorcion: v.costoPorcion,
+    costoBase: v.costoBase,
+  };
 }
 
 export default function EditorReceta({
@@ -214,17 +273,27 @@ export default function EditorReceta({
   const vistas: Vista[] = (renglones ?? []).map((r) => {
     const i = porId.get(r.insumoId);
     const g = guardadaPorId.get(r.insumoId);
+    const rindeCantidad = i?.rindeCantidad ?? g?.rindeCantidad ?? null;
+    const rindePorciones = i?.rindePorciones ?? g?.rindePorciones ?? null;
+    const configurado = i
+      ? i.configurado
+      : (rindeCantidad ?? 0) > 0 && (rindePorciones ?? 0) > 0 && !!g?.porcionNombre?.trim();
     return {
       r,
       nombre: i?.nombre ?? g?.nombre ?? `Insumo ${r.insumoId}`,
       porcionNombre: (i?.porcionNombre ?? g?.porcionNombre ?? "").trim() || "porción",
       costoPorcion: i ? i.costoPorcion : (g?.costoPorcion ?? null),
+      costoBase: i ? (i.costoBase ?? null) : (g?.costoBase ?? null),
       partes: i?.partes ?? g?.partes ?? null,
-      vigente: !listaInsumos || (!!i && i.configurado),
+      // Por cantidad alcanza con que el insumo siga vigente; por porciones, además, con su rinde.
+      vigente: !listaInsumos || (!!i && (r.unidad !== "PORCION" || i.configurado)),
+      configurado,
       // Un backend de antes no manda el rinde: el renglón no dice el equivalente.
       unidad: i?.unidad ?? g?.unidad ?? null,
-      rindeCantidad: i?.rindeCantidad ?? g?.rindeCantidad ?? null,
-      rindePorciones: i?.rindePorciones ?? g?.rindePorciones ?? null,
+      rindeCantidad,
+      rindePorciones,
+      // Sólo viaja con «Preparaciones y producción» prendido.
+      sePrepara: i?.sePrepara === true,
     };
   });
 
@@ -232,9 +301,8 @@ export default function EditorReceta({
   const paraCuentas = vistas.map((v) => ({
     nombre: v.nombre,
     grupo: v.r.grupo,
-    porciones: porcionesValidas(v.r.porciones) ?? 0,
+    ...enCuentas(v),
     puro: v.r.puro,
-    costoPorcion: v.costoPorcion,
   }));
   // Sin cambios se muestra lo que dijo el backend (es lo que está en la ficha);
   // con cambios, la cuenta en vivo, que es la misma.
@@ -258,6 +326,16 @@ export default function EditorReceta({
   // ya las trae: una hamburguesería no ve nada de presas.
   const conPresas = !!presa || pollos.length > 0;
 
+  // Se descuenta dos veces (CONTRATO-produccion-mermas §3.6): un insumo que el
+  // plato lleva suelto y también dentro de un preparado que el plato lleva. El
+  // motor no puede saber si es a propósito: se avisa y no se frena. `lleva`
+  // sólo viaja con «Preparaciones y producción» prendido.
+  const preparadosDelPlato = (renglones ?? [])
+    .map((r) => porId.get(r.insumoId))
+    .filter((i): i is InsumoReceta => !!i && i.sePrepara === true && (i.lleva?.length ?? 0) > 0);
+  const enPreparados = (insumoId: number) =>
+    preparadosDelPlato.filter((p) => p.id !== insumoId && p.lleva!.includes(insumoId)).map((p) => p.nombre);
+
   function cambiar(insumoId: number, cambio: Partial<Renglon>) {
     setRenglones((rs) => (rs ?? []).map((r) => (r.insumoId === insumoId ? { ...r, ...cambio } : r)));
   }
@@ -265,8 +343,12 @@ export default function EditorReceta({
     setRenglones((rs) => (rs ?? []).filter((r) => r.insumoId !== insumoId));
   }
   function agregar(i: InsumoReceta, grupo: GrupoReceta) {
-    // Arranca en una porción, como el stepper de la maqueta; puro, apagado (como en la base).
-    setRenglones((rs) => [...(rs ?? []), { insumoId: i.id, grupo, porciones: grupo === "PRESA" ? "" : "1", puro: false }]);
+    // Con rinde, arranca en una porción, como el stepper de la maqueta; sin rinde,
+    // en su unidad exacta y vacío (un campo para cargar un dato arranca vacío).
+    // Puro, apagado (como en la base). Las presas, siempre en presas.
+    const unidad = grupo === "PRESA" ? "PORCION" : unidadInicial(i);
+    const valor = grupo === "PRESA" || unidad !== "PORCION" ? "" : "1";
+    setRenglones((rs) => [...(rs ?? []), { insumoId: i.id, grupo, valor, unidad, puro: false }]);
     setError("");
   }
   /** El pollo de las presas: si ya había uno, se cambia y se quedan las presas elegidas. */
@@ -300,9 +382,13 @@ export default function EditorReceta({
     if (vistas.length > MAX_RENGLONES) return `Una receta lleva hasta ${MAX_RENGLONES} insumos.`;
     const fuera = vistas.find((v) => !v.vigente);
     if (fuera) return textoFueraDeLosInsumos(fuera.nombre);
-    if (presa && !presa.r.porciones.trim()) return "Elegí cuántas presas lleva el plato.";
-    const mal = vistas.find((v) => porcionesValidas(v.r.porciones) == null);
-    if (mal) return `Revisá las porciones de «${mal.nombre}»: tienen que ser más de 0 y hasta 1000.`;
+    if (presa && !presa.r.valor.trim()) return "Elegí cuántas presas lleva el plato.";
+    const mal = vistas.find((v) => leido(v.r) == null);
+    if (mal) {
+      return mal.r.unidad === "PORCION"
+        ? `Revisá las porciones de «${mal.nombre}»: tienen que ser más de 0 y hasta 1000.`
+        : textoCantidadMal(mal.nombre, mal.r.unidad, mal);
+    }
     return null;
   }
 
@@ -310,7 +396,7 @@ export default function EditorReceta({
     if (!renglones || guardando) return;
     setError("");
     // «Volver a Elaborado» guarda lo que sirva y no pide nada: es apagar la receta.
-    const usables = conReceta ? vistas : vistas.filter((v) => v.vigente && porcionesValidas(v.r.porciones) != null);
+    const usables = conReceta ? vistas : vistas.filter((v) => v.vigente && leido(v.r) != null);
     if (conReceta) {
       const p = problema();
       if (p) {
@@ -318,9 +404,11 @@ export default function EditorReceta({
         return;
       }
     }
+    // `porciones` o `cantidad` (en la unidad base), nunca las dos: una receta por
+    // porciones manda el mismo cuerpo de siempre.
     const lineas: LineaRecetaInput[] = ordenados(usables).map((v) => ({
       insumoId: v.r.insumoId,
-      porciones: porcionesValidas(v.r.porciones)!,
+      ...medidaDeTexto(v.r.valor, v.r.unidad)!,
       grupo: v.r.grupo,
       puro: v.r.grupo === "GUARNICION" && v.r.puro,
     }));
@@ -346,10 +434,8 @@ export default function EditorReceta({
   const guarnicion = filas("GUARNICION");
   /** «3 insumos · Bs 2,34»: lo que suma la parte, con la cuenta del plato (lo que no tiene costo no suma). */
   const parte = (lista: Vista[]) => {
-    const conCosto = lista.filter((v) => v.costoPorcion != null);
-    const suma = conCosto.length
-      ? costoPlato(conCosto.map((v) => ({ porciones: porcionesValidas(v.r.porciones) ?? 0, costoPorcion: v.costoPorcion })))
-      : null;
+    const conCosto = lista.map(enCuentas).filter((c) => !renglonSinCosto(c));
+    const suma = conCosto.length ? costoPlato(conCosto) : null;
     return textoParte(lista.length, suma, veCostos) ?? undefined;
   };
   const cargarNuevo = cargaInsumos ? () => irA(RUTA_INSUMOS) : undefined;
@@ -429,7 +515,14 @@ export default function EditorReceta({
                 {fijos.length > 0 && (
                   <ul className="space-y-2">
                     {fijos.map((v) => (
-                      <Fila key={v.r.insumoId} vista={v} veCostos={veCostos} onCambiar={cambiar} onQuitar={quitar} />
+                      <Fila
+                        key={v.r.insumoId}
+                        vista={v}
+                        veCostos={veCostos}
+                        enPreparados={enPreparados(v.r.insumoId)}
+                        onCambiar={cambiar}
+                        onQuitar={quitar}
+                      />
                     ))}
                   </ul>
                 )}
@@ -457,7 +550,14 @@ export default function EditorReceta({
                   <>
                     <ul className="space-y-2">
                       {guarnicion.map((v) => (
-                        <Fila key={v.r.insumoId} vista={v} veCostos={veCostos} onCambiar={cambiar} onQuitar={quitar}>
+                        <Fila
+                          key={v.r.insumoId}
+                          vista={v}
+                          veCostos={veCostos}
+                          enPreparados={enPreparados(v.r.insumoId)}
+                          onCambiar={cambiar}
+                          onQuitar={quitar}
+                        >
                           <button
                             type="button"
                             aria-pressed={v.r.puro}
@@ -502,6 +602,10 @@ export default function EditorReceta({
                     onCambiar={cambiar}
                     onQuitar={quitar}
                   />
+                  {/* Afuera de «Presas», que no cambia: el mismo aviso que en los demás renglones. */}
+                  {presa && enPreparados(presa.r.insumoId).length > 0 && (
+                    <AvisoDosVeces insumo={presa.nombre} preparados={enPreparados(presa.r.insumoId)} />
+                  )}
                 </Seccion>
               )}
 
@@ -630,6 +734,14 @@ function Guia({ abiertaAlEntrar, conPlanilla }: { abiertaAlEntrar: boolean; conP
               {conPlanilla && " O cargá todos los tamaños juntos en «Planilla de recetas», dentro de Costos de platos."}
             </>,
           )}
+          {paso(
+            4,
+            <>
+              <strong className="font-semibold text-texto">¿Porciones o gramos?</strong> Si en tu cocina se sirve «a
+              ojo», dejalo en porciones: vos dijiste para cuánto alcanza cada insumo y el sistema hace la cuenta. Si
+              pesás, o es algo que no va por plato (sal, aceite), cambiá la unidad del renglón a gramos o mililitros.
+            </>,
+          )}
         </ol>
       )}
     </div>
@@ -672,60 +784,6 @@ function Seccion({
 }
 
 /**
- * Menos / cuántas / más, con «En este plato» encima: botones de 44 px y el
- * número se puede escribir («0,25», «1,5»). Con los botones también se llega a
- * media porción: de 1, «menos» baja a 0,5 (y ahí se apaga); desde menos de 1,
- * «más» sube a 1; en el resto, de a 1.
- */
-function Porciones({
-  nombre,
-  valor,
-  onChange,
-}: {
-  nombre: string;
-  valor: string;
-  onChange: (v: string) => void;
-}) {
-  const n = parsearMonto(valor);
-  const menos = n == null || n <= 0.5 ? null : n <= 1 ? 0.5 : aTres(n - 1);
-  const mas = n == null || n < 1 ? 1 : aTres(n + 1);
-  return (
-    <div className="shrink-0">
-      <p className="mb-1 text-[11px] font-semibold text-texto-3">En este plato</p>
-      <div className="flex items-center gap-1.5">
-        <button
-          type="button"
-          aria-label={`Menos ${nombre}`}
-          disabled={menos == null}
-          onClick={() => menos != null && onChange(String(menos))}
-          className="flex h-11 w-11 items-center justify-center rounded-full border border-borde bg-white text-texto hover:bg-muted disabled:opacity-40"
-        >
-          <Icon name="minus" size={18} />
-        </button>
-        <div className="w-16">
-          <Input
-            type="number"
-            aria-label={`Porciones de ${nombre}`}
-            value={valor}
-            onChange={(e) => onChange(e.target.value)}
-            className="min-h-11 text-center font-bold"
-          />
-        </div>
-        <button
-          type="button"
-          aria-label={`Más ${nombre}`}
-          disabled={mas > MAX_PORCIONES}
-          onClick={() => onChange(String(mas))}
-          className="flex h-11 w-11 items-center justify-center rounded-full bg-primary-boton text-white hover:bg-primary-boton-hover disabled:opacity-40"
-        >
-          <Icon name="plus" size={18} />
-        </button>
-      </div>
-    </div>
-  );
-}
-
-/**
  * Debajo del nombre del insumo: qué es una porción («1 kilo rinde 12
  * porciones») y cuánto es en este plato («3 porciones = 250 g»). Cada línea,
  * sólo si hay con qué decirla (un backend de antes no manda el rinde).
@@ -741,93 +799,109 @@ function QueEsYCuanto({ vista: v, porciones, palabra }: { vista: Vista; porcione
   );
 }
 
-/** Lo que suma el renglón y, chico debajo, lo que cuesta cada porción (o que todavía no tiene costo). */
-function Plata({
-  costoPorcion,
-  porciones,
-  porcionNombre,
-  className,
-}: {
-  costoPorcion: number | null;
-  porciones: number | null;
-  porcionNombre: string;
-  className: string;
-}) {
-  return (
-    <div className={`text-right ${className}`}>
-      {costoPorcion != null ? (
-        <>
-          <p className="text-[15px] font-bold text-texto">{fmtMoney(costoRenglon(costoPorcion, porciones ?? 0))}</p>
-          <p className="text-xs text-pretty text-texto-3">{`${fmtMoney(costoPorcion)} cada ${porcionNombre}`}</p>
-        </>
-      ) : (
-        <>
-          <p className="text-[13px] font-bold text-warning-text">Sin costo</p>
-          <p className="text-xs text-pretty text-texto-3">falta su primera compra</p>
-        </>
-      )}
-    </div>
-  );
-}
-
 /**
- * El renglón de un insumo. En el teléfono, el nombre y lo que es arriba, a lo
- * ancho; el contador, lo que suma y el tacho en la fila de abajo. Desde la
- * tablet, todo en una fila.
+ * El renglón de un insumo: arriba el nombre y lo que es, a lo ancho, con el
+ * tacho a la derecha; abajo cuánto lleva en este plato (número, unidad y
+ * menos / más) y, para quien ve costos, lo que suma. Si en el teléfono no
+ * entran juntos, lo que suma baja a su propia línea, a la derecha.
  */
 function Fila({
   vista: v,
   veCostos,
+  enPreparados = [],
   onCambiar,
   onQuitar,
   children,
 }: {
   vista: Vista;
   veCostos: boolean;
+  /** Los preparados del plato que ya llevan este insumo en su receta (se descontaría dos veces). */
+  enPreparados?: string[];
   onCambiar: (insumoId: number, cambio: Partial<Renglon>) => void;
   onQuitar: (insumoId: number) => void;
   /** Lo que va debajo, a lo ancho (el «puro» de lo que se puede quitar). */
   children?: ReactNode;
 }) {
-  const n = porcionesValidas(v.r.porciones);
+  const porPorciones = v.r.unidad === "PORCION";
+  const n = leido(v.r);
+  // Lo escrito en gramos, kg…, para decir cuántas porciones son.
+  const escrito = !porPorciones && n != null ? deBase(n, v.r.unidad, v) : null;
+  const equivalencia = escrito != null ? cuantoEnPorciones(escrito, v.r.unidad, v) : null;
   return (
     <li className="rounded-xl border border-borde p-2.5">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
-        <div className="min-w-0 sm:flex-1">
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
           <p className="break-words text-[15px] font-semibold text-texto">{v.nombre}</p>
           {!v.vigente ? (
             <p className="text-xs text-danger-text">{SACALO}</p>
-          ) : n == null ? (
+          ) : porPorciones ? (
             <>
-              <QueEsYCuanto vista={v} porciones={null} />
-              <p className="text-xs text-texto-3">Poné cuántas porciones</p>
+              <QueEsYCuanto vista={v} porciones={n} />
+              {n == null && <p className="text-xs text-texto-3">{textoPoneCuanto("PORCION", v)}</p>}
             </>
           ) : (
-            <QueEsYCuanto vista={v} porciones={n} />
+            <>
+              <QueEsYCuanto vista={v} porciones={null} />
+              {n == null ? (
+                <p className="text-xs text-texto-3">{textoPoneCuanto(v.r.unidad, v)}</p>
+              ) : (
+                equivalencia && <p className="text-xs font-semibold text-texto-2">{equivalencia}</p>
+              )}
+            </>
           )}
         </div>
-        <div className="flex items-end gap-1.5 sm:gap-3">
-          <Porciones nombre={v.nombre} valor={v.r.porciones} onChange={(p) => onCambiar(v.r.insumoId, { porciones: p })} />
-          {veCostos && (
+        <button
+          type="button"
+          aria-label={`Sacar ${v.nombre} de la receta`}
+          onClick={() => onQuitar(v.r.insumoId)}
+          className="-mr-1 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-danger-text hover:bg-danger-bg"
+        >
+          <Icon name="trash" size={17} />
+        </button>
+      </div>
+      <div className="mt-2 flex flex-wrap items-end gap-x-3 gap-y-2">
+        <div className="shrink-0">
+          <p className="mb-1 text-[11px] font-semibold text-texto-3">En este plato</p>
+          <Medida
+            insumo={v}
+            valor={v.r.valor}
+            unidad={v.r.unidad}
+            // Las porciones se siguen llamando como siempre; en una unidad exacta, «Cuánto {insumo}».
+            etiqueta={porPorciones ? `Porciones de ${v.nombre}` : undefined}
+            onChange={(valor, unidad) => onCambiar(v.r.insumoId, { valor, unidad })}
+          />
+        </div>
+        {veCostos &&
+          (porPorciones ? (
             <Plata
               costoPorcion={v.costoPorcion}
               porciones={n}
               porcionNombre={v.porcionNombre}
-              className="min-w-0 flex-1 sm:w-32 sm:flex-none"
+              preparado={v.sePrepara}
+              className="ml-auto min-w-[7rem] max-w-[11rem] flex-1"
             />
-          )}
-          <button
-            type="button"
-            aria-label={`Sacar ${v.nombre} de la receta`}
-            onClick={() => onQuitar(v.r.insumoId)}
-            className="ml-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-danger-text hover:bg-danger-bg"
-          >
-            <Icon name="trash" size={17} />
-          </button>
-        </div>
+          ) : (
+            <Plata
+              costoBase={v.costoBase}
+              cantidad={n}
+              unidad={v.unidad}
+              preparado={v.sePrepara}
+              className="ml-auto min-w-[7rem] max-w-[11rem] flex-1"
+            />
+          ))}
       </div>
+      {enPreparados.length > 0 && <AvisoDosVeces insumo={v.nombre} preparados={enPreparados} />}
       {children && <div className="mt-2">{children}</div>}
     </li>
+  );
+}
+
+/** En ámbar, debajo del renglón: el insumo ya va dentro de un preparado del plato. No frena el guardado. */
+function AvisoDosVeces({ insumo, preparados }: { insumo: string; preparados: string[] }) {
+  return (
+    <p role="note" className="mt-2 rounded-lg bg-warning-bg px-2.5 py-1.5 text-xs text-warning-text">
+      {textoDosVeces(insumo, preparados)}
+    </p>
   );
 }
 
@@ -891,7 +965,7 @@ function Presas({
     );
   }
 
-  const n = porcionesValidas(presa.r.porciones);
+  const n = porcionesValidas(presa.r.valor);
   const conOtra = otra || (n != null && !CANTIDADES_PRESA.includes(n));
   const chip = (activo: boolean) =>
     `min-h-11 min-w-11 rounded-full px-4 text-[13px] font-bold transition-colors ${
@@ -911,7 +985,13 @@ function Presas({
           )}
         </div>
         {veCostos && n != null && (
-          <Plata costoPorcion={presa.costoPorcion} porciones={n} porcionNombre="presa" className="w-28 shrink-0" />
+          <Plata
+            costoPorcion={presa.costoPorcion}
+            porciones={n}
+            porcionNombre="presa"
+            preparado={presa.sePrepara}
+            className="w-28 shrink-0"
+          />
         )}
         <button
           type="button"
@@ -939,7 +1019,7 @@ function Presas({
             aria-pressed={!conOtra && n === c}
             onClick={() => {
               onOtra(false);
-              onCambiar(presa.r.insumoId, { porciones: String(c) });
+              onCambiar(presa.r.insumoId, { valor: String(c) });
             }}
             className={chip(!conOtra && n === c)}
           >
@@ -955,8 +1035,8 @@ function Presas({
               type="number"
               inputMode="numeric"
               aria-label="Cuántas presas"
-              value={presa.r.porciones}
-              onChange={(e) => onCambiar(presa.r.insumoId, { porciones: e.target.value })}
+              value={presa.r.valor}
+              onChange={(e) => onCambiar(presa.r.insumoId, { valor: e.target.value })}
               className="min-h-11 text-center font-bold"
             />
           </div>
@@ -1013,20 +1093,30 @@ function ResumenDelPlato({
         </thead>
         <tbody>
           {vistas.map((v) => {
-            const n = porcionesValidas(v.r.porciones);
+            const n = leido(v.r);
+            const cuentas = enCuentas(v);
+            const conCosto = !renglonSinCosto(cuentas);
+            // Por cantidad: lo escrito y, entre paréntesis, cuántas porciones son («250 g (3 porciones)»).
+            const escrito = v.r.unidad !== "PORCION" && n != null ? deBase(n, v.r.unidad, v) : null;
             return (
               <tr key={v.r.insumoId} className="border-b border-borde-soft">
                 <th scope="row" className={`${celda} pr-3 text-left font-medium text-texto [overflow-wrap:anywhere]`}>
                   {v.nombre}
                 </th>
                 <td className={`${celda} pr-3 text-texto-2`}>
-                  {n != null ? cantidadDe(n, v.r.grupo === "PRESA" ? "presa" : v.porcionNombre) : "—"}
+                  {n == null
+                    ? "—"
+                    : v.r.unidad === "PORCION"
+                      ? cantidadDe(n, v.r.grupo === "PRESA" ? "presa" : v.porcionNombre)
+                      : escrito != null
+                        ? textoCantidadEnResumen(escrito, v.r.unidad, v)
+                        : "—"}
                 </td>
                 {veCostos && (
                   <td
-                    className={`${celda} whitespace-nowrap text-right ${v.costoPorcion != null ? "text-texto" : "font-semibold text-warning-text"}`}
+                    className={`${celda} whitespace-nowrap text-right ${conCosto ? "text-texto" : "font-semibold text-warning-text"}`}
                   >
-                    {v.costoPorcion != null ? fmtMoney(costoRenglon(v.costoPorcion, n ?? 0)) : "Sin costo"}
+                    {conCosto ? fmtMoney(costoDeRenglon(cuentas) ?? 0) : "Sin costo"}
                   </td>
                 )}
               </tr>

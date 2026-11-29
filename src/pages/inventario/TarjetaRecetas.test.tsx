@@ -209,6 +209,40 @@ async function abrirSinEstado() {
   fireEvent.click(screen.getByRole("button", { name: /Recetas y costo por plato/ }));
 }
 
+describe("«Preparaciones y producción» (29-nov)", () => {
+  const PRODUCCION =
+    "Para lo que dejás listo antes de vender (pollo marinado, llajua, silpancho empanizado): lo preparás con tus insumos, el sistema descuenta lo que usaste y los platos gastan lo preparado. Suma «Producción» al menú de Inventario.";
+
+  it("con las recetas prendidas, un ajuste más, apagado de fábrica; prenderlo llega a la sesión", async () => {
+    guardada = { ...PRENDIDAS, produccion: false };
+    await abrir();
+    const interruptor = screen.getByRole("switch", { name: "Preparaciones y producción" });
+    expect(interruptor).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByText(PRODUCCION)).toBeInTheDocument();
+
+    fireEvent.click(interruptor);
+    await waitFor(() => expect(api.cambiarConfigRecetas).toHaveBeenCalledWith({ produccion: true }));
+    expect(sesion.fijarRecetas).toHaveBeenLastCalledWith({ activas: true, elegirPresa: false, puroDoble: true, produccion: true });
+    expect(await screen.findByRole("switch", { name: "Preparaciones y producción" })).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("con las recetas apagadas no se ve (vive dentro de sus ajustes)", async () => {
+    guardada = { ...DE_FABRICA, produccion: false };
+    await abrir();
+    expect(screen.queryByRole("switch", { name: "Preparaciones y producción" })).not.toBeInTheDocument();
+  });
+
+  it("un backend que no conoce el ajuste no lo manda: la tarjeta queda como antes", async () => {
+    guardada = PRENDIDAS;
+    await abrir();
+    expect(screen.queryByRole("switch", { name: "Preparaciones y producción" })).not.toBeInTheDocument();
+    // Y la sesión no recibe un dato que no llegó.
+    fireEvent.click(screen.getByRole("switch", { name: "Elegir la presa al vender" }));
+    await waitFor(() => expect(sesion.fijarRecetas).toHaveBeenCalled());
+    expect(sesion.fijarRecetas.mock.lastCall?.[0]).not.toHaveProperty("produccion");
+  });
+});
+
 it("fuera del restaurante (si la pantalla se abriera) dice que es sólo para restaurantes", async () => {
   guardada = { ...DE_FABRICA, sePuede: false };
   await abrir();

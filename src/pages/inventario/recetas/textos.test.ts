@@ -3,20 +3,29 @@ import {
   ayudaPuro,
   cantidadDe,
   conArticulo,
+  cuantoEnPorciones,
   cuantoEsEnElPlato,
   esDePresas,
   nombreDeUnidad,
   plural,
+  porcionesDeLaCantidad,
   queEsLaPorcion,
+  reglaDeCantidad,
   resumenReceta,
   textoAlcanza,
+  textoCantidadEnResumen,
+  textoCantidadMal,
   textoCausa,
+  textoCostoBase,
   textoDiferencia,
+  textoDosVeces,
+  textoEnSuUnidad,
   textoFueraDeLosInsumos,
   textoGanancia,
   textoGuardadoParcial,
   textoGuardarRecetas,
   textoParte,
+  textoPoneCuanto,
   textoPresas,
   textoProblema,
   textoPuroDeFila,
@@ -93,6 +102,17 @@ describe("el aviso de «Costos de platos»", () => {
     expect(textoDiferencia(14.81, 13.9)).toBe("− Bs 0,91");
     expect(textoGanancia(13.19)).toBe("Ganás Bs 13,19");
     expect(textoGanancia(-2)).toBe("Perdés Bs 2,00");
+  });
+});
+
+describe("«se descuenta dos veces» (CONTRATO-produccion-mermas §3.6)", () => {
+  it("el insumo suelto que también va dentro de un preparado del plato (o de dos)", () => {
+    expect(textoDosVeces("Aceite", ["Pollo broaster"])).toBe(
+      "Aceite ya va en la receta de Pollo broaster. Si lo dejás también acá, se descuenta dos veces.",
+    );
+    expect(textoDosVeces("Aceite", ["Pollo broaster", "Llajua"])).toBe(
+      "Aceite ya va en las recetas de Pollo broaster y Llajua. Si lo dejás también acá, se descuenta dos veces.",
+    );
   });
 });
 
@@ -206,6 +226,85 @@ describe("qué es una porción y cuánto es en el plato (28-nov)", () => {
   it("la ayuda del «puro», según el ajuste", () => {
     expect(ayudaPuro(true)).toBe("«Pura papa»: va sólo la papa y descuenta doble porción.");
     expect(ayudaPuro(false)).toBe("«Pura papa»: va sólo la papa y descuenta la misma porción.");
+  });
+});
+
+describe("un renglón por cantidad exacta (29-nov)", () => {
+  const ARROZ = { unidad: "Kilogramo", rindeCantidad: 1, rindePorciones: 12, porcionNombre: "plato" };
+  const PAPA = { unidad: "Kilogramo", rindeCantidad: 1, rindePorciones: 4, porcionNombre: "porción" };
+  const ACEITE = { unidad: "Litro", rindeCantidad: 20, rindePorciones: 500, porcionNombre: "porción" };
+  const PAN = { unidad: "Unidad", rindeCantidad: 1, rindePorciones: 1, porcionNombre: "unidad" };
+  const SAL = { unidad: "Kilogramo" };
+
+  it("lo que cuesta la unidad base, con su artículo", () => {
+    expect(textoCostoBase(6.3, "Kilogramo")).toBe("Bs 6,30 el kilo");
+    expect(textoCostoBase(15.5, "Litro")).toBe("Bs 15,50 el litro");
+    expect(textoCostoBase(2.5, "Unidad")).toBe("Bs 2,50 la unidad");
+    expect(textoCostoBase(12, "Bolsa")).toBe("Bs 12,00 la bolsa");
+  });
+
+  it("cuántas porciones son, con hasta 2 decimales y si hubo que redondear", () => {
+    expect(porcionesDeLaCantidad(0.25, ARROZ)).toEqual({ texto: "3 platos", aprox: false });
+    expect(porcionesDeLaCantidad(0.15, ARROZ)).toEqual({ texto: "1,8 platos", aprox: false });
+    expect(porcionesDeLaCantidad(0.083, ARROZ)).toEqual({ texto: "1 plato", aprox: true });
+    expect(porcionesDeLaCantidad(0.0001, ARROZ)).toEqual({ texto: "menos de 0,01 platos", aprox: false });
+    expect(porcionesDeLaCantidad(0.25, SAL)).toBeNull();
+    expect(porcionesDeLaCantidad(0, ARROZ)).toBeNull();
+  });
+
+  it("debajo del nombre: lo escrito y cuántas porciones son («≈» sólo si se redondeó)", () => {
+    expect(cuantoEnPorciones(250, "CHICA", ARROZ)).toBe("250 g = 3 platos");
+    expect(cuantoEnPorciones(83, "CHICA", ARROZ)).toBe("83 g ≈ 1 plato");
+    expect(cuantoEnPorciones(0.25, "BASE", ARROZ)).toBe("0,25 kg = 3 platos");
+    expect(cuantoEnPorciones(1.2, "BASE", PAPA)).toBe("1,2 kg = 4,8 porciones");
+    expect(cuantoEnPorciones(40, "CHICA", ACEITE)).toBe("40 ml = 1 porción");
+  });
+
+  it("sin rinde, sin número o sin nada nuevo que decir, no hay línea", () => {
+    expect(cuantoEnPorciones(5, "CHICA", SAL)).toBeNull();
+    expect(cuantoEnPorciones(null, "CHICA", ARROZ)).toBeNull();
+    expect(cuantoEnPorciones(0, "CHICA", ARROZ)).toBeNull();
+    expect(cuantoEnPorciones(3, "PORCION", ARROZ)).toBeNull();
+    // «2 unidades = 2 unidades» no dice nada.
+    expect(cuantoEnPorciones(2, "BASE", PAN)).toBeNull();
+  });
+
+  it("en el resumen del plato: lo escrito y, entre paréntesis, la equivalencia", () => {
+    expect(textoCantidadEnResumen(250, "CHICA", ARROZ)).toBe("250 g (3 platos)");
+    expect(textoCantidadEnResumen(83, "CHICA", ARROZ)).toBe("83 g (≈ 1 plato)");
+    expect(textoCantidadEnResumen(5, "CHICA", SAL)).toBe("5 g");
+    expect(textoCantidadEnResumen(2, "BASE", PAN)).toBe("2 unidades");
+  });
+
+  it("mientras falta el número, qué poner", () => {
+    expect(textoPoneCuanto("PORCION", ARROZ)).toBe("Poné cuántas porciones");
+    expect(textoPoneCuanto("CHICA", ARROZ)).toBe("Poné cuántos gramos");
+    expect(textoPoneCuanto("BASE", ARROZ)).toBe("Poné cuántos kilos");
+    expect(textoPoneCuanto("CHICA", ACEITE)).toBe("Poné cuántos mililitros");
+    expect(textoPoneCuanto("BASE", ACEITE)).toBe("Poné cuántos litros");
+    expect(textoPoneCuanto("BASE", PAN)).toBe("Poné cuántas unidades");
+    expect(textoPoneCuanto("BASE", { unidad: "Bolsa" })).toBe("Poné cuánto lleva");
+  });
+
+  it("lo que vale en cada unidad y lo que no deja guardar", () => {
+    expect(reglaDeCantidad("CHICA", SAL)).toBe("más de 0 y en gramos enteros");
+    expect(reglaDeCantidad("CHICA", ACEITE)).toBe("más de 0 y en mililitros enteros");
+    expect(reglaDeCantidad("BASE", SAL)).toBe("más de 0 y hasta 100.000 kg, con 3 decimales como mucho");
+    expect(reglaDeCantidad("BASE", PAN)).toBe("más de 0 y hasta 100.000 unidades, con 3 decimales como mucho");
+    expect(textoCantidadMal("Sal", "CHICA", SAL)).toBe("Revisá la cantidad de «Sal»: tiene que ser más de 0 y en gramos enteros.");
+  });
+
+  it("la pastilla de un insumo sin rinde en «Agregar»: en qué entra", () => {
+    expect(textoEnSuUnidad(SAL)).toBe("En gramos");
+    expect(textoEnSuUnidad({ unidad: "Litro" })).toBe("En ml");
+    expect(textoEnSuUnidad({ unidad: "Unidad" })).toBe("En unidades");
+    expect(textoEnSuUnidad({ unidad: "Bolsa" })).toBe("En bolsas");
+  });
+
+  it("en la planilla, una celda por cantidad que no vale dice qué vale ahí", () => {
+    expect(
+      textoProblema({ tipo: "numero", platoId: 1, insumoId: 7, grupo: "FIJO", unidad: "CHICA" }, "Pique", "Sal", reglaDeCantidad("CHICA", SAL)),
+    ).toBe("Pique: la cantidad de Sal tiene que ser más de 0 y en gramos enteros.");
   });
 });
 
