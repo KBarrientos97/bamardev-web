@@ -61,7 +61,7 @@ const DATOS_VACIOS = { ci: "", ciExpedido: "SC", apellidos: "", nombres: "", fec
  * Lo escrito hasta ahora (28-nov): en el celular, ir a la cámara o a WhatsApp
  * puede recargar la pestaña y se empezaba de cero. Se guarda en la pestaña
  * (`sessionStorage`: no queda en un equipo compartido al cerrarla), sin las
- * fotos ni la aceptación de privacidad, y se borra al enviar.
+ * fotos, y se borra al enviar.
  */
 interface Borrador {
   /** El grupo que pedía la dirección: con otro enlace no se arrastra la elección. */
@@ -311,7 +311,6 @@ function Formulario({
   const [marcadas, setMarcadas] = useState<TipoFoto[]>([]);
   const [planId, setPlanId] = useState<number | null>(retoma ? borrador!.planId : null);
   const [mensaje, setMensaje] = useState(borrador?.mensaje ?? "");
-  const [privacidad, setPrivacidad] = useState(false);
   const [pideTutor, setPideTutor] = useState(borrador?.pideTutor ?? false);
   const [pagoElegido, setPagoElegido] = useState<OpcionPagoClave | null>(null);
   // El banco no generó el QR: se ofrece WhatsApp.
@@ -402,11 +401,9 @@ function Formulario({
       if (esMenor && (!tutor.nombre.trim() || tutor.telefono.replace(/\D/g, "").length < 7)) f.push("los datos de tu tutor");
       return f.length ? faltaTexto(f) : fechaMal;
     }
-    // M4: las fotos no bloquean (el instituto las pide en persona si no llegan).
-    if (p === 3) return "";
-    const f: string[] = [];
-    if (!privacidad) f.push("aceptar la política de privacidad");
-    return f.length ? `Falta ${f.join(", ")}` : "";
+    // M4: las fotos no bloquean (el instituto las pide en persona si no llegan);
+    // y el pago no pide nada más.
+    return "";
   }
   const bloqueo = motivo(paso);
   /** El aviso bajo un campo: sólo después de querer seguir sin completarlo. */
@@ -809,11 +806,10 @@ function Formulario({
                 <button
                   type="button"
                   onClick={() => {
-                    // Otra persona: se borra el carnet y lo que había aceptado.
+                    // Otra persona: se borra el carnet.
                     setConocido(null);
                     setCarnetVisto(null);
                     setDatos({ ...datos, ci: "" });
-                    setPrivacidad(false);
                     setError("");
                     setPaso(2);
                   }}
@@ -886,16 +882,6 @@ function Formulario({
                 <textarea value={mensaje} onChange={(e) => setMensaje(e.target.value.slice(0, 500))} rows={2} className={`${INPUT} resize-y`} />
               </CampoP>
             )}
-            <label className={`flex items-start gap-2 text-[13px] ${marcar && !privacidad ? "rounded-xl border border-[#B91C1C] bg-[#FEF2F2] p-2.5 text-[#B91C1C]" : "text-[#374151]"}`}>
-              <input type="checkbox" checked={privacidad} onChange={(e) => setPrivacidad(e.target.checked)} aria-invalid={(marcar && !privacidad) || undefined} className="mt-0.5" style={{ accentColor: color }} />
-              <span>
-                Acepto la{" "}
-                <a href={urlPrivacidadDe(sub)} target="_blank" rel="noreferrer" className="underline">
-                  política de privacidad
-                </a>{" "}
-                de {negocio} y que me escriban por WhatsApp.
-              </span>
-            </label>
             <Verificacion v={verEnvio} color={color} />
           </div>
         )}
@@ -980,15 +966,22 @@ function Formulario({
             role={marcar && bloqueo ? "alert" : undefined}
             className={`text-center text-[13px] ${marcar && bloqueo ? "font-semibold text-[#B91C1C]" : "text-[#6B7280]"}`}
           >
-            {paso < 4 || (marcar && bloqueo)
-              ? bloqueo || notaFotos
-              : pagaAhora
-                ? pago?.clave === "ADELANTO"
-                  ? "Tu cupo queda reservado cuando el banco confirme el pago."
-                  : "Quedás inscrito cuando el banco confirme tu pago."
-                : adelanto != null
-                  ? "Después de enviar podés pagar desde esta página, todo o una parte, o en el instituto."
-                  : "Después de enviar podés pagar desde esta página o en el instituto."}
+            {paso < 4 ? (
+              bloqueo || notaFotos
+            ) : (
+              <>
+                {!pagaAhora &&
+                  (adelanto != null
+                    ? "Después de enviar podés pagar desde esta página, todo o una parte, o en el instituto. "
+                    : "Después de enviar podés pagar desde esta página o en el instituto. ")}
+                {/* Sin casilla (pedido del dueño, 29-nov): se acepta al mandar, y se dice. */}
+                Al continuar aceptás la{" "}
+                <a href={urlPrivacidadDe(sub)} target="_blank" rel="noreferrer" className="underline">
+                  política de privacidad
+                </a>{" "}
+                de {negocio} y que te escriban por WhatsApp.
+              </>
+            )}
           </p>
         </div>
       </div>
