@@ -41,6 +41,7 @@ vi.mock("../../lib/api", () => ({
     crearMovimiento: vi.fn(async () => ({ id: 900 })),
     aprobarMovimiento: vi.fn(async () => ({})),
     agregarDetalleMovimiento: vi.fn(async () => ({})),
+    actualizarDetalleMovimiento: vi.fn(async () => ({})),
     eliminarDetalleMovimiento: vi.fn(async () => ({})),
   },
 }));
@@ -148,8 +149,8 @@ describe("la entrada de un insumo por bulto", () => {
     agregar(buscador, "arroz", "Arroz");
     const l = linea(form, "Arroz");
 
-    const unidad = within(l).getByRole("combobox", { name: "Unidad" });
-    expect(unidad).toHaveValue("bulto");
+    const unidad = within(l).getByRole("combobox", { name: "Viene en" });
+    expect(unidad).toHaveValue("Quintal");
     expect(within(unidad).getByRole("option", { name: "Quintal" })).toBeInTheDocument();
     expect(within(unidad).getByRole("option", { name: "Kilogramo" })).toBeInTheDocument();
     // Lo que se pagó esta vez lo dice el papel: arranca vacío.
@@ -179,7 +180,7 @@ describe("la entrada de un insumo por bulto", () => {
     const { form, buscador } = await abrirNuevo();
     agregar(buscador, "arroz", "Arroz");
     const l = linea(form, "Arroz");
-    fireEvent.change(within(l).getByRole("combobox", { name: "Unidad" }), { target: { value: "base" } });
+    fireEvent.change(within(l).getByRole("combobox", { name: "Viene en" }), { target: { value: "base" } });
     fireEvent.change(within(l).getByRole("textbox", { name: "Cantidad" }), { target: { value: "10" } });
     fireEvent.change(within(l).getByRole("textbox", { name: "Total pagado" }), { target: { value: "63" } });
     expect(within(l).getByText(/^Entran 10 kg, unas 120 porciones\./)).toBeInTheDocument();
@@ -199,11 +200,14 @@ describe("la entrada de un insumo por bulto", () => {
     expect(api.crearMovimiento).not.toHaveBeenCalled();
   });
 
-  it("lo que se compra por kilo no tiene nada que elegir", async () => {
+  it("lo que se compra por kilo arranca en kilos, y puede venir en quintal o bolsa", async () => {
     const { form, buscador } = await abrirNuevo();
     agregar(buscador, "sal", "Sal");
     const l = linea(form, "Sal");
-    expect(within(l).queryByRole("combobox", { name: "Unidad" })).not.toBeInTheDocument();
+    const vieneEn = within(l).getByRole("combobox", { name: "Viene en" });
+    expect(vieneEn).toHaveValue("base");
+    expect(within(vieneEn).getByRole("option", { name: "Quintal" })).toBeInTheDocument();
+    expect(within(vieneEn).getByRole("option", { name: "Bolsa" })).toBeInTheDocument();
     fireEvent.change(within(l).getByRole("textbox", { name: "Cantidad" }), { target: { value: "10" } });
     fireEvent.change(within(l).getByRole("textbox", { name: "Total pagado" }), { target: { value: "30" } });
     expect(within(l).getByText(fmtMoney(3))).toBeInTheDocument();
@@ -215,22 +219,62 @@ describe("la entrada de un insumo por bulto", () => {
     ]);
   });
 
-  it("un producto y un insumo que no dice cómo se compra siguen con cantidad y costo, como siempre", async () => {
+  it("un producto y un insumo sin ficha: cantidad y costo como siempre, con el total al lado", async () => {
     const { form, buscador } = await abrirNuevo();
     agregar(buscador, "coca", "Coca Cola 2L");
     agregar(buscador, "aceite", "Aceite");
     for (const nombre of ["Coca Cola 2L", "Aceite"]) {
       const l = linea(form, nombre);
       expect(within(l).getByRole("textbox", { name: "Costo" })).toBeInTheDocument();
-      expect(within(l).getByText("Subtotal")).toBeInTheDocument();
-      expect(within(l).queryByRole("textbox", { name: "Total pagado" })).not.toBeInTheDocument();
+      expect(within(l).getByRole("combobox", { name: "Viene en" })).toHaveValue("base");
     }
+    // El total sale solo del último costo.
+    expect(within(linea(form, "Coca Cola 2L")).getByRole("textbox", { name: "Total pagado" })).toHaveValue("9");
     fireEvent.click(within(form).getByRole("button", { name: "Guardar" }));
     await waitFor(() => expect(api.crearMovimiento).toHaveBeenCalled());
     expect(vi.mocked(api.crearMovimiento).mock.calls[0][0].detalles).toEqual([
       { productoId: 4, cantidad: 1, costo: 9 },
       { productoId: 3, cantidad: 1, costo: 16 },
     ]);
+  });
+
+  it("un paquete de 6 a Bs 80: la cuenta sale sola y se guarda lo pagado", async () => {
+    const { form, buscador } = await abrirNuevo();
+    agregar(buscador, "coca", "Coca Cola 2L");
+    const l = linea(form, "Coca Cola 2L");
+    fireEvent.change(within(l).getByRole("combobox", { name: "Viene en" }), { target: { value: "Paquete" } });
+    // El último costo no se toma como precio del paquete.
+    const total = within(l).getByRole("textbox", { name: "Total pagado" });
+    expect(total).toHaveValue("");
+    expect(within(l).queryByRole("textbox", { name: "Costo" })).not.toBeInTheDocument();
+    fireEvent.change(within(l).getByRole("textbox", { name: "Unidades por paquete" }), { target: { value: "6" } });
+    fireEvent.change(total, { target: { value: "80" } });
+    expect(within(l).getByText(`Entran 6 unidades. Cada unidad: ${fmtMoney(13.33)}.`)).toBeInTheDocument();
+    // La plata son los Bs 80, no 6 × 13,33.
+    expect(within(form).getByText(fmtMoney(80))).toBeInTheDocument();
+
+    fireEvent.click(within(form).getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(api.crearMovimiento).toHaveBeenCalled());
+    expect(vi.mocked(api.crearMovimiento).mock.calls[0][0].detalles).toEqual([
+      { productoId: 4, cantidad: 6, costo: 13.33, totalPagado: 80, presentacion: "Paquete", cantidadPresentacion: 1 },
+    ]);
+  });
+
+  it("escribiendo el total, el costo de cada una sale solo; escribiendo el costo, el total", async () => {
+    const { form, buscador } = await abrirNuevo();
+    agregar(buscador, "coca", "Coca Cola 2L");
+    const l = linea(form, "Coca Cola 2L");
+    const cantidad = within(l).getByRole("textbox", { name: "Cantidad" });
+    const costo = within(l).getByRole("textbox", { name: "Costo" });
+    const total = within(l).getByRole("textbox", { name: "Total pagado" });
+    fireEvent.change(cantidad, { target: { value: "6" } });
+    fireEvent.change(total, { target: { value: "80" } });
+    expect(costo).toHaveValue("13.33");
+    fireEvent.change(costo, { target: { value: "13" } });
+    expect(total).toHaveValue("78");
+    fireEvent.click(within(form).getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(api.crearMovimiento).toHaveBeenCalled());
+    expect(vi.mocked(api.crearMovimiento).mock.calls[0][0].detalles).toEqual([{ productoId: 4, cantidad: 6, costo: 13 }]);
   });
 
   it("en una salida, la línea del insumo es la de siempre", async () => {
@@ -261,7 +305,7 @@ describe("con las recetas apagadas", () => {
     fireEvent.mouseDown(within(screen.getByRole("listbox")).getByText("Arroz"));
     const l = linea(form, "Arroz");
     expect(within(l).getByRole("textbox", { name: "Costo" })).toBeInTheDocument();
-    expect(within(l).queryByRole("textbox", { name: "Total pagado" })).not.toBeInTheDocument();
+    expect(within(l).queryByText("Cada kilo")).not.toBeInTheDocument();
     fireEvent.click(within(form).getByRole("button", { name: "Guardar" }));
     await waitFor(() => expect(api.crearMovimiento).toHaveBeenCalled());
     expect(vi.mocked(api.crearMovimiento).mock.calls[0][0].detalles).toEqual([{ productoId: 1, cantidad: 1, costo: 6 }]);
@@ -310,11 +354,109 @@ describe("el detalle de un movimiento con una compra por bulto", () => {
     expect(within(detalle).getByText(fmtMoney(607))).toBeInTheDocument();
   });
 
-  it("esa línea no se edita (el total y el bulto quedarían diciendo otra cosa): se quita y se carga de nuevo", async () => {
+  it("esa línea se edita con sus mismos campos: 2 quintales, Bs 580", async () => {
     const detalle = await abrirDetalle();
-    expect(within(detalle).queryByRole("button", { name: "Editar Arroz" })).not.toBeInTheDocument();
-    expect(within(detalle).getByRole("button", { name: "Quitar Arroz" })).toBeInTheDocument();
-    expect(within(detalle).getByRole("button", { name: "Editar Coca Cola 2L" })).toBeInTheDocument();
+    fireEvent.click(within(detalle).getByRole("button", { name: "Editar Arroz" }));
+    const dialogo = screen.getByRole("dialog", { name: "Editar artículo" });
+    await waitFor(() => expect(within(dialogo).getByRole("combobox", { name: "Viene en" })).toHaveValue("Quintal"));
+    expect(within(dialogo).getByRole("textbox", { name: "Cantidad" })).toHaveValue("2");
+    expect(within(dialogo).getByRole("textbox", { name: "Total pagado" })).toHaveValue("580");
+    fireEvent.change(within(dialogo).getByRole("textbox", { name: "Total pagado" }), { target: { value: "600" } });
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(api.actualizarDetalleMovimiento).toHaveBeenCalled());
+    expect(vi.mocked(api.actualizarDetalleMovimiento).mock.calls[0]).toEqual([
+      71,
+      {
+        productoId: 1,
+        cantidad: 92,
+        costo: 6.52,
+        totalPagado: 600,
+        presentacion: "Quintal",
+        cantidadPresentacion: 2,
+        descripcion: "",
+      },
+    ]);
+  });
+
+  it("una línea cargada por costo se edita como siempre, sin nulls de más", async () => {
+    const detalle = await abrirDetalle();
+    fireEvent.click(within(detalle).getByRole("button", { name: "Editar Coca Cola 2L" }));
+    const dialogo = screen.getByRole("dialog", { name: "Editar artículo" });
+    fireEvent.change(within(dialogo).getByRole("textbox", { name: "Costo unitario" }), { target: { value: "10" } });
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(api.actualizarDetalleMovimiento).toHaveBeenCalled());
+    expect(vi.mocked(api.actualizarDetalleMovimiento).mock.calls[0]).toEqual([
+      72,
+      { productoId: 4, cantidad: 3, costo: 10, descripcion: "" },
+    ]);
+  });
+
+  it("pasar la del quintal a kilos borra el bulto viejo", async () => {
+    const detalle = await abrirDetalle();
+    fireEvent.click(within(detalle).getByRole("button", { name: "Editar Arroz" }));
+    const dialogo = screen.getByRole("dialog", { name: "Editar artículo" });
+    const vieneEn = await within(dialogo).findByRole("combobox", { name: "Viene en" });
+    fireEvent.change(vieneEn, { target: { value: "base" } });
+    fireEvent.change(within(dialogo).getByRole("textbox", { name: "Cantidad" }), { target: { value: "100" } });
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(api.actualizarDetalleMovimiento).toHaveBeenCalled());
+    expect(vi.mocked(api.actualizarDetalleMovimiento).mock.calls[0]).toEqual([
+      71,
+      {
+        productoId: 1,
+        cantidad: 100,
+        costo: 5.8,
+        totalPagado: 580,
+        presentacion: null,
+        cantidadPresentacion: null,
+        descripcion: "",
+      },
+    ]);
+  });
+
+  it("«Agregar artículo» de un insumo con ficha pide quintal y total pagado, como el alta", async () => {
+    const detalle = await abrirDetalle();
+    fireEvent.click(within(detalle).getByRole("button", { name: "Agregar artículo" }));
+    const dialogo = screen.getByRole("dialog", { name: "Agregar artículo" });
+    fireEvent.change(within(dialogo).getByRole("combobox", { name: "Buscar artículo" }), { target: { value: "arroz" } });
+    fireEvent.mouseDown(within(dialogo).getByText("Arroz", { selector: "span" }));
+    expect(within(dialogo).getByRole("combobox", { name: "Viene en" })).toHaveValue("Quintal");
+    fireEvent.change(within(dialogo).getByRole("textbox", { name: "Cantidad" }), { target: { value: "1" } });
+    fireEvent.change(within(dialogo).getByRole("textbox", { name: "Total pagado" }), { target: { value: "276" } });
+    expect(within(dialogo).getByText("Cada kilo")).toBeInTheDocument();
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(api.agregarDetalleMovimiento).toHaveBeenCalled());
+    expect(vi.mocked(api.agregarDetalleMovimiento).mock.calls[0]).toEqual([
+      7,
+      {
+        productoId: 1,
+        cantidad: 46,
+        costo: 6,
+        totalPagado: 276,
+        presentacion: "Quintal",
+        cantidadPresentacion: 1,
+        descripcion: "",
+      },
+    ]);
+  });
+
+  it("el «1 × 276» de un kilo se arregla eligiendo Quintal", async () => {
+    const mal = movimiento(7, {
+      estado: "PENDIENTE",
+      comprobante: "PEN-7",
+      detalles: [{ id: 73, productoId: 1, producto: "Arroz", cantidad: 1, costo: 276, descripcion: null }],
+    });
+    vi.mocked(api.getMovimientos).mockResolvedValue([mal]);
+    vi.mocked(api.getMovimiento).mockResolvedValue(mal);
+    montar();
+    fireEvent.click(await screen.findByText("PEN-7"));
+    const detalle = await screen.findByRole("dialog", { name: "Detalle del movimiento" });
+    fireEvent.click(await within(detalle).findByRole("button", { name: "Editar Arroz" }));
+    const dialogo = screen.getByRole("dialog", { name: "Editar artículo" });
+    await waitFor(() => expect(within(dialogo).getByText("Cada kilo")).toBeInTheDocument());
+    fireEvent.change(within(dialogo).getByRole("combobox", { name: "Viene en" }), { target: { value: "Quintal" } });
+    expect(within(dialogo).getByRole("textbox", { name: "Total pagado" })).toHaveValue("276");
+    expect(within(dialogo).getByText(fmtMoney(6))).toBeInTheDocument();
   });
 
   it("«Agregar artículo» muestra el stock del insumo", async () => {
@@ -324,6 +466,34 @@ describe("el detalle de un movimiento con una compra por bulto", () => {
     fireEvent.change(within(dialogo).getByRole("combobox", { name: "Buscar artículo" }), { target: { value: "arroz" } });
     fireEvent.mouseDown(within(dialogo).getByText("Arroz", { selector: "span" }));
     expect(within(dialogo).getByText("10 Kilogramo en stock")).toBeInTheDocument();
+  });
+});
+
+describe("el buscador, con insumos y productos (30-nov)", () => {
+  const opciones = () => within(screen.getByRole("listbox")).getAllByRole("option");
+
+  it("«Insumos» y «Productos» muestran sólo lo suyo, y el elegido se queda al ir agregando", async () => {
+    const { form, buscador } = await abrirNuevo();
+    fireEvent.click(within(form).getByRole("button", { name: "Insumos" }));
+    expect(opciones()).toHaveLength(3);
+    expect(within(screen.getByRole("listbox")).queryByText("Coca Cola 2L")).not.toBeInTheDocument();
+
+    fireEvent.mouseDown(within(screen.getByRole("listbox")).getByText("Arroz"));
+    fireEvent.click(buscador);
+    expect(opciones()).toHaveLength(2);
+    expect(within(form).getByRole("button", { name: "Insumos" })).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(within(form).getByRole("button", { name: "Productos" }));
+    expect(opciones()).toHaveLength(1);
+    fireEvent.click(within(form).getByRole("button", { name: "Todo" }));
+    expect(opciones()).toHaveLength(3);
+  });
+
+  it("sin insumos en la lista no hay botones", async () => {
+    vi.mocked(api.getArticulosMovimiento).mockResolvedValue([COCA]);
+    const { form } = await abrirNuevo();
+    expect(within(form).queryByRole("button", { name: "Insumos" })).not.toBeInTheDocument();
+    expect(within(form).queryByRole("button", { name: "Todo" })).not.toBeInTheDocument();
   });
 });
 
