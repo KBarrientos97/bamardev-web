@@ -1205,14 +1205,15 @@ export interface DetalleMovimientoInput {
   /** yyyy-MM-dd */
   loteVencimiento?: string;
   /**
-   * Compra por bulto de un insumo (recetas del plato, 27-nov): «2» «Quintal» y
-   * lo que se pagó por todo. `cantidad` va igual en la unidad del insumo (92
-   * kg). Con `totalPagado` el servidor calcula el `costo` de la línea
-   * (total ÷ cantidad) e ignora el que llegue.
+   * Compra por bulto (recetas del plato, 27-nov; desde el 30-nov de cualquier
+   * artículo): «2» «Quintal» y lo que se pagó por todo. `cantidad` va igual en
+   * la unidad del artículo (92 kg). Con `totalPagado` el servidor calcula el
+   * `costo` de la línea (total ÷ cantidad) e ignora el que llegue. En la
+   * edición de un renglón, `null` borra el campo.
    */
-  presentacion?: string;
-  cantidadPresentacion?: number;
-  totalPagado?: number;
+  presentacion?: string | null;
+  cantidadPresentacion?: number | null;
+  totalPagado?: number | null;
 }
 
 // ── Lotes y vencimientos (rubro farmacia) ───────────────────────────────────

@@ -1,11 +1,25 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
+import { Chips } from "../../components/filtros";
 import { fmtCantidad } from "../../lib/format";
+import { enfocaSolo } from "../../lib/nutricion/foco";
 import { recetasActivas } from "../../lib/recetas/donde";
 import { insumosSinStock } from "../../lib/rubro";
 import { contiene } from "../../lib/texto";
 import { useAuth } from "../../store/AuthContext";
 import type { ArticuloMovimiento } from "../../types";
+
+/** «Todo · Insumos · Productos», para no recorrer la lista mezclada (30-nov). */
+type Tipo = "todo" | "insumos" | "productos";
+
+const OPC_TIPO = [
+  ["todo", "Todo"],
+  ["insumos", "Insumos"],
+  ["productos", "Productos"],
+] as const satisfies readonly (readonly [Tipo, string])[];
+
+/** Cómo se nombra lo que se está mirando, para decir que no hay. */
+const NOMBRE_TIPO: Record<Tipo, string> = { todo: "artículo", insumos: "insumo", productos: "producto" };
 
 /**
  * Elegir un artículo escribiendo, en vez de recorrer un desplegable.
@@ -22,6 +36,10 @@ import type { ArticuloMovimiento } from "../../types";
  * La lista va DEBAJO del campo y no flotando encima del formulario: este
  * buscador vive al pie de un modal que se desplaza, y una lista flotante
  * quedaba cortada por el borde del modal.
+ *
+ * Cuando la lista trae insumos Y productos, arriba van tres botones para ver
+ * de a uno; el elegido se queda mientras se cargan varios. En un negocio sin
+ * insumos no aparecen.
  */
 export default function ElegirArticulo({
   articulos,
@@ -50,12 +68,19 @@ export default function ElegirArticulo({
   const [abierto, setAbierto] = useState(false);
   const [marcado, setMarcado] = useState(0);
   const idLista = useId();
+  const campo = useRef<HTMLInputElement>(null);
+  const [tipo, setTipo] = useState<Tipo>("todo");
+  // Elegido uno, los botones se quedan aunque ya se hayan agregado todos los de
+  // ese tipo: si no, desaparecían solos y la lista volvía a mezclarse.
+  const conFiltro =
+    tipo !== "todo" || (articulos.some((a) => a.esInsumo) && articulos.some((a) => !a.esInsumo));
 
   const encontrados = useMemo(() => {
+    const delTipo = tipo === "todo" ? articulos : articulos.filter((a) => !!a.esInsumo === (tipo === "insumos"));
     const palabras = q.trim().split(/\s+/).filter(Boolean);
-    if (palabras.length === 0) return articulos;
-    return articulos.filter((a) => palabras.every((p) => contiene(a.nombre, p)));
-  }, [articulos, q]);
+    if (palabras.length === 0) return delTipo;
+    return delTipo.filter((a) => palabras.every((p) => contiene(a.nombre, p)));
+  }, [articulos, q, tipo]);
 
   const visible = abierto && !bloqueado;
   const idOpcion = (i: number) => `${idLista}-${i}`;
@@ -84,11 +109,30 @@ export default function ElegirArticulo({
 
   return (
     <div>
+      {conFiltro && !bloqueado && (
+        // Sin el preventDefault, tocar un botón le sacaba el foco al campo y la
+        // lista se cerraba sola.
+        <div className="mb-2" onMouseDown={(e) => e.preventDefault()}>
+          <Chips
+            envolver
+            valor={tipo}
+            opciones={OPC_TIPO}
+            onChange={(v) => {
+              setTipo(v);
+              setMarcado(0);
+              setAbierto(true);
+              // En la PC se sigue escribiendo; con el dedo el teclado no sube solo.
+              if (enfocaSolo()) campo.current?.focus();
+            }}
+          />
+        </div>
+      )}
       <div className="relative">
         <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-texto-4">
           <Icon name="search" size={17} />
         </span>
         <input
+          ref={campo}
           value={q}
           disabled={!!bloqueado}
           autoFocus={autoFocus}
@@ -155,8 +199,8 @@ export default function ElegirArticulo({
           {encontrados.length === 0 ? (
             <li className="px-3.5 py-2.5 text-[13px] text-texto-3">
               {q.trim()
-                ? `Ningún artículo coincide con «${q.trim()}».`
-                : "No quedan artículos para agregar."}
+                ? `Ningún ${NOMBRE_TIPO[tipo]} coincide con «${q.trim()}».`
+                : `No quedan ${NOMBRE_TIPO[tipo]}s para agregar.`}
             </li>
           ) : (
             encontrados.map((a, i) => (
