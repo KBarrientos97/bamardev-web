@@ -93,6 +93,17 @@ export interface AjustesAcademia {
    * queden los dos. Ausente en un backend anterior: sólo existe el %.
    */
   adelantoMinimoBs?: number | null;
+  /**
+   * 28-nov: para inscribirse por la web hay que pagar al menos la reserva con
+   * el QR del banco. Ausente en un backend anterior.
+   */
+  pagoWebObligatorio?: boolean;
+  /**
+   * 28-nov: la página recibe inscripciones de un grupo hasta el día de esta
+   * clase (las suspendidas no cuentan). null = sin límite, hasta que el grupo
+   * termina. Ausente en un backend anterior: no se ofrece el campo.
+   */
+  inscripcionWebHastaClase?: number | null;
 }
 
 export interface Franja {
@@ -264,6 +275,11 @@ export interface GrupoResumen {
   cupo: number | null;
   inscripcionAbierta: boolean;
   publicarEnPagina: boolean;
+  /**
+   * El último día en que la página recibe inscripciones por el límite de clases
+   * de Ajustes; null = sin límite. Un backend anterior no lo manda.
+   */
+  webHasta?: string | null;
   estado: EstadoGrupo;
   inscritos: number;
   alDia: number;
@@ -1616,7 +1632,8 @@ export interface EstudiantesAcademia {
 
 export interface GrupoPublico {
   id: number;
-  sede: Ref;
+  /** La dirección la manda el backend desde el 26-oct. */
+  sede: Ref & { direccion?: string | null };
   dias: number[];
   horaInicio: string;
   horaFin: string;
@@ -1627,6 +1644,19 @@ export interface GrupoPublico {
    * desde la página; null si el instituto no lo ofrece.
    */
   adelantoDesde?: number | null;
+  /** 28-nov: lo que se puede pagar al inscribirse (para el pago obligatorio). */
+  opciones?: OpcionDeGrupo[];
+}
+
+/** Una cosa que se puede pagar al inscribirse en un grupo; el monto es del servidor. */
+export interface OpcionDeGrupo {
+  clave: OpcionPagoClave;
+  titulo: string;
+  detalle: string;
+  monto: number;
+  montoMaximo?: number;
+  ahorro: number | null;
+  planPagoId: number | null;
 }
 
 export interface CursoPublico {
@@ -1644,6 +1674,10 @@ export interface CursoPublico {
   ahorro?: number | null;
   modulos?: string[];
   planes?: { id: number; nombre: string; generado: PlanGenerado | null }[];
+  /** 28-nov: en false la academia no pide fotos. Ausente en un backend anterior: se piden. */
+  pideFotos?: boolean;
+  /** 28-nov: para inscribirse hay que pagar con el QR; sin pago no queda nada. */
+  pagoObligatorio?: boolean;
 }
 
 /** Cómo se cobra desde la página (M5): el QR del banco, el QR fijo o nada en línea. */
@@ -1823,6 +1857,9 @@ export interface PreinscripcionInput {
   planPagoId?: number;
   ci?: string;
   ciExpedido?: string;
+  /** Con el pago obligatorio: qué paga (y cuánto, sólo en el adelanto). */
+  opcion?: OpcionPagoClave;
+  monto?: number;
 }
 
 /** Las 3 fotos (D7), ya achicadas en el navegador. */
@@ -1836,4 +1873,18 @@ export interface PreinscripcionEnviada {
    * misma pantalla (un backend anterior no lo manda).
    */
   token?: string | null;
+  /**
+   * Con el pago obligatorio: hay que pagar este QR. Un estudiante nuevo todavía
+   * no tiene inscripción y se sigue por `solicitud`; el que ya estaba
+   * preinscrito, por `token`.
+   */
+  requierePago?: boolean;
+  solicitud?: string;
+  qr?: QrDelBanco;
 }
+
+/** `GET /publico/academia/:sub/solicitud/:token`: ¿ya se pagó la inscripción? */
+export type EstadoSolicitud =
+  | { estado: "ESPERANDO"; venceEn: string | null }
+  | { estado: "PAGADO"; monto: number; etiqueta: string; token: string | null }
+  | { estado: "VENCIDO" };

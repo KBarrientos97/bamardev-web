@@ -1,12 +1,12 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import Captcha from "../../publico/Captcha";
+import Verificacion from "../../publico/Verificacion";
+import { useVerificacion } from "../../publico/useVerificacion";
 import { apiAcademiaPublica } from "../../lib/academia/apiPublica";
 import type { InscripcionDeMiCuenta } from "../../lib/academia/tipos";
 import { paleta } from "../../lib/pagina/aspecto";
 import { urlPaginaDe } from "../../lib/pagina/rutas";
 import { usePaginaPublica } from "../../lib/pagina/usePaginaPublica";
-import { siteKeyTurnstile } from "../../lib/turnstile";
 import { Icon } from "../../components/Icon";
 import { NoDisponible } from "./PaginaPublica";
 import { MarcaBamarDev } from "./VistaPagina";
@@ -32,26 +32,27 @@ export default function MiCuentaPagina() {
   const { pagina, error: errorPagina } = usePaginaPublica(sub);
   const navigate = useNavigate();
   const [ci, setCi] = useState("");
-  const siteKey = siteKeyTurnstile();
-  const [captcha, setCaptcha] = useState<string | null>(null);
-  const [vueltaCaptcha, setVueltaCaptcha] = useState(0);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState("");
   const [varias, setVarias] = useState<InscripcionDeMiCuenta[] | null>(null);
+  const verificacion = useVerificacion(() => void buscar(), !varias);
 
   if (errorPagina) return <NoDisponible mensaje={errorPagina} />;
   if (!pagina) return <div style={{ minHeight: "100dvh", background: "#F6F7F9" }} aria-busy="true" />;
   const color = paleta(pagina.color.hex).oscuro;
   const enlace = (token: string) => `${urlPaginaDe(sub)}/pagar/${encodeURIComponent(token)}`;
 
-  async function entrar(e: FormEvent) {
+  function entrar(e: FormEvent) {
     e.preventDefault();
     if (ci.trim().length < 3) return setError("Escribí tu carnet de identidad.");
-    if (siteKey && !captcha) return setError("Completá la verificación anti-robots.");
     setError("");
+    verificacion.correr();
+  }
+
+  async function buscar() {
     setEnviando(true);
     try {
-      const r = await apiAcademiaPublica.identificar(sub, { ci: ci.trim(), ...(siteKey && captcha ? { captcha } : {}) });
+      const r = await apiAcademiaPublica.identificar(sub, { ci: ci.trim(), ...(verificacion.token ? { captcha: verificacion.token } : {}) });
       if (r.inscripciones.length === 1) {
         navigate(enlace(r.inscripciones[0].token));
         return;
@@ -60,10 +61,7 @@ export default function MiCuentaPagina() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo entrar. Probá de nuevo.");
       // El token de Turnstile es de un solo uso: el backend ya lo gastó.
-      if (siteKey) {
-        setCaptcha(null);
-        setVueltaCaptcha((v) => v + 1);
-      }
+      verificacion.reiniciar();
     } finally {
       setEnviando(false);
     }
@@ -131,7 +129,7 @@ export default function MiCuentaPagina() {
               </ul>
             </>
           ) : (
-            <form onSubmit={(e) => void entrar(e)} className="space-y-4" noValidate>
+            <form onSubmit={entrar} className="space-y-4" noValidate>
               <div>
                 <h1 className="text-xl font-bold text-[#111827]">Pagar mi inscripción</h1>
                 <p className="text-[13px] text-[#6B7280]">
@@ -142,7 +140,7 @@ export default function MiCuentaPagina() {
                 <span className="mb-1 block text-[13px] font-semibold text-[#374151]">Carnet de identidad</span>
                 <input value={ci} onChange={(e) => setCi(e.target.value)} inputMode="numeric" autoComplete="off" className={INPUT} />
               </label>
-              {siteKey && <Captcha key={vueltaCaptcha} siteKey={siteKey} onToken={setCaptcha} />}
+              <Verificacion v={verificacion} color={color} />
               {error && (
                 <p role="alert" className="rounded-xl bg-[#FEE2E2] px-3.5 py-2.5 text-sm text-[#B91C1C]">
                   {error}
@@ -150,11 +148,11 @@ export default function MiCuentaPagina() {
               )}
               <button
                 type="submit"
-                disabled={enviando}
+                disabled={enviando || verificacion.esperando}
                 className="w-full rounded-xl py-3.5 text-[15px] font-semibold text-white disabled:opacity-60"
                 style={{ background: color, boxShadow: "0 2px 6px rgba(15, 23, 42, 0.18)" }}
               >
-                {enviando ? "Buscando…" : "Ver lo que debo"}
+                {verificacion.esperando ? "Verificando…" : enviando ? "Buscando…" : "Ver lo que debo"}
               </button>
               <p className="text-center text-[12px] text-[#6B7280]">¿Todavía no te inscribiste? Elegí tu curso en la página y preinscribite.</p>
             </form>

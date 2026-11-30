@@ -257,12 +257,12 @@ export default function AjustesAcademia() {
         <div className="divide-y divide-borde-soft">
           <Interruptor
             activo={a.fotosObligatorias}
-            bloqueado
+            onCambiar={(v) => void guardar({ fotosObligatorias: v })}
             etiqueta={`Pedir foto del ${p.alumno} y carnet por ambos lados`}
             detalle={
-              <span className="inline-flex items-center gap-1">
-                <Icon name="lock" size={13} /> Obligatorio: sin las 3 fotos la inscripción no se activa
-              </span>
+              a.fotosObligatorias
+                ? "En el mostrador, quien no trae las 3 queda marcado «Faltan fotos». En la página son opcionales."
+                : "No se piden en el mostrador ni en la página."
             }
           />
           <Interruptor
@@ -270,7 +270,40 @@ export default function AjustesAcademia() {
             onCambiar={(v) => void guardar({ preinscripcionActiva: v })}
             etiqueta="Recibir inscripciones desde la página"
           />
+          {a.pagoWebObligatorio !== undefined && (
+            <Interruptor
+              activo={a.pagoWebObligatorio}
+              onCambiar={(v) => void guardar({ pagoWebObligatorio: v })}
+              etiqueta="Para inscribirse por la web hay que pagar"
+              detalle={
+                a.pagoWebObligatorio
+                  ? "Al menos la reserva o el primer mes, con el QR del banco. Quien no paga no queda registrado. Sin el cobro automático por QR no se aplica."
+                  : "Apagado: quedan preinscritos y pagan después."
+              }
+            />
+          )}
         </div>
+        {/* 28-nov (Drick): hasta cuándo entra por la web a un grupo ya empezado. */}
+        {a.inscripcionWebHastaClase !== undefined && (
+          <div className="mb-4 mt-3">
+            <Campo
+              label="La página recibe inscripciones hasta la clase número"
+              hint={
+                a.inscripcionWebHastaClase
+                  ? `Cada grupo se puede inscribir desde la página hasta el día de su clase ${a.inscripcionWebHastaClase}; al día siguiente deja de salir. Las clases suspendidas no cuentan y en el mostrador se sigue inscribiendo.`
+                  : "Vacío = sin límite: un grupo sigue saliendo en la página hasta que termina."
+              }
+            >
+              <Input
+                type="number"
+                inputMode="numeric"
+                placeholder="Sin límite"
+                className="sm:max-w-[140px]"
+                {...numero("inscripcionWebHastaClase", 1, 60, true)}
+              />
+            </Campo>
+          </div>
+        )}
         {/* C7: lo que tiene que estar prendido, en cinco lugares, para que la página reciba inscripciones. */}
         <InscripcionEnLinea ajustes={a} cursos={cursos.error ? "error" : cursos.datos} onActivarRecibir={() => void guardar({ preinscripcionActiva: true })} />
       </SeccionAjuste>

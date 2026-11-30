@@ -2,6 +2,7 @@ import { formularioConFotos } from "./fotos";
 import type {
   CursoPublico,
   EstadoCuentaPublico,
+  EstadoSolicitud,
   EstadoPagoQr,
   FotosInscripcion,
   InscripcionDeMiCuenta,
@@ -100,10 +101,11 @@ export const apiAcademiaPublica = {
     }),
   /**
    * Derick, 04-nov: si el carnet ya es de un estudiante, su nombre de pila
-   * (para saludarlo y no pedirle los datos otra vez); si no, null.
+   * (para saludarlo y no pedirle los datos otra vez); si no, null. Si ya está
+   * inscrito en ese horario (28-nov), `tokenInscrito` es el enlace a su cuenta.
    */
-  carnet: (subdominio: string, input: { ci: string; captcha?: string }) =>
-    pedir<{ nombre: string | null }>(`/publico/academia/${sub(subdominio)}/carnet`, {
+  carnet: (subdominio: string, input: { ci: string; grupoId?: number; captcha?: string }) =>
+    pedir<{ nombre: string | null; tokenInscrito?: string }>(`/publico/academia/${sub(subdominio)}/carnet`, {
       method: "POST",
       body: JSON.stringify(input),
     }),
@@ -145,7 +147,13 @@ export const apiAcademiaPublica = {
     pedir<EstadoPagoQr>(`/publico/academia/${sub(subdominio)}/pagar/${encodeURIComponent(token)}/qr/estado`),
   /** El estudiante cierra el QR sin pagar: se inhabilita en el banco. */
   cancelarQr: (subdominio: string, token: string) =>
-    pedir<{ ok: true }>(`/publico/academia/${sub(subdominio)}/pagar/${encodeURIComponent(token)}/qr/cancelar`, { method: "POST" }),
+    pedir<{ ok: true; pagado?: boolean }>(`/publico/academia/${sub(subdominio)}/pagar/${encodeURIComponent(token)}/qr/cancelar`, { method: "POST" }),
+  /** El pago obligatorio (28-nov): ¿el banco ya confirmó el QR de la inscripción? */
+  solicitud: (subdominio: string, token: string) =>
+    pedir<EstadoSolicitud>(`/publico/academia/${sub(subdominio)}/solicitud/${encodeURIComponent(token)}`),
+  /** Cierra ese QR sin pagar, para elegir otra cosa. */
+  cancelarSolicitud: (subdominio: string, token: string) =>
+    pedir<{ ok: true; pagado?: boolean }>(`/publico/academia/${sub(subdominio)}/solicitud/${encodeURIComponent(token)}/cancelar`, { method: "POST" }),
   /** P6: el estado de cuenta del enlace que se manda por WhatsApp. */
   estadoCuenta: (subdominio: string, token: string) =>
     pedir<EstadoCuentaPublico>(`/publico/academia/${sub(subdominio)}/pagar/${encodeURIComponent(token)}`),

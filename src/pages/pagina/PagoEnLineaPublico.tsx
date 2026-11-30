@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import Captcha from "../../publico/Captcha";
+import Verificacion from "../../publico/Verificacion";
+import { useVerificacion } from "../../publico/useVerificacion";
 import { Icon } from "../../components/Icon";
 import { apiAcademiaPublica, ErrorPublico } from "../../lib/academia/apiPublica";
 import { prepararFoto } from "../../lib/academia/fotos";
 import { fechaCorta } from "../../lib/academia/formato";
 import type { EstadoCuentaPublico, OpcionDePago, PagoPublico, QrDelBanco } from "../../lib/academia/tipos";
 import { urlDeImagen } from "../../lib/pagina/apiPagina";
-import { siteKeyTurnstile } from "../../lib/turnstile";
 
 const bs = (n: number) => `Bs ${n.toLocaleString("es-BO", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 
@@ -339,9 +339,7 @@ function PagarConQr({
   const [hecho, setHecho] = useState<{ monto: number; etiqueta: string } | null>(null);
   const [error, setError] = useState("");
   const [generando, setGenerando] = useState(false);
-  const siteKey = siteKeyTurnstile();
-  const [captcha, setCaptcha] = useState<string | null>(null);
-  const [vueltaCaptcha, setVueltaCaptcha] = useState(0);
+  const verificacion = useVerificacion(() => void generar(), !qr && !hecho);
   const [ahora, setAhora] = useState(() => Date.now());
   // La ventana grande del QR (dueño, 24-nov): el QR de la tarjeta era chico. Se abre sola al
   // haber QR —al inscribirse y al pagar una cuota por igual— y se puede cerrar para volver a la
@@ -388,9 +386,14 @@ function PagarConQr({
     };
   }, [qr, hecho, sub, token]);
 
+  function pedirElQr() {
+    if (montoMal) return setError(montoMal);
+    setError("");
+    verificacion.correr();
+  }
+
   async function generar() {
     if (montoMal) return setError(montoMal);
-    if (siteKey && !captcha) return setError("Completá la verificación anti-robots.");
     setError("");
     setGenerando(true);
     try {
@@ -398,7 +401,7 @@ function PagarConQr({
         await apiAcademiaPublica.pedirQr(sub, token, {
           opcion: opcion.clave,
           ...(elige ? { monto: aPagar } : {}),
-          ...(siteKey && captcha ? { captcha } : {}),
+          ...(verificacion.token ? { captcha: verificacion.token } : {}),
         }),
       );
       setGrande(true);
@@ -410,19 +413,15 @@ function PagarConQr({
     } finally {
       setGenerando(false);
       // El token de Turnstile es de un solo uso: el backend ya lo gastó.
-      if (siteKey) {
-        setCaptcha(null);
-        setVueltaCaptcha((v) => v + 1);
-      }
+      verificacion.reiniciar();
     }
   }
 
   async function elegirOtra() {
-    try {
-      await apiAcademiaPublica.cancelarQr(sub, token);
-    } catch {
-      /* si no se pudo cerrar, el QR vence solo; el servidor cierra el viejo al pedir otro */
-    }
+    // Si no se pudo cerrar, el QR vence solo y el servidor cierra el viejo al pedir otro.
+    const r = await apiAcademiaPublica.cancelarQr(sub, token).catch(() => null);
+    // Ya estaba pagado: el QR se queda y la próxima consulta lo muestra.
+    if (r?.pagado) return;
     setQr(null);
     setGrande(false);
     setError("");
@@ -539,16 +538,12 @@ function PagarConQr({
             </button>
           </div>
           <div className="flex flex-1 flex-col justify-center gap-4 px-5 py-4">
-            <p className="text-center text-[13px] text-[#6B7280]">Escaneá el QR con la app de tu banco. El monto ya está puesto: no lo cambies.</p>
             <img
               src={qr.imagenQr}
               alt={`QR para pagar ${bs(qr.monto)}`}
               className="mx-auto aspect-square w-[min(100%,46dvh)] rounded-xl border border-[#E5E7EB] bg-white sm:w-[min(400px,46dvh)]"
             />
             {espera}
-            <p className="text-center text-[12px] text-[#6B7280]">
-              Apenas el banco confirme el pago, esta pantalla lo dice sola y queda sumado a tu cuenta. No hace falta subir ningún comprobante.
-            </p>
           </div>
           <div className="space-y-3 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
             {descargar}
@@ -563,7 +558,6 @@ function PagarConQr({
           <p className="text-sm font-bold text-[#111827]">
             Pagá {bs(qr.monto)} · {qr.etiqueta}
           </p>
-          <p className="text-[13px] text-[#6B7280]">Escaneá el QR con la app de tu banco. El monto ya está puesto: no lo cambies.</p>
         </div>
         <img src={qr.imagenQr} alt={`QR para pagar ${bs(qr.monto)}`} className="mx-auto w-full max-w-[260px] rounded-xl border border-[#E5E7EB]" />
         <button
@@ -576,9 +570,6 @@ function PagarConQr({
         </button>
         {espera}
         {descargar}
-        <p className="text-center text-[12px] text-[#6B7280]">
-          Apenas el banco confirme el pago, esta pantalla lo dice y queda sumado a tu cuenta. No hace falta subir ningún comprobante.
-        </p>
         {otraCosa}
       </section>
     );
@@ -607,7 +598,7 @@ function PagarConQr({
         montoMal={montoMal}
         onEditar={() => setError("")}
       />
-      {siteKey && <Captcha key={vueltaCaptcha} siteKey={siteKey} onToken={setCaptcha} />}
+      <Verificacion v={verificacion} color={color} />
       {error && (
         <p role="alert" className="rounded-xl bg-[#FEE2E2] px-3.5 py-2.5 text-sm text-[#B91C1C]">
           {error}
@@ -615,13 +606,13 @@ function PagarConQr({
       )}
       <button
         type="button"
-        onClick={() => void generar()}
-        disabled={generando}
+        onClick={pedirElQr}
+        disabled={generando || verificacion.esperando}
         className="flex min-h-12 w-full flex-col items-center justify-center rounded-xl px-4 py-2.5 text-center leading-tight text-white disabled:opacity-60"
         style={{ background: color, boxShadow: "0 2px 6px rgba(15, 23, 42, 0.18)" }}
       >
-        {generando ? (
-          <span className="text-[15px] font-semibold">Abriendo el QR…</span>
+        {generando || verificacion.esperando ? (
+          <span className="text-[15px] font-semibold">{generando ? "Abriendo el QR…" : "Verificando…"}</span>
         ) : (
           <>
             <span className="text-[16px] font-bold">Pagar con QR</span>
@@ -629,7 +620,6 @@ function PagarConQr({
           </>
         )}
       </button>
-      <p className="text-center text-[12px] text-[#6B7280]">Pagás desde la app de tu banco y se acredita solo, sin subir comprobante.</p>
     </section>
   );
 }
@@ -655,9 +645,7 @@ function SubirComprobante({
   const [procesando, setProcesando] = useState(false);
   const [error, setError] = useState("");
   const [enviando, setEnviando] = useState(false);
-  const siteKey = siteKeyTurnstile();
-  const [captcha, setCaptcha] = useState<string | null>(null);
-  const [vueltaCaptcha, setVueltaCaptcha] = useState(0);
+  const verificacion = useVerificacion(() => void enviar());
   const archivo = useRef<HTMLInputElement>(null);
   const vista = useMemo(() => (foto && typeof URL.createObjectURL === "function" ? URL.createObjectURL(foto) : null), [foto]);
   useEffect(
@@ -680,17 +668,24 @@ function SubirComprobante({
     }
   }
 
+  const faltaAlgo = () => montoMal || (!foto ? "Subí la foto o la captura de tu comprobante." : "");
+
+  function mandar() {
+    const falta = faltaAlgo();
+    if (falta) return setError(falta);
+    setError("");
+    verificacion.correr();
+  }
+
   async function enviar() {
-    if (montoMal) return setError(montoMal);
-    if (!foto) return setError("Subí la foto o la captura de tu comprobante.");
-    if (siteKey && !captcha) return setError("Completá la verificación anti-robots.");
+    if (faltaAlgo() || !foto) return setError(faltaAlgo());
     setError("");
     setEnviando(true);
     try {
       await apiAcademiaPublica.subirComprobante(
         sub,
         token,
-        { opcion: opcion.clave, ...(elige ? { monto: aPagar } : {}), ...(siteKey && captcha ? { captcha } : {}) },
+        { opcion: opcion.clave, ...(elige ? { monto: aPagar } : {}), ...(verificacion.token ? { captcha: verificacion.token } : {}) },
         foto,
       );
       onCambio();
@@ -700,10 +695,7 @@ function SubirComprobante({
       // Se avisa lo que cambió: la página se actualiza y muestra el estado real.
       if (codigo === "COMPROBANTE_EN_REVISION" || codigo === "OPCION_NO_DISPONIBLE" || codigo === "GRUPO_LLENO") onCambio();
       // El token de Turnstile es de un solo uso: el backend ya lo gastó.
-      if (siteKey) {
-        setCaptcha(null);
-        setVueltaCaptcha((v) => v + 1);
-      }
+      verificacion.reiniciar();
     } finally {
       setEnviando(false);
     }
@@ -784,7 +776,7 @@ function SubirComprobante({
             {procesando ? "Preparando la foto…" : "Subir foto del comprobante"}
           </button>
         )}
-        {siteKey && <Captcha key={vueltaCaptcha} siteKey={siteKey} onToken={setCaptcha} />}
+        <Verificacion v={verificacion} color={color} />
         {error && (
           <p role="alert" className="rounded-xl bg-[#FEE2E2] px-3.5 py-2.5 text-sm text-[#B91C1C]">
             {error}
@@ -792,17 +784,17 @@ function SubirComprobante({
         )}
         <button
           type="button"
-          onClick={() => void enviar()}
-          disabled={enviando || procesando}
+          onClick={mandar}
+          disabled={enviando || procesando || verificacion.esperando}
           // El nombre completo para el lector de pantalla: los dos renglones se leerían pegados.
-          aria-label={enviando ? undefined : `Ya pagué ${bs(aPagar)}: enviar comprobante`}
+          aria-label={enviando || verificacion.esperando ? undefined : `Ya pagué ${bs(aPagar)}: enviar comprobante`}
           className="flex min-h-12 w-full flex-col items-center justify-center rounded-xl px-4 py-2.5 text-center leading-tight text-white disabled:opacity-60"
           style={{ background: color, boxShadow: "0 2px 6px rgba(15, 23, 42, 0.18)" }}
         >
           {/* En dos renglones (Drick, 08-nov): «Ya pagué Bs 150: enviar comprobante» en uno solo
               llegaba a los bordes del botón en el celular. Primero lo que hace el botón. */}
-          {enviando ? (
-            <span className="text-[15px] font-semibold">Enviando…</span>
+          {enviando || verificacion.esperando ? (
+            <span className="text-[15px] font-semibold">{enviando ? "Enviando…" : "Verificando…"}</span>
           ) : (
             <>
               <span className="text-[16px] font-bold">Enviar comprobante</span>
