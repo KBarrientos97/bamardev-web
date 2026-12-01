@@ -212,6 +212,11 @@ export default function PosPasteleria() {
         ...(variasSedes && sedeDeLaCaja != null ? { almacenId: sedeDeLaCaja } : {}),
       });
       envioEnDuda.current = false;
+      // El reintento devolvió una venta que después se anuló: no se vendió nada.
+      if (creada.estado === "ANULADO") {
+        enCurso.olvidarClaves();
+        return setError("La venta que ya se había enviado está anulada. Volvé a cobrar para registrarla.");
+      }
       enCurso.registrado();
       registrarConsumo(creada);
       setAvisoCarrito("");
@@ -268,6 +273,12 @@ export default function PosPasteleria() {
           ? "Este pedido ya se había guardado en un envío anterior, con otros datos: lo que cambiaste después no se guardó ni se cobró. Revisalo en «Ver pedidos»."
           : undefined;
       envioEnDuda.current = false;
+      if (pedido.yaExistia && pedido.estado === "CANCELADO") {
+        enCurso.olvidarClaves();
+        return setError(
+          `El pedido ${pedido.codigo} que ya se había enviado está cancelado. Volvé a tocar el botón para tomarlo de nuevo.`,
+        );
+      }
       enCurso.registrado();
       registrarConsumo(pedido);
       setAvisoCarrito("");
@@ -557,7 +568,9 @@ export default function PosPasteleria() {
       puedeTomarPedidos={permisos.tomar}
       puedeCobrarExtra={cobraExtra(sesion)}
       puedeCrearExtra={creaExtra(sesion)}
-      extraApagado={ajustes.datos?.extraPersonalizado === false}
+      // Sin saber todavía (o si no se pudieron leer) no se ofrece crearlo:
+      // crearlo volvería a prender un extra que la dueña apagó.
+      extraApagado={permisos.ver && ajustes.datos?.extraPersonalizado !== true}
       diasAnticipacion={ajustes.datos?.diasAnticipacion ?? null}
       onRecargar={productos.recargar}
       onContinuar={() => {

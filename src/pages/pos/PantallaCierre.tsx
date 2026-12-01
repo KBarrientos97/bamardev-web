@@ -22,7 +22,7 @@ import { declaracionDelEquipo, olvidarTurno } from "../../lib/offline/turno";
 import AvisoSinSubir from "../../components/offline/AvisoSinSubir";
 import { useAuth } from "../../store/AuthContext";
 import { useLocalDelPapel } from "../../lib/useHayVariasSucursales";
-import { esBelleza, esBillar } from "../../lib/rubro";
+import { esBelleza, esBillar, esPasteleria } from "../../lib/rubro";
 import { cuandoCita } from "../../lib/agenda/horaAgenda";
 import type {
   Caja,
@@ -548,7 +548,8 @@ export default function PantallaCierre({
                 </Campo>
               </div>
 
-              <AvisoSinSubir />
+              {/* La pastelería no vende sin internet: no puede decir «podés seguir cobrando». */}
+              {!esPasteleria(rubro) && <AvisoSinSubir />}
               <ErrorMsg>{error}</ErrorMsg>
             </section>
           </>

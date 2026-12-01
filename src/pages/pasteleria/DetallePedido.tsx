@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { Boton, Cargando, ErrorMsg, Modal, AvisoOk } from "../../components/ui";
 import { abrirWhatsapp } from "../../lib/academia/vista";
@@ -363,8 +364,10 @@ export default function DetallePedido() {
           </>
         }
       >
-        <ComprobantePedido pedido={pedido} negocio={negocio?.nombre ?? ""} />
+        <ComprobantePedido pedido={pedido} negocio={negocio?.nombre ?? ""} papel="vista" />
       </Modal>
+      {comprobante &&
+        createPortal(<ComprobantePedido pedido={pedido} negocio={negocio?.nombre ?? ""} papel="copia" />, document.body)}
     </div>
   );
 }

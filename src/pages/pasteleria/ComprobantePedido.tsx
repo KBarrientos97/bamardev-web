@@ -5,14 +5,29 @@ import type { PedidoEncargo } from "../../lib/pasteleria/tipos";
 /**
  * El comprobante del pedido que se lleva el cliente, para imprimir (rollo de
  * 80 mm, como el recibo) o mostrar. El `id="area-impresion"` es lo único que
- * `index.css` deja visible al imprimir: tiene que haber uno solo a la vista.
+ * `index.css` deja visible al imprimir: tiene que haber uno solo en la página.
+ *
+ * Adentro de una hoja (`Modal`) no se puede imprimir: el papel queda anclado a
+ * la hoja y sale cortado. Ahí la hoja muestra la vista (`papel="vista"`) y lo
+ * que se imprime es una copia en el `<body>` (`papel="copia"`).
  */
-export default function ComprobantePedido({ pedido: p, negocio }: { pedido: PedidoEncargo; negocio: string }) {
+export default function ComprobantePedido({
+  pedido: p,
+  negocio,
+  papel,
+}: {
+  pedido: PedidoEncargo;
+  negocio: string;
+  /** Sin esto, se ve y es lo que se imprime. */
+  papel?: "vista" | "copia";
+}) {
   return (
     <article
-      id="area-impresion"
+      id={papel === "vista" ? undefined : "area-impresion"}
       aria-label={`Comprobante del pedido ${p.codigo}`}
-      className="card mx-auto w-full min-w-0 max-w-[320px] p-5 text-[13px] wrap-anywhere print:border-0 print:shadow-none"
+      className={`card mx-auto w-full min-w-0 max-w-[320px] p-5 text-[13px] wrap-anywhere print:border-0 print:shadow-none${
+        papel === "copia" ? " hidden print:block" : ""
+      }`}
     >
       <header className="pb-2 text-center">
         <h2 className="text-base font-bold text-texto">{negocio}</h2>
@@ -72,7 +87,8 @@ function Dato({ etiqueta, valor }: { etiqueta: string; valor: string }) {
   return (
     <div className="flex justify-between gap-2">
       <dt className="shrink-0 text-texto-3">{etiqueta}</dt>
-      <dd className="min-w-0 text-right font-bold text-texto">{valor}</dd>
+      {/* El tema puede venir en varios renglones. */}
+      <dd className="min-w-0 whitespace-pre-line text-right font-bold text-texto">{valor}</dd>
     </div>
   );
 }

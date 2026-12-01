@@ -124,6 +124,19 @@ describe("vender en la pastelería", () => {
     expect(llamadas.crearVenta.mock.calls[0][0]).not.toHaveProperty("encolada");
     fijarVentaSinInternet(null);
   });
+
+  it("si el reintento devuelve una venta ya anulada no la da por hecha: el próximo cobro es otro", async () => {
+    llamadas.crearVenta
+      .mockResolvedValueOnce({ id: 9, total: 8, estado: "ANULADO", detalles: [] })
+      .mockResolvedValueOnce({ id: 10, total: 8, estado: "APROBADO", detalles: [] });
+    await hastaElCobro();
+    await act(async () => fireEvent.click(confirmar()));
+    expect(screen.getByText(/está anulada/)).toBeInTheDocument();
+    await act(async () => fireEvent.click(confirmar()));
+    expect(await screen.findByText("Venta registrada")).toBeInTheDocument();
+    const claves = llamadas.crearVenta.mock.calls.map((c) => c[0].clienteRequestId);
+    expect(claves[0]).not.toBe(claves[1]);
+  });
 });
 
 const pedido = {

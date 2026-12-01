@@ -125,6 +125,14 @@ export const enCurso = {
     return clavePedido;
   },
 
+  /**
+   * La clave devolvió algo que después se anuló o se canceló: lo cargado queda
+   * y el próximo envío es otro.
+   */
+  olvidarClaves() {
+    poner({ ...estado, cobro: null, clavePedido: null, pedidoSinRespuesta: false });
+  },
+
   cambiarBorrador(cambios: Partial<BorradorPedido>) {
     poner({ ...estado, borrador: { ...estado.borrador, ...cambios } });
   },
