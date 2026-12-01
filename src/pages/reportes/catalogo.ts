@@ -1,7 +1,7 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from "react";
 import type { NombreIcono } from "../../components/Icon";
 import { tieneFeature, veReportes, type Capacidad, type Seccion } from "../../lib/permisos";
-import { esBelleza, esBillar, esFarmacia, RUBROS_BELLEZA, type Rubro } from "../../lib/rubro";
+import { esBelleza, esBillar, esFarmacia, esPasteleria, RUBROS_BELLEZA, type Rubro } from "../../lib/rubro";
 import type { Feature } from "../../types";
 import type { TonoR } from "./ui";
 import { conMayuscula as capital, palabraProductos as productos } from "./vistas/vocabularioProductos";
@@ -111,6 +111,7 @@ const v = {
   compras: lazy(() => import("./vistas/Compras")),
   insumos: lazy(() => import("./vistas/Insumos")),
   pedidosPlataforma: lazy(() => import("./vistas/PedidosPlataforma")),
+  pedidosEncargo: lazy(() => import("./vistas/PedidosEncargo")),
 };
 
 /** El catálogo entero, con los nombres del rubro. Qué se ve lo filtra `reportesVisibles`. */
@@ -216,6 +217,22 @@ export function catalogo(rubro: string | undefined): FichaReporte[] {
       // billar verían una lista siempre vacía.
       fueraDeRubro: ["FARMACIA", ...RUBROS_BELLEZA, "BILLAR", "PASTELERIA"],
       vista: v.meseros,
+    },
+
+    // ── Pastelería ──
+    // Lo que no está en Ventas: los anticipos antes de la entrega y lo que
+    // pasó con los de los pedidos cancelados.
+    {
+      id: "pedidos-encargo",
+      titulo: "Pedidos y anticipos",
+      descripcion: "Anticipos recibidos, retenidos y devueltos",
+      icono: "calendar",
+      tono: "verde",
+      grupo: "rubro",
+      permiso: "reportes.ver",
+      feature: "pedidos_encargo",
+      soloEnRubro: esPasteleria,
+      vista: v.pedidosEncargo,
     },
 
     // ── Farmacia ──
@@ -367,6 +384,7 @@ export function tituloGrupoRubro(rubro: string | undefined): string {
   if (esFarmacia(rubro)) return "Farmacia";
   if (esBelleza(rubro)) return "Agenda";
   if (rubro === "RESTAURANTE") return "Restaurante";
+  if (esPasteleria(rubro)) return "Pastelería";
   return "Atención";
 }
 

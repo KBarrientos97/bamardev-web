@@ -1,5 +1,6 @@
 import { ApiError, qs, request, tokenStore } from "../api";
-import type { Producto, Venta } from "../../types";
+import { rangoParaApi } from "../rangoApi";
+import type { Producto, RangoReporte, Venta } from "../../types";
 import type {
   AgendaPedidos,
   AjustesPedidos,
@@ -8,6 +9,7 @@ import type {
   CrearPedidoInput,
   EditarPedidoInput,
   PedidoEncargo,
+  ReportePedidos,
   SugerenciaExtra,
   TablaTamanos,
   TablaTamanosInput,
@@ -66,6 +68,9 @@ export const apiPasteleria = {
     }),
   cancelar: (id: number, cuerpo: { motivo: string; devolverAnticipo: boolean }) =>
     request<PedidoEncargo>(`${base}/${id}/cancelar`, { method: "POST", body: json(cuerpo) }),
+
+  /** Anticipos recibidos, sin entregar, retenidos y devueltos (§13). */
+  reporte: (p: RangoReporte) => request<ReportePedidos>(`${base}/reportes${qs(rangoParaApi(p))}`),
 
   // ── Fotos ──────────────────────────────────────────────────────────────────
   subirFoto: (id: number, foto: Blob, clienteRequestId: string) => {

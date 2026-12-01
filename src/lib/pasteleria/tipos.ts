@@ -223,6 +223,35 @@ export interface EditarPedidoInput {
   totalEsperado?: number;
 }
 
+// ── Reporte de los pedidos (§13) ────────────────────────────────────────────
+
+/** Un pedido cancelado en el período, con lo que se había cobrado. */
+export interface CanceladoDelReporte {
+  pedidoId: number;
+  codigo: string;
+  clienteNombre: string;
+  canceladoEn: string;
+  motivo: string | null;
+  monto: number;
+}
+
+/** `GET /pedidos-encargo/reportes`. */
+export interface ReportePedidos {
+  desde: string;
+  hasta: string;
+  /** Anticipos cobrados en el período. */
+  recibidos: {
+    cantidad: number;
+    total: number;
+    porFormaPago: { formaPagoId: number; formaPago: string; monto: number; cantidad: number }[];
+  };
+  /** Lo que HOY sigue sin entregar: no depende del período. */
+  pendientes: { pedidos: number; total: number; porCobrar: number };
+  retenidos: { pedidos: number; total: number; detalle: CanceladoDelReporte[] };
+  devueltos: { pedidos: number; total: number; detalle: CanceladoDelReporte[] };
+  entregados: { pedidos: number; total: number };
+}
+
 // ── En la venta y en el cierre (§11 y §12) ──────────────────────────────────
 
 /** `Venta.pedidoEncargo`: el pedido que entregó esa venta. */

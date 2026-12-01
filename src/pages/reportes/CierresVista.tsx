@@ -167,8 +167,8 @@ export function ArqueoDetalle({ cierre: c, sede, onCerrar }: { cierre: CierreFil
         <dl className="space-y-1.5 text-sm">
           <Fila etiqueta="Total vendido" valor={c.totalDia} />
           <Fila etiqueta="Fondo de apertura" valor={c.apertura} />
-          {/* Pastelería: las ventas en efectivo incluyen anticipos cobrados otro
-              día y las filas no daban el esperado: salen las del arqueo. */}
+          {/* Pastelería: las ventas, las entregas y los anticipos por separado,
+              como en el cierre. */}
           {esPasteleria(rubro) ? (
             <ArqueoPedidos cajaId={c.id} esperado={c.esperado} siNoSePuede={filasDeVentas} />
           ) : (

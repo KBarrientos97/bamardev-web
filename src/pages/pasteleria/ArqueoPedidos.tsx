@@ -8,9 +8,10 @@ import { AnticiposDelTurno } from "./CierrePedidos";
 
 /**
  * Las filas del cajón de un turno ya cerrado de la pastelería (Reportes ›
- * Cierres de caja). El listado de cierres trae lo vendido en efectivo, que
- * incluye anticipos cobrados otros días: con él las filas no daban el esperado.
- * Se piden las del arqueo del turno; si no se puede, quedan las de siempre.
+ * Cierres de caja). El listado de cierres trae un solo número de efectivo (lo
+ * que entró en el turno); acá se separan las ventas, los saldos de las entregas
+ * y los anticipos, con las filas del arqueo del turno. Si no se puede, quedan
+ * las de siempre.
  */
 export default function ArqueoPedidos({
   cajaId,
