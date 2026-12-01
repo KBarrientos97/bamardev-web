@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Icon } from "../../components/Icon";
-import { Boton, Cargando, ErrorMsg, Modal } from "../../components/ui";
+import { Boton, Cargando, Confirmar, ErrorMsg, Modal } from "../../components/ui";
 import { api } from "../../lib/api";
 import { fmtMoney, fmtPlata } from "../../lib/format";
 import { apiPasteleria } from "../../lib/pasteleria/api";
@@ -27,9 +27,13 @@ import type { PedidoEncargo } from "../../lib/pasteleria/tipos";
 import { useApi } from "../../lib/useApi";
 import { useAuth } from "../../store/AuthContext";
 import type { Producto } from "../../types";
+import { textoVenderPausado } from "../pos/HojaPausa";
+import { aplicarOrden } from "../pos/ordenPos";
+import { usePausados } from "../pos/usePausados";
 import CamposPedido from "./CamposPedido";
 import DialogoExtra from "./DialogoExtra";
-import { Aviso, Cabecera, Contador } from "./piezas";
+import { useOrdenDeProductos } from "./orden";
+import { Aviso, Cabecera, Contador, PastillaPausado } from "./piezas";
 import SelectorTamano from "./SelectorTamano";
 
 /**
@@ -258,6 +262,8 @@ function Formulario({
 
       {agregando && (
         <AgregarProducto
+          sucursalId={pedido.sucursal.id}
+          yaPedidos={lineas.map((l) => l.productoId)}
           productos={productos.datos}
           cargando={productos.cargando}
           error={productos.error}
@@ -290,6 +296,8 @@ function ponerAlDia(lineas: LineaEditable[], productos: Producto[]): LineaEditab
 
 /** «+ Agregar producto»: el mismo catálogo del punto de venta, en una hoja. */
 function AgregarProducto({
+  sucursalId,
+  yaPedidos,
   productos,
   cargando,
   error,
@@ -300,6 +308,10 @@ function AgregarProducto({
   onAgregar,
   onClose,
 }: {
+  /** La sucursal del pedido: de ahí son las pausas. */
+  sucursalId: number;
+  /** Lo que el pedido ya lleva: sumar más de eso no vuelve a preguntar. */
+  yaPedidos: number[];
   productos: Producto[] | null;
   cargando: boolean;
   error: string;
@@ -316,8 +328,18 @@ function AgregarProducto({
 }) {
   const [eligiendo, setEligiendo] = useState<Producto | null>(null);
   const [extra, setExtra] = useState(false);
-  const lista = grilla(productos ?? [], puedeCobrarExtra);
+  const pausados = usePausados(sucursalId);
+  const [porConfirmar, setPorConfirmar] = useState<Producto | null>(null);
+  const { orden } = useOrdenDeProductos();
+  // En el mismo orden en que se acomodó el punto de venta.
+  const lista = aplicarOrden(grilla(productos ?? [], puedeCobrarExtra), orden, (p) => p.id);
   const tarjeta = tarjetaExtra(productos ?? [], { puedeCobrar: puedeCobrarExtra, puedeCrear: puedeCrearExtra, apagado: extraApagado });
+
+  function pedirAgregar(p: Producto) {
+    if (p.precioLibre) return setExtra(true);
+    if (tablaDe(p)) return setEligiendo(p);
+    onAgregar(p, { tamanoId: null, titulo: p.nombre, precio: p.precio, nota: null }, 1);
+  }
 
   // El extra y el tamaño reemplazan a esta hoja: nunca dos apiladas.
   if (extra)
@@ -329,6 +351,22 @@ function AgregarProducto({
         onAgregar={(p, descripcion, precio) =>
           onAgregar(p, { tamanoId: null, titulo: descripcion, precio, nota: descripcion }, 1)
         }
+      />
+    );
+
+  // También reemplaza a la hoja: nunca dos apiladas.
+  if (porConfirmar)
+    return (
+      <Confirmar
+        abierto
+        titulo="Producto pausado"
+        texto={textoVenderPausado(porConfirmar.nombre, pausados.sucursal)}
+        etiquetaOk="Sí, venderlo"
+        onCancel={() => setPorConfirmar(null)}
+        onOk={() => {
+          setPorConfirmar(null);
+          pedirAgregar(porConfirmar);
+        }}
       />
     );
 
@@ -371,13 +409,15 @@ function AgregarProducto({
                 <button
                   type="button"
                   onClick={() => {
-                    if (p.precioLibre) return setExtra(true);
-                    if (tabla) return setEligiendo(p);
-                    onAgregar(p, { tamanoId: null, titulo: p.nombre, precio: p.precio, nota: null }, 1);
+                    if (pausados.ids.has(p.id) && !yaPedidos.includes(p.id)) return setPorConfirmar(p);
+                    pedirAgregar(p);
                   }}
                   className="flex w-full items-center justify-between gap-3 py-3 text-left hover:text-primary-700"
                 >
-                  <span className="text-sm font-semibold">{p.nombre}</span>
+                  <span className="flex flex-wrap items-center gap-x-2 text-sm font-semibold">
+                    {p.nombre}
+                    {pausados.ids.has(p.id) && <PastillaPausado />}
+                  </span>
                   <span className="shrink-0 text-[13px] text-texto-3">
                     {tabla
                       ? tabla.precioDesde == null

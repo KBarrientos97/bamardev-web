@@ -12,7 +12,8 @@ import PosPasteleria from "./PosPasteleria";
 /**
  * Lo que no puede fallar con plata de por medio: un doble toque o un reintento
  * no duplican la venta ni la entrega, la pastelería no usa la venta sin
- * internet de la app instalada, y cancelar dice lo que va a pasar.
+ * internet de la app instalada, y cancelar dice lo que va a pasar. Y que
+ * acomodar la grilla no carga nada y un pausado pregunta antes de venderse.
  */
 
 const llamadas = vi.hoisted(() => ({
@@ -20,12 +21,14 @@ const llamadas = vi.hoisted(() => ({
   entregar: vi.fn(),
   cancelar: vi.fn(),
   encolar: vi.fn(),
+  pausados: vi.fn(),
+  productos: vi.fn(),
 }));
 
 vi.mock("../../store/AuthContext", async () => {
   const { permisosDe } = await import("../../test/sesiones");
-  const negocio = { id: 36, nombre: "La Cereza", tipoNegocio: "PASTELERIA", features: ["pos", "caja", "pedidos_encargo"] };
-  const usuario = { id: 1, username: "admin", rol: "ADMIN", ...permisosDe("ADMIN", { extra: ["pedidos_encargo.ver"] }) };
+  const negocio = { id: 36, nombre: "La Cereza", tipoNegocio: "PASTELERIA", features: ["pos", "caja", "pedidos_encargo", "precio_libre"] };
+  const usuario = { id: 1, username: "admin", rol: "ADMIN", ...permisosDe("ADMIN", { extra: ["pedidos_encargo.ver", "ventas.precio_libre"] }) };
   const auth = { negocio, usuario, rubro: "PASTELERIA", incluye: () => false, puede: () => true, cupo: null, licencia: null };
   return { useAuth: () => auth };
 });
@@ -38,9 +41,8 @@ vi.mock("../../lib/api", async (original) => {
       cajaActual: vi.fn(async () => ({
         caja: { id: 4, estado: "ABIERTA", almacenId: 1, almacen: null, fechaApertura: "2026-12-01T13:00:00Z", montoApertura: 50 },
       })),
-      getProductos: vi.fn(async () => [
-        { id: 50, nombre: "Alfajor", tipoProducto: "ALMACENABLE", precio: 8, stockTotal: 10, habilitado: true, categoria: null },
-      ]),
+      getProductos: llamadas.productos,
+      productosPausados: llamadas.pausados,
       getFormasPago: vi.fn(async () => [{ id: 1, nombre: "Efectivo" }]),
       getCategorias: vi.fn(async () => []),
       crearVenta: llamadas.crearVenta,
@@ -69,6 +71,18 @@ vi.mock("../pos/PantallaHistorial", () => ({ default: () => null }));
 vi.mock("../pos/PantallaCierre", () => ({ default: () => null, CierreOk: () => null }));
 vi.mock("../pos/ModificarVenta", () => ({ default: () => null }));
 
+const producto = (id: number, nombre: string, mas: object = {}) => ({
+  id,
+  nombre,
+  tipoProducto: "ALMACENABLE",
+  precio: 8,
+  stockTotal: 10,
+  habilitado: true,
+  categoria: null,
+  ...mas,
+});
+const ALFAJOR = producto(50, "Alfajor");
+
 const enRuta = (nodo: ReactNode) => render(<MemoryRouter>{nodo}</MemoryRouter>);
 
 beforeEach(() => {
@@ -78,11 +92,13 @@ beforeEach(() => {
   localStorage.setItem(NEGOCIO_KEY, JSON.stringify({ id: 36 }));
   enCurso.reabrir();
   Object.values(llamadas).forEach((f) => f.mockReset());
+  llamadas.productos.mockResolvedValue([ALFAJOR]);
+  llamadas.pausados.mockResolvedValue({ sucursal: { id: 1, nombre: "Centro" }, pausados: [] });
 });
 
 async function hastaElCobro() {
   enRuta(<PosPasteleria />);
-  fireEvent.click(await screen.findByRole("button", { name: /Alfajor/ }));
+  fireEvent.click(await screen.findByText("Alfajor"));
   fireEvent.click(await screen.findByRole("button", { name: /Ver carrito/ }));
   fireEvent.click(screen.getByRole("button", { name: "Cobrar" }));
   fireEvent.click(await screen.findByRole("button", { name: /^Bs\s8,00$/ }));
@@ -136,6 +152,56 @@ describe("vender en la pastelería", () => {
     expect(await screen.findByText("Venta registrada")).toBeInTheDocument();
     const claves = llamadas.crearVenta.mock.calls.map((c) => c[0].clienteRequestId);
     expect(claves[0]).not.toBe(claves[1]);
+  });
+});
+
+describe("la grilla de la pastelería", () => {
+  it("arrastrar una tarjeta la reacomoda y la guarda sin cargar nada; el extra sigue primero", async () => {
+    llamadas.productos.mockResolvedValue([
+      ALFAJOR,
+      producto(51, "Brownie"),
+      producto(60, "Extra personalizado", { precioLibre: true }),
+    ]);
+    enRuta(<PosPasteleria />);
+    const tarjeta = (nombre: string) => screen.getByText(nombre).closest("li")!;
+    await screen.findByText("Alfajor");
+    const orden = () => Array.from(tarjeta("Alfajor").parentElement!.children).map((li) => li.querySelector('button > span[class*="text-[15px]"]')?.textContent);
+    expect(orden()).toEqual(["Extra personalizado", "Alfajor", "Brownie"]);
+
+    const brownie = tarjeta("Brownie");
+    const destino = tarjeta("Alfajor");
+    document.elementFromPoint = vi.fn(() => destino);
+    fireEvent.pointerDown(brownie, { pointerType: "mouse", button: 0, clientX: 200, clientY: 10 });
+    act(() => void window.dispatchEvent(new MouseEvent("pointermove", { clientX: 20, clientY: 10 })));
+    act(() => void window.dispatchEvent(new MouseEvent("pointerup")));
+    // El click que el navegador dispara al soltar.
+    fireEvent.click(screen.getByText("Brownie"));
+
+    expect(orden()).toEqual(["Extra personalizado", "Brownie", "Alfajor"]);
+    expect(localStorage.getItem("bamardev.pos.orden_sin_negocio.pasteleria_admin")).toBe("51,50,60");
+    expect(screen.queryByRole("button", { name: /Ver carrito/ })).not.toBeInTheDocument();
+  });
+
+  it("un pausado pregunta antes de agregarse, y no vuelve a preguntar con él en el carrito", async () => {
+    llamadas.pausados.mockResolvedValue({
+      sucursal: { id: 1, nombre: "Centro" },
+      pausados: [{ productoId: 50, nombre: "Alfajor", desde: "2026-12-01T12:00:00Z", por: null }],
+    });
+    enRuta(<PosPasteleria />);
+    expect(await screen.findByRole("button", { name: "Pausados (1)" })).toBeInTheDocument();
+    expect(llamadas.pausados).toHaveBeenCalledWith(1);
+    const tocar = () => fireEvent.click(screen.getByText("Alfajor", { selector: "li span" }));
+
+    tocar();
+    expect(screen.getByText(/está pausado en Centro/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByRole("button", { name: /Ver carrito/ })).not.toBeInTheDocument();
+
+    tocar();
+    fireEvent.click(screen.getByRole("button", { name: "Sí, venderlo" }));
+    tocar();
+    expect(screen.queryByText(/está pausado en Centro/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Ver carrito \(2\)/ })).toBeInTheDocument();
   });
 });
 

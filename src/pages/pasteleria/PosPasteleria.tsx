@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { Icon, type NombreIcono } from "../../components/Icon";
 import { Boton, Cargando, ErrorMsg } from "../../components/ui";
 import { api } from "../../lib/api";
+import { ordenarCategorias } from "../../lib/configPos";
 import { quedoEnDuda } from "../../lib/cupo";
 import { fmtMoney } from "../../lib/format";
 import { LATIDO_MS, latidoDeCaja } from "../../lib/offline/turno";
@@ -31,6 +32,7 @@ import type { Caja, PagoInput, Venta } from "../../types";
 import AperturaCaja from "../pos/AperturaCaja";
 import type { PlataDelCambio } from "../pos/cambioDeVenta";
 import ModificarVenta from "../pos/ModificarVenta";
+import { aplicarOrden } from "../pos/ordenPos";
 import PantallaCierre, { CierreOk } from "../pos/PantallaCierre";
 import PantallaCobro from "../pos/PantallaCobro";
 import PantallaHistorial from "../pos/PantallaHistorial";
@@ -40,6 +42,7 @@ import { abiertaDesde } from "../pos/turnoDeCaja";
 import AnticipoPedido from "./AnticipoPedido";
 import CamposPedido from "./CamposPedido";
 import { FotosDelBorrador } from "./FotosPedido";
+import { leerConfigPos, ordenGuardado } from "./orden";
 import PedidoGuardado from "./PedidoGuardado";
 import { Aviso, Cabecera } from "./piezas";
 import VentaPasteleria from "./VentaPasteleria";
@@ -428,12 +431,14 @@ export default function PosPasteleria() {
       );
     // Al modificar no se pueden agregar tamaños ni extras (el servidor los rechaza).
     const sinPreciosPropios = (productos.datos ?? []).filter((p) => !p.tamanos && !p.precioLibre);
+    // En el mismo orden en que se acomodó la venta.
+    const enSuOrden = aplicarOrden(sinPreciosPropios, ordenGuardado(negocio?.alias, usuario?.username), (p) => p.id);
     return (
       <ModificarVenta
         key={`${modificando.id}-${modificando.vecesModificada ?? 0}`}
         venta={modificando}
-        productos={sinPreciosPropios}
-        categorias={categorias.datos ?? []}
+        productos={enSuOrden}
+        categorias={ordenarCategorias(categorias.datos ?? [], leerConfigPos(negocio).ordenCategorias)}
         formasPago={formasPago.datos ?? []}
         sucursalId={abierta.almacenId}
         onCancelar={volver}
@@ -563,6 +568,8 @@ export default function PosPasteleria() {
   return (
     <VentaPasteleria
       productos={productos.datos ?? []}
+      categorias={categorias.datos ?? []}
+      sucursalId={sedeDeLaCaja}
       carrito={carrito}
       conPedidos={conPedidos}
       puedeTomarPedidos={permisos.tomar}

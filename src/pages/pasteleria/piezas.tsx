@@ -118,6 +118,15 @@ export function Opcion({
   );
 }
 
+/** «Pausado» en la sucursal: no se pide por la página, pero la caja lo vende. */
+export function PastillaPausado() {
+  return (
+    <span className="inline-flex items-center rounded-md bg-slate-200 px-1.5 py-px text-[11px] font-bold text-texto-3">
+      Pausado
+    </span>
+  );
+}
+
 export function Aviso({ children }: { children: ReactNode }) {
   if (!children) return null;
   return (
