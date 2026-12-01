@@ -1,15 +1,20 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { EncabezadoPagina } from "../../components/filtros";
 import { Icon } from "../../components/Icon";
-import { Boton, Cargando, Confirmar, ErrorMsg, useAviso } from "../../components/ui";
+import { Boton, Cargando, Confirmar, ErrorMsg, Input, useAviso } from "../../components/ui";
 import { api } from "../../lib/api";
 import { configuracionEnLista, VOLVER_A_CONFIGURACION } from "../../lib/configuracion";
 import {
   CAMPOS_PROPIOS,
   configuraElNegocio,
+  limpiarNotasRapidas,
+  MAX_LARGO_NOTA_RAPIDA,
+  MAX_NOTAS_RAPIDAS,
   normalizarConfigPos,
   normalizarMiConfigPos,
+  NOTAS_RAPIDAS_SUGERIDAS,
   ordenarCategorias,
+  yaEstaLaNota,
   type CambiosMiConfigPos,
   type CampoPropio,
   type CobroPos,
@@ -39,6 +44,9 @@ import { SiNo, Tarjeta } from "../tickets/piezas";
  *  - (Delivery full, 18-nov) **Imprimir el pedido de Yango/PedidosYa** al
  *    registrarlo, sólo con alguna de esas features, y **controlar la plata de
  *    los repartidores**, sólo con `delivery`. Los dos apagados de fábrica.
+ *  - (Punto de venta rápido, 1-dic) **Las notas rápidas del pedido**: frases
+ *    cortas que el cajero toca en vez de escribir la nota de una línea. Vacía
+ *    de fábrica, y sólo del dueño: es una lista del negocio, no de cada cajero.
  *
  * Mesa o para llevar no está acá a propósito: el dueño lo quiere como se
  * trabaja hoy (cada línea nace en mesa y el carrito lo cambia).
@@ -59,7 +67,7 @@ import { SiNo, Tarjeta } from "../tickets/piezas";
  */
 
 /** Dónde se dice que algo no se guardó: al lado de lo que se tocó, no arriba de todo. */
-type Seccion = "vista" | "cobro" | "mostrar" | "orden" | "plataformas" | "repartidores" | "todo";
+type Seccion = "vista" | "cobro" | "mostrar" | "notas" | "orden" | "plataformas" | "repartidores" | "todo";
 
 /** Lo que muestra la pantalla: la configuración y, la del cajero, qué parte es suya. */
 interface Estado {
@@ -322,6 +330,17 @@ export default function ConfigPuntoDeVenta() {
             {errorDe("mostrar")}
           </Tarjeta>
 
+          {/* Sólo el dueño: las frases son del local, la misma lista en todas las cajas. */}
+          {delNegocio && (
+            <Tarjeta titulo="Notas rápidas del pedido">
+              <EditorNotasRapidas
+                notas={actual.config.notasRapidas}
+                onCambiar={(notasRapidas) => guardar({ notasRapidas }, "notas")}
+              />
+              <div className="mt-3 empty:hidden">{errorDe("notas")}</div>
+            </Tarjeta>
+          )}
+
           <Tarjeta titulo="Orden de las categorías">
             <p className="text-[13px] text-texto-2">
               El orden vale para los filtros y para las columnas del punto de venta. Las categorías nuevas aparecen al
@@ -544,6 +563,124 @@ function OrdenCategorias({
         <Boton variante="ghost" className="mt-3" onClick={volver.onVolver}>
           {volver.etiqueta}
         </Boton>
+      )}
+    </>
+  );
+}
+
+/**
+ * Las notas rápidas del negocio (1-dic). Cada alta o baja manda la lista
+ * entera, como los demás ajustes de esta pantalla: no hay un «Guardar» que
+ * olvidarse de tocar. Lo que se suma pasa antes por la misma limpieza que hace
+ * el backend, así lo que se ve es lo que queda guardado.
+ */
+function EditorNotasRapidas({ notas, onCambiar }: { notas: string[]; onCambiar: (notas: string[]) => void }) {
+  // Arranca vacío y sin el foco: el dueño entra a mirar, no siempre a escribir,
+  // y en la tablet el teclado le taparía media pantalla sin haberlo pedido.
+  const [texto, setTexto] = useState("");
+  const [repetida, setRepetida] = useState(false);
+  const lleno = notas.length >= MAX_NOTAS_RAPIDAS;
+  // Una sugerida que ya se cargó (aunque sea con otras mayúsculas o sin tilde) no se vuelve a ofrecer.
+  const sugeridas = NOTAS_RAPIDAS_SUGERIDAS.filter((s) => !yaEstaLaNota(notas, s));
+
+  const agregar = (frase: string) => {
+    const [limpia] = limpiarNotasRapidas([frase]);
+    // Vacía (o puros espacios) no hace nada; llena, el campo ya está apagado.
+    if (!limpia || lleno) return;
+    if (yaEstaLaNota(notas, limpia)) {
+      setRepetida(true);
+      return;
+    }
+    setTexto("");
+    setRepetida(false);
+    onCambiar([...notas, limpia]);
+  };
+
+  const quitar = (frase: string) => {
+    setRepetida(false);
+    onCambiar(notas.filter((n) => n !== frase));
+  };
+
+  return (
+    <>
+      <p className="text-[13px] text-texto-2">
+        Atajos para la nota de cada producto: en el punto de venta se tocan en vez de escribir («Extra ají»). Salen en
+        la comanda y en el recibo como cualquier nota.
+      </p>
+      {notas.length === 0 ? (
+        <p className="mt-3 rounded-xl bg-muted px-3.5 py-3 text-[13px] text-texto-3">Todavía no cargaste ninguna.</p>
+      ) : (
+        // Las pastillas bajan de renglón: en el teléfono no hay una fila que se salga de la pantalla.
+        <ul aria-label="Notas rápidas" className="mt-3 flex flex-wrap gap-2">
+          {notas.map((n) => (
+            <li
+              key={n}
+              className="inline-flex min-h-10 max-w-full items-center gap-1 rounded-full bg-white pl-3.5 pr-0.5 text-[13px] font-semibold text-texto ring-1 ring-inset ring-borde"
+            >
+              <span className="min-w-0 break-words">{n}</span>
+              <button
+                type="button"
+                aria-label={`Quitar «${n}»`}
+                title="Quitar"
+                onClick={() => quitar(n)}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-texto-4 hover:bg-muted hover:text-texto"
+              >
+                <Icon name="close" size={14} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-3 flex gap-2">
+        <div className="min-w-0 flex-1">
+          <Input
+            aria-label="Nota rápida nueva"
+            placeholder="Ej. Extra ají"
+            maxLength={MAX_LARGO_NOTA_RAPIDA}
+            autoComplete="off"
+            value={texto}
+            disabled={lleno}
+            onChange={(e) => {
+              setTexto(e.target.value);
+              setRepetida(false);
+            }}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter") return;
+              e.preventDefault();
+              agregar(texto);
+            }}
+          />
+        </div>
+        <Boton variante="soft" icono="plus" disabled={lleno} onClick={() => agregar(texto)} className="shrink-0">
+          Agregar
+        </Boton>
+      </div>
+      <div aria-live="polite">
+        {lleno ? (
+          <p className="mt-1.5 text-xs text-warning-text">{`Llegaste a ${MAX_NOTAS_RAPIDAS}, el máximo.`}</p>
+        ) : repetida ? (
+          <p className="mt-1.5 text-xs text-warning-text">Esa nota ya está.</p>
+        ) : null}
+      </div>
+      {sugeridas.length > 0 && (
+        <div className="mt-4">
+          <p className="text-[13px] font-semibold text-texto-2">Sugeridas:</p>
+          <div className="mt-1.5 flex flex-wrap gap-2">
+            {sugeridas.map((s) => (
+              <button
+                key={s}
+                type="button"
+                aria-label={`Agregar «${s}»`}
+                disabled={lleno}
+                onClick={() => agregar(s)}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-dashed border-primary-200 px-3.5 text-[13px] font-semibold text-primary-700 transition-colors hover:bg-primary-50 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+              >
+                <Icon name="plus" size={14} />
+                {s}
+              </button>
+            ))}
+          </div>
+        </div>
       )}
     </>
   );

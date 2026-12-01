@@ -87,12 +87,15 @@ describe("apagadas (de fábrica)", () => {
     expect(within(ajustes).getByText("% o más")).toBeInTheDocument();
     expect(within(ajustes).getByRole("radio", { name: "La última compra" })).toHaveAttribute("aria-checked", "true");
     expect(within(ajustes).getByRole("radio", { name: "El promedio de las últimas 3" })).toHaveAttribute("aria-checked", "false");
-    expect(within(ajustes).getByRole("switch", { name: "Elegir la presa al vender" })).toHaveAttribute("aria-checked", "false");
+    // Punto de venta rápido (1-dic): el nombre dice cuándo pregunta, y el detalle,
+    // que apagado la presa igual se marca a pedido desde el botón de la línea.
+    expect(within(ajustes).getByRole("switch", { name: "Preguntar la presa al tocar el plato" })).toHaveAttribute("aria-checked", "false");
     expect(
       within(ajustes).getByText(
-        "Al tocar un plato de 1 o 2 presas, el punto de venta pregunta cuál salió (un toque más). Apagado, el plato se agrega directo.",
+        "Prendido: cada plato de 1 o 2 presas abre la hoja para elegir cuál salió (un toque más por venta). Apagado, lo más rápido: el plato entra con un toque y la presa se marca sólo si el cliente pide una, desde el botón «Presa y guarnición» del pedido.",
       ),
     ).toBeInTheDocument();
+    expect(within(ajustes).queryByText(/Elegir la presa al vender/)).not.toBeInTheDocument();
     expect(within(ajustes).getByRole("radio", { name: "Descuenta doble porción" })).toHaveAttribute("aria-checked", "true");
     expect(within(ajustes).getByRole("radio", { name: "Descuenta la misma porción" })).toHaveAttribute("aria-checked", "false");
     expect(screen.getByRole("button", { name: /Recetas y costo por plato/ })).toHaveTextContent("Prendido");
@@ -141,9 +144,9 @@ describe("prendidas: cada ajuste se guarda al tocarlo", () => {
     expect(api.cambiarConfigRecetas).not.toHaveBeenCalled();
   });
 
-  it("elegir la presa al vender llega a la sesión (lo lee el punto de venta)", async () => {
+  it("preguntar la presa al tocar el plato llega a la sesión (lo lee el punto de venta)", async () => {
     await abrir();
-    fireEvent.click(screen.getByRole("switch", { name: "Elegir la presa al vender" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Preguntar la presa al tocar el plato" }));
     await waitFor(() => expect(api.cambiarConfigRecetas).toHaveBeenCalledWith({ elegirPresa: true }));
     expect(sesion.fijarRecetas).toHaveBeenLastCalledWith({ activas: true, elegirPresa: true, puroDoble: true });
   });
@@ -210,8 +213,10 @@ async function abrirSinEstado() {
 }
 
 describe("«Preparaciones y producción» (29-nov)", () => {
+  // Desde el 1-dic dice también que sirve para repartir lo comprado (los 30
+  // pollos en brasa y broaster): el dueño lo buscaba y no sabía que era esto.
   const PRODUCCION =
-    "Para lo que dejás listo antes de vender (pollo marinado, llajua, silpancho empanizado): lo preparás con tus insumos, el sistema descuenta lo que usaste y los platos gastan lo preparado. Suma «Producción» al menú de Inventario.";
+    "Para lo que dejás listo antes de vender (pollo marinado, llajua, silpancho empanizado) o para repartir lo que comprás: de 30 pollos, 15 a la brasa y 15 broaster. Lo preparás con tus insumos, el sistema descuenta lo que usaste y los platos gastan lo preparado, cada uno el suyo. Suma «Producción» al menú de Inventario.";
 
   it("con las recetas prendidas, un ajuste más, apagado de fábrica; prenderlo llega a la sesión", async () => {
     guardada = { ...PRENDIDAS, produccion: false };
@@ -237,7 +242,7 @@ describe("«Preparaciones y producción» (29-nov)", () => {
     await abrir();
     expect(screen.queryByRole("switch", { name: "Preparaciones y producción" })).not.toBeInTheDocument();
     // Y la sesión no recibe un dato que no llegó.
-    fireEvent.click(screen.getByRole("switch", { name: "Elegir la presa al vender" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Preguntar la presa al tocar el plato" }));
     await waitFor(() => expect(sesion.fijarRecetas).toHaveBeenCalled());
     expect(sesion.fijarRecetas.mock.lastCall?.[0]).not.toHaveProperty("produccion");
   });

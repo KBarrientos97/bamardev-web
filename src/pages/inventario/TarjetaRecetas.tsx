@@ -166,8 +166,8 @@ export default function TarjetaRecetas() {
               <SiNo
                 activo={datos.elegirPresa}
                 onCambiar={(v) => void cambiar({ elegirPresa: v })}
-                etiqueta="Elegir la presa al vender"
-                detalle="Al tocar un plato de 1 o 2 presas, el punto de venta pregunta cuál salió (un toque más). Apagado, el plato se agrega directo."
+                etiqueta="Preguntar la presa al tocar el plato"
+                detalle="Prendido: cada plato de 1 o 2 presas abre la hoja para elegir cuál salió (un toque más por venta). Apagado, lo más rápido: el plato entra con un toque y la presa se marca sólo si el cliente pide una, desde el botón «Presa y guarnición» del pedido."
               />
 
               <div>
@@ -191,7 +191,7 @@ export default function TarjetaRecetas() {
                   activo={datos.produccion}
                   onCambiar={(v) => void cambiar({ produccion: v })}
                   etiqueta="Preparaciones y producción"
-                  detalle="Para lo que dejás listo antes de vender (pollo marinado, llajua, silpancho empanizado): lo preparás con tus insumos, el sistema descuenta lo que usaste y los platos gastan lo preparado. Suma «Producción» al menú de Inventario."
+                  detalle="Para lo que dejás listo antes de vender (pollo marinado, llajua, silpancho empanizado) o para repartir lo que comprás: de 30 pollos, 15 a la brasa y 15 broaster. Lo preparás con tus insumos, el sistema descuenta lo que usaste y los platos gastan lo preparado, cada uno el suyo. Suma «Producción» al menú de Inventario."
                 />
               )}
             </div>

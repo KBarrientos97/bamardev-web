@@ -25,11 +25,14 @@ import { gruposDelProducto, textoIncluye } from "../../lib/agregados/calculo";
 import type { CatalogoAgregados } from "../../lib/agregados/tipos";
 import HojaAgregados from "./HojaAgregados";
 import HojaReceta from "./HojaReceta";
+import NotasRapidas from "./NotasRapidas";
 import { recetasActivas, recetasDe } from "../../lib/recetas/donde";
 import {
   disponiblesDelPlato,
   pideLaPresa,
+  quedanPocosPlatos,
   recetaDelPlato,
+  rotuloDeArmar,
   textoDeGuarnicion,
   textoDePiezas,
   tieneQueElegir,
@@ -61,6 +64,8 @@ const TODAS = "__todas__";
 const PAUSADOS = "__pausados__";
 /** Desde qué alto el cobro en la misma pantalla se aprieta (ver `PanelCarrito`). */
 const VENTANA_BAJA = "(max-height: 860px)";
+/** La pantalla se maneja con el dedo (teléfono, tablet): un campo que toma el foco solo sube el teclado. */
+const CON_DEDO = "(pointer: coarse)";
 /** Sin conteo, el carrito no lleva nada contado: el mismo mapa vacío en cada dibujo. */
 const SIN_CONTEO: ReadonlyMap<number, number> = new Map();
 
@@ -414,7 +419,8 @@ export default function PantallaVenta({
    * restaurante con el ajuste prendido, y no al modificar una venta ya cobrada
    * (una venta con platos con receta no se modifica: se anula y se carga de
    * nuevo). Sin esto —el ajuste apagado, que es casi todo negocio— el POS es
-   * el de siempre: ni la hoja de la presa, ni «Cambiar», ni «N disp.».
+   * el de siempre: ni la hoja de la presa, ni «Presa y guarnición» en la línea,
+   * ni «N disp.».
    */
   const sesionRecetas = recetasActivas(negocio) && !modificacion ? recetasDe(negocio) : null;
   /** La receta del plato para la hoja. Un plato con toppings no la usa: gana la hoja de toppings. */
@@ -422,7 +428,7 @@ export default function PantallaVenta({
     sesionRecetas && gruposDelProducto(catalogoAgregados, p.id).length === 0 ? recetaDelPlato(p) : null;
   /** Tocar el plato pregunta la presa (el pollo de 1 o 2 presas, si el local lo pidió). */
   const preguntaLaPresa = (p: Producto) => pideLaPresa(recetaParaHoja(p), sesionRecetas);
-  /** «N disp.» del plato: cuántos salen con lo que se cuenta, sólo si son pocos. Nunca frena. */
+  /** «N disp.» del plato: cuántos salen con lo que se cuenta, siempre que algo se cuente. Nunca frena. */
   const disponiblesDe = (p: Producto) => (sesionRecetas ? disponiblesDelPlato(recetaDelPlato(p)) : null);
   /** «Incluye 2 toppings», o «Elegí la presa» cuando tocarlo abre la hoja de la presa. */
   const rotuloDe = (p: Producto) =>
@@ -430,14 +436,15 @@ export default function PantallaVenta({
   const productosPorId = useMemo(() => new Map(productos.map((p) => [p.id, p])), [productos]);
   /**
    * La hoja de la presa: el plato que se arma y, si se edita una línea del
-   * carrito, su clave y lo que ya tenía. Abierta desde la hoja del carrito del
-   * celular, al cerrarse la vuelve a abrir (nunca dos hojas apiladas).
+   * carrito, su clave, lo que ya tenía y su nota. Abierta desde la hoja del
+   * carrito del celular, al cerrarse la vuelve a abrir (nunca dos hojas apiladas).
    */
   const [hojaReceta, setHojaReceta] = useState<{
     producto: Producto;
     receta: RecetaPlatoPos;
     clave?: ClaveLinea;
     inicial?: Armado;
+    nota?: string;
     volverAlCarrito?: boolean;
   } | null>(null);
   /** Suma el producto al carrito: con grupo de toppings abre su hoja, sin él entra directo. */
@@ -514,23 +521,40 @@ export default function PantallaVenta({
   };
 
   /**
-   * Reabrir la hoja de un plato del carrito («Cambiar», o tocar lo elegido).
-   * Sin nada que cambiar (ni guarnición ni presa que elegir) la línea no se
-   * edita. En el celular la hoja del carrito se cierra mientras tanto y vuelve
-   * al terminar: dos hojas apiladas dejaban asomar la de abajo.
+   * Reabrir la hoja de un plato del carrito (el botón «Presa y guarnición» de
+   * la línea, o tocar lo elegido). Sin nada que marcar (ni guarnición ni
+   * presa) la línea no se edita. La presa se ofrece aunque el local no la
+   * pregunte al vender (CONTRATO-pos-rapido §1): así el plato entra con un
+   * toque y la presa se marca sólo cuando el cliente pide una.
+   *
+   * La hoja trae también la nota de la línea, y arranca con lo que el cajero
+   * estaba escribiendo en ella sin confirmar (`notasAbiertas`): si no, la hoja
+   * mostraría la nota de antes y, al guardar, se perdería lo tecleado. Ese
+   * borrador queda guardado en la línea aunque la hoja se cancele (es lo que
+   * pasaba al salir del campo) y sale de `notasAbiertas`: la hoja es ahora quien
+   * tiene la nota. La fila, por su lado, cierra su campo (ver `FilaCarrito`).
+   *
+   * En el celular la hoja del carrito se cierra mientras tanto y vuelve al
+   * terminar: dos hojas apiladas dejaban asomar la de abajo.
    */
   const editarArmadoDe = (l: LineaCarrito): (() => void) | undefined => {
     const receta = recetaParaHoja(l.producto);
-    if (!receta || !tieneQueElegir(receta, sesionRecetas) || !carrito.setArmado) return undefined;
+    if (!receta || !tieneQueElegir(receta) || !carrito.setArmado) return undefined;
     return () => {
       if (quieto) return;
+      const clave = claveDeLinea(l);
+      const borrador = notasAbiertas.current.get(clave);
+      notasAbiertas.current.delete(clave);
+      const nota = borrador === undefined ? l.nota : borrador.trim();
+      if (nota !== l.nota) carrito.setNota(clave, nota);
       const enLaHoja = carritoAbierto;
       if (enLaHoja) cerrarCarrito();
       setHojaReceta({
         producto: l.producto,
         receta,
-        clave: claveDeLinea(l),
+        clave,
         inicial: l.armado ?? {},
+        nota,
         volverAlCarrito: enLaHoja,
       });
     };
@@ -540,13 +564,14 @@ export default function PantallaVenta({
     setHojaReceta(null);
     if (volver) setCarritoAbierto(true);
   };
-  /** Lo que la línea dice de su armado y cómo se cambia; sin las recetas en uso, nada. */
+  /** Lo que la línea dice de su armado, qué dice su botón y cómo se cambia; sin las recetas en uso, nada. */
   const recetasDelCarrito: RecetasDelCarrito | undefined = sesionRecetas
     ? {
         textos: (l) => {
           const receta = recetaDelPlato(l.producto);
           return { piezas: textoDePiezas(l.armado, receta), guarnicion: textoDeGuarnicion(l.armado, receta) };
         },
+        rotulo: (l) => rotuloDeArmar(recetaParaHoja(l.producto)),
         editar: editarArmadoDe,
       }
     : undefined;
@@ -609,6 +634,7 @@ export default function PantallaVenta({
       lineasExtra={lineasExtra}
       modificacion={modificacion}
       notasAbiertas={notasAbiertas}
+      notasRapidas={config.notasRapidas}
       lineaSinLugar={lineaSinLugar}
       onEditarAgregados={
         catalogoAgregados?.activo
@@ -854,10 +880,17 @@ export default function PantallaVenta({
           elegirPresa={sesionRecetas.elegirPresa}
           puroDoble={sesionRecetas.puroDoble}
           inicial={hojaReceta.clave !== undefined ? (hojaReceta.inicial ?? {}) : undefined}
+          notasRapidas={config.notasRapidas}
+          notaInicial={hojaReceta.nota}
           onClose={cerrarHojaReceta}
-          onConfirmar={(armado) => {
-            if (hojaReceta.clave !== undefined) carrito.setArmado?.(hojaReceta.clave, armado);
-            else carrito.agregar(hojaReceta.producto, undefined, armado);
+          onConfirmar={(armado, nota) => {
+            if (hojaReceta.clave !== undefined) {
+              // Primero la nota y después el armado: el armado puede cambiarle
+              // la clave a la línea (o juntarla con otra igual), y la nota
+              // guardada después ya no encontraría la clave con la que se abrió.
+              if (nota !== undefined) carrito.setNota(hojaReceta.clave, nota);
+              carrito.setArmado?.(hojaReceta.clave, armado);
+            } else carrito.agregar(hojaReceta.producto, undefined, armado);
             cerrarHojaReceta();
           }}
         />
@@ -1053,9 +1086,9 @@ function TarjetaVenta({
   /** Cuánto hay de este producto en el carrito. 0 = no está. */
   cantidad: number;
   /**
-   * Plato con receta (§4.2): cuántos platos salen con lo que se cuenta, sólo
-   * cuando son pocos. Es un aviso: no lo agota ni lo frena. null o ausente = la
-   * tarjeta de siempre.
+   * Plato con receta (§4.2): cuántos platos salen con lo que se cuenta, siempre
+   * que algo se cuente (CONTRATO-pos-rapido §1). Es un aviso: no lo agota ni lo
+   * frena. null o ausente = la tarjeta de siempre.
    */
   disponibles?: number | null;
   /**
@@ -1202,10 +1235,16 @@ function TarjetaVenta({
                 {fmtCantidad(p.stockTotal)} disp.
               </span>
             )}
-            {/* Plato con receta: los platos que salen, con el mismo rótulo, sólo
-                cuando son pocos (siempre en ámbar). Nunca «Agotado». */}
+            {/* Plato con receta: los platos que salen, con el mismo rótulo y
+                los mismos colores que el stock: ámbar si son pocos, el verde
+                suave si no. Siempre, no sólo con pocos (1-dic): el entero decía
+                «19 disp.» y el cuarto del mismo pollo, nada. Nunca «Agotado». */}
             {platosQueSalen != null && (
-              <span className="inline-flex items-center rounded-lg bg-warning-bg px-2 py-0.5 text-[11px] font-bold text-warning-text">
+              <span
+                className={`inline-flex items-center rounded-lg px-2 py-0.5 text-[11px] font-bold ${
+                  quedanPocosPlatos(platosQueSalen) ? "bg-warning-bg text-warning-text" : "bg-primary-50 text-primary-700"
+                }`}
+              >
                 {fmtCantidad(platosQueSalen)} disp.
               </span>
             )}
@@ -1359,6 +1398,8 @@ export interface CobroEnLaVenta {
 interface RecetasDelCarrito {
   /** La presa («Pierna y contra») y lo que cambió de la guarnición («Sin fideo»); null = nada. */
   textos: (l: LineaCarrito) => { piezas: string | null; guarnicion: string | null };
+  /** Lo que dice el botón de la línea, lo que abre: «Presa y guarnición», «Presa» o «Guarnición». */
+  rotulo: (l: LineaCarrito) => string | null;
   /** Reabre la hoja de la línea; `undefined` = el plato no tiene nada para cambiar. */
   editar: (l: LineaCarrito) => (() => void) | undefined;
 }
@@ -1380,6 +1421,7 @@ function PanelCarrito({
   lineasExtra,
   modificacion,
   notasAbiertas,
+  notasRapidas,
   lineaSinLugar,
   onEditarAgregados,
   recetas,
@@ -1392,8 +1434,10 @@ function PanelCarrito({
 }: {
   /** Con el conteo por categoría: si a esa línea ya no le entra otra unidad (ver `PantallaVenta`). */
   lineaSinLugar?: (l: LineaCarrito) => boolean;
-  /** Los platos con receta: su armado debajo del nombre y «Cambiar» (ver `PantallaVenta`). */
+  /** Los platos con receta: su armado debajo del nombre y el botón «Presa y guarnición» (ver `PantallaVenta`). */
   recetas?: RecetasDelCarrito;
+  /** Los atajos del negocio para la nota de cada línea (Configuración › Punto de venta); vacía = la nota de siempre. */
+  notasRapidas: readonly string[];
   /** El cobro incrustado en vez de «Cobrar» (ver `PantallaVenta`). */
   cobro?: CobroEnLaVenta;
   /** Se está registrando el cobro incrustado: las líneas no se tocan (ver `PantallaVenta`). */
@@ -1449,6 +1493,14 @@ function PanelCarrito({
    */
   const ventanaBaja = useCoincideMedia(VENTANA_BAJA);
   const apretado = !!cobro && ventanaBaja;
+  /**
+   * Con notas rápidas y el dedo, el campo de la nota no toma el foco al
+   * abrirse (CONTRATO-pos-rapido §5.5): el cajero vino a tocar un atajo, y el
+   * teclado le taparía media pantalla. Si quiere escribir, toca el campo. Sin
+   * notas rápidas, o con mouse, el foco de siempre.
+   */
+  const conDedo = useCoincideMedia(CON_DEDO);
+  const enfocarNota = notasRapidas.length === 0 || !conDedo;
   // «Total · 2 unidades» en un renglón, cuando abajo del subtotal no hay nada
   // más que decir (ni descuentos ni otra cifra que la del total).
   const totalConUnidades = apretado && !descuentos && !modificacion && aCentavos(carrito.subtotal) === aCentavos(total);
@@ -1562,9 +1614,12 @@ function PanelCarrito({
                 linea={l}
                 carrito={carrito}
                 notasAbiertas={notasAbiertas}
+                notasRapidas={notasRapidas}
+                enfocarNota={enfocarNota}
                 sinLugarEnConteo={lineaSinLugar?.(l) ?? false}
                 onEditarAgregados={onEditarAgregados ? () => onEditarAgregados(l) : undefined}
                 armado={recetas?.textos(l) ?? null}
+                rotuloArmar={recetas?.rotulo(l) ?? null}
                 onEditarArmado={recetas?.editar(l)}
                 conMesaLlevar={conMesaLlevar}
                 venta={venta}
@@ -1727,9 +1782,12 @@ function FilaCarrito({
   linea: l,
   carrito,
   notasAbiertas,
+  notasRapidas,
+  enfocarNota,
   sinLugarEnConteo = false,
   onEditarAgregados,
   armado = null,
+  rotuloArmar = null,
   onEditarArmado,
   conMesaLlevar,
   venta,
@@ -1740,13 +1798,19 @@ function FilaCarrito({
   linea: LineaCarrito;
   carrito: Carrito;
   notasAbiertas: RefObject<Map<ClaveLinea, string>>;
+  /** Los atajos del negocio para la nota (ver `NotasRapidas`); vacía = el campo de siempre, solo. */
+  notasRapidas: readonly string[];
+  /** El campo de la nota toma el foco al abrirse (no con notas rápidas y el dedo: ver `PanelCarrito`). */
+  enfocarNota: boolean;
   /** El conteo por categoría ya no deja sumar otra unidad de esta línea (18-nov). */
   sinLugarEnConteo?: boolean;
   /** Tocar los toppings de la línea la reabre en su hoja; ausente = no se edita. */
   onEditarAgregados?: () => void;
   /** Plato con receta (§4.2): la presa y lo que cambió de la guarnición, ya en texto. null = nada. */
   armado?: { piezas: string | null; guarnicion: string | null } | null;
-  /** Reabre la hoja de la presa del plato («Cambiar»); ausente = no hay nada que cambiar. */
+  /** Lo que dice el botón que reabre la hoja del plato: lo que abre («Presa y guarnición»). */
+  rotuloArmar?: string | null;
+  /** Reabre la hoja de la presa del plato («Presa y guarnición»); ausente = no hay nada que marcar. */
   onEditarArmado?: () => void;
   conMesaLlevar: boolean;
   /** La venta de la farmacia; null en un restaurante. */
@@ -1783,6 +1847,32 @@ function FilaCarrito({
     guardarNota();
     setEditandoNota(false);
   };
+  /**
+   * Un atajo (`NotasRapidas`): cambia lo escrito y lo guarda en el acto, sin
+   * cerrar el campo. Si el cajero tocaba «Extra ají» y después Cobrar, la nota
+   * ya está en el carrito; y el campo abierto no corre la fila bajo el dedo.
+   */
+  const tocarNotaRapida = (nueva: string) => {
+    setNota(nueva);
+    const texto = nueva.trim();
+    if (texto !== l.nota) carrito.setNota(id, texto);
+    notasAbiertas.current.delete(id);
+  };
+  /**
+   * Abrir la hoja del plato cierra el campo de la nota, si estaba abierto. La
+   * hoja trae la nota y la guarda ella (lo escrito acá le llega por
+   * `notasAbiertas`, ver `editarArmadoDe`). Con el campo abierto detrás, con el
+   * texto de antes, salir de él (`onBlur` guarda) pisaba la nota recién
+   * guardada desde la hoja. Si algún navegador avisa el `blur` del campo que se
+   * quita, es ahora, antes de que la hoja guarde nada, y guarda lo mismo que
+   * la hoja recibe.
+   */
+  const abrirArmado = onEditarArmado
+    ? () => {
+        setEditandoNota(false);
+        onEditarArmado();
+      }
+    : undefined;
   // La fila que se va (la línea se quitó) no deja su borrador atrás: si el
   // producto vuelve al carrito, Cobrar le pegaría la nota vieja.
   useEffect(() => {
@@ -1902,8 +1992,8 @@ function FilaCarrito({
       {armado && (armado.piezas || armado.guarnicion) && (
         <button
           type="button"
-          onClick={onEditarArmado}
-          disabled={!onEditarArmado}
+          onClick={abrirArmado}
+          disabled={!abrirArmado}
           aria-label={`Cambiar la presa o la guarnición de ${l.producto.nombre}`}
           className="mt-1.5 block w-full rounded-lg px-1 text-left enabled:hover:bg-muted"
         >
@@ -1957,16 +2047,18 @@ function FilaCarrito({
             </button>
           ))}
 
-        {/* Plato con receta: cambiar la presa o marcar «sin fideo» después de
-            cargarlo, también si se agregó directo. */}
-        {onEditarArmado && (
+        {/* Plato con receta: marcar la presa o «sin fideo» después de
+            cargarlo, también si se agregó directo. Dice lo que abre («Presa y
+            guarnición», «Presa», «Guarnición»): decía «Cambiar» y el dueño no
+            sabía qué cambiaba (1-dic). */}
+        {abrirArmado && rotuloArmar && (
           <button
             type="button"
-            onClick={onEditarArmado}
-            aria-label={`Cambiar ${l.producto.nombre}`}
-            className="rounded-lg border border-dashed border-primary bg-white px-2 py-1 text-[11px] font-semibold text-primary-700 hover:bg-primary-50"
+            onClick={abrirArmado}
+            aria-label={`${rotuloArmar} de ${l.producto.nombre}`}
+            className="flex items-center gap-1 rounded-lg border border-dashed border-primary bg-white px-2 py-1 text-[11px] font-semibold text-primary-700 hover:bg-primary-50"
           >
-            Cambiar
+            <Icon name="perillas" size={11} /> {rotuloArmar}
           </button>
         )}
 
@@ -2004,7 +2096,7 @@ function FilaCarrito({
             onBlur={guardarNota}
             placeholder="Ej. sin cebolla"
             aria-label={`Nota de ${l.producto.nombre}`}
-            autoFocus
+            autoFocus={enfocarNota}
             onKeyDown={(e) => {
               if (e.key === "Enter") confirmarNota();
             }}
@@ -2018,6 +2110,14 @@ function FilaCarrito({
           >
             <Icon name="check" size={15} />
           </Boton>
+        </div>
+      )}
+      {/* Los atajos del negocio, debajo del campo (CONTRATO-pos-rapido §5.5):
+          en cualquier línea, tenga receta o no. Sin ninguno configurado no se
+          dibuja nada y la línea es la de siempre. */}
+      {editandoNota && notasRapidas.length > 0 && (
+        <div className="mt-2">
+          <NotasRapidas notas={notasRapidas} nota={nota} onCambiar={tocarNotaRapida} />
         </div>
       )}
 

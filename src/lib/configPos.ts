@@ -1,5 +1,6 @@
 import type { SesionNegocio } from "../types";
 import { tienePermiso } from "./permisos";
+import { normalizar } from "./texto";
 
 /**
  * Cómo se ve y cómo cobra el punto de venta (Configuración › Punto de venta,
@@ -53,6 +54,14 @@ export interface ConfigPos {
    * recibir. La rendición lo lee de la respuesta del backend (`activa`), no de acá.
    */
   rendirRepartidores: boolean;
+  /**
+   * Punto de venta rápido (1-dic): frases cortas del negocio («Extra ají»,
+   * «Sin sal») que el cajero toca en vez de escribir la nota de una línea.
+   * Escriben en esa misma nota, así que salen en la comanda y en el recibo y no
+   * tocan el stock. Vacía de fábrica: sin frases, la línea es la de siempre.
+   * Siempre pasa por `limpiarNotasRapidas`.
+   */
+  notasRapidas: string[];
 }
 
 /*
@@ -73,6 +82,7 @@ export const CONFIG_POS_DE_SIEMPRE: Readonly<ConfigPos> = {
   billetesAlCerrar: true,
   imprimirPlataformas: false,
   rendirRepartidores: false,
+  notasRapidas: [],
 };
 
 /**
@@ -83,7 +93,7 @@ export const CONFIG_POS_DE_SIEMPRE: Readonly<ConfigPos> = {
  */
 export function normalizarConfigPos(crudo: unknown): ConfigPos {
   const d = CONFIG_POS_DE_SIEMPRE;
-  if (!crudo || typeof crudo !== "object") return { ...d, ordenCategorias: [] };
+  if (!crudo || typeof crudo !== "object") return { ...d, ordenCategorias: [], notasRapidas: [] };
   const c = crudo as Record<string, unknown>;
   return {
     vista: c.vista === "COLUMNAS" || c.vista === "TARJETAS" ? c.vista : d.vista,
@@ -99,6 +109,8 @@ export function normalizarConfigPos(crudo: unknown): ConfigPos {
     // Un `pos` de antes de estos dos ajustes no los trae: apagados, como siempre.
     imprimirPlataformas: c.imprimirPlataformas === true,
     rendirRepartidores: c.rendirRepartidores === true,
+    // Un `pos` de antes no la trae: sin frases, la nota de la línea es la de siempre.
+    notasRapidas: limpiarNotasRapidas(c.notasRapidas),
   };
 }
 
@@ -131,7 +143,8 @@ export function configPosDe(negocio: Pick<SesionNegocio, "pos" | "tipoNegocio"> 
  * manda el backend en `propios`. «Controlar la plata de los repartidores» no
  * está a propósito: es un control de plata sobre la caja, no una comodidad (si
  * cada cajero lo apagara, el cierre no cuadraría). Los billetes de Configuración
- * › Caja, tampoco: los dos quedan del negocio, sólo el dueño.
+ * › Caja, tampoco: los dos quedan del negocio, sólo el dueño. Ni las notas
+ * rápidas (1-dic): son las frases del local, una sola lista para todas las cajas.
  */
 export const CAMPOS_PROPIOS = ["vista", "cobro", "iconos", "filtros", "ordenCategorias", "imprimirPlataformas"] as const;
 export type CampoPropio = (typeof CAMPOS_PROPIOS)[number];
@@ -197,7 +210,10 @@ export function mismaConfigPos(a: ConfigPos, b: ConfigPos): boolean {
     a.imprimirPlataformas === b.imprimirPlataformas &&
     a.rendirRepartidores === b.rendirRepartidores &&
     a.ordenCategorias.length === b.ordenCategorias.length &&
-    a.ordenCategorias.every((id, i) => id === b.ordenCategorias[i])
+    a.ordenCategorias.every((id, i) => id === b.ordenCategorias[i]) &&
+    // Las frases en el mismo orden: es el orden en que el POS las dibuja.
+    a.notasRapidas.length === b.notasRapidas.length &&
+    a.notasRapidas.every((frase, i) => frase === b.notasRapidas[i])
   );
 }
 
@@ -216,4 +232,89 @@ export function ordenarCategorias<T extends { id: number }>(categorias: T[], ord
   return [...categorias].sort(
     (a, b) => (posicion.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (posicion.get(b.id) ?? Number.MAX_SAFE_INTEGER),
   );
+}
+
+// ── Notas rápidas del pedido (1-dic) ──────────────────────────────────────
+
+/**
+ * Los topes, los mismos del backend (`MAX_NOTAS_RAPIDAS` y
+ * `MAX_LARGO_NOTA_RAPIDA` de `pos-config.ts`, y su DTO). Son atajos: una
+ * docena de frases cortas se lee de un vistazo en la línea del pedido.
+ */
+export const MAX_NOTAS_RAPIDAS = 12;
+export const MAX_LARGO_NOTA_RAPIDA = 30;
+
+/**
+ * Las que Configuración ofrece para sumar con un toque. No se cargan solas: la
+ * lista arranca vacía y el dueño elige cuáles le sirven.
+ */
+export const NOTAS_RAPIDAS_SUGERIDAS: readonly string[] = [
+  "Extra ají",
+  "Sin ají",
+  "Sin sal",
+  "Bien cocido",
+  "Sin cebolla",
+  "Sin mayonesa",
+  "Salsas aparte",
+  "Para compartir",
+];
+
+/** Una frase como se guarda: sin comas, sin espacios de más y cortada al tope. "" si no queda nada. */
+function limpiarFrase(cruda: string): string {
+  const frase = cruda
+    // La nota de la línea separa sus partes con «, »: una frase con una coma
+    // adentro no se podría quitar tocándola. La coma pasa a ser un espacio.
+    .replace(/,/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  // Se cuentan letras y no unidades de UTF-16: un emoji son dos y `slice` lo
+  // partiría por la mitad, dejando un carácter roto.
+  const letras = Array.from(frase);
+  if (letras.length <= MAX_LARGO_NOTA_RAPIDA) return frase;
+  // Un corte que cae justo después de una palabra deja un espacio colgando.
+  return letras.slice(0, MAX_LARGO_NOTA_RAPIDA).join("").trimEnd();
+}
+
+/**
+ * La lista de notas rápidas como se guarda, a partir de lo que sea que llegó.
+ *
+ * Es la MISMA regla que `notasRapidasLimpias` del backend
+ * (`src/pos-config/pos-config.ts`), letra por letra, y las dos tienen su tabla
+ * de casos: si se toca una, se toca la otra.
+ *
+ *  - Algo que no es una lista es la lista vacía; de la lista, sólo los textos.
+ *  - La coma pasa a ser un espacio, y fuera los espacios de más, afuera y
+ *    adentro («Extra   ají » → «Extra ají»).
+ *  - Cada frase, cortada a `MAX_LARGO_NOTA_RAPIDA` letras (un emoji es una).
+ *  - Fuera las vacías y las repetidas sin mirar mayúsculas ni tildes (queda la
+ *    primera). La ñ cuenta como letra, igual que en las búsquedas (`normalizar`).
+ *  - Como mucho `MAX_NOTAS_RAPIDAS`, en el orden en que llegaron.
+ */
+export function limpiarNotasRapidas(crudo: unknown): string[] {
+  if (!Array.isArray(crudo)) return [];
+  const limpias: string[] = [];
+  const vistas = new Set<string>();
+  for (const cruda of crudo) {
+    if (limpias.length === MAX_NOTAS_RAPIDAS) break;
+    if (typeof cruda !== "string") continue;
+    // Se compara ya cortada: dos frases que sólo difieren después del tope
+    // quedarían iguales y la segunda sería una repetida.
+    const frase = limpiarFrase(cruda);
+    const clave = normalizar(frase);
+    if (!frase || vistas.has(clave)) continue;
+    vistas.add(clave);
+    limpias.push(frase);
+  }
+  return limpias;
+}
+
+/**
+ * Si la frase ya está en la lista, con la vara de `limpiarNotasRapidas` (sin
+ * mirar mayúsculas, tildes ni espacios de más). Configuración la usa para
+ * avisar «Esa nota ya está» y para no ofrecer una sugerida que ya se cargó,
+ * en vez de mandar algo que la limpieza descartaría en silencio.
+ */
+export function yaEstaLaNota(notas: readonly string[], frase: string): boolean {
+  const clave = normalizar(limpiarFrase(frase));
+  return clave !== "" && notas.some((n) => normalizar(limpiarFrase(n)) === clave);
 }

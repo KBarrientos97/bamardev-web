@@ -6,7 +6,9 @@ import HojaReceta from "./HojaReceta";
 /**
  * La hoja del plato con receta (CONTRATO-recetas-plato §4.2): la presa del
  * pollo y lo que el cliente quita de la guarnición. En un alta, tocar la presa
- * ya agrega el plato (dos toques por venta); al editar, sólo la marca.
+ * ya agrega el plato (dos toques por venta); al editar, sólo la marca, es
+ * opcional aunque el local no la pregunte, y la hoja trae la nota de la línea
+ * con sus atajos (CONTRATO-pos-rapido §5.4).
  */
 
 const cuarto = { id: 12, nombre: "Broaster cuarto", precio: 28 } as Producto;
@@ -126,13 +128,23 @@ describe("HojaReceta · un alta", () => {
       .filter((b) => b.getAttribute("aria-label") !== "Cerrar");
     for (const b of botones) expect(b.className).toMatch(/min-h-1[26]|h-12/);
   });
+
+  it("en un alta no hay nota: la hoja sigue siendo dos toques, y lo que agrega no trae nota", () => {
+    const { onConfirmar } = montar({ notasRapidas: ["Extra ají"], notaInicial: "sin cebolla" });
+    expect(screen.queryByRole("region", { name: "Nota para la cocina" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Extra ají" })).not.toBeInTheDocument();
+    fireEvent.click(boton("Ala (pecho y ala)"));
+    expect(onConfirmar).toHaveBeenCalledWith({ piezas: { ala: 1, pecho: 1 } });
+    expect(onConfirmar.mock.calls[0]).toHaveLength(1);
+  });
 });
 
 describe("HojaReceta · editar una línea del carrito", () => {
   it("trae lo que tenía; tocar otra presa sólo la marca y se guarda con «Guardar cambios»", () => {
     const { onConfirmar } = montar({ inicial: { piezas: { pierna: 1, contra: 1 }, sin: [9] } });
     expect(screen.getByText(/Bs\s28,00 · marcá lo que cambió/)).toBeInTheDocument();
-    expect(screen.getByText("Tocá otra para cambiarla")).toBeInTheDocument();
+    expect(screen.getByText("Tocá otra para cambiarla, o la misma para quitarla")).toBeInTheDocument();
     expect(boton("Pierna (pierna y contra)")).toHaveAttribute("aria-pressed", "true");
     expect(boton("Fideo")).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(boton("Ala (pecho y ala)"));
@@ -140,7 +152,7 @@ describe("HojaReceta · editar una línea del carrito", () => {
     expect(boton("Ala (pecho y ala)")).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(boton("Fideo"));
     fireEvent.click(boton("Guardar cambios"));
-    expect(onConfirmar).toHaveBeenCalledWith({ piezas: { ala: 1, pecho: 1 } });
+    expect(onConfirmar).toHaveBeenCalledWith({ piezas: { ala: 1, pecho: 1 } }, "");
   });
 
   it("una combinación que no es de las de siempre abre «Otra combinación» con lo suyo", () => {
@@ -151,20 +163,134 @@ describe("HojaReceta · editar una línea del carrito", () => {
     expect(boton("Guardar cambios")).toBeEnabled();
   });
 
-  it("sin la presa para elegir, sólo la guarnición; dejarla completa guarda el plato de siempre", () => {
-    const { onConfirmar } = montar({ elegirPresa: false, inicial: { sin: [8] } });
+  it("con el ajuste de preguntarla APAGADO la presa está igual, y es opcional", () => {
+    const { onConfirmar } = montar({ elegirPresa: false, inicial: {} });
+    const presa = screen.getByRole("region", { name: "Presa" });
+    expect(within(presa).getByText("Sólo si el cliente pidió una")).toBeInTheDocument();
+    for (const o of ["Ala (pecho y ala)", "Pierna (pierna y contra)"]) expect(boton(o)).toHaveAttribute("aria-pressed", "false");
+    // Sin presa marcada se guarda igual: el plato sale «de la que haya».
+    expect(boton("Guardar cambios")).toBeEnabled();
+    fireEvent.click(boton("Guardar cambios"));
+    expect(onConfirmar).toHaveBeenCalledWith(undefined, "");
+  });
+
+  it("con el ajuste apagado se marca la presa a pedido y viaja con lo demás", () => {
+    const { onConfirmar } = montar({ elegirPresa: false, inicial: {} });
+    fireEvent.click(boton("Pierna (pierna y contra)"));
+    expect(onConfirmar).not.toHaveBeenCalled();
+    expect(screen.getByText("Tocá otra para cambiarla, o la misma para quitarla")).toBeInTheDocument();
+    fireEvent.click(boton("Fideo"));
+    fireEvent.click(boton("Guardar cambios"));
+    expect(onConfirmar).toHaveBeenCalledWith({ piezas: { pierna: 1, contra: 1 }, sin: [9] }, "");
+  });
+
+  it("tocar la presa marcada la quita, y se guarda sin presa", () => {
+    const { onConfirmar } = montar({ inicial: { piezas: { pierna: 1, contra: 1 }, sin: [9] } });
+    fireEvent.click(boton("Pierna (pierna y contra)"));
+    expect(boton("Pierna (pierna y contra)")).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByText("Sólo si el cliente pidió una")).toBeInTheDocument();
+    fireEvent.click(boton("Guardar cambios"));
+    expect(onConfirmar).toHaveBeenCalledWith({ sin: [9] }, "");
+  });
+
+  it("con una presa también: la marcada otra vez se quita", () => {
+    const { onConfirmar } = montar({ receta: { ...receta, presas: 1 }, elegirPresa: false, inicial: { piezas: { contra: 1 } } });
+    expect(boton("Contra")).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(boton("Contra"));
+    expect(boton("Contra")).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(boton("Guardar cambios"));
+    expect(onConfirmar).toHaveBeenCalledWith(undefined, "");
+  });
+
+  it("«Otra combinación» a medias no guarda; con ninguna o con todas, sí", () => {
+    const { onConfirmar } = montar({ inicial: {} });
+    fireEvent.click(boton("Otra combinación (ej. contra y ala)"));
+    // Recién abierta, sin ninguna: es lo mismo que no marcar presa.
+    expect(boton("Guardar cambios")).toBeEnabled();
+    fireEvent.click(boton("Más contra"));
+    expect(screen.getByText("1 de 2 presas")).toBeInTheDocument();
+    expect(boton("Guardar cambios")).toBeDisabled();
+    fireEvent.click(boton("Guardar cambios"));
+    expect(onConfirmar).not.toHaveBeenCalled();
+    fireEvent.click(boton("Más ala"));
+    expect(boton("Guardar cambios")).toBeEnabled();
+    fireEvent.click(boton("Guardar cambios"));
+    expect(onConfirmar).toHaveBeenCalledWith({ piezas: { ala: 1, contra: 1 } }, "");
+  });
+
+  it("un plato sin presa (milanesa): sólo la guarnición; dejarla completa guarda el plato de siempre", () => {
+    const { onConfirmar } = montar({ receta: { ...receta, presas: 0, partes: null }, inicial: { sin: [8] } });
     expect(screen.queryByRole("region", { name: "Presa" })).not.toBeInTheDocument();
     expect(screen.queryByText("Presa")).not.toBeInTheDocument();
     expect(estado()).toHaveTextContent("Sin papa");
     fireEvent.click(boton("Papa"));
     fireEvent.click(boton("Guardar cambios"));
-    expect(onConfirmar).toHaveBeenCalledWith(undefined);
+    expect(onConfirmar).toHaveBeenCalledWith(undefined, "");
   });
 
-  it("sin presa para elegir conserva la que ya tenía la línea", () => {
-    const { onConfirmar } = montar({ elegirPresa: false, inicial: { piezas: { pierna: 1, contra: 1 } } });
+  it("un plato sin presa que marcar conserva la que ya tenía la línea", () => {
+    // El medio pollo (4 presas) no ofrece la presa: lo que trajo la línea queda tal cual.
+    const piezas = { ala: 1, pecho: 1, pierna: 1, contra: 1 };
+    const { onConfirmar } = montar({ receta: { ...receta, presas: 4 }, inicial: { piezas } });
+    expect(screen.queryByRole("region", { name: "Presa" })).not.toBeInTheDocument();
     fireEvent.click(boton("Arroz"));
     fireEvent.click(boton("Guardar cambios"));
-    expect(onConfirmar).toHaveBeenCalledWith({ piezas: { pierna: 1, contra: 1 }, sin: [7] });
+    expect(onConfirmar).toHaveBeenCalledWith({ piezas, sin: [7] }, "");
+  });
+});
+
+describe("HojaReceta · la nota para la cocina, al editar", () => {
+  const ATAJOS = ["Extra ají", "Sin ají", "Sin sal"];
+  const campo = () => screen.getByRole("textbox", { name: "Nota para la cocina" });
+
+  it("trae lo que tenía la línea, sin tomar el foco, con el tope del backend", () => {
+    montar({ inicial: {}, notaInicial: "sin cebolla", notasRapidas: ATAJOS });
+    expect(screen.getByRole("region", { name: "Nota para la cocina" })).toBeInTheDocument();
+    expect(campo()).toHaveValue("sin cebolla");
+    expect(campo()).toHaveAttribute("placeholder", "Ej. sin cebolla");
+    expect(campo()).toHaveAttribute("maxlength", "200");
+    expect(campo()).not.toHaveFocus();
+  });
+
+  it("un atajo cambia el campo; tocarlo otra vez lo saca", () => {
+    montar({ inicial: {}, notaInicial: "sin cebolla", notasRapidas: ATAJOS });
+    fireEvent.click(boton("Extra ají"));
+    expect(campo()).toHaveValue("sin cebolla, Extra ají");
+    expect(boton("Extra ají")).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(boton("Extra ají"));
+    expect(campo()).toHaveValue("sin cebolla");
+    expect(boton("Extra ají")).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("la nota vuelve en `onConfirmar`, recortada, junto con el armado", () => {
+    const { onConfirmar } = montar({ elegirPresa: false, inicial: {}, notasRapidas: ATAJOS });
+    fireEvent.click(boton("Pierna (pierna y contra)"));
+    fireEvent.click(boton("Extra ají"));
+    expect(campo()).toHaveValue("Extra ají");
+    fireEvent.change(campo(), { target: { value: "  Extra ají, bien dorado  " } });
+    fireEvent.click(boton("Guardar cambios"));
+    expect(onConfirmar).toHaveBeenCalledWith({ piezas: { pierna: 1, contra: 1 } }, "Extra ají, bien dorado");
+  });
+
+  it("borrarla entera la devuelve vacía; Enter en el campo guarda", () => {
+    const { onConfirmar } = montar({ inicial: { sin: [9] }, notaInicial: "Extra ají" });
+    fireEvent.change(campo(), { target: { value: "" } });
+    fireEvent.keyDown(campo(), { key: "Enter" });
+    expect(onConfirmar).toHaveBeenCalledWith({ sin: [9] }, "");
+  });
+
+  it("sin notas rápidas, sólo el campo", () => {
+    montar({ inicial: {}, notaInicial: "" });
+    expect(screen.queryByRole("group", { name: "Notas rápidas" })).not.toBeInTheDocument();
+    expect(campo()).toHaveValue("");
+  });
+
+  it("al editar, los botones de la hoja (también los atajos) miden 48 px como mínimo", () => {
+    const { hoja } = montar({ inicial: {}, notasRapidas: ATAJOS });
+    const botones = within(hoja)
+      .getAllByRole("button")
+      .filter((b) => b.getAttribute("aria-label") !== "Cerrar");
+    expect(botones.map((b) => b.textContent)).toEqual(expect.arrayContaining(ATAJOS));
+    for (const b of botones) expect(b.className).toMatch(/min-h-1[26]|h-12/);
   });
 });

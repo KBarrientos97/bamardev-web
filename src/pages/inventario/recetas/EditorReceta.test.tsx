@@ -292,10 +292,12 @@ describe("EditorReceta", () => {
     });
   });
 
-  it("sin el ajuste de elegir la presa, el de 1 o 2 sale de la que haya", async () => {
+  it("sin el ajuste de preguntar la presa, el de 1 o 2 sale de la que haya y se marca desde el pedido si la piden", async () => {
     sesion.recetas = { activas: true, elegirPresa: false, puroDoble: true };
     await montar(RECETA);
-    expect(screen.getByText("No se pregunta al vender: sale de la presa que haya.")).toBeInTheDocument();
+    expect(
+      screen.getByText("No se pregunta al vender: sale de la presa que haya. Si el cliente pide una, el cajero la marca desde el pedido."),
+    ).toBeInTheDocument();
   });
 
   it("sin `costos.ver` no hay plata: ni «Cuánto te deja» ni costos en los renglones", async () => {
