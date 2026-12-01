@@ -264,7 +264,7 @@ export default function PosPasteleria() {
       // Un reintento que devuelve algo distinto de lo que se acaba de mandar:
       // lo cambiado después no se guardó, y hay que decirlo.
       const aviso =
-        pedido.yaExistia && pedidoSinRespuesta && difiereDeLoEnviado(pedido, borrador, total, anticipo)
+        pedido.yaExistia && pedidoSinRespuesta && difiereDeLoEnviado(pedido, borrador, total, anticipo, detallesDePedido(lineas))
           ? "Este pedido ya se había guardado en un envío anterior, con otros datos: lo que cambiaste después no se guardó ni se cobró. Revisalo en «Ver pedidos»."
           : undefined;
       envioEnDuda.current = false;

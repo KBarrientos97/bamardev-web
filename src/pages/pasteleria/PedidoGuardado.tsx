@@ -67,7 +67,7 @@ export default function PedidoGuardado({
   return (
     <div className="h-full overflow-y-auto p-4 lg:p-8">
       <div className="mx-auto grid max-w-3xl items-start gap-6 md:grid-cols-2">
-        <div className="card space-y-3 px-5 py-6 text-center print:hidden">
+        <div className="card min-w-0 space-y-3 px-5 py-6 text-center print:hidden">
           <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary-50 text-primary-700">
             <Icon name="check" size={28} strokeWidth={2.5} />
           </span>
@@ -94,7 +94,7 @@ export default function PedidoGuardado({
           )}
           {pedido.whatsapp && (
             <>
-              <p className="rounded-xl bg-muted px-3.5 py-2.5 text-left text-[13px] text-texto-2">{pedido.whatsapp.mensaje}</p>
+              <p className="rounded-xl bg-muted px-3.5 py-2.5 text-left text-[13px] text-texto-2 wrap-anywhere">{pedido.whatsapp.mensaje}</p>
               <Boton icono="whatsapp" className="w-full" onClick={() => abrirWhatsapp(enlaceDeWhatsapp(pedido.whatsapp!))}>
                 Enviar por WhatsApp
               </Boton>

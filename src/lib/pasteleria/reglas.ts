@@ -136,8 +136,15 @@ export function difiereDeLoEnviado(
   borrador: BorradorPedido,
   total: number,
   anticipo: number,
+  lineas: LineaPedidoInput[],
 ): boolean {
   const b = recortado(borrador);
+  // Otro sabor u otra nota pueden costar lo mismo: se comparan también las líneas.
+  const huella = (ls: { productoId: number; cantidad: number; tamanoId?: number | null; nota?: string | null }[]) =>
+    ls
+      .map((l) => JSON.stringify([l.productoId, l.cantidad, l.tamanoId ?? null, l.nota?.trim() || null]))
+      .sort()
+      .join();
   return (
     guardado.clienteNombre !== b.cliente ||
     guardado.fechaEntrega !== b.fecha ||
@@ -145,6 +152,9 @@ export function difiereDeLoEnviado(
     guardado.tipoEntrega !== b.tipoEntrega ||
     (guardado.clienteTelefono ?? "") !== b.telefono ||
     (guardado.dedicatoria ?? "") !== b.dedicatoria ||
+    (guardado.tema ?? "") !== b.tema ||
+    (guardado.direccion ?? "") !== b.direccion ||
+    huella(guardado.detalles) !== huella(lineas) ||
     !esCero(guardado.total - total) ||
     !esCero(guardado.anticipado - anticipo)
   );

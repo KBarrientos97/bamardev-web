@@ -26,7 +26,7 @@ import { fmtFechaHora, fmtHora, fmtMoney, fmtNum } from "../../lib/format";
 import { abiertaDesde } from "./turnoDeCaja";
 import { Telefono } from "../../lib/telefono";
 import { tienePermiso, tieneFeature } from "../../lib/permisos";
-import { marcaConsumo } from "../../lib/rubro";
+import { esPasteleria, marcaConsumo } from "../../lib/rubro";
 import { modulosDeCuotaVenta, nombreDeLinea } from "../../lib/academia/cobroCuotas";
 import { juntarPorForma } from "../../lib/pasteleria/linea";
 import { useApi } from "../../lib/useApi";
@@ -71,7 +71,7 @@ export default function PantallaHistorial({
    */
   onModificar?: (venta: Venta) => void;
 }) {
-  const { puede, negocio, usuario } = useAuth();
+  const { puede, negocio, usuario, rubro } = useAuth();
   const hayVariasSucursales = useHayVariasSucursales();
   // Con copia en la app del iPhone (Android: `historial_ventas_{caja}`): sin
   // señal se ve lo que ya había subido, más lo cobrado sin internet.
@@ -231,7 +231,8 @@ export default function PantallaHistorial({
             />
           )}
 
-          <AvisoSinSubir />
+          {/* La pastelería no vende sin internet: no puede decir «podés seguir cobrando». */}
+          {!esPasteleria(rubro) && <AvisoSinSubir />}
           {/* Lo cobrado sin internet va primero, como en la app: es lo que
               todavía no está en el servidor (ni en el arqueo). */}
           <VentasSinSubir onVerTicket={(v) => onVerComprobante(v)} />

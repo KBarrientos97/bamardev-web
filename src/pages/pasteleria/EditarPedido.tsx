@@ -204,7 +204,7 @@ function Formulario({
             />
             <section aria-label="Productos" className="space-y-2">
               <h2 className="text-[13px] font-semibold text-texto-2">Productos</h2>
-              <ul className="card divide-y divide-borde-soft">
+              <ul className="card divide-y divide-borde-soft wrap-anywhere">
                 {lineas.map((l) => (
                   <li key={l.clave} className="space-y-1.5 p-3">
                     <div className="flex justify-between gap-3">

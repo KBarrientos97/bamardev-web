@@ -20,7 +20,15 @@ import { tarjetaExtra } from "./catalogo";
 import { claveDe, claveResuelta, operacionEntrega, operacionPago } from "./claves";
 import { enCurso } from "./enCurso";
 import { filasDePedidosEnElCajon, juntarPorForma } from "./linea";
-import { anticipoMinimo, cambiosDelPedido, borradorDe, lineasEditables, problemaDelAnticipo, sinRespuesta } from "./reglas";
+import {
+  anticipoMinimo,
+  cambiosDelPedido,
+  borradorDe,
+  difiereDeLoEnviado,
+  lineasEditables,
+  problemaDelAnticipo,
+  sinRespuesta,
+} from "./reglas";
 import type { PedidoEncargo } from "./tipos";
 
 /** Lo crítico de la pastelería: la plata, los permisos, el aislamiento por rubro y no duplicar. */
@@ -262,5 +270,30 @@ describe("permisos y aislamiento por rubro", () => {
       aplanar(construirMenu((s) => puedeVer(admin(rubro), s), rubro).flatMap((b) => b.nodos)).map((n) => n.item.a);
     expect(rutas("PASTELERIA")).toContain("/pedidos-encargo");
     expect(rutas("RESTAURANTE").filter((a) => /pedidos-encargo|precios-por-tamano|configuracion\/pedidos/.test(a))).toEqual([]);
+  });
+});
+
+describe("el reintento que devuelve un pedido guardado antes", () => {
+  const guardado = {
+    clienteNombre: "Carla",
+    clienteTelefono: null,
+    fechaEntrega: "2026-12-03",
+    horaEntrega: "16:00",
+    tipoEntrega: "RECOGE",
+    direccion: null,
+    dedicatoria: null,
+    tema: "Abejitas",
+    total: 230,
+    anticipado: 115,
+    detalles: [{ productoId: 41, cantidad: 1, tamanoId: 14, nota: null }],
+  } as unknown as PedidoEncargo;
+  const enviado = { ...borradorDe(guardado) };
+  const lineas = [{ productoId: 41, cantidad: 1, tamanoId: 14 }];
+
+  it("avisa si cambió algo después, aunque cueste lo mismo", () => {
+    expect(difiereDeLoEnviado(guardado, enviado, 230, 115, lineas)).toBe(false);
+    expect(difiereDeLoEnviado(guardado, { ...enviado, tema: "Flores" }, 230, 115, lineas)).toBe(true);
+    // Otro sabor al mismo precio.
+    expect(difiereDeLoEnviado(guardado, enviado, 230, 115, [{ ...lineas[0], productoId: 42 }])).toBe(true);
   });
 });

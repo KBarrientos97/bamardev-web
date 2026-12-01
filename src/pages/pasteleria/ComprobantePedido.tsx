@@ -12,7 +12,7 @@ export default function ComprobantePedido({ pedido: p, negocio }: { pedido: Pedi
     <article
       id="area-impresion"
       aria-label={`Comprobante del pedido ${p.codigo}`}
-      className="card mx-auto w-full max-w-[320px] p-5 text-[13px] print:border-0 print:shadow-none"
+      className="card mx-auto w-full min-w-0 max-w-[320px] p-5 text-[13px] wrap-anywhere print:border-0 print:shadow-none"
     >
       <header className="pb-2 text-center">
         <h2 className="text-base font-bold text-texto">{negocio}</h2>
@@ -72,7 +72,7 @@ function Dato({ etiqueta, valor }: { etiqueta: string; valor: string }) {
   return (
     <div className="flex justify-between gap-2">
       <dt className="shrink-0 text-texto-3">{etiqueta}</dt>
-      <dd className="text-right font-bold text-texto">{valor}</dd>
+      <dd className="min-w-0 text-right font-bold text-texto">{valor}</dd>
     </div>
   );
 }

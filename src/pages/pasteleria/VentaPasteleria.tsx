@@ -279,7 +279,7 @@ function Tarjeta({
           </span>
         )}
       </span>
-      <span className="text-[15px] font-bold leading-snug text-texto">{p.nombre}</span>
+      <span className="w-full wrap-anywhere text-[15px] font-bold leading-snug text-texto">{p.nombre}</span>
       <span className="flex w-full items-end justify-between gap-2">
         <span className="text-xs text-texto-3">
           {p.precioLibre ? (
@@ -347,7 +347,7 @@ function CarritoPasteleria({
           {carrito.lineas.map((l) => (
             <li key={l.clave} className="space-y-1.5 py-2.5">
               <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
+                <div className="min-w-0 wrap-anywhere">
                   <p className="text-sm font-semibold text-texto">{tituloDeLinea(l)}</p>
                   <p className="text-xs text-texto-3">
                     {l.tipo === "LIBRE" ? l.nombre : (l.tamanoNombre ?? `${fmtMoney(l.precio)} c/u`)}

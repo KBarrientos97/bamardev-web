@@ -210,7 +210,7 @@ export default function Pedidos() {
                     <td className="whitespace-nowrap px-4 py-3.5 font-bold text-texto">
                       {entregaCorta(p.fechaEntrega, p.horaEntrega, hoy)}
                     </td>
-                    <td className="px-2 py-3.5">
+                    <td className="px-2 py-3.5 wrap-anywhere">
                       <button
                         type="button"
                         onClick={(e) => {
@@ -226,7 +226,7 @@ export default function Pedidos() {
                         </span>
                       </button>
                     </td>
-                    <td className="px-2 py-3.5 text-texto-2">
+                    <td className="px-2 py-3.5 text-texto-2 wrap-anywhere">
                       {p.clienteNombre}
                       <span className="block text-xs text-texto-4">{p.tipoEntrega === "ENVIO" ? "Envío" : "Recoge"}</span>
                     </td>
@@ -257,7 +257,7 @@ export default function Pedidos() {
                 </h2>
                 <ul className="space-y-2">
                   {g.pedidos.map((p) => (
-                    <li key={p.id} className="card p-3.5">
+                    <li key={p.id} className="card p-3.5 wrap-anywhere">
                       <button type="button" onClick={() => abrir(p)} className="w-full space-y-1.5 text-left">
                         <span className="flex items-center justify-between gap-2">
                           <span className="text-sm font-extrabold text-texto">{p.horaEntrega}</span>
