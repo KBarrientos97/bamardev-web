@@ -136,8 +136,12 @@ describe("la receta", () => {
     expect(textoPresas(8, "POLLO_8", true)).toMatch(/^Las ocho/);
     expect(textoPresas(1, "POLLO_8", true)).toMatch(/^Al vender, el cajero toca cuál salió/);
     expect(textoPresas(2, "POLLO_8", true)).toMatch(/^Al vender: «Ala» es pecho y ala; «Pierna» es pierna y contra/);
-    // Sin el ajuste no se pregunta; y sin pollo entero no se reparte nada.
-    expect(textoPresas(1, "POLLO_8", false)).toBe("No se pregunta al vender: sale de la presa que haya.");
+    // Sin el ajuste no se pregunta, pero la presa se marca desde el pedido si la
+    // piden (1-dic); y sin pollo entero no se reparte nada.
+    const aPedido = "No se pregunta al vender: sale de la presa que haya. Si el cliente pide una, el cajero la marca desde el pedido.";
+    expect(textoPresas(1, "POLLO_8", false)).toBe(aPedido);
+    expect(textoPresas(2, "POLLO_8", false)).toBe(aPedido);
+    expect(textoPresas(1, null, false)).toBe("No se pregunta al vender: sale de la presa que haya.");
     expect(textoPresas(4, null, true)).toBe("No se pregunta al vender: sale de la presa que haya.");
     expect(textoPresas(3, "POLLO_8", true)).toBe("No se pregunta al vender: sale de la presa que haya.");
   });

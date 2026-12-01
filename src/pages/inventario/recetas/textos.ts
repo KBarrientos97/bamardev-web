@@ -112,7 +112,8 @@ export function esDePresas(i: { porcionNombre: string | null; partes: PartesInsu
 /**
  * Qué pasa al vender según cuántas presas lleva. Las presas se reparten solas
  * sólo en un pollo entero (`POLLO_8`); el cajero elige la presa sólo si el
- * ajuste «Elegir la presa al vender» está prendido, y sólo en los de 1 o 2.
+ * ajuste «Preguntar la presa al tocar el plato» está prendido, y sólo en los
+ * de 1 o 2. Apagado (1-dic), la presa igual se puede marcar desde el pedido.
  */
 export function textoPresas(cuantas: number | null, partes: PartesInsumo | null, elegirPresa: boolean): string {
   const pollo = partes === "POLLO_8";
@@ -121,6 +122,9 @@ export function textoPresas(cuantas: number | null, partes: PartesInsumo | null,
   if (pollo && elegirPresa && cuantas === 1) return "Al vender, el cajero toca cuál salió: ala, pecho, pierna o contra.";
   if (pollo && elegirPresa && cuantas === 2)
     return "Al vender: «Ala» es pecho y ala; «Pierna» es pierna y contra. Si el cliente pide otra (contra y ala), el cajero la arma.";
+  // Con el ajuste apagado el plato entra con un toque, pero la presa no queda fuera de alcance.
+  if (pollo && (cuantas === 1 || cuantas === 2))
+    return "No se pregunta al vender: sale de la presa que haya. Si el cliente pide una, el cajero la marca desde el pedido.";
   return "No se pregunta al vender: sale de la presa que haya.";
 }
 

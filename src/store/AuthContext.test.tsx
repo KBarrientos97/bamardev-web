@@ -292,6 +292,7 @@ describe("Configuración › Punto de venta: negocio.pos sigue al estado de la l
               billetesAlCerrar: true,
               imprimirPlataformas: false,
               rendirRepartidores: false,
+              notasRapidas: [],
             })
           }
         >
@@ -327,6 +328,8 @@ describe("Configuración › Punto de venta: negocio.pos sigue al estado de la l
       billetesAlCerrar: true,
       imprimirPlataformas: false,
       rendirRepartidores: false,
+      // Punto de venta rápido (1-dic): sin notas rápidas, vacía.
+      notasRapidas: [],
     });
   });
 
