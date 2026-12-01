@@ -1,6 +1,19 @@
 import { NOMBRE_PLATAFORMA, type Plataforma } from "./tipos";
 
 /**
+ * Los orígenes de la bitácora que no son de una plataforma y se nombran
+ * igual, por su `referenciaTipo` (CONTRATO-produccion-mermas §3.5, 29-nov): lo
+ * que movió una producción o una merma, y su anulación. El motivo sigue siendo
+ * ENTRADA o SALIDA (no se agrega ninguno al enum: hay APKs viejos que lo leen).
+ */
+const REFERENCIA_LEGIBLE = new Map<string, string>([
+  ["PRODUCCION", "Producción"],
+  ["PRODUCCION_ANULADA", "Producción anulada"],
+  ["MERMA", "Merma"],
+  ["MERMA_ANULADA", "Merma anulada"],
+]);
+
+/**
  * De dónde salió un movimiento de la bitácora de stock, cuando no es una venta
  * común (PLAN-PEDIDOS-PLATAFORMA §4 bis). El backend no agrega un motivo nuevo
  * al enum (un APK viejo que no lo conozca podría romperse al leer la
@@ -11,11 +24,16 @@ import { NOMBRE_PLATAFORMA, type Plataforma } from "./tipos";
  * (`plataforma`); si no la trae, «Pedido de plataforma»: el apunte
  * sólo guarda el id del pedido, y inventar una de las dos sería peor que
  * decir lo que sí se sabe.
+ *
+ * Desde el 29-nov también «Producción», «Producción anulada», «Merma» y «Merma
+ * anulada» (ver `REFERENCIA_LEGIBLE`).
  */
 export function etiquetaReferenciaStock(a: {
   referenciaTipo: string | null;
   plataforma?: Plataforma | null;
 }): string | null {
+  const legible = a.referenciaTipo ? REFERENCIA_LEGIBLE.get(a.referenciaTipo) : undefined;
+  if (legible) return legible;
   if (a.referenciaTipo !== "PEDIDO_PLATAFORMA") return null;
   return a.plataforma && NOMBRE_PLATAFORMA[a.plataforma]
     ? `Pedido ${NOMBRE_PLATAFORMA[a.plataforma]}`

@@ -23,8 +23,21 @@ import { usePalabras } from "../../lib/academia/usePalabras";
 import { useApi } from "../../lib/useApi";
 import { useSucursales } from "../../lib/useSucursales";
 import { ofreceAprobarMovimiento } from "../../lib/permisos";
+import { recetasActivas } from "../../lib/recetas/donde";
+import { articulosDelMovimiento } from "../../lib/recetas/produccion";
+import {
+  FORMA_BASE,
+  compraGuardada,
+  compraInicial,
+  cuentaDeCompraEnEdicion,
+  renglonDeCompra,
+  type CompraEnEdicion,
+  type FichaDeCompra,
+  type RenglonDeCompra,
+} from "../../lib/compra";
 import { insumosSinStock } from "../../lib/rubro";
 import { useAuth } from "../../store/AuthContext";
+import CamposCompra, { type RindeDeLinea } from "./CamposCompra";
 import ElegirArticulo from "./ElegirArticulo";
 import { almacenesElegibles, almacenInicial } from "./almacenInicial";
 import type {
@@ -542,7 +555,7 @@ function DetalleMovimiento({
     }
   }
   const total = detalles.reduce(
-    (acc, d) => acc + (d.subtotal ?? d.cantidad * d.costo),
+    (acc, d) => acc + plataDeLinea(d),
     0,
   );
 
@@ -695,6 +708,13 @@ function DetalleMovimiento({
                                 {d.descripcion}
                               </span>
                             )}
+                            {/* La compra por bulto (recetas del plato): como dice el papel. */}
+                            {d.presentacion && (
+                              <span className="block text-xs text-texto-3">
+                                {fmtCantidad(d.cantidadPresentacion ?? 0)} {d.presentacion}
+                                {d.totalPagado != null ? ` · ${fmtMoney(d.totalPagado)}` : ""}
+                              </span>
+                            )}
                           </td>
                           <td className="px-3.5 py-2.5 text-right text-texto">
                             {/* Sin ",00" (Kevin, 25-oct) y con los 3 decimales
@@ -705,13 +725,16 @@ function DetalleMovimiento({
                             {fmtMoney(d.costo)}
                           </td>
                           <td className="px-3.5 py-2.5 text-right font-bold text-texto">
-                            {fmtMoney(d.subtotal ?? d.cantidad * d.costo)}
+                            {fmtMoney(plataDeLinea(d))}
                           </td>
                           {/* Editar y borrar sólo mientras está pendiente:
                               después el stock ya se movió. */}
                           {editable && (
                             <td className="px-2 py-2.5">
                               <div className="flex justify-end gap-1">
+                                {/* También la cargada con bulto o total pagado: la
+                                    ventana tiene los mismos campos que el alta
+                                    (30-nov). */}
                                 <button
                                   onClick={() => setEditandoLinea(d)}
                                   aria-label={`Editar ${d.producto}`}
@@ -846,7 +869,26 @@ function DetalleMovimiento({
 }
 
 /**
+ * Cómo dice la ficha que se compra: sólo un insumo, con las recetas del plato
+ * prendidas (son las que traen `compraUnidad`).
+ */
+function fichaDeCompra(a: ArticuloMovimiento | undefined, recetas: boolean): FichaDeCompra | undefined {
+  return recetas && a?.esInsumo && a.compraUnidad && Number(a.compraContenido) > 0
+    ? { nombre: a.compraUnidad, contenido: Number(a.compraContenido) }
+    : undefined;
+}
+
+function rindeDe(a: ArticuloMovimiento): RindeDeLinea {
+  return { cantidad: a.rindeCantidad ?? null, porciones: a.rindePorciones ?? null, nombre: a.porcionNombre ?? null };
+}
+
+/**
  * Alta y edición de una línea de un movimiento ya guardado.
+ *
+ * En una ENTRADA los campos son los mismos de «Nuevo movimiento»
+ * (`CamposCompra`): en qué viene, cuánto trae y cuánto se pagó. Con «Cantidad»
+ * y «Costo unitario» a secas, un quintal de arroz se cargaba como 1 kilo a Bs
+ * 276 (30-nov).
  *
  * En una SALIDA el tope es el stock del artículo en ese almacén menos lo que ya
  * comprometen las otras líneas del mismo movimiento. Se valida acá y con el
@@ -871,17 +913,31 @@ function FormLineaMovimiento({
   onClose: () => void;
   onGuardado: () => void;
 }) {
-  const { rubro } = useAuth();
+  const { rubro, negocio } = useAuth();
   const esEdicion = !!linea;
   const [productoId, setProductoId] = useState(String(linea?.productoId ?? ""));
-  const [cantidad, setCantidad] = useState(linea ? String(linea.cantidad) : "");
-  const [costo, setCosto] = useState(linea ? String(linea.costo) : "");
   const [descripcion, setDescripcion] = useState(linea?.descripcion ?? "");
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
 
   const elegido = articulos.find((a) => String(a.id) === productoId);
   const esSalida = m.tipo === "SALIDA";
+  const esCompra = m.tipo === "ENTRADA";
+  const recetas = recetasActivas(negocio);
+  const ficha = fichaDeCompra(elegido, recetas);
+  /**
+   * Lo tecleado. Null = todavía como estaba: se deriva de la línea, para que
+   * salga bien aunque la lista de artículos llegue con la ventana ya abierta.
+   */
+  const [tecleado, setTecleado] = useState<CompraEnEdicion | null>(null);
+  const compra =
+    tecleado ??
+    (linea
+      ? compraGuardada(linea, esCompra ? ficha : undefined)
+      : // Antes de elegir el artículo los dos campos van vacíos.
+        { ...compraInicial("", 0), costo: "" });
+  const { cantidad, costo } = compra;
+  const editar = (cambio: Partial<CompraEnEdicion>) => setTecleado({ ...compra, ...cambio });
   // Restaurante: el stock de un insumo es la suma de todas sus compras (vender
   // un plato no lo descuenta), así que no se muestra ni como "en stock" ni
   // como "Disponible" (ver `insumosSinStock`). El tope de la salida se sigue
@@ -890,8 +946,10 @@ function FormLineaMovimiento({
   // número es lo vendido sin contar ("-30"): no se muestra y no topea la
   // salida. Sin esto la merma de una botella rota no se podía cargar. El
   // backend tampoco la frena en ese modo.
+  // Con las recetas del plato prendidas (27-nov) la venta sí descuenta los
+  // insumos: el stock vuelve a ser un dato y se muestra, como en los demás rubros.
   const sinControl = !!elegido?.vendeSinStock;
-  const ocultaStock = (!!elegido?.esInsumo && insumosSinStock(rubro)) || sinControl;
+  const ocultaStock = (!!elegido?.esInsumo && insumosSinStock(rubro) && !recetasActivas(negocio)) || sinControl;
 
   /**
    * Cuánto se puede sacar de este artículo. Descuenta lo que ya comprometen
@@ -913,8 +971,10 @@ function FormLineaMovimiento({
     if (!productoId) return setError("Elegí un artículo.");
     const cant = parsearMonto(cantidad);
     if (cant === null || cant <= 0) return setError("La cantidad tiene que ser mayor a 0.");
+    // Por total, el costo lo da la cuenta: lo que haya quedado en el campo no se mira.
+    const porCosto = !esCompra || (compra.precio === "unitario" && compra.forma === FORMA_BASE);
     const cst = costo === "" ? 0 : parsearMonto(costo);
-    if (cst === null || cst < 0) return setError("El costo no puede ser negativo.");
+    if (porCosto && (cst === null || cst < 0)) return setError("El costo no puede ser negativo.");
 
     // El artículo puede haber quedado fuera de la lista (deshabilitado o dado
     // de baja): ahí no se bloquea, decide el backend.
@@ -926,16 +986,31 @@ function FormLineaMovimiento({
       );
     }
 
+    let valores: RenglonDeCompra = { cantidad: cant, costo: cst ?? 0 };
+    if (esCompra) {
+      const renglon = renglonDeCompra(compra, elegido?.nombre ?? linea?.producto ?? "el artículo");
+      if (typeof renglon === "string") return setError(renglon);
+      valores = renglon;
+    }
+
     setGuardando(true);
     try {
       const input = {
         productoId: Number(productoId),
-        cantidad: cant,
-        costo: cst,
+        ...valores,
         descripcion: descripcion.trim(),
       };
-      if (linea) await api.actualizarDetalleMovimiento(linea.id, input);
-      else await api.agregarDetalleMovimiento(m.id, input);
+      if (linea) {
+        await api.actualizarDetalleMovimiento(linea.id, {
+          ...input,
+          // Lo que la línea tenía de la compra y ya no corresponde se borra:
+          // sin el `null`, el bulto y el total viejos quedaban pegados.
+          ...(linea.presentacion != null && valores.presentacion == null
+            ? { presentacion: null, cantidadPresentacion: null }
+            : {}),
+          ...(linea.totalPagado != null && valores.totalPagado == null ? { totalPagado: null } : {}),
+        });
+      } else await api.agregarDetalleMovimiento(m.id, input);
       onGuardado();
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo guardar la línea");
@@ -991,49 +1066,66 @@ function FormLineaMovimiento({
             </div>
           ) : (
             <ElegirArticulo
-              articulos={articulos}
+              // En una entrada no se ofrecen los preparados: no se compran, se preparan (29-nov).
+              articulos={articulosDelMovimiento(articulos, m.tipo)}
               autoFocus
               onElegir={(a) => {
                 setProductoId(String(a.id));
                 // El costo del artículo se autocompleta SIEMPRE, también en 0:
-                // saltearlo dejaba pegado el costo del artículo anterior.
-                setCosto(String(a.costo ?? 0));
+                // saltearlo dejaba pegado el costo del artículo anterior. Lo
+                // tecleado en «Cantidad» se queda.
+                setTecleado(
+                  compraInicial(cantidad, a.costo ?? 0, esCompra ? fichaDeCompra(a, recetas) : undefined),
+                );
               }}
             />
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <Campo
-            label="Cantidad"
-            hint={
-              esSalida && disponible !== null && !ocultaStock
-                ? `Disponible: ${fmtCantidad(disponible)}`
-                : undefined
-            }
-          >
-            <Input
-              type="number"
-              inputMode="decimal"
-              step="0.001"
-              min="0"
-              value={cantidad}
-              onChange={(e) => setCantidad(e.target.value)}
-              // En el alta el foco va al buscador: primero se elige qué.
-              autoFocus={esEdicion}
-            />
-          </Campo>
-          <Campo label="Costo unitario">
-            <Input
-              type="number"
-              inputMode="decimal"
-              step="0.01"
-              min="0"
-              value={costo}
-              onChange={(e) => setCosto(e.target.value)}
-            />
-          </Campo>
-        </div>
+        {esCompra && (esEdicion || elegido) ? (
+          <CamposCompra
+            compra={compra}
+            onCambio={editar}
+            unidad={elegido?.unidad ?? ""}
+            ficha={ficha}
+            rinde={ficha && elegido ? rindeDe(elegido) : undefined}
+            etiquetaCosto="Costo unitario"
+            angosto
+            // En el alta el foco va al buscador: primero se elige qué.
+            autoFocus={esEdicion}
+          />
+        ) : (
+          <div className="grid grid-cols-2 gap-3">
+            <Campo
+              label="Cantidad"
+              hint={
+                esSalida && disponible !== null && !ocultaStock
+                  ? `Disponible: ${fmtCantidad(disponible)}`
+                  : undefined
+              }
+            >
+              <Input
+                type="number"
+                inputMode="decimal"
+                step="0.001"
+                min="0"
+                value={cantidad}
+                onChange={(e) => editar({ cantidad: e.target.value })}
+                autoFocus={esEdicion}
+              />
+            </Campo>
+            <Campo label="Costo unitario">
+              <Input
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                min="0"
+                value={costo}
+                onChange={(e) => editar({ costo: e.target.value })}
+              />
+            </Campo>
+          </div>
+        )}
 
         <Campo label="Detalle" hint="Opcional">
           <Input value={descripcion} onChange={(e) => setDescripcion(e.target.value)} />
@@ -1075,18 +1167,24 @@ function avisoVidaUtil(l: LineaDetalle): string | null {
   return null;
 }
 
-/** Línea en edición: el costo viaja como texto para no pelear con el input. */
-interface LineaDetalle {
+/**
+ * Línea en edición: los números viajan como texto para no pelear con el input.
+ * En una ENTRADA se carga como el papel (`CamposCompra`); en una salida sólo
+ * cuentan `cantidad` y `costo`.
+ */
+interface LineaDetalle extends CompraEnEdicion {
   articuloId: number;
   nombre: string;
   unidad: string;
-  cantidad: string;
-  costo: string;
   /** Rubro farmacia: sólo en las líneas de un artículo que maneja lote. */
   manejaLote?: boolean;
   loteCodigo?: string;
   /** yyyy-MM-dd */
   loteVencimiento?: string;
+  /** Recetas del plato (27-nov): cómo dice la ficha del insumo que se compra. */
+  ficha?: FichaDeCompra;
+  /** El rinde del insumo, para decir cuántas porciones entran. */
+  rinde?: RindeDeLinea;
 }
 
 function FormMovimiento({
@@ -1116,6 +1214,15 @@ function subtotalDe(l: { cantidad: string; costo: string }): number {
   return Number.isFinite(n) ? n : 0;
 }
 
+/**
+ * La plata de una línea ya guardada: lo que se pagó, si se cargó con el total
+ * (recetas del plato: 92 kg × Bs 6,30 da 579,60 y se pagaron 580), y si no lo
+ * de siempre. Todo lo de antes viene sin `totalPagado`: no cambia.
+ */
+function plataDeLinea(d: LineaMovimiento): number {
+  return d.totalPagado ?? d.subtotal ?? d.cantidad * d.costo;
+}
+
 function FormMovimientoCuerpo({
   almacenes,
   onClose,
@@ -1134,8 +1241,11 @@ function FormMovimientoCuerpo({
    */
   onGuardado: (r?: { id: number; aviso?: string }) => void;
 }) {
-  const { incluye, usuario } = useAuth();
+  const { incluye, usuario, negocio } = useAuth();
   const conAprobacion = incluye("aprobacion_inventario");
+  // Recetas del plato (27-nov): la entrada de un insumo que se compra por bulto
+  // se carga como el papel de la compra, «2 quintales, Bs 580».
+  const recetas = recetasActivas(negocio);
   // Sin `lotes` el plan no tiene Vencimientos: el lote no se pide (16-oct).
   const conLotes = incluye("lotes");
   const [tipo, setTipo] = useState<TipoMovimiento>("ENTRADA");
@@ -1179,26 +1289,36 @@ function FormMovimientoCuerpo({
     setLineas([]);
   }, [almacenId]);
 
-  const disponibles = (articulos.datos ?? []).filter(
+  // En una entrada no se ofrecen los preparados (29-nov): no se compran, se
+  // preparan en Producción. `sePrepara` sólo viene con «Preparaciones y
+  // producción» prendido: apagado, la lista es la de siempre.
+  const disponibles = articulosDelMovimiento(articulos.datos ?? [], tipo).filter(
     (a) => !lineas.some((l) => l.articuloId === a.id),
   );
 
-  const total = lineas.reduce((acc, l) => acc + subtotalDe(l), 0);
+  const total = lineas.reduce(
+    (acc, l) => acc + (tipo === "ENTRADA" ? (cuentaDeCompraEnEdicion(l).total ?? 0) : subtotalDe(l)),
+    0,
+  );
 
   function agregarLinea(art: ArticuloMovimiento) {
+    // Recetas del plato: el insumo que dice cómo se compra (un quintal de 46 kg)
+    // se carga en bultos y con lo que se pagó. El total arranca vacío: lo que
+    // se pagó esta vez lo dice el papel, no la compra anterior. Lo demás se
+    // prellena con el costo del artículo: en la mayoría de las entradas se
+    // compra al mismo precio de la última vez.
+    const ficha = fichaDeCompra(art, recetas);
     setLineas((ls) => [
       ...ls,
       {
         articuloId: art.id,
         nombre: art.nombre,
         unidad: art.unidad,
-        cantidad: "1",
-        // Se prellena con el costo del artículo: en la mayoría de las entradas
-        // se compra al mismo precio de la última vez.
-        costo: String(art.costo),
+        ...compraInicial("1", art.costo, ficha),
         manejaLote: art.manejaLote,
         loteCodigo: "",
         loteVencimiento: "",
+        ...(ficha ? { ficha, rinde: rindeDe(art) } : {}),
       },
     ]);
   }
@@ -1216,6 +1336,26 @@ function FormMovimientoCuerpo({
 
     const detalles: DetalleMovimientoInput[] = [];
     for (const l of lineas) {
+      // Una entrada se manda como la dice el papel: por costo, lo de siempre;
+      // por total o en bulto, además lo pagado (`lib/compra`).
+      if (tipo === "ENTRADA") {
+        const renglon = renglonDeCompra(l, l.nombre);
+        if (typeof renglon === "string") return setError(renglon);
+        detalles.push({
+          productoId: l.articuloId,
+          ...renglon,
+          // Sólo en una ENTRADA: es lo que dice el papel de la compra. Una
+          // salida no elige lote — sale el más próximo a vencer, que es la regla
+          // del depósito y no una decisión de quien carga el formulario.
+          ...(conLotes && l.manejaLote && l.loteCodigo?.trim()
+            ? {
+                loteCodigo: l.loteCodigo.trim(),
+                ...(l.loteVencimiento ? { loteVencimiento: l.loteVencimiento } : {}),
+              }
+            : {}),
+        });
+        continue;
+      }
       const cantidad = parsearMonto(String(l.cantidad));
       if (cantidad === null || cantidad <= 0)
         return setError(`La cantidad de "${l.nombre}" tiene que ser mayor a cero.`);
@@ -1238,20 +1378,7 @@ function FormMovimientoCuerpo({
         }
       }
 
-      detalles.push({
-        productoId: l.articuloId,
-        cantidad,
-        costo,
-        // Sólo en una ENTRADA: es lo que dice el papel de la compra. Una
-        // salida no elige lote — sale el más próximo a vencer, que es la regla
-        // del depósito y no una decisión de quien carga el formulario.
-        ...(tipo === "ENTRADA" && conLotes && l.manejaLote && l.loteCodigo?.trim()
-          ? {
-              loteCodigo: l.loteCodigo.trim(),
-              ...(l.loteVencimiento ? { loteVencimiento: l.loteVencimiento } : {}),
-            }
-          : {}),
-      });
+      detalles.push({ productoId: l.articuloId, cantidad, costo });
     }
 
     const input: MovimientoInput = {
@@ -1437,36 +1564,46 @@ function FormMovimientoCuerpo({
                       <Icon name="trash" size={16} />
                     </button>
                   </div>
-                  <div className="mt-2 grid grid-cols-3 items-end gap-2">
-                    <Campo label="Cantidad">
-                      <Input
-                        type="number"
-                        inputMode="decimal"
-                        step="0.01"
-                        min="0.01"
-                        value={l.cantidad}
-                        onChange={(e) => editarLinea(i, { cantidad: e.target.value })}
-                      />
-                    </Campo>
-                    <Campo label="Costo">
-                      <Input
-                        type="number"
-                        inputMode="decimal"
-                        step="0.01"
-                        min="0"
-                        value={l.costo}
-                        onChange={(e) => editarLinea(i, { costo: e.target.value })}
-                      />
-                    </Campo>
-                    <div className="pb-2.5 text-right">
-                      <p className="text-[11px] font-semibold uppercase text-texto-4">
-                        Subtotal
-                      </p>
-                      <p className="text-sm font-bold text-texto">
-                        {fmtMoney(subtotalDe(l))}
-                      </p>
+                  {tipo === "ENTRADA" ? (
+                    <CamposCompra
+                      compra={l}
+                      onCambio={(cambio) => editarLinea(i, cambio)}
+                      unidad={l.unidad}
+                      ficha={l.ficha}
+                      rinde={l.rinde}
+                    />
+                  ) : (
+                    <div className="mt-2 grid grid-cols-3 items-end gap-2">
+                      <Campo label="Cantidad">
+                        <Input
+                          type="number"
+                          inputMode="decimal"
+                          step="0.01"
+                          min="0.01"
+                          value={l.cantidad}
+                          onChange={(e) => editarLinea(i, { cantidad: e.target.value })}
+                        />
+                      </Campo>
+                      <Campo label="Costo">
+                        <Input
+                          type="number"
+                          inputMode="decimal"
+                          step="0.01"
+                          min="0"
+                          value={l.costo}
+                          onChange={(e) => editarLinea(i, { costo: e.target.value })}
+                        />
+                      </Campo>
+                      <div className="pb-2.5 text-right">
+                        <p className="text-[11px] font-semibold uppercase text-texto-4">
+                          Subtotal
+                        </p>
+                        <p className="text-sm font-bold text-texto">
+                          {fmtMoney(subtotalDe(l))}
+                        </p>
+                      </div>
                     </div>
-                  </div>
+                  )}
 
                   {/* Lote y vencimiento: sólo al RECIBIR mercadería y sólo en
                       los artículos que los llevan. Una salida no elige lote

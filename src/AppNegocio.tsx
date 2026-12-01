@@ -100,6 +100,12 @@ const ConfigPuntoDeVenta = lazy(() => import("./pages/configuracion/ConfigPuntoD
 const ConfigCaja = lazy(() => import("./pages/configuracion/ConfigCaja"));
 const ConfigInventario = lazy(() => import("./pages/inventario/ConfigInventario"));
 const Agregados = lazy(() => import("./pages/inventario/Agregados"));
+// «Costos de platos» (recetas del plato, 27-nov): sólo con las recetas prendidas.
+const CostosPlatos = lazy(() => import("./pages/inventario/CostosPlatos"));
+// «Producción» (preparados, 29-nov): además con «Preparaciones y producción».
+const Produccion = lazy(() => import("./pages/inventario/Produccion"));
+// «Mermas» del restaurante (29-nov): con las recetas prendidas. No es la de la farmacia.
+const MermasInventario = lazy(() => import("./pages/inventario/Mermas"));
 const ConfigTickets = lazy(() => import("./pages/tickets/ConfigTickets"));
 // Reportes: veintipico de pantallas con sus gráficos; se bajan al entrar.
 const Reportes = lazy(() => import("./pages/reportes/Reportes"));
@@ -648,6 +654,18 @@ function Rutas() {
             </Protegida>
           }
         />
+        {/* El guard la cierra con las recetas apagadas (`negocio.recetas`) y a
+            quien no ve los costos. */}
+        <Route
+          path="/inventario/costos-platos"
+          element={
+            <Protegida seccion="costos_platos">
+              <Suspense fallback={null}>
+                <CostosPlatos />
+              </Suspense>
+            </Protegida>
+          }
+        />
         <Route
           path="/inventario/categorias"
           element={
@@ -673,6 +691,18 @@ function Rutas() {
           element={
             <Protegida seccion="insumos">
               <Insumos />
+            </Protegida>
+          }
+        />
+        {/* El guard la cierra sin las recetas o sin «Preparaciones y producción»
+            (`negocio.recetas`), y a quien no maneja los insumos. */}
+        <Route
+          path="/inventario/produccion"
+          element={
+            <Protegida seccion="produccion">
+              <Suspense fallback={null}>
+                <Produccion />
+              </Suspense>
             </Protegida>
           }
         />
@@ -742,6 +772,19 @@ function Rutas() {
           element={
             <Protegida seccion="transferencia_mercaderia">
               <FormTransferencia key="editar" />
+            </Protegida>
+          }
+        />
+        {/* Mermas con motivo (29-nov): el guard la cierra sin las recetas
+            (`negocio.recetas`) y a quien no maneja los insumos. No es la de la
+            farmacia, que vive en Reportes. */}
+        <Route
+          path="/inventario/mermas"
+          element={
+            <Protegida seccion="mermas">
+              <Suspense fallback={null}>
+                <MermasInventario />
+              </Suspense>
             </Protegida>
           }
         />

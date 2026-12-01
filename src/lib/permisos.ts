@@ -128,6 +128,28 @@ export type Seccion =
    */
   | "agregados"
   /**
+   * Inventario → «Costos de platos» (CONTRATO-recetas-plato §3.5): cuánto
+   * cuesta y cuánto deja cada plato con receta, y el aviso cuando cambia. Sólo
+   * en el restaurante y con las recetas prendidas en Configuración
+   * (`negocio.recetas.activas`), que no es una feature del plan.
+   */
+  | "costos_platos"
+  /**
+   * Inventario → «Producción» (CONTRATO-produccion-mermas §3.5, 29-nov): los
+   * preparados (lo que la cocina deja listo antes de vender) y lo que se
+   * preparó. Sólo en el restaurante, con las recetas prendidas Y «Preparaciones
+   * y producción» (`negocio.recetas.produccion`), que no es una feature del plan.
+   */
+  | "produccion"
+  /**
+   * Inventario → «Mermas» (CONTRATO-produccion-mermas §4.2, 29-nov): lo que se
+   * perdió sin venderse, con su motivo y su costo. Sólo en el restaurante y con
+   * las recetas prendidas (no depende de «Preparaciones y producción»). No es
+   * la pantalla de mermas de la farmacia (`pages/farmacia/Mermas.tsx`, dentro
+   * de Reportes): es otra cosa, de otro rubro.
+   */
+  | "mermas"
+  /**
    * Configuración › Tickets y despacho (10-nov): si se usa la pantalla de
    * Despacho y cuándo vuelve a 001 el número del pedido. Del encargado, como
    * Tickets y pedidos.
@@ -469,6 +491,18 @@ const REQUISITOS: Record<Seccion, Requisito> = {
   // Los grupos de toppings son parte del catálogo: lo mismo que Artículos. Que
   // el negocio los use lo decide el ajuste de Configuración (ver `puedeVer`).
   agregados: { permiso: "catalogo.editar", feature: "catalogo" },
+  // El costo y lo que deja cada plato (27-nov): plata del negocio, la misma
+  // llave que el costo en todas partes (el backend pide `costos.ver` en
+  // `/recetas-plato/costos`). Sin feature: que el negocio use recetas lo decide
+  // el ajuste de Configuración (ver `puedeVer`).
+  costos_platos: { permiso: "costos.ver", feature: null },
+  // Preparar y anular lo preparado (29-nov) es manejar insumos: la misma llave
+  // que pide el backend en `/produccion`. Sin feature, como `costos_platos`:
+  // que el negocio prepare lo decide el ajuste de Configuración (ver `puedeVer`).
+  produccion: { permiso: "insumos.gestionar", feature: null },
+  // Registrar y anular mermas (29-nov) también es manejar insumos (`/mermas`
+  // pide lo mismo). Sin feature: vale con las recetas prendidas (ver `puedeVer`).
+  mermas: { permiso: "insumos.gestionar", feature: null },
   // Despacho apagable y numeración por turno (10-nov): lo mismo que pide el
   // backend para `/tickets/config`.
   config_tickets: { permiso: "tickets.configurar", feature: "tickets_pedido" },
@@ -653,6 +687,12 @@ const SOLO_EN_RUBRO: Partial<Record<Seccion, Rubro[]>> = {
   mi_pos: ["RESTAURANTE"],
   // El ajuste vive en esa misma pantalla, así que el rubro es el mismo.
   agregados: ["RESTAURANTE"],
+  // Las recetas del plato son del restaurante (el backend no deja prenderlas en otro rubro).
+  costos_platos: ["RESTAURANTE"],
+  // Los preparados cuelgan de las recetas: el mismo rubro.
+  produccion: ["RESTAURANTE"],
+  // Las mermas con motivo, también (la farmacia tiene las suyas, en Reportes).
+  mermas: ["RESTAURANTE"],
   config_tickets: ["RESTAURANTE"],
   // Personal existe sólo en los negocios con agenda (07-oct): Omar tiene su
   // gente cargada por el backfill, pero no ve la pantalla. El instituto sí:
@@ -732,6 +772,19 @@ export interface ContextoPermisos {
    * backend viejo) no se ve, que es como funcionó siempre.
    */
   usaAgregados?: boolean;
+  /**
+   * Las recetas del plato prendidas (`recetasActivas(negocio)` de
+   * `lib/recetas/donde.ts`, CONTRATO-recetas-plato §3.5). «Costos de platos»
+   * y «Mermas» (29-nov) sólo se ven con `true`; sin el dato (sesión o backend
+   * viejo, otro rubro) no se ven, y el menú queda como siempre.
+   */
+  recetas?: boolean;
+  /**
+   * «Preparaciones y producción» prendido (`produccionPrendida(negocio)`,
+   * CONTRATO-produccion-mermas §3.5). «Producción» sólo se ve con esto y con
+   * `recetas`; sin el dato no se ve, y el menú queda como siempre.
+   */
+  produccion?: boolean;
 }
 
 type ConPermisos = Pick<SesionUsuario, "permisos" | "permisosPropios"> | null | undefined;
@@ -856,6 +909,12 @@ export function puedeVer(ctx: ContextoPermisos, seccion: Seccion): boolean {
   if (seccion === "pedidos_web" && ctx.pedidosWeb !== true) return false;
   // Los grupos de toppings, sólo con el ajuste prendido (PLAN-AGREGADOS §7.6).
   if (seccion === "agregados" && ctx.usaAgregados !== true) return false;
+  // Los costos de los platos, sólo con las recetas prendidas (27-nov).
+  if (seccion === "costos_platos" && ctx.recetas !== true) return false;
+  // Los preparados, además con «Preparaciones y producción» (29-nov).
+  if (seccion === "produccion" && !(ctx.recetas === true && ctx.produccion === true)) return false;
+  // Las mermas con motivo, con las recetas prendidas (sin depender de la producción).
+  if (seccion === "mermas" && ctx.recetas !== true) return false;
 
   const req = REQUISITOS[seccion];
   // D9: «Mis clases» pide el alcance PROPIO, que el dueño no tiene (tiene todo

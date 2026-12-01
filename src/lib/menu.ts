@@ -412,11 +412,19 @@ const ITEMS: (ItemNav & { bloque: Bloque })[] = [
         seccion: "productos",
         termino: "articulos",
       },
+      // Cuánto cuesta y cuánto deja cada plato con receta (27-nov): sólo con las
+      // recetas prendidas en Configuración y para quien ve los costos; `puedeVer`
+      // lo apaga sin el ajuste, así que el menú de siempre no cambia.
+      { a: "/inventario/costos-platos", label: "Costos de platos", icono: "cubiertos", seccion: "costos_platos" },
       { a: "/inventario/categorias", label: "Categorías", icono: "grid", seccion: "productos" },
       // Toppings y extras (PLAN-AGREGADOS §7.6): sólo con el ajuste de
       // Configuración prendido; `puedeVer` lo apaga sin él.
       { a: "/inventario/agregados", label: "Agregados", icono: "masCuadro", seccion: "agregados" },
       { a: "/inventario/insumos", label: "Insumos", icono: "sack", seccion: "insumos" },
+      // Los preparados y lo que se preparó (29-nov): sólo con las recetas y
+      // «Preparaciones y producción» prendidas; `puedeVer` lo apaga sin el
+      // ajuste, así que el menú de siempre no cambia.
+      { a: "/inventario/produccion", label: "Producción", icono: "fuego", seccion: "produccion" },
       {
         a: "/inventario/almacenes",
         label: "Almacenes",
@@ -467,6 +475,10 @@ const ITEMS: (ItemNav & { bloque: Bloque })[] = [
           },
         ],
       },
+      // Lo que se perdió sin venderse, con su motivo (29-nov): sólo con las
+      // recetas prendidas; `puedeVer` lo apaga sin el ajuste, así que el menú
+      // de siempre no cambia. Las mermas de la farmacia son otra cosa (Reportes).
+      { a: "/inventario/mermas", label: "Mermas", icono: "trendingDown", seccion: "mermas" },
     ],
   },
   // ── Administración, agrupada por tema ──

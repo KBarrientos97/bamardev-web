@@ -349,6 +349,15 @@ describe("la bitácora de stock dice de qué pedido salió", () => {
     expect(etiquetaReferenciaStock({ referenciaTipo: "VENTA" })).toBeNull();
     expect(etiquetaReferenciaStock({ referenciaTipo: null })).toBeNull();
   });
+
+  it("lo que movió una producción o una merma, y su anulación (CONTRATO-produccion-mermas §3.5)", () => {
+    expect(etiquetaReferenciaStock({ referenciaTipo: "PRODUCCION" })).toBe("Producción");
+    expect(etiquetaReferenciaStock({ referenciaTipo: "PRODUCCION_ANULADA" })).toBe("Producción anulada");
+    expect(etiquetaReferenciaStock({ referenciaTipo: "MERMA" })).toBe("Merma");
+    expect(etiquetaReferenciaStock({ referenciaTipo: "MERMA_ANULADA" })).toBe("Merma anulada");
+    // Un nombre que sólo existe en los objetos de JavaScript no es un origen.
+    expect(etiquetaReferenciaStock({ referenciaTipo: "toString" })).toBeNull();
+  });
 });
 
 /** Los pedidos de la cola de esta sesión, leídos del almacén. */

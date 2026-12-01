@@ -1,10 +1,25 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
+import { Chips } from "../../components/filtros";
 import { fmtCantidad } from "../../lib/format";
+import { enfocaSolo } from "../../lib/nutricion/foco";
+import { recetasActivas } from "../../lib/recetas/donde";
 import { insumosSinStock } from "../../lib/rubro";
 import { contiene } from "../../lib/texto";
 import { useAuth } from "../../store/AuthContext";
 import type { ArticuloMovimiento } from "../../types";
+
+/** «Todo · Insumos · Productos», para no recorrer la lista mezclada (30-nov). */
+type Tipo = "todo" | "insumos" | "productos";
+
+const OPC_TIPO = [
+  ["todo", "Todo"],
+  ["insumos", "Insumos"],
+  ["productos", "Productos"],
+] as const satisfies readonly (readonly [Tipo, string])[];
+
+/** Cómo se nombra lo que se está mirando, para decir que no hay. */
+const NOMBRE_TIPO: Record<Tipo, string> = { todo: "artículo", insumos: "insumo", productos: "producto" };
 
 /**
  * Elegir un artículo escribiendo, en vez de recorrer un desplegable.
@@ -21,35 +36,51 @@ import type { ArticuloMovimiento } from "../../types";
  * La lista va DEBAJO del campo y no flotando encima del formulario: este
  * buscador vive al pie de un modal que se desplaza, y una lista flotante
  * quedaba cortada por el borde del modal.
+ *
+ * Cuando la lista trae insumos Y productos, arriba van tres botones para ver
+ * de a uno; el elegido se queda mientras se cargan varios. En un negocio sin
+ * insumos no aparecen.
  */
 export default function ElegirArticulo({
   articulos,
   onElegir,
   bloqueado,
   autoFocus,
+  placeholder = "Buscá el artículo para agregarlo…",
 }: {
   articulos: ArticuloMovimiento[];
   onElegir: (articulo: ArticuloMovimiento) => void;
   /** Por qué todavía no se puede elegir ("Elegí primero un almacén…"). */
   bloqueado?: string;
   autoFocus?: boolean;
+  /** Lo que dice el campo vacío. Sin esto, el de Movimientos. La merma (29-nov) pregunta qué se perdió. */
+  placeholder?: string;
 }) {
-  const { rubro } = useAuth();
+  const { rubro, negocio } = useAuth();
   // Restaurante: el renglón de un insumo va sin stock. Ahí vender un plato no
   // lo descuenta y el número es la suma de todas las compras: al cargar una
   // compra de aceite, "340 L" a la derecha se leía como lo que había en la
   // cocina. Los productos (las bebidas) sí lo muestran: ésos se venden.
-  const sinStockInsumos = insumosSinStock(rubro);
+  // Con las recetas del plato prendidas (27-nov) la venta sí los descuenta: el
+  // stock vuelve a ser un dato y se muestra.
+  const sinStockInsumos = insumosSinStock(rubro) && !recetasActivas(negocio);
   const [q, setQ] = useState("");
   const [abierto, setAbierto] = useState(false);
   const [marcado, setMarcado] = useState(0);
   const idLista = useId();
+  const campo = useRef<HTMLInputElement>(null);
+  const [tipo, setTipo] = useState<Tipo>("todo");
+  // Elegido uno, los botones se quedan aunque ya se hayan agregado todos los de
+  // ese tipo: si no, desaparecían solos y la lista volvía a mezclarse.
+  const conFiltro =
+    tipo !== "todo" || (articulos.some((a) => a.esInsumo) && articulos.some((a) => !a.esInsumo));
 
   const encontrados = useMemo(() => {
+    const delTipo = tipo === "todo" ? articulos : articulos.filter((a) => !!a.esInsumo === (tipo === "insumos"));
     const palabras = q.trim().split(/\s+/).filter(Boolean);
-    if (palabras.length === 0) return articulos;
-    return articulos.filter((a) => palabras.every((p) => contiene(a.nombre, p)));
-  }, [articulos, q]);
+    if (palabras.length === 0) return delTipo;
+    return delTipo.filter((a) => palabras.every((p) => contiene(a.nombre, p)));
+  }, [articulos, q, tipo]);
 
   const visible = abierto && !bloqueado;
   const idOpcion = (i: number) => `${idLista}-${i}`;
@@ -78,11 +109,30 @@ export default function ElegirArticulo({
 
   return (
     <div>
+      {conFiltro && !bloqueado && (
+        // Sin el preventDefault, tocar un botón le sacaba el foco al campo y la
+        // lista se cerraba sola.
+        <div className="mb-2" onMouseDown={(e) => e.preventDefault()}>
+          <Chips
+            envolver
+            valor={tipo}
+            opciones={OPC_TIPO}
+            onChange={(v) => {
+              setTipo(v);
+              setMarcado(0);
+              setAbierto(true);
+              // En la PC se sigue escribiendo; con el dedo el teclado no sube solo.
+              if (enfocaSolo()) campo.current?.focus();
+            }}
+          />
+        </div>
+      )}
       <div className="relative">
         <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-texto-4">
           <Icon name="search" size={17} />
         </span>
         <input
+          ref={campo}
           value={q}
           disabled={!!bloqueado}
           autoFocus={autoFocus}
@@ -134,7 +184,7 @@ export default function ElegirArticulo({
           aria-autocomplete="list"
           aria-activedescendant={visible && encontrados.length ? idOpcion(marcado) : undefined}
           aria-label="Buscar artículo"
-          placeholder={bloqueado ?? "Buscá el artículo para agregarlo…"}
+          placeholder={bloqueado ?? placeholder}
           className="w-full rounded-xl border border-borde bg-white py-2.5 pl-10 pr-3.5 text-sm text-texto outline-none transition-colors placeholder:text-texto-4 focus:border-primary focus:ring-2 focus:ring-primary-100 disabled:bg-muted"
         />
       </div>
@@ -149,8 +199,8 @@ export default function ElegirArticulo({
           {encontrados.length === 0 ? (
             <li className="px-3.5 py-2.5 text-[13px] text-texto-3">
               {q.trim()
-                ? `Ningún artículo coincide con «${q.trim()}».`
-                : "No quedan artículos para agregar."}
+                ? `Ningún ${NOMBRE_TIPO[tipo]} coincide con «${q.trim()}».`
+                : `No quedan ${NOMBRE_TIPO[tipo]}s para agregar.`}
             </li>
           ) : (
             encontrados.map((a, i) => (
@@ -168,10 +218,17 @@ export default function ElegirArticulo({
                   }`}
                 >
                   <span className="min-w-0 truncate font-semibold">{a.nombre}</span>
-                  {a.esInsumo && (
-                    <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-texto-3">
-                      insumo
+                  {/* Un preparado (con «Preparaciones y producción» prendido) se marca así: no es un insumo que se compra. */}
+                  {a.sePrepara === true ? (
+                    <span className="shrink-0 rounded-md bg-primary-50 px-1.5 py-0.5 text-[11px] font-semibold text-primary-700">
+                      preparado
                     </span>
+                  ) : (
+                    a.esInsumo && (
+                      <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-texto-3">
+                        insumo
+                      </span>
+                    )
                   )}
                   <span className="ml-auto shrink-0 text-xs text-texto-3">
                     {/* La unidad sí: dice en qué se compra (kg, litro, bolsa).
