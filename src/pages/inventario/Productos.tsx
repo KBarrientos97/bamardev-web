@@ -27,7 +27,9 @@ import { esPositivo, parsearMonto } from "../../lib/dinero";
 import { fmtCantidad, fmtMoney, fmtPct } from "../../lib/format";
 import { iconoPorLlave } from "../../lib/iconosArticulo";
 import SelectorIcono from "../../components/SelectorIcono";
-import { esBelleza, esFarmacia, termino } from "../../lib/rubro";
+import { esBelleza, esFarmacia, esPasteleria, termino } from "../../lib/rubro";
+import { tablaDe, textoPorTamano } from "../../lib/pasteleria/catalogo";
+import PrecioPorTamano from "../pasteleria/PrecioPorTamano";
 import { FichaMedicamento, TarjetaMedicamento } from "../farmacia/FichaMedicamento";
 import { AvisoCorregido } from "../farmacia/AvisoCorregido";
 import CampoPrincipios from "../farmacia/CampoPrincipios";
@@ -758,7 +760,9 @@ function TarjetaProducto({ producto: p, onClick }: { producto: Producto; onClick
           )}
           <div>
             <p className="text-[11px] font-semibold uppercase text-texto-4">Precio</p>
-            <p className="text-sm font-bold text-texto">{fmtMoney(p.precio)}</p>
+            <p className="text-sm font-bold text-texto">
+              {(esPasteleria(rubro) && textoPorTamano(p)) || fmtMoney(p.precio)}
+            </p>
           </div>
         </div>
 
@@ -872,7 +876,10 @@ function DetalleProducto({
         </div>
 
         <dl className="grid grid-cols-2 gap-3">
-          <Dato label="Precio de venta" valor={fmtMoney(p.precio)} />
+          <Dato
+            label="Precio de venta"
+            valor={(esPasteleria(rubro) && textoPorTamano(p)) || fmtMoney(p.precio)}
+          />
           {veCosto && <Dato label={conReceta ? "Costo · de la receta" : "Costo"} valor={fmtMoney(p.costo)} />}
           {margen != null && <Dato label="Margen" valor={fmtPct(margen)} />}
           <Dato label="Categoría" valor={p.categoria?.nombre ?? "—"} />
@@ -1337,6 +1344,13 @@ function FormProductoCuerpo({
   const stockInicial = stockEscrito ?? precargaStock;
   const setStockInicial = setStockEscrito;
   const [categoriaId, setCategoriaId] = useState(String(producto?.categoria?.id ?? ""));
+  // Pastelería: lo que se vende por tamaños cobra el de su lista y el precio de
+  // la ficha no se usa: no se muestra, no se exige y no viaja. Con otra
+  // categoría elegida puede dejar de ir por tamaños, así que el campo vuelve.
+  const porTamano =
+    producto && esPasteleria(rubro) && categoriaId === String(producto.categoria?.id ?? "")
+      ? tablaDe(producto)
+      : null;
   const [unidadId, setUnidadId] = useState(String(producto?.unidadMedida?.id ?? ""));
   const [habilitado, setHabilitado] = useState(producto?.habilitado ?? true);
   const [soloAgregado, setSoloAgregado] = useState(producto?.soloAgregado ?? false);
@@ -1516,7 +1530,7 @@ function FormProductoCuerpo({
     // que el backend lo descarta no alcanza: el permiso se lee en cada pedido,
     // y si se lo dan con el formulario abierto, ese 0 se guardaría.
     let precioNum: number | undefined;
-    if (!precioOculto) {
+    if (!precioOculto && !porTamano) {
       if (!precio.trim()) return setError("Poné el precio de venta.");
       const leido = parsearMonto(precio);
       if (leido == null || leido < 0)
@@ -1832,8 +1846,9 @@ function FormProductoCuerpo({
 
         {!conFicha && (
           <div className="grid gap-3 sm:grid-cols-2">
+            {porTamano && <PrecioPorTamano tabla={porTamano} />}
             {/* Ver `precioOculto`: sin precio a la vista no hay campo. */}
-            {!precioOculto && (
+            {!precioOculto && !porTamano && (
               <Campo label="Precio de venta *" hint={avisoPrecioDeLocal}>
                 <Input
                   type="number"

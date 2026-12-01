@@ -13,6 +13,7 @@ import { enCurso, useEnCurso, type FotoPorSubir } from "../../lib/pasteleria/enC
 import { cobraExtra, creaExtra, permisosDePedidos, tomaPedidos } from "../../lib/pasteleria/permisos";
 import { SIN_INTERNET, useConectado } from "../../lib/pasteleria/conexion";
 import {
+  anticipoMinimo,
   codigoDe,
   difiereDeLoEnviado,
   errorDelBorrador,
@@ -521,6 +522,8 @@ export default function PosPasteleria() {
         />
       );
     const { hoy, primeraFecha } = ajustes.datos;
+    // Cuánto es lo menos que se cobra en el paso siguiente (el total no es el anticipo).
+    const minimo = anticipoMinimo(totalDe(carrito), ajustes.datos.anticipoMinimoPct);
     return (
       <div className="flex h-full min-h-0 flex-col">
         <Cabecera titulo="Datos del pedido" subtitulo={`Total ${fmtMoney(totalDe(carrito))}`} onAtras={aLaVenta} />
@@ -547,7 +550,7 @@ export default function PosPasteleria() {
             <div className="mx-auto max-w-2xl space-y-2">
               <ErrorMsg>{error}</ErrorMsg>
               <Boton type="submit" className="w-full py-3 text-base">
-                Cobrar anticipo · {fmtMoney(totalDe(carrito))}
+                {minimo > 0 ? `Continuar · anticipo mínimo ${fmtMoney(minimo)}` : "Continuar"}
               </Boton>
             </div>
           </div>

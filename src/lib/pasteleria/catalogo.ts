@@ -1,5 +1,6 @@
 import { topeStock } from "../../pages/pos/useCarrito";
 import type { Producto } from "../../types";
+import { fmtMoney } from "../format";
 import type { TamanosDeProducto } from "./tipos";
 
 /**
@@ -23,6 +24,17 @@ const seVende = (p: Producto) => p.habilitado !== false && p.disponible !== fals
 /** La tabla que manda en la venta: un producto de precio libre no lleva tamaños. */
 export function tablaDe(p: Producto): TamanosDeProducto | null {
   return p.precioLibre ? null : (p.tamanos ?? null);
+}
+
+/**
+ * Lo que se lee en vez del precio de un producto que se vende por tamaños (el
+ * suyo suele ser 0): «Desde Bs 80,00», o «Por tamaño» si no se sabe desde
+ * cuánto (sin `ventas.ver_precios`). null = no va por tamaños.
+ */
+export function textoPorTamano(p: Producto): string | null {
+  const tabla = tablaDe(p);
+  if (!tabla) return null;
+  return tabla.precioDesde == null ? "Por tamaño" : `Desde ${fmtMoney(tabla.precioDesde)}`;
 }
 
 /** Por pedido sólo donde el negocio toma pedidos: sin esa función se vende directo. */

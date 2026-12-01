@@ -12,7 +12,7 @@ import type { PedidoEncargo, VistaAgenda } from "../../lib/pasteleria/tipos";
 import { useApi } from "../../lib/useApi";
 import { useSucursales } from "../../lib/useSucursales";
 import { useAuth } from "../../store/AuthContext";
-import { Estado } from "./piezas";
+import { Estado, ResumenDelPedido } from "./piezas";
 
 const VISTAS = [
   ["proximos", "Próximos"],
@@ -88,6 +88,7 @@ export default function Pedidos() {
   const hoy = datos?.hoy ?? "";
   const pedidos = datos?.pedidos ?? [];
   const resumen = datos?.resumen;
+  const grupos = agrupar(pedidos, vista, hoy);
 
   const boton = (p: PedidoEncargo, clase = "") => {
     const accion = accionDeFila(p, permisos);
@@ -200,55 +201,66 @@ export default function Pedidos() {
                   </th>
                 </tr>
               </thead>
-              <tbody>
-                {pedidos.map((p) => (
-                  <tr
-                    key={p.id}
-                    onClick={() => abrir(p)}
-                    className="cursor-pointer border-t border-borde-soft hover:bg-muted"
-                  >
-                    <td className="whitespace-nowrap px-4 py-3.5 font-bold text-texto">
-                      {entregaCorta(p.fechaEntrega, p.horaEntrega, hoy)}
-                    </td>
-                    <td className="px-2 py-3.5 wrap-anywhere">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          abrir(p);
-                        }}
-                        className="text-left text-texto hover:text-primary-700 hover:underline"
-                      >
-                        {p.descripcion}
-                        <span className="block text-xs text-texto-4">
-                          {p.codigo}
-                          {suc.elegir && suc.sucursalId == null ? ` · ${p.sucursal.nombre}` : ""}
-                        </span>
-                      </button>
-                    </td>
-                    <td className="px-2 py-3.5 text-texto-2 wrap-anywhere">
-                      {p.clienteNombre}
-                      <span className="block text-xs text-texto-4">{p.tipoEntrega === "ENVIO" ? "Envío" : "Recoge"}</span>
-                    </td>
-                    <td className="px-2 py-3.5">
-                      <span className="flex flex-wrap gap-1">{marcas(p)}</span>
-                    </td>
-                    <td className="whitespace-nowrap px-2 py-3.5 text-right tabular-nums">{fmtMoney(p.total)}</td>
-                    <td className="whitespace-nowrap px-2 py-3.5 text-right font-bold tabular-nums text-warning-text">
-                      {p.saldo > 0 ? fmtMoney(p.saldo) : <span className="text-texto-4">—</span>}
-                    </td>
-                    <td className="px-4 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
-                      {boton(p, "whitespace-nowrap")}
-                    </td>
+              {grupos.map((g) => (
+                <tbody key={g.fecha}>
+                  <tr className="border-t border-borde bg-muted">
+                    <th
+                      scope="rowgroup"
+                      colSpan={7}
+                      className={`px-4 py-2 text-left text-[12px] font-bold uppercase tracking-wide ${g.atrasado ? "text-danger-text" : "text-texto-3"}`}
+                    >
+                      {g.titulo}
+                    </th>
                   </tr>
-                ))}
-              </tbody>
+                  {g.pedidos.map((p) => (
+                    <tr
+                      key={p.id}
+                      onClick={() => abrir(p)}
+                      className="cursor-pointer border-t border-borde-soft align-top hover:bg-muted"
+                    >
+                      <td className="whitespace-nowrap px-4 py-3.5 font-bold text-texto">
+                        {entregaCorta(p.fechaEntrega, p.horaEntrega, hoy)}
+                      </td>
+                      <td className="px-2 py-3.5 wrap-anywhere">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            abrir(p);
+                          }}
+                          className="block w-full text-left"
+                        >
+                          <ResumenDelPedido pedido={p} />
+                          <span className="mt-1 block text-xs text-texto-4">
+                            {p.codigo}
+                            {suc.elegir && suc.sucursalId == null ? ` · ${p.sucursal.nombre}` : ""}
+                          </span>
+                        </button>
+                      </td>
+                      <td className="px-2 py-3.5 text-texto-2 wrap-anywhere">
+                        {p.clienteNombre}
+                        <span className="block text-xs text-texto-4">{p.tipoEntrega === "ENVIO" ? "Envío" : "Recoge"}</span>
+                      </td>
+                      <td className="px-2 py-3.5">
+                        <span className="flex flex-wrap gap-1">{marcas(p)}</span>
+                      </td>
+                      <td className="whitespace-nowrap px-2 py-3.5 text-right tabular-nums">{fmtMoney(p.total)}</td>
+                      <td className="whitespace-nowrap px-2 py-3.5 text-right font-bold tabular-nums text-warning-text">
+                        {p.saldo > 0 ? fmtMoney(p.saldo) : <span className="text-texto-4">—</span>}
+                      </td>
+                      <td className="px-4 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
+                        {boton(p, "whitespace-nowrap")}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              ))}
             </table>
           </div>
 
           {/* El celular: tarjetas por día de entrega (pantalla 8). */}
           <div className="space-y-4 md:hidden">
-            {agrupar(pedidos, vista, hoy).map((g) => (
+            {grupos.map((g) => (
               <section key={g.fecha} className="space-y-2">
                 <h2
                   className={`text-[12px] font-bold uppercase tracking-wide ${g.atrasado ? "text-danger-text" : "text-texto-4"}`}
@@ -263,15 +275,9 @@ export default function Pedidos() {
                           <span className="text-sm font-extrabold text-texto">{p.horaEntrega}</span>
                           <span className="flex gap-1">{marcas(p)}</span>
                         </span>
-                        <span className="block text-sm font-semibold text-texto">{p.descripcion}</span>
+                        <ResumenDelPedido pedido={p} />
                         <span className="block text-xs text-texto-3">
-                          {[
-                            p.clienteNombre,
-                            p.dedicatoria ? `«${p.dedicatoria}»` : "",
-                            p.tipoEntrega === "ENVIO" ? "Envío" : "Recoge",
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")}
+                          {[p.clienteNombre, p.tipoEntrega === "ENVIO" ? "Envío" : "Recoge"].filter(Boolean).join(" · ")}
                         </span>
                         <span className="flex justify-between text-[13px] text-texto-2">
                           <span>Total {fmtMoney(p.total)}</span>

@@ -4,7 +4,7 @@ import { ctxDe } from "../../test/sesiones";
 import type { Producto, ResumenCaja, Venta } from "../../types";
 import { ApiError, NEGOCIO_KEY, USER_KEY } from "../api";
 import { construirMenu, aplanar } from "../menu";
-import { puedeVer, type ContextoPermisos, type Seccion } from "../permisos";
+import { puedeVer, rutaInicial, type ContextoPermisos, type Seccion } from "../permisos";
 import { RUBROS } from "../rubro";
 import {
   agregarExtra,
@@ -258,6 +258,13 @@ describe("permisos y aislamiento por rubro", () => {
     expect(puedeVer(cajero, "pedidos_encargo")).toBe(true);
     expect(puedeVer(cajero, "ajustes_pedidos")).toBe(false);
     expect(puedeVer(cajero, "precios_tamano")).toBe(false);
+  });
+
+  it("abre en vender para quien usa el punto de venta; los demás rubros, donde siempre", () => {
+    const duenia = (rubro: string) => ctx(rubro, [...todos, "dashboard.ver"]);
+    expect(rutaInicial(duenia("PASTELERIA"))).toBe("/pos");
+    expect(rutaInicial(duenia("RESTAURANTE"))).toBe("/inventario");
+    expect(rutaInicial(ctx("PASTELERIA", ["dashboard.ver"]))).toBe("/inventario");
   });
 
   it("una pastelería no tiene mesas, insumos ni billar; los menús de los demás no ganan «Pedidos»", () => {

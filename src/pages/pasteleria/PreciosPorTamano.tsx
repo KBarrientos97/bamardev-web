@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useLocation } from "react-router-dom";
 import { Icon } from "../../components/Icon";
 import InputMonto from "../../components/InputMonto";
 import { AvisoOk, Boton, Campo, Cargando, Confirmar, ErrorMsg, Input, Vacio, useAviso } from "../../components/ui";
@@ -27,8 +28,10 @@ export default function PreciosPorTamano() {
     () => Promise.all([apiPasteleria.tablas(), api.getCategorias(false), api.getProductos(false)]),
     [],
   );
+  // Desde la ficha de un artículo se llega con su lista pedida.
+  const pedida = (useLocation().state as { tablaId?: number } | null)?.tablaId;
   /** La lista abierta: su id, "nueva" o null (la primera). */
-  const [abierta, setAbierta] = useState<number | "nueva" | null>(null);
+  const [abierta, setAbierta] = useState<number | "nueva" | null>(pedida ?? null);
   /** Lista a la que se quiere pasar con cambios sin guardar. */
   const [pendiente, setPendiente] = useState<number | "nueva" | null>(null);
   const [sucia, setSucia] = useState(false);

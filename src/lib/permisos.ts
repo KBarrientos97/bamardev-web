@@ -1,5 +1,5 @@
 import type { Feature, PerfilRubro, Rol, SesionUsuario } from "../types";
-import { RUBROS_BELLEZA, esBelleza, etiquetaRolDelRubro, type Rubro } from "./rubro";
+import { RUBROS_BELLEZA, esBelleza, esPasteleria, etiquetaRolDelRubro, type Rubro } from "./rubro";
 
 /**
  * Qué ve y qué puede tocar cada quien (PLAN-ROLES-NEGOCIO). Hay dos
@@ -1103,6 +1103,11 @@ export function rutaInicial(ctx: ContextoPermisos): string {
     return "/reparto";
   }
   if (tiene("salon.atender") && !tiene("ventas.vender") && puedeVer(ctx, "salon")) return "/salon";
+
+  // La pastelería la lleva una sola persona, desde el celular: quien vende abre
+  // en su punto de venta, también la dueña (que ve Inventario). Sólo cambia el
+  // inicio: los enlaces directos y las recargas siguen en su pantalla.
+  if (esPasteleria(ctx.rubro) && puedeVer(ctx, "pos")) return "/pos";
 
   // En un salón, quien configura la agenda empieza el día mirándola entera;
   // quien atiende el mostrador, en "Hoy" (la lista con los botones rápidos).

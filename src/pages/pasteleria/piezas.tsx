@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { Icon } from "../../components/Icon";
 import { Badge } from "../../components/ui";
-import type { EstadoPedido } from "../../lib/pasteleria/tipos";
+import { fmtNum } from "../../lib/format";
+import type { EstadoPedido, PedidoEncargo } from "../../lib/pasteleria/tipos";
 
 /** Las piezas chicas que comparten las pantallas de la pastelería. */
 
@@ -15,6 +16,36 @@ const ESTADOS: Record<EstadoPedido, { texto: string; tono: "amarillo" | "verde" 
 export function Estado({ estado }: { estado: EstadoPedido }) {
   const e = ESTADOS[estado] ?? { texto: estado, tono: "gris" as const };
   return <Badge tono={e.tono}>{e.texto}</Badge>;
+}
+
+/**
+ * Lo que hay que hacer, en la agenda: cada torta con su tamaño y cantidad, cada
+ * extra con lo que se escribió, la dedicatoria y el tema (recortado a dos
+ * líneas; entero está en el detalle). Sólo `span`: va dentro de un botón.
+ */
+export function ResumenDelPedido({ pedido }: { pedido: PedidoEncargo }) {
+  return (
+    <span className="block space-y-1">
+      {pedido.detalles.map((d) => (
+        <span key={d.id} className="flex gap-1.5 text-sm text-texto">
+          <span className="shrink-0 font-extrabold tabular-nums">
+            {fmtNum(d.cantidad, Number.isInteger(d.cantidad) ? 0 : 2)}×
+          </span>
+          <span className="min-w-0">
+            <span className="font-semibold">
+              {d.precioLibre && d.nota ? d.nota : [d.producto, d.tamanoNombre].filter(Boolean).join(" · ")}
+            </span>
+            {d.precioLibre && d.nota && <span className="text-xs text-texto-4"> · {d.producto}</span>}
+            {!d.precioLibre && d.nota && <span className="block text-xs italic text-texto-3">{d.nota}</span>}
+          </span>
+        </span>
+      ))}
+      {pedido.dedicatoria && (
+        <span className="block text-[13px] text-texto-2">Dedicatoria: «{pedido.dedicatoria}»</span>
+      )}
+      {pedido.tema && <span className="line-clamp-2 text-[13px] text-texto-3">Tema: {pedido.tema}</span>}
+    </span>
+  );
 }
 
 /** La cabecera de una pantalla de paso: volver, el título y qué se está viendo. */
