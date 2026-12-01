@@ -12,7 +12,7 @@ import { RUTA_CAJA, RUTA_COBRAR, RUTA_CONFIG_RAPIDA, RUTA_SEDES } from "./lib/ac
 import { ConPestanasConfig, InicioConfig } from "./pages/academia/config/ConfigAcademia";
 import { RUTA_AGENDA_PRONTO, rutaInicial, veReportes, veSoloSuAgenda, type Seccion } from "./lib/permisos";
 import { RUTA_CONFIGURACION, veConfiguracion } from "./lib/configuracion";
-import { esBelleza, esFarmacia } from "./lib/rubro";
+import { esBelleza, esFarmacia, esPasteleria } from "./lib/rubro";
 import AgendaPronto from "./pages/AgendaPronto";
 import Creditos from "./pages/Creditos";
 import Gastos from "./pages/Gastos";
@@ -135,6 +135,39 @@ const RutasNutricion = lazy(() => import("./pages/nutricion/RutasNutricion"));
 // El seguimiento del tratamiento (23-nov), en su propio paquete: el Médico no baja la evaluación.
 const RutasSeguimiento = lazy(() => import("./pages/nutricion/seguimiento/RutasSeguimiento"));
 const ReportesNutricion = lazy(() => import("./pages/nutricion/reportes/ReportesNutricion"));
+
+// Pastelería (PLAN-TORTAS, fase 4): su punto de venta, los pedidos por encargo
+// y las listas por tamaño. Sólo se bajan en una pastelería.
+const PosPasteleria = lazy(() => import("./pages/pasteleria/PosPasteleria"));
+const PedidosEncargo = lazy(() => import("./pages/pasteleria/Pedidos"));
+const DetallePedido = lazy(() => import("./pages/pasteleria/DetallePedido"));
+const EditarPedido = lazy(() => import("./pages/pasteleria/EditarPedido"));
+const AjustesPedidos = lazy(() => import("./pages/pasteleria/AjustesPedidos"));
+const PreciosPorTamano = lazy(() => import("./pages/pasteleria/PreciosPorTamano"));
+
+/** Una pantalla de la pastelería: con su sección y bajada aparte. */
+function Pasteleria({ seccion, children }: { seccion: Seccion; children: React.ReactNode }) {
+  return (
+    <Protegida seccion={seccion}>
+      <Suspense fallback={null}>{children}</Suspense>
+    </Protegida>
+  );
+}
+
+/**
+ * El punto de venta. La pastelería vende desde el suyo (por tamaños, extras y
+ * pedidos, y sólo con internet); los demás rubros, el POS de siempre. Se elige
+ * acá y no adentro, como Movimientos: el POS común no se entera de que existe.
+ */
+function PosSegunRubro() {
+  const { rubro } = useAuth();
+  if (!esPasteleria(rubro)) return <Pos />;
+  return (
+    <Suspense fallback={null}>
+      <PosPasteleria />
+    </Suspense>
+  );
+}
 
 /** Una pantalla de la academia: con su sección y bajada aparte. */
 function Academia({ seccion, children }: { seccion: Seccion; children: React.ReactNode }) {
@@ -478,7 +511,7 @@ function Rutas() {
           path="/pos"
           element={
             <Protegida seccion="pos">
-              <Pos />
+              <PosSegunRubro />
             </Protegida>
           }
         />
@@ -1237,6 +1270,13 @@ function Rutas() {
             </Protegida>
           }
         />
+
+        {/* Pastelería: sólo en ese rubro y con sus funciones (ver permisos.ts). */}
+        <Route path="/pedidos-encargo" element={<Pasteleria seccion="pedidos_encargo"><PedidosEncargo /></Pasteleria>} />
+        <Route path="/pedidos-encargo/:id" element={<Pasteleria seccion="pedidos_encargo"><DetallePedido /></Pasteleria>} />
+        <Route path="/pedidos-encargo/:id/editar" element={<Pasteleria seccion="pedidos_encargo"><EditarPedido /></Pasteleria>} />
+        <Route path="/configuracion/pedidos" element={<Pasteleria seccion="ajustes_pedidos"><AjustesPedidos /></Pasteleria>} />
+        <Route path="/inventario/precios-por-tamano" element={<Pasteleria seccion="precios_tamano"><PreciosPorTamano /></Pasteleria>} />
 
         {/* Cualquier ruta desconocida vuelve al inicio del rol. */}
         <Route path="*" element={<Inicio />} />

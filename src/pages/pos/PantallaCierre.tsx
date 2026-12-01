@@ -59,6 +59,8 @@ import {
 import { abiertaDesde, turnoDeCaja } from "./turnoDeCaja";
 import ConteoDelTurno from "./ConteoDelTurno";
 import { configPosDe } from "../../lib/configPos";
+import { filasDePedidosEnElCajon } from "../../lib/pasteleria/linea";
+import { AnticiposDelTurno, PedidosEntregados } from "../pasteleria/CierrePedidos";
 import { tieneFeature } from "../../lib/permisos";
 import { hayRepartidores, type RendicionReparto } from "../../lib/repartoRendicion";
 import RendicionRepartidores from "../reparto/RendicionRepartidores";
@@ -319,7 +321,7 @@ export default function PantallaCierre({
                       onRecibirRepartidores={verRepartidores}
                     />
                   </>
-                ) : enDosBloques(rubro) ? (
+                ) : enDosBloques(rubro) || r.pedidosEncargo ? (
                   <>
                     <FilasVendido r={r} />
                     <h3 className="mb-2 mt-4 border-t border-borde pt-3 text-[12px] font-bold uppercase tracking-wide text-texto-4">
@@ -435,6 +437,8 @@ export default function PantallaCierre({
                     {fmtMoney(esperado)}
                   </span>
                 </div>
+                {/* Pastelería: los anticipos que no mueven el cajón de este turno. */}
+                {r.pedidosEncargo && <AnticiposDelTurno pedidos={r.pedidosEncargo} />}
               </section>
 
               {/* La capacidad ya exige ADMIN o SUPERVISOR: el backend lo pide
@@ -914,6 +918,7 @@ function FilasVendido({ r }: { r: ResumenCaja }) {
           <dd>{r.anuladas}</dd>
         </div>
       )}
+      {r.pedidosEncargo && <PedidosEntregados pedidos={r.pedidosEncargo} />}
     </dl>
   );
 }
@@ -957,20 +962,28 @@ function FilasDelCajon({
   return (
     <dl className="space-y-1.5 text-sm">
       <Fila etiqueta="Fondo de apertura" valor={r.montoApertura} />
-      <div>
-        <Fila etiqueta="Ventas en efectivo" valor={cobrado} />
-        {/* El cambio ya está descontado de las ventas: se cuenta
-            cómo se llegó, sin restarlo otra vez. */}
-        {/* En el billar no: la cajera cuenta el cajón, y "recibido 200 · cambio
-            70" sólo la hacía dudar de por qué las ventas en efectivo (130) son
-            menos que los billetes que tocó (QA de Kevin, 25-oct). */}
-        {cambio > 0 && !esBillar(rubro) && (
-          <p className="pl-3 text-[12px] text-texto-4">
-            Recibido {fmtMoney(cobrado + cambio)} · cambio entregado{" "}
-            {fmtMoney(cambio)}
-          </p>
-        )}
-      </div>
+      {r.pedidosEncargo ? (
+        // Pastelería (contrato §12): «Ventas en efectivo» incluiría los
+        // anticipos, que ya se contaron el día que entraron.
+        filasDePedidosEnElCajon(r.pedidosEncargo, devuelto).map((f) => (
+          <Fila key={f.etiqueta} etiqueta={f.etiqueta} valor={f.valor} />
+        ))
+      ) : (
+        <div>
+          <Fila etiqueta="Ventas en efectivo" valor={cobrado} />
+          {/* El cambio ya está descontado de las ventas: se cuenta
+              cómo se llegó, sin restarlo otra vez. */}
+          {/* En el billar no: la cajera cuenta el cajón, y "recibido 200 · cambio
+              70" sólo la hacía dudar de por qué las ventas en efectivo (130) son
+              menos que los billetes que tocó (QA de Kevin, 25-oct). */}
+          {cambio > 0 && !esBillar(rubro) && (
+            <p className="pl-3 text-[12px] text-texto-4">
+              Recibido {fmtMoney(cobrado + cambio)} · cambio entregado{" "}
+              {fmtMoney(cambio)}
+            </p>
+          )}
+        </div>
+      )}
       {/* Lo que salió del cajón al bajarle el total a una venta ya cobrada:
           resta, como un egreso. Antes iba escondido dentro del cambio. */}
       {devuelto > 0 && (
@@ -1177,7 +1190,8 @@ function AvisoCitas({
  */
 export function CierreOk({ caja, onSalir }: { caja: Caja; onSalir: () => void }) {
   const { rubro, usuario, puede } = useAuth();
-  if (rubro === "RESTAURANTE" || esBillar(rubro) || rubro === "ACADEMIA") {
+  // La pastelería (con sus anticipos en el arqueo) también lleva el completo.
+  if (rubro === "RESTAURANTE" || esBillar(rubro) || rubro === "ACADEMIA" || caja.resumen?.pedidosEncargo) {
     return (
       <ComprobanteCompleto
         caja={caja}
@@ -1261,7 +1275,18 @@ function ComprobanteCompleto({
           </p>
         )}
 
-        <div className="card mt-5 space-y-4 p-4 text-left text-sm">
+        <div
+          // Pastelería: «Imprimir comprobante» saca esta tarjeta y nada más.
+          id={r?.pedidosEncargo ? "area-impresion" : undefined}
+          className="card mt-5 space-y-4 p-4 text-left text-sm"
+        >
+          {r?.pedidosEncargo && (
+            <p className="hidden text-center font-bold text-texto print:block">
+              {negocio?.nombre}
+              {sede && ` · ${sede}`}
+              <span className="block">Cierre de caja</span>
+            </p>
+          )}
           {turno && (
             <section aria-label="Turno">
               <h2 className={titulo}>Turno</h2>
@@ -1317,6 +1342,7 @@ function ComprobanteCompleto({
                 </dd>
               </div>
             </dl>
+            {r?.pedidosEncargo && <AnticiposDelTurno pedidos={r.pedidosEncargo} />}
           </section>
 
           {r?.conteo && r.conteo.items.length > 0 && (
@@ -1345,6 +1371,12 @@ function ComprobanteCompleto({
             fila
             className="mt-2"
           />
+        )}
+
+        {r?.pedidosEncargo && (
+          <Boton variante="ghost" icono="printer" onClick={() => window.print()} className="mt-4 w-full">
+            Imprimir comprobante
+          </Boton>
         )}
 
         <Boton onClick={onSalir} className="mt-5 w-full">

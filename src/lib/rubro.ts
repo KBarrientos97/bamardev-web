@@ -45,7 +45,10 @@ export type Rubro =
   | "LICORERIA"
   // Nutrición (21-nov-2026): vertical Salud y bienestar con las funciones
   // básicas (venta, caja, inventario y reportes); la agenda llega después.
-  | "NUTRICION";
+  | "NUTRICION"
+  // Pastelería (30-nov-2026, PLAN-TORTAS): rubro propio con pantallas propias
+  // (pages/pasteleria) sobre el mismo motor: venta por tamaños y pedidos.
+  | "PASTELERIA";
 
 /**
  * Los de belleza: trabajan con turnos y profesionales, no con mesas ni con
@@ -64,6 +67,7 @@ export const RUBROS: Rubro[] = [
   "ACADEMIA",
   "LICORERIA",
   "NUTRICION",
+  "PASTELERIA",
 ];
 
 export function esRubro(valor: string | null | undefined): valor is Rubro {
@@ -83,6 +87,10 @@ export function esBillar(rubro: string | null | undefined): boolean {
   return rubro === "BILLAR";
 }
 
+export function esPasteleria(rubro: string | null | undefined): boolean {
+  return rubro === "PASTELERIA";
+}
+
 /**
  * ¿Las líneas de la venta dicen si son para la mesa o para llevar? Es cosa de
  * la comanda de un restaurante: una farmacia no tiene mesas, y un corte de
@@ -92,8 +100,9 @@ export function esBillar(rubro: string | null | undefined): boolean {
  * muestra, como siempre.
  */
 export function marcaConsumo(rubro: string | null | undefined): boolean {
-  // Una cuota o una polera de un instituto tampoco se sirven en mesa.
-  return !esFarmacia(rubro) && !esBelleza(rubro) && !esBillar(rubro) && rubro !== "ACADEMIA";
+  // Una cuota o una polera de un instituto tampoco se sirven en mesa. Ni una
+  // torta: se retira o se envía.
+  return !esFarmacia(rubro) && !esBelleza(rubro) && !esBillar(rubro) && !esPasteleria(rubro) && rubro !== "ACADEMIA";
 }
 
 /**

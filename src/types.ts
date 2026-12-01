@@ -9,6 +9,7 @@ import type { EntregaPedidosWeb, PedidoWebDeEntrega } from "./lib/pedidosWeb/tip
 import type { Plataforma } from "./lib/pedidosPlataforma/tipos";
 import type { AgregadoInput } from "./lib/agregados/tipos";
 import type { ConfigPos } from "./lib/configPos";
+import type { PedidoDelRecibo, PedidosEnCierre, TamanosDeProducto } from "./lib/pasteleria/tipos";
 
 // ── Sesión y permisos ───────────────────────────────────────────────────────
 
@@ -623,6 +624,13 @@ export interface Producto extends FichaFarmaceutica {
    * `recetaDelPlato` de `lib/recetas/armado.ts`.
    */
   receta?: RecetaPlatoPos;
+  /**
+   * Pastelería (PASTELERIA-CONTRATO §2): la tabla de tamaños del producto y la
+   * marca de precio libre. El backend los manda SÓLO en ese rubro y sólo en
+   * los productos que corresponda.
+   */
+  tamanos?: TamanosDeProducto;
+  precioLibre?: boolean;
 }
 
 /** Una guarnición del plato, como la ve el punto de venta. */
@@ -1561,6 +1569,11 @@ export interface ResumenCaja {
   mesasBillarAbiertas?: { numero: number; alias: string | null }[];
   /** Billar: las cuentas abiertas (sin mesa, 21-oct). También frenan el cierre. */
   cuentasBillarAbiertas?: { nombre: string }[];
+  /**
+   * Pastelería: los anticipos de pedidos en el arqueo (PASTELERIA-CONTRATO
+   * §12). Sólo viene en ese rubro; `saldoEsperado` ya los incluye.
+   */
+  pedidosEncargo?: PedidosEnCierre;
 }
 
 /** Por qué un cobro de cita quedó para revisar en el cierre. */
@@ -1625,6 +1638,11 @@ export interface DetalleVenta {
    * la misma regla (`textoDelArmado`). null o ausente en las demás líneas.
    */
   armadoTexto?: string | null;
+  /** Pastelería: el tamaño de la línea («30 personas»); sólo en las que lo llevan. */
+  tamanoId?: number | null;
+  tamanoNombre?: string | null;
+  /** Pastelería: un extra de precio libre; su descripción viene en `nota`. */
+  precioLibre?: boolean;
 }
 
 /**
@@ -1749,6 +1767,10 @@ export interface Venta {
   mesero?: string | null;
   /** La cita de la agenda que cobró. Ausente en cualquier otra venta. */
   citaId?: number;
+  /** Pastelería: el pedido que entregó esta venta (recibo y `GET /ventas/:id`). */
+  pedidoEncargo?: PedidoDelRecibo;
+  /** Lo mismo en el listado `GET /ventas`, que no trae el resto. */
+  pedidoEncargoId?: number;
   /**
    * Sólo en una venta con cupón o promoción: el bruto, el descuento y cada
    * renglón con su nombre. `total` sigue siendo lo que se cobró.
@@ -1916,6 +1938,8 @@ export interface DetalleVentaInput {
    * línea. Sólo en `POST /ventas` (y su cola); sin él, el armado de siempre.
    */
   armado?: Armado;
+  /** Pastelería: el tamaño elegido, obligatorio en un producto con tabla. */
+  tamanoId?: number;
 }
 
 /**

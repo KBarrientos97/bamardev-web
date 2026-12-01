@@ -146,6 +146,8 @@ const GRUPO_CONFIGURACION: ItemNav & { bloque: Bloque } = {
     // para todos los rubros (el instituto, que no tiene este grupo, la lleva
     // en "Mi negocio").
     { a: "/configuracion/qr-cobro", label: "QR de cobro", icono: "qr", seccion: "qr_cobro" },
+    // Pastelería: anticipación, anticipo mínimo, cancelación y el extra.
+    { a: "/configuracion/pedidos", label: "Ajustes de pedidos", icono: "perillas", seccion: "ajustes_pedidos" },
     // E17: carreras, materias y planes de pago.
     {
       a: "/configuracion/carreras",
@@ -319,6 +321,9 @@ const ITEMS: (ItemNav & { bloque: Bloque })[] = [
     ],
   },
   { a: "/pos", label: "Punto de venta", icono: "cart", seccion: "pos", bloque: "vender" },
+  // Pastelería (PLAN-TORTAS): la agenda de pedidos por encargo, pegada a la
+  // venta, que es donde se toman. Sólo existe en ese rubro (ver permisos.ts).
+  { a: "/pedidos-encargo", label: "Pedidos", icono: "calendar", seccion: "pedidos_encargo", bloque: "vender" },
   // Supervisión del local (12-nov): lo que hacen los cajeros, en vivo, para el
   // dueño o el encargado. Pegada al Punto de venta, como la de la farmacia:
   // es lo que se mira todos los días, y el cajero no la ve (pide
@@ -417,6 +422,8 @@ const ITEMS: (ItemNav & { bloque: Bloque })[] = [
       // lo apaga sin el ajuste, así que el menú de siempre no cambia.
       { a: "/inventario/costos-platos", label: "Costos de platos", icono: "cubiertos", seccion: "costos_platos" },
       { a: "/inventario/categorias", label: "Categorías", icono: "grid", seccion: "productos" },
+      // Pastelería: las listas de precios por número de personas.
+      { a: "/inventario/precios-por-tamano", label: "Precios por tamaño", icono: "tag", seccion: "precios_tamano" },
       // Toppings y extras (PLAN-AGREGADOS §7.6): sólo con el ajuste de
       // Configuración prendido; `puedeVer` lo apaga sin él.
       { a: "/inventario/agregados", label: "Agregados", icono: "masCuadro", seccion: "agregados" },

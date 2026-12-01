@@ -214,7 +214,7 @@ export function catalogo(rubro: string | undefined): FichaReporte[] {
       feature: "salon",
       // Sin salón no hay meseros: una farmacia, un salón de belleza o un
       // billar verían una lista siempre vacía.
-      fueraDeRubro: ["FARMACIA", ...RUBROS_BELLEZA, "BILLAR"],
+      fueraDeRubro: ["FARMACIA", ...RUBROS_BELLEZA, "BILLAR", "PASTELERIA"],
       vista: v.meseros,
     },
 
@@ -324,7 +324,7 @@ export function catalogo(rubro: string | undefined): FichaReporte[] {
       feature: "insumos",
       // Igual que la sección Insumos: una farmacia no transforma nada y el
       // tinte de una peluquería no es una receta.
-      fueraDeRubro: ["FARMACIA", ...RUBROS_BELLEZA],
+      fueraDeRubro: ["FARMACIA", ...RUBROS_BELLEZA, "PASTELERIA"],
       vista: v.insumos,
     },
   ];

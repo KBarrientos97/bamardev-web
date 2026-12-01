@@ -242,6 +242,10 @@ export const TEMAS: Record<string, Tema> = {
 // de arriba, para cuando el backend no manda `negocio.tema`.
 TEMAS.LICORERIA = TEMAS.PELUQUERIA;
 
+// Pastelería (30-nov-2026): la Frambuesa de su perfil (migración
+// 20270117110000), la misma paleta que el salón de uñas. Respaldo, igual.
+TEMAS.PASTELERIA = TEMAS.UNAS;
+
 /** Los doce tonos sueltos de un tema; `marca` va aparte porque es un par. */
 const CLAVES_TONO = [
   'primary',

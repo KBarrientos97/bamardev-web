@@ -22,6 +22,7 @@ import { useRotuloSucursal } from "../../lib/useHayVariasSucursales";
 import { useLocalEnElRecibo } from "../../lib/menuDigital/localEnElRecibo";
 import { abrirWhatsapp } from "../../lib/academia/vista";
 import { recordatorioDeLaPlata, type PlataDelCambio } from "./cambioDeVenta";
+import { conTamano, juntarPorForma } from "../../lib/pasteleria/linea";
 
 /**
  * Comprobante de la venta recién cobrada.
@@ -163,7 +164,9 @@ export default function PantallaRecibo({
   // papel las dibuja debajo, y todo lo que decide por línea (mesa o llevar, el
   // número grande) mira sólo los vasos.
   const vasos = agruparHijas(detalles);
-  const pagos = venta.pagos ?? [];
+  // Pastelería: la venta que entregó un pedido trae un pago por cada anticipo
+  // más el saldo; en el papel van juntos por forma. Las demás, tal cual.
+  const pagos = venta.pedidoEncargo ? juntarPorForma(venta.pagos ?? []) : (venta.pagos ?? []);
 
   // El badge M/LL sólo aplica a ventas de local: en delivery/recoger todo va
   // para llevar y ensuciaría el ticket (misma regla que TicketItems.kt). En una
@@ -217,7 +220,7 @@ export default function PantallaRecibo({
       ? venta.cambio
       : Math.round(pagos.reduce((s, p) => s + (p.entregado ?? 0), 0) * 100) / 100;
   const metodo =
-    venta.formasPago?.join(" + ") ||
+    (venta.pedidoEncargo ? "" : venta.formasPago?.join(" + ")) ||
     pagos
       // Con qué PAGÓ: un pago en negativo es plata devuelta por ese medio (un
       // cambio de productos en una venta cobrada por QR), no un medio de pago.
@@ -453,6 +456,13 @@ export default function PantallaRecibo({
         {venta.mesero && <FilaDato etiqueta="Atendió:" valor={venta.mesero} />}
         {venta.cajero && (!r || r.cajero) && <FilaDato etiqueta="Cajero:" valor={venta.cajero} />}
         <FilaDato etiqueta="Pago:" valor={metodo} />
+        {/* Pastelería: a quién se le entregó el pedido. */}
+        {venta.pedidoEncargo && (
+          <>
+            <FilaDato etiqueta="Pedido:" valor={venta.pedidoEncargo.codigo} />
+            {venta.clienteNombre && <FilaDato etiqueta="Cliente:" valor={venta.clienteNombre} />}
+          </>
+        )}
         {/* El papel que sale con el pedido identifica la entrega, como el de
             Android (ReciboVentaDialog): traía sólo productos y totales, sin
             a quién ni a dónde iba (QA 29-oct). */}
@@ -506,6 +516,12 @@ export default function PantallaRecibo({
       {esPositivo(envio) && (
         <p className="mt-1 text-right text-xs text-texto-3">
           {!venta.repartidor && venta.entregaExterna ? "El envío va aparte." : "El envío lo cobra el repartidor."}
+        </p>
+      )}
+
+      {venta.pedidoEncargo && (
+        <p className="mt-1 text-right text-xs text-texto-3">
+          Incluye el anticipo de {fmtMoney(venta.pedidoEncargo.anticipado)} ya cobrado.
         </p>
       )}
 
@@ -919,7 +935,7 @@ function LineaTicket({
   return (
     <div className="py-1 text-[13px]">
       <div className="flex items-start gap-2">
-        <p className="min-w-0 flex-1 font-semibold text-texto">{cuota ? (cuota.modulos ? `${linea.producto} · ${cuota.modulos}` : `${cuota.concepto} · ${linea.producto}`) : linea.producto}</p>
+        <p className="min-w-0 flex-1 font-semibold text-texto">{cuota ? (cuota.modulos ? `${linea.producto} · ${cuota.modulos}` : `${cuota.concepto} · ${linea.producto}`) : conTamano(linea)}</p>
         {mostrarConsumo && (
           <span
             className={`shrink-0 font-bold ${enMesa ? "text-primary-700" : "text-texto-3"}`}

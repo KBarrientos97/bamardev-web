@@ -260,6 +260,7 @@ const TIPO_SCHEMA: Record<string, string> = {
   ACADEMIA: "EducationalOrganization",
   LICORERIA: "LiquorStore",
   NUTRICION: "MedicalBusiness",
+  PASTELERIA: "Bakery",
 };
 
 export function tipoSchema(rubroClave: string): string {

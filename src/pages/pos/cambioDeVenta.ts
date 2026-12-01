@@ -3,6 +3,7 @@ import { fmtMoney } from "../../lib/format";
 import { esBelleza, esBillar, esFarmacia } from "../../lib/rubro";
 import type { DetalleVentaInput, FormaPago, Producto, Venta } from "../../types";
 import { tieneHijas } from "../../lib/agregados/hijas";
+import { tienePreciosPropios } from "../../lib/pasteleria/linea";
 import type { LineaCarrito } from "./useCarrito";
 
 /**
@@ -53,6 +54,13 @@ export function motivoNoModificable(venta: Venta, cajaAbiertaId: number | null |
   // Con toppings el backend responde 400 (PLAN-AGREGADOS §7.3): modificarla es
   // una fase posterior. Mismo mensaje que el servidor, para que se lea igual.
   if (tieneHijas(venta.detalles)) return "Esta venta tiene toppings: anulala y cargala de nuevo.";
+  // Pastelería (PASTELERIA-CONTRATO §4 y §11): los dos los rechaza el servidor.
+  if (venta.pedidoEncargo || venta.pedidoEncargoId != null) {
+    return "Esta venta entregó un pedido: anulala y entregalo de nuevo.";
+  }
+  if (tienePreciosPropios(venta)) {
+    return "Esta venta tiene productos con tamaño o precio libre: anulala y cargala de nuevo.";
+  }
   return null;
 }
 

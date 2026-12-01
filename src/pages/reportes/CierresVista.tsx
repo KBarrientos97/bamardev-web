@@ -4,6 +4,8 @@ import { Boton, Modal, Vacio } from "../../components/ui";
 import { aCentavos, esCero } from "../../lib/dinero";
 import { fmtFechaHora, fmtMoney } from "../../lib/format";
 import { useAuth } from "../../store/AuthContext";
+import { esPasteleria } from "../../lib/rubro";
+import ArqueoPedidos from "../pasteleria/ArqueoPedidos";
 import { ProductosDelArqueo } from "./ProductosDelArqueo";
 import { cruzaMedianoche } from "./vistas/Cierres.datos";
 
@@ -115,6 +117,19 @@ export function ArqueoDetalle({ cierre: c, sede, onCerrar }: { cierre: CierreFil
   // Lo cobrado en efectivo y lo devuelto por ventas modificadas, como en el
   // cierre de la caja; sin el dato, el número de siempre.
   const devuelto = Math.max(0, aCentavos(c.devueltoEfectivo ?? 0));
+  // Las filas de siempre del cajón: ventas en efectivo, lo devuelto y el QR.
+  const filasDeVentas = (
+    <>
+      <Fila etiqueta="Ventas en efectivo" valor={devuelto > 0 ? aCentavos(c.efectivo + devuelto) : c.efectivo} />
+      {devuelto > 0 && (
+        <div>
+          <Fila etiqueta="Devuelto en efectivo" valor={-devuelto} />
+          <p className="pl-3 text-[12px] text-texto-4">Por ventas modificadas</p>
+        </div>
+      )}
+      <Fila etiqueta="Ventas por QR y otros (no van al cajón)" valor={c.qr} apagado />
+    </>
+  );
   return (
     <Modal
       abierto
@@ -152,14 +167,13 @@ export function ArqueoDetalle({ cierre: c, sede, onCerrar }: { cierre: CierreFil
         <dl className="space-y-1.5 text-sm">
           <Fila etiqueta="Total vendido" valor={c.totalDia} />
           <Fila etiqueta="Fondo de apertura" valor={c.apertura} />
-          <Fila etiqueta="Ventas en efectivo" valor={devuelto > 0 ? aCentavos(c.efectivo + devuelto) : c.efectivo} />
-          {devuelto > 0 && (
-            <div>
-              <Fila etiqueta="Devuelto en efectivo" valor={-devuelto} />
-              <p className="pl-3 text-[12px] text-texto-4">Por ventas modificadas</p>
-            </div>
+          {/* Pastelería: las ventas en efectivo incluyen anticipos cobrados otro
+              día y las filas no daban el esperado: salen las del arqueo. */}
+          {esPasteleria(rubro) ? (
+            <ArqueoPedidos cajaId={c.id} esperado={c.esperado} siNoSePuede={filasDeVentas} />
+          ) : (
+            filasDeVentas
           )}
-          <Fila etiqueta="Ventas por QR y otros (no van al cajón)" valor={c.qr} apagado />
           <div className="border-t border-borde pt-1.5">
             <Fila etiqueta="Efectivo esperado" valor={c.esperado} fuerte />
           </div>

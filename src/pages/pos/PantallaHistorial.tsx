@@ -28,6 +28,7 @@ import { Telefono } from "../../lib/telefono";
 import { tienePermiso, tieneFeature } from "../../lib/permisos";
 import { marcaConsumo } from "../../lib/rubro";
 import { modulosDeCuotaVenta, nombreDeLinea } from "../../lib/academia/cobroCuotas";
+import { juntarPorForma } from "../../lib/pasteleria/linea";
 import { useApi } from "../../lib/useApi";
 import { enlaceWhatsApp, mensajePedido, pedidoDeVenta } from "../../lib/mensajePedido";
 import { useHayVariasSucursales, useRotuloSucursal } from "../../lib/useHayVariasSucursales";
@@ -403,6 +404,8 @@ export default function PantallaHistorial({
                           </Badge>
                         )}
                         {requiereRevision(v) && <Badge tono="amarillo">A revisar</Badge>}
+                        {/* Pastelería: la venta que entregó un pedido por encargo. */}
+                        {v.pedidoEncargoId != null && <Badge tono="marca">Pedido</Badge>}
                         {/* Se le cambiaron productos después de cobrada (con
                             PIN): que se vea en la lista, sin abrir cada una. */}
                         {v.estado === "APROBADO" && (v.vecesModificada ?? 0) > 0 && (
@@ -763,6 +766,18 @@ function DetalleVenta({
               />
             )}
 
+            {/* Pastelería: de qué pedido es y cuánto ya estaba cobrado. */}
+            {v.pedidoEncargo && (
+              <div className="rounded-xl bg-primary-50 px-3.5 py-2.5 text-[13px] text-primary-700">
+                <p className="font-bold">Entrega del pedido {v.pedidoEncargo.codigo}</p>
+                <p className="mt-0.5">
+                  {v.clienteNombre ? `${v.clienteNombre} · ` : ""}el anticipo de{" "}
+                  {fmtMoney(v.pedidoEncargo.anticipado)} ya estaba cobrado; al entregar entraron{" "}
+                  {fmtMoney(aCentavos(v.total - v.pedidoEncargo.anticipado))}.
+                </p>
+              </div>
+            )}
+
             {requiereRevision(v) && (
               <div className="rounded-xl bg-warning-bg px-3.5 py-2.5 text-[13px] text-warning-text">
                 <p className="font-bold">A revisar</p>
@@ -924,7 +939,7 @@ function DetalleVenta({
                   <dd>{fmtMoney(v.totalACobrar ?? v.total + v.tarifaEnvio)}</dd>
                 </div>
               )}
-              {(v.pagos ?? []).map((p, i) =>
+              {(v.pedidoEncargo ? juntarPorForma(v.pagos ?? []) : (v.pagos ?? [])).map((p, i) =>
                 // Un pago en negativo es plata que SALIÓ por ese medio: la
                 // diferencia de un cambio devuelta en efectivo en una venta
                 // que se había cobrado por QR. Se dice con palabras.
@@ -1319,8 +1334,10 @@ function textoEntregarEnCaja(v: Pick<Venta, "tipoPedido" | "prepagado">): string
  * adelanto), igual que una venta pagada (QA DIA-15): ahora dice que es fiado
  * y, si dejó algo, cuánto de cada cosa.
  */
-function comoSePago(v: Pick<Venta, "formasPago" | "credito">): string {
-  const formas = v.formasPago?.join(" + ") ?? "";
+function comoSePago(v: Pick<Venta, "formasPago" | "credito" | "pedidoEncargoId">): string {
+  // La entrega de un pedido trae un pago por anticipo más el saldo: cada medio, una vez.
+  const lista = v.pedidoEncargoId != null ? [...new Set(v.formasPago ?? [])] : v.formasPago;
+  const formas = lista?.join(" + ") ?? "";
   const c = v.credito;
   if (!c) return formas;
   const fiado = Math.round((c.montoTotal - c.adelanto) * 100) / 100;

@@ -1,3 +1,4 @@
+import { conTamano } from "../pasteleria/linea";
 import type { DetalleVentaInput, Venta } from "../../types";
 import { textoModulos, textoModulosDeCuota } from "./formato";
 import type { CarritoInscripcion, Ref } from "./tipos";
@@ -206,7 +207,8 @@ export function textoAnularCuotas(
  */
 export function nombreDeLinea(d: NonNullable<Venta["detalles"]>[number], venta: Pick<Venta, "cuotas">): string {
   const cuota = d.cuotaId != null ? venta.cuotas?.find((q) => q.cuotaId === d.cuotaId) : undefined;
-  return cuota?.concepto ? `${cuota.concepto} · ${cuota.carrera ?? d.producto}` : d.producto;
+  // Fuera de una cuota, el producto; en la pastelería, con su tamaño.
+  return cuota?.concepto ? `${cuota.concepto} · ${cuota.carrera ?? d.producto}` : conTamano(d);
 }
 
 // ── "Cobrar a estudiante" (A1, 22-oct) ─────────────────────────────────────

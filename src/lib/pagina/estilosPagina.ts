@@ -328,6 +328,8 @@ export const ESTILO_POR_RUBRO: Record<string, ClaveEstilo> = {
   BILLAR: "NOCHE",
   // Botellas sobre fondo oscuro: la vidriera de una licorería de noche.
   LICORERIA: "NOCHE",
+  // Tortas: la tarjeta blanca y redonda sobre su color.
+  PASTELERIA: "DULCE",
 };
 
 /**
