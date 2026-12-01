@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Producto, RecetaPlatoPos } from "../../types";
 import {
+  admitePresa,
   alternarGuarnicion,
   armadoDeMarcas,
   disponiblesDelPlato,
@@ -11,7 +12,9 @@ import {
   normalizarArmado,
   opcionesDePresa,
   pideLaPresa,
+  quedanPocosPlatos,
   recetaDelPlato,
+  rotuloDeArmar,
   textoDeGuarnicion,
   textoDelArmado,
   textoDePiezas,
@@ -188,20 +191,51 @@ describe("recetaDelPlato, la presa y «N disp.»", () => {
     expect(pideLaPresa(null, si)).toBe(false);
   });
 
-  it("hay algo para cambiar con guarnición, o con la presa para elegir", () => {
-    expect(tieneQueElegir(medio, { elegirPresa: false })).toBe(true);
-    expect(tieneQueElegir({ ...cuarto, guarnicion: [] }, { elegirPresa: true })).toBe(true);
-    expect(tieneQueElegir({ ...cuarto, guarnicion: [] }, { elegirPresa: false })).toBe(false);
-    expect(tieneQueElegir(null, { elegirPresa: true })).toBe(false);
+  it("la presa se puede marcar en el pollo en 8 de 1 o 2 presas, esté como esté el ajuste", () => {
+    expect(admitePresa(cuarto)).toBe(true);
+    expect(admitePresa(economico)).toBe(true);
+    expect(admitePresa(medio)).toBe(false);
+    expect(admitePresa(entero)).toBe(false);
+    expect(admitePresa({ ...cuarto, partes: null })).toBe(false);
+    expect(admitePresa({ ...cuarto, presas: 0, partes: null })).toBe(false);
+    expect(admitePresa(null)).toBe(false);
   });
 
-  it("«N disp.» sólo con 20 o menos, y nunca por debajo de 0", () => {
-    expect(disponiblesDelPlato(cuarto)).toBeNull();
-    expect(disponiblesDelPlato({ ...cuarto, alcanza: 21 })).toBeNull();
+  it("hay algo para marcar con guarnición o con presa; el ajuste ya no cuenta (1-dic)", () => {
+    expect(tieneQueElegir(medio)).toBe(true);
+    // El cuarto sin guarnición: la presa, aunque el local no la pregunte al tocar el plato.
+    expect(tieneQueElegir({ ...cuarto, guarnicion: [] })).toBe(true);
+    expect(tieneQueElegir({ ...medio, guarnicion: [] })).toBe(false);
+    expect(tieneQueElegir({ ...cuarto, partes: null, guarnicion: [] })).toBe(false);
+    expect(tieneQueElegir(null)).toBe(false);
+  });
+
+  it("el botón de la línea dice lo que abre: «Presa y guarnición», «Presa», «Guarnición» o nada", () => {
+    expect(rotuloDeArmar(cuarto)).toBe("Presa y guarnición");
+    expect(rotuloDeArmar(economico)).toBe("Presa y guarnición");
+    expect(rotuloDeArmar({ ...cuarto, guarnicion: [] })).toBe("Presa");
+    expect(rotuloDeArmar(medio)).toBe("Guarnición");
+    expect(rotuloDeArmar({ ...medio, guarnicion: [] })).toBeNull();
+    expect(rotuloDeArmar(null)).toBeNull();
+  });
+
+  it("«N disp.» siempre que algo se cuente (1-dic), y nunca por debajo de 0", () => {
+    expect(disponiblesDelPlato({ ...cuarto, alcanza: 157 })).toBe(157);
+    expect(disponiblesDelPlato(cuarto)).toBe(120);
+    expect(disponiblesDelPlato({ ...cuarto, alcanza: 21 })).toBe(21);
     expect(disponiblesDelPlato({ ...cuarto, alcanza: 20 })).toBe(20);
+    expect(disponiblesDelPlato({ ...cuarto, alcanza: 12.9 })).toBe(12);
     expect(disponiblesDelPlato({ ...cuarto, alcanza: 0 })).toBe(0);
     expect(disponiblesDelPlato({ ...cuarto, alcanza: -3 })).toBe(0);
     expect(disponiblesDelPlato({ ...cuarto, alcanza: null })).toBeNull();
+    expect(disponiblesDelPlato(null)).toBeNull();
+  });
+
+  it("son pocos con 20 o menos: ahí va en ámbar", () => {
+    expect(quedanPocosPlatos(0)).toBe(true);
+    expect(quedanPocosPlatos(20)).toBe(true);
+    expect(quedanPocosPlatos(21)).toBe(false);
+    expect(quedanPocosPlatos(157)).toBe(false);
   });
 
   it("las presas de la hoja: cuatro con una, «Ala» y «Pierna» con dos, ninguna con más", () => {

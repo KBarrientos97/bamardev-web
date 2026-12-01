@@ -4,6 +4,7 @@ import IconoProducto from "../../components/IconoProducto";
 import { QUEDA_POCO, type ConteoDeCategoria } from "../../lib/conteo";
 import { fmtCantidad, fmtMoney, fmtNum } from "../../lib/format";
 import { useAncho } from "../../lib/agenda/useEsCelular";
+import { quedanPocosPlatos } from "../../lib/recetas/armado";
 import type { Categoria, Producto } from "../../types";
 import { agruparPorCategoria, columnasQueEntran, repartirEnColumnas, type BloqueCategoria } from "./columnasPos";
 import RotuloConteo from "./RotuloConteo";
@@ -22,7 +23,8 @@ import type { Arrastre } from "./useArrastreGrilla";
  * Cada fila hace lo mismo que la tarjeta: tocarla agrega (con la pregunta del
  * pausado y la hoja de toppings, que decide quien la usa), en el carrito se
  * resalta y muestra la cantidad con su «−» (sin cambiar de alto), y dice
- * «Agotado», «Pausado» o cuánto queda cuando queda poco o ya no suma.
+ * «Agotado», «Pausado» o cuánto queda cuando queda poco o ya no suma. Un plato
+ * con receta dice siempre cuántos salen (1-dic).
  *
  * Con el conteo por categoría (vasos por tamaño, 18-nov), la cabecera de cada
  * tamaño contado dice cuántos vasos se pueden cargar todavía: una vez por
@@ -128,8 +130,9 @@ export default function VistaColumnas({
   incluyeDe: (productoId: number) => string | undefined;
   /**
    * Plato con receta (CONTRATO-recetas-plato §4.2): cuántos platos salen con
-   * lo que se cuenta, sólo cuando son pocos; null = nada que decir. Es un
-   * aviso, no frena. Sin esto —las recetas apagadas— la lista es la de siempre.
+   * lo que se cuenta, siempre que algo se cuente (CONTRATO-pos-rapido §5.6);
+   * null = nada que decir. Es un aviso, no frena. Sin esto —las recetas
+   * apagadas— la lista es la de siempre.
    */
   disponiblesDe?: (p: Producto) => number | null;
   /**
@@ -271,7 +274,7 @@ function FilaProducto({
   cantidad: number;
   conIcono: boolean;
   incluye?: string;
-  /** Plato con receta: cuántos salen, sólo cuando son pocos (ver `disponiblesDe`). */
+  /** Plato con receta: cuántos salen (ver `disponiblesDe`). */
   disponibles?: number | null;
   agotadoHoy: boolean;
   pausado: boolean;
@@ -312,9 +315,13 @@ function FilaProducto({
    */
   const avisoConteo = !agotado && conteo && (conteo.lleno || conteo.quedan <= QUEDA_POCO) ? conteo : null;
   /**
-   * Los platos que salen (plato con receta): como «3 disp.» de un producto,
-   * sólo cuando son pocos. Viene del catálogo, no del carrito: tocar la fila no
-   * le suma ni le saca el renglón.
+   * Los platos que salen (plato con receta), siempre que algo se cuente: a
+   * diferencia del stock de un producto, acá no es ruido sino lo que el dueño
+   * pidió ver (1-dic: el entero decía «19 disp.» y el cuarto del mismo pollo,
+   * nada). En ámbar si son pocos, en un verde calmo si no. Viene del catálogo,
+   * no del carrito: tocar la fila no le suma ni le saca el renglón. Y como sale
+   * siempre, la fila tampoco crece cuando una venta la deja en 20 o menos
+   * (antes el renglón aparecía recién ahí).
    */
   const platosQueSalen = !agotado && !controla ? disponibles : null;
   // El nombre entero para el mouse, o por qué ya no suma.
@@ -395,7 +402,9 @@ function FilaProducto({
                 <EstadoFila tono="gris">Pausado</EstadoFila>
               ) : null}
               {quedaPoco && <EstadoFila tono="aviso">{fmtCantidad(p.stockTotal)} disp.</EstadoFila>}
-              {platosQueSalen != null && <EstadoFila tono="aviso">{fmtCantidad(platosQueSalen)} disp.</EstadoFila>}
+              {platosQueSalen != null && (
+                <EstadoFila tono={quedanPocosPlatos(platosQueSalen) ? "aviso" : "calmo"}>{fmtCantidad(platosQueSalen)} disp.</EstadoFila>
+              )}
               {avisoConteo && (
                 <EstadoFila tono="aviso" etiqueta={avisoConteo.etiqueta}>
                   {fmtCantidad(avisoConteo.libre)} u.
@@ -453,19 +462,26 @@ function FilaProducto({
   );
 }
 
+/** Los colores de cada tono: el calmo es el verde suave del stock que sobra en la tarjeta. */
+const TONOS_FILA = {
+  rojo: "bg-danger-bg text-danger-text",
+  gris: "bg-slate-200 text-texto-3",
+  aviso: "bg-warning-bg text-warning-text",
+  calmo: "bg-primary-50 text-primary-700",
+} as const;
+
 /** «Agotado», «Pausado», «3 disp.»: el mismo tamaño que el de la tarjeta, sin mayúsculas forzadas. */
 function EstadoFila({
   tono,
   etiqueta,
   children,
 }: {
-  tono: "rojo" | "gris" | "aviso";
+  tono: keyof typeof TONOS_FILA;
   /** Lo que dice entero, para el mouse y el lector de pantalla («Vasos L: quedan 4»). */
   etiqueta?: string;
   children: ReactNode;
 }) {
-  const colores =
-    tono === "rojo" ? "bg-danger-bg text-danger-text" : tono === "aviso" ? "bg-warning-bg text-warning-text" : "bg-slate-200 text-texto-3";
+  const colores = TONOS_FILA[tono];
   return (
     <span
       title={etiqueta}

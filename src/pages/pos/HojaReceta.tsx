@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Icon } from "../../components/Icon";
-import { Boton, Modal } from "../../components/ui";
+import { Boton, Input, Modal } from "../../components/ui";
 import {
+  admitePresa,
   alternarGuarnicion,
   armadoDeMarcas,
   elegirPuro,
@@ -18,7 +19,9 @@ import {
   type MarcasHoja,
 } from "../../lib/recetas/armado";
 import { fmtMoney } from "../../lib/format";
+import { MAX_NOTA_LINEA } from "../../lib/notasRapidas";
 import type { Armado, PiezaPollo, Producto, RecetaPlatoPos } from "../../types";
+import NotasRapidas from "./NotasRapidas";
 
 /** El espacio que no se parte: «Bs 28,00» queda en un renglón. */
 const ESPACIO_DURO = String.fromCharCode(0xa0);
@@ -30,8 +33,15 @@ const ESPACIO_DURO = String.fromCharCode(0xa0);
  *
  * Pensada para marcar rápido: en un alta con presa, tocar la presa agrega el
  * plato y cierra la hoja (dos toques por venta: el plato y la presa). La
- * guarnición sale completa y sólo se marca lo que cambió. Al editar una línea
- * del carrito, tocar la presa sólo la marca y se guarda con «Guardar cambios».
+ * guarnición sale completa y sólo se marca lo que cambió.
+ *
+ * Al editar una línea del carrito (CONTRATO-pos-rapido §5.4) se hace todo ahí:
+ * la presa, la guarnición y la nota para la cocina con sus atajos. La presa se
+ * ofrece siempre que el plato la tenga, también con el ajuste de preguntarla
+ * apagado, y es opcional: el local que no la pregunta al vender la marca sólo
+ * cuando el cliente pide una, y sin marcar el plato sale «de la que haya»,
+ * como cuando entra directo. Tocar una presa sólo la marca (la marcada otra
+ * vez la quita) y todo se guarda con «Guardar cambios».
  *
  * Nunca frena una venta: no dice «Agotado» ni apaga nada por el stock de un
  * insumo (puede quedar en negativo).
@@ -42,28 +52,41 @@ export default function HojaReceta({
   elegirPresa,
   puroDoble,
   inicial,
+  notasRapidas = [],
+  notaInicial = "",
   onConfirmar,
   onClose,
 }: {
   producto: Producto;
   receta: RecetaPlatoPos;
-  /** El local pidió que el punto de venta pregunte la presa (Configuración). */
+  /**
+   * El local pidió que el punto de venta pregunte la presa (Configuración). Sólo
+   * pesa en el alta: al editar, la presa se ofrece igual si el plato la tiene.
+   */
   elegirPresa: boolean;
   /** «Pura papa» descuenta doble porción: el botón lo dice («Papa × 2»). */
   puroDoble: boolean;
   /** El armado de la línea que se edita (vacío si no tenía); sin esto, un alta. */
   inicial?: Armado;
-  /** Lo marcado; `undefined` = el plato de siempre. */
-  onConfirmar: (armado: Armado | undefined) => void;
+  /** Al editar: los atajos del negocio para la nota (Configuración › Punto de venta). */
+  notasRapidas?: readonly string[];
+  /** Al editar: la nota que ya tenía la línea, o lo que el cajero estaba escribiendo en ella. */
+  notaInicial?: string;
+  /**
+   * Lo marcado; `undefined` = el plato de siempre. Al editar, también la nota
+   * (recortada; vacía = sin nota). En un alta no hay nota: no llega.
+   */
+  onConfirmar: (armado: Armado | undefined, nota?: string) => void;
   onClose: () => void;
 }) {
   const editando = inicial !== undefined;
-  const conPresa = pideLaPresa(receta, { elegirPresa });
+  const conPresa = editando ? admitePresa(receta) : pideLaPresa(receta, { elegirPresa });
   const opciones = conPresa ? opcionesDePresa(receta.presas) : [];
   const [marcas, setMarcas] = useState<MarcasHoja>(() => {
     const m = marcasDelArmado(inicial, receta);
-    // Con la presa a la vista, sólo una que calce con el plato. Sin ella (el
-    // local dejó de preguntarla), la de la línea se conserva tal cual.
+    // Con la presa a la vista, sólo una que calce con el plato. Sin ella (un
+    // plato que no es el pollo en 8 de 1 o 2 presas, o cuya receta cambió), la
+    // de la línea se conserva tal cual.
     return conPresa && m.piezas && totalDePiezas(m.piezas) !== receta.presas ? { ...m, piezas: null } : m;
   });
   // «Otra combinación» abierta de entrada al editar una que no es ninguna de
@@ -71,22 +94,33 @@ export default function HojaReceta({
   const [otra, setOtra] = useState(
     () => conPresa && receta.presas === 2 && !!marcas.piezas && !opciones.some((o) => mismasPiezas(o.piezas, marcas.piezas)),
   );
+  const [nota, setNota] = useState(notaInicial);
 
   const armado = armadoDeMarcas(marcas, receta);
   const cambioGuarnicion = textoDeGuarnicion(armado, receta);
   const fuera = new Set(marcas.fuera);
   const puros = receta.guarnicion.filter((g) => g.puro);
   const armadas = otra ? totalDePiezas(marcas.piezas) : 0;
-  const listo = !conPresa || (otra ? armadas === receta.presas : !!marcas.piezas);
+  /** Una de las presas de la hoja está marcada (en «Otra combinación» no hay ninguna «misma» que tocar). */
+  const presaMarcada = !otra && !!marcas.piezas;
+  // En el alta la presa es lo que agrega el plato. Al editar es opcional, pero
+  // «Otra combinación» a medias («1 de 2») no se guarda: o ninguna, o todas.
+  const listo = !conPresa || (otra ? armadas === receta.presas || (editando && armadas === 0) : editando || !!marcas.piezas);
   // En un alta con presa no hay botón: tocar la presa ya agrega. Al editar, con
   // otra combinación o sin presa que elegir, sí.
   const conBoton = editando || !conPresa || otra;
   // El monto nunca se parte en dos renglones («Bs» arriba y «28,00» abajo).
   const precio = fmtMoney(producto.precio).replace(" ", ESPACIO_DURO);
 
+  const confirmar = () => {
+    if (!listo) return;
+    if (editando) onConfirmar(armado, nota.trim());
+    else onConfirmar(armado);
+  };
   const tocarPresa = (piezas: Partial<Record<PiezaPollo, number>>) => {
     if (editando) {
-      setMarcas((m) => ({ ...m, piezas }));
+      // La marcada otra vez se quita: la presa va sólo si el cliente pidió una.
+      setMarcas((m) => ({ ...m, piezas: presaMarcada && mismasPiezas(m.piezas, piezas) ? null : piezas }));
       setOtra(false);
     } else {
       onConfirmar(armadoDeMarcas({ ...marcas, piezas }, receta));
@@ -130,9 +164,7 @@ export default function HojaReceta({
             {conBoton && (
               <Boton
                 icono="check"
-                onClick={() => {
-                  if (listo) onConfirmar(armado);
-                }}
+                onClick={confirmar}
                 disabled={!listo}
                 className="min-h-12"
               >
@@ -207,7 +239,11 @@ export default function HojaReceta({
             <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
               <h3 className="text-[13px] font-bold text-texto">Presa</h3>
               <p className="text-[12px] text-texto-3">
-                {editando ? "Tocá otra para cambiarla" : "Tocá una y se agrega al pedido"}
+                {!editando
+                  ? "Tocá una y se agrega al pedido"
+                  : presaMarcada
+                    ? "Tocá otra para cambiarla, o la misma para quitarla"
+                    : "Sólo si el cliente pidió una"}
               </p>
             </div>
             <div className="grid grid-cols-2 gap-2">
@@ -290,6 +326,31 @@ export default function HojaReceta({
                   Otra combinación (ej. contra y ala)
                 </button>
               ))}
+          </section>
+        )}
+
+        {/* La nota de la línea, acá también (CONTRATO-pos-rapido §5.4): quien
+            abrió la hoja para la presa o la guarnición termina el pedido de
+            una vez («pierna, extra ají»). Es la MISMA nota de la línea. Sin
+            foco solo: con el dedo, el teclado taparía la hoja. En un alta no
+            va: la hoja tiene que seguir siendo dos toques. */}
+        {editando && (
+          <section aria-label="Nota para la cocina">
+            <h3 className="mb-2 text-[13px] font-bold text-texto">Nota para la cocina</h3>
+            <div className="space-y-2">
+              <NotasRapidas notas={notasRapidas} nota={nota} onCambiar={setNota} tamano="hoja" />
+              <Input
+                value={nota}
+                onChange={(e) => setNota(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") confirmar();
+                }}
+                placeholder="Ej. sin cebolla"
+                aria-label="Nota para la cocina"
+                maxLength={MAX_NOTA_LINEA}
+                className="min-h-12 text-[13px]"
+              />
+            </div>
           </section>
         )}
       </div>
