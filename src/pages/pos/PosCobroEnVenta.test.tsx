@@ -588,6 +588,45 @@ describe("menos de 1024 px: el cobro, adentro de la hoja del carrito", () => {
     expect(venta().pagos).toEqual([{ formaPagoId: 11, monto: 47 }]);
   });
 
+  /** «Vaciar la venta» desde la hoja, con su confirmación. */
+  function vaciarDesde(hoja: HTMLElement) {
+    fireEvent.click(within(hoja).getByRole("button", { name: "Vaciar la venta" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "¿Vaciar la venta?" })).getByRole("button", { name: "Vaciar" }));
+  }
+
+  it("«Vaciar la venta» cierra la hoja: no queda «Carrito vacío» con el fondo oscuro tapando los productos (2-dic)", async () => {
+    await montar();
+    tocar("Pollo entero");
+    const hoja = abrirHoja();
+    vaciarDesde(hoja);
+    // Con el cobro adentro la hoja queda montada, escondida; sin nada cargado no hay píldora.
+    expect(hoja.parentElement).toHaveAttribute("hidden");
+    expect(pildora()).toBeNull();
+    expect(screen.getByRole("heading", { name: "Pollo entero" })).toBeVisible();
+  });
+
+  it("y también al quitar la última línea", async () => {
+    await montar();
+    tocar("Pollo entero");
+    const hoja = abrirHoja();
+    fireEvent.click(within(hoja).getByRole("button", { name: "Quitar una unidad" }));
+    expect(hoja.parentElement).toHaveAttribute("hidden");
+    expect(pildora()).toBeNull();
+  });
+
+  it("con «En pantalla aparte», vaciar también cierra la hoja (se desmonta, como siempre)", async () => {
+    sesion.pos = { cobro: "APARTE" };
+    await montar();
+    tocar("Pollo entero");
+    fireEvent.click(pildora()!);
+    const cruces = () => screen.getAllByRole("button", { name: "Cerrar carrito", hidden: true });
+    expect(cruces()).toHaveLength(2);
+    const hoja = cruces().find((b) => !carrito().contains(b))!.closest(".rounded-t-2xl") as HTMLElement;
+    vaciarDesde(hoja);
+    expect(cruces()).toHaveLength(1);
+    expect(pildora()).toBeNull();
+  });
+
   it("con «En pantalla aparte», la hoja de siempre: «Cobrar» lleva a la pantalla de cobro", async () => {
     sesion.pos = { cobro: "APARTE" };
     await montar();

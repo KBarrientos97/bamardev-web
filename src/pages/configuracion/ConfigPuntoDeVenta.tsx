@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { EncabezadoPagina } from "../../components/filtros";
 import { Icon } from "../../components/Icon";
 import { Boton, Cargando, Confirmar, ErrorMsg, Input, useAviso } from "../../components/ui";
@@ -582,6 +582,7 @@ function EditorNotasRapidas({ notas, onCambiar }: { notas: string[]; onCambiar: 
   // y en la tablet el teclado le taparía media pantalla sin haberlo pedido.
   const [texto, setTexto] = useState("");
   const [repetida, setRepetida] = useState(false);
+  const idLetras = useId();
   const lleno = notas.length >= MAX_NOTAS_RAPIDAS;
   // Una sugerida que ya se cargó (aunque sea con otras mayúsculas o sin tilde) no se vuelve a ofrecer.
   const sugeridas = NOTAS_RAPIDAS_SUGERIDAS.filter((s) => !yaEstaLaNota(notas, s));
@@ -606,9 +607,11 @@ function EditorNotasRapidas({ notas, onCambiar }: { notas: string[]; onCambiar: 
 
   return (
     <>
+      {/* Con comanda, el recibo del cliente no lleva la nota (es a propósito):
+          decía «en la comanda y en el recibo» (2-dic). */}
       <p className="text-[13px] text-texto-2">
-        Atajos para la nota de cada producto: en el punto de venta se tocan en vez de escribir («Extra ají»). Salen en
-        la comanda y en el recibo como cualquier nota.
+        Atajos para la nota de cada producto: en el punto de venta se tocan en vez de escribir («Extra ají»). Salen con
+        la nota del producto: en la comanda de cocina o, si no usás comanda, en el recibo.
       </p>
       {notas.length === 0 ? (
         <p className="mt-3 rounded-xl bg-muted px-3.5 py-3 text-[13px] text-texto-3">Todavía no cargaste ninguna.</p>
@@ -634,10 +637,11 @@ function EditorNotasRapidas({ notas, onCambiar }: { notas: string[]; onCambiar: 
           ))}
         </ul>
       )}
-      <div className="mt-3 flex gap-2">
+      <div className="mt-3 flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <Input
             aria-label="Nota rápida nueva"
+            aria-describedby={idLetras}
             placeholder="Ej. Extra ají"
             maxLength={MAX_LARGO_NOTA_RAPIDA}
             autoComplete="off"
@@ -653,6 +657,16 @@ function EditorNotasRapidas({ notas, onCambiar }: { notas: string[]; onCambiar: 
               agregar(texto);
             }}
           />
+          {/* Cuántas letras lleva (2-dic): el campo corta en 30 y no se notaba;
+              en el tope, el contador en ámbar. */}
+          <p
+            id={idLetras}
+            className={`mt-1 text-right text-xs tabular-nums ${
+              texto.length >= MAX_LARGO_NOTA_RAPIDA ? "font-semibold text-warning-text" : "text-texto-4"
+            }`}
+          >
+            {`${texto.length}/${MAX_LARGO_NOTA_RAPIDA}`}
+          </p>
         </div>
         <Boton variante="soft" icono="plus" disabled={lleno} onClick={() => agregar(texto)} className="shrink-0">
           Agregar

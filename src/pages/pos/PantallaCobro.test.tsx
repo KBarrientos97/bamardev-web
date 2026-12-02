@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * El cobro con lo de la fase 4 de belleza: pagar parte con un vale y anotar
@@ -96,6 +96,35 @@ async function aplicarVale() {
     fireEvent.click(screen.getByText("Aplicar"));
   });
 }
+
+/**
+ * 2-dic: con el dedo (teléfono, tablet) ningún campo toma el foco solo: el
+ * teclado subía al entrar al cobro y tapaba media pantalla. Con mouse, el
+ * efectivo queda listo para teclear, como siempre.
+ */
+describe("el foco en «Efectivo recibido» al entrar", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("con mouse, listo para teclear, como siempre", () => {
+    sesion.features = ["pos", "pago_qr_mixto"];
+    montar();
+    expect(screen.getByLabelText("Efectivo recibido")).toHaveFocus();
+  });
+
+  it("con el dedo, no: el teclado sube recién al tocar el campo", () => {
+    sesion.features = ["pos", "pago_qr_mixto"];
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      matches: q === "(pointer: coarse)",
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    montar();
+    expect(screen.getByLabelText("Efectivo recibido")).not.toHaveFocus();
+    expect(document.activeElement).toBe(document.body);
+  });
+});
 
 describe("cobro con gift card", () => {
   it("el vale cubre una parte y el resto se cobra en efectivo", async () => {

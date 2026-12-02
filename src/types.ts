@@ -1644,6 +1644,8 @@ export interface DetalleVenta {
    * la misma regla (`textoDelArmado`). null o ausente en las demás líneas.
    */
   armadoTexto?: string | null;
+  /** Plato con receta: el armado tal cual, si el servidor lo manda (hoy viaja sólo `armadoTexto`). */
+  armado?: Armado | null;
   /** Pastelería: el tamaño de la línea («30 personas»); sólo en las que lo llevan. */
   tamanoId?: number | null;
   tamanoNombre?: string | null;
@@ -1777,6 +1779,12 @@ export interface Venta {
   pedidoEncargo?: PedidoDelRecibo;
   /** Lo mismo en el listado `GET /ventas`, que no trae el resto. */
   pedidoEncargoId?: number;
+  /**
+   * Lleva platos con receta (`GET /ventas/:id`, 2-dic): no se modifica, se
+   * anula y se carga de nuevo. Un backend anterior no lo manda (ver
+   * `tienePlatosConReceta`).
+   */
+  conRecetas?: boolean;
   /**
    * Sólo en una venta con cupón o promoción: el bruto, el descuento y cada
    * renglón con su nombre. `total` sigue siendo lo que se cobró.

@@ -46,7 +46,7 @@ import AvisoSinSubir from "../../components/offline/AvisoSinSubir";
 import VentasSinSubir from "../../components/offline/VentasSinSubir";
 import { useAuth } from "../../store/AuthContext";
 import type { Caja, ModificacionVenta, Venta } from "../../types";
-import { cambioDeProductos, motivoNoModificable, plataDelCambio, rubroModificaVentas } from "./cambioDeVenta";
+import { cambioDeProductos, motivoNoModificable, plataDelCambio, rubroModificaVentas, tienePlatosConReceta } from "./cambioDeVenta";
 import { direccionParaMostrar } from "../repartidor/direccionEntrega";
 import { enEspera, textoMotivo } from "../../lib/entregaFallida";
 import EnEsperaDeLaCaja from "../reparto/EnEsperaDeLaCaja";
@@ -888,6 +888,9 @@ function DetalleVenta({
                     <p className="text-[13px] text-texto">
                       <span className="font-bold">{fmtNum(d.cantidad)}×</span> {nombreDeLinea(d, v)}
                     </p>
+                    {/* Plato con receta: cómo se armó («Pierna y contra · Sin
+                        fideo»), debajo del nombre como en el comprobante. */}
+                    {d.armadoTexto && <p className="text-xs italic text-texto-3">{d.armadoTexto}</p>}
                     {/* Los toppings (PLAN-AGREGADOS §7.3), debajo de su vaso. */}
                     {hijas.map((h, j) => (
                       <p key={j} className="flex justify-between gap-3 pl-3 text-xs text-texto-3">
@@ -919,6 +922,12 @@ function DetalleVenta({
             {tieneHijas(v.detalles) && v.estado === "APROBADO" && (
               <p className="mb-3 rounded-lg bg-muted px-3 py-2 text-xs text-texto-2">
                 Esta venta tiene toppings: para cambiarla, anulala y cargala de nuevo.
+              </p>
+            )}
+            {/* Lo mismo con platos con receta (2-dic): «Modificar» no se ofrece y se dice por qué. */}
+            {!tieneHijas(v.detalles) && tienePlatosConReceta(v) && v.estado === "APROBADO" && (
+              <p className="mb-3 rounded-lg bg-muted px-3 py-2 text-xs text-texto-2">
+                Esta venta tiene platos con receta: para cambiarla, anulala y cargala de nuevo.
               </p>
             )}
 

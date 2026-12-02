@@ -518,7 +518,11 @@ const TONOS_FILA = {
   calmo: "bg-primary-50 text-primary-700",
 } as const;
 
-/** «Agotado», «Pausado», «3 disp.»: el mismo tamaño que el de la tarjeta, sin mayúsculas forzadas. */
+/**
+ * «Agotado», «Pausado», «3 disp.»: el mismo tamaño que el de la tarjeta, sin
+ * mayúsculas forzadas. Nunca se parte en dos renglones («69» / «disp.»): si no
+ * entra, baja entera al renglón de abajo (la fila de estados se envuelve).
+ */
 function EstadoFila({
   tono,
   etiqueta,
@@ -534,7 +538,7 @@ function EstadoFila({
     <span
       title={etiqueta}
       aria-label={etiqueta}
-      className={`inline-flex items-center rounded-md px-1.5 py-px text-[11px] font-bold ${colores}`}
+      className={`inline-flex items-center whitespace-nowrap rounded-md px-1.5 py-px text-[11px] font-bold ${colores}`}
     >
       {children}
     </span>

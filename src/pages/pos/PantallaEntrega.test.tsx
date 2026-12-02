@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Repartidor } from "../../types";
 import PantallaEntrega, { type DatosEntrega } from "./PantallaEntrega";
 
@@ -40,6 +40,32 @@ function dibujar(props: Partial<Parameters<typeof PantallaEntrega>[0]> = {}) {
   );
   return { onContinuar };
 }
+
+/**
+ * 2-dic: con el dedo (teléfono, tablet) el nombre no toma el foco solo: el
+ * teclado subía al entrar a Delivery o Para recoger. Con mouse, como siempre.
+ */
+describe("el foco en «Nombre del cliente» al entrar", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each([["DELIVERY"], ["RECOGER"]] as const)("%s con mouse: listo para escribir, como siempre", (tipo) => {
+    dibujar({ tipo });
+    expect(screen.getByLabelText("Nombre del cliente")).toHaveFocus();
+  });
+
+  it.each([["DELIVERY"], ["RECOGER"]] as const)("%s con el dedo: no, el teclado sube recién al tocar el campo", (tipo) => {
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      matches: q === "(pointer: coarse)",
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    dibujar({ tipo });
+    expect(screen.getByLabelText("Nombre del cliente")).not.toHaveFocus();
+    expect(document.activeElement).toBe(document.body);
+  });
+});
 
 describe("BUG-pedidos-9: al volver del cobro, el formulario trae lo que ya se cargó", () => {
   it("nombre, dirección, teléfono, repartidor, tarifa y nota vuelven como estaban", () => {

@@ -4,6 +4,7 @@ import InputMonto from "../../components/InputMonto";
 import { Boton, Campo, ErrorMsg, Input, Select } from "../../components/ui";
 import { fmtMoney } from "../../lib/format";
 import { leerMonto, montoParaEditar } from "../../lib/montoTecleado";
+import { useCoincideMedia } from "../../lib/useCoincideMedia";
 import UbicacionDeEntrega from "../../components/UbicacionDeEntrega";
 import type { Ubicacion } from "../../lib/mapa";
 import type { Repartidor, TipoPedido } from "../../types";
@@ -72,6 +73,11 @@ export default function PantallaEntrega({
   onContinuar: (datos: DatosEntrega) => void;
 }) {
   const esDelivery = tipo === "DELIVERY";
+  /**
+   * Con el dedo (teléfono, tablet) el nombre no toma el foco solo: el teclado
+   * tapaba media pantalla al entrar (2-dic). Con mouse, listo para escribir.
+   */
+  const conDedo = useCoincideMedia("(pointer: coarse)");
 
   const [nombre, setNombre] = useState(inicial?.clienteNombre ?? "");
   const [direccion, setDireccion] = useState(inicial?.clienteDireccion ?? "");
@@ -166,7 +172,7 @@ export default function PantallaEntrega({
             value={nombre}
             onChange={(e) => setNombre(e.target.value)}
             placeholder="Ej. Lucía Fernández"
-            autoFocus
+            autoFocus={!conDedo}
           />
         </Campo>
 

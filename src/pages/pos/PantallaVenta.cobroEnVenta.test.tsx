@@ -419,6 +419,14 @@ describe("menos de 1024 px: el cobro adentro de la hoja del carrito", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
+  it("la píldora del carrito queda por encima de la barrita de inicio del iPhone (2-dic)", async () => {
+    celular();
+    await montar();
+    const pildora = document.querySelector<HTMLButtonElement>("button.fixed")!;
+    expect(pildora.className).toContain("bottom-[calc(1rem+env(safe-area-inset-bottom))]");
+    expect(pildora.className.split(" ")).not.toContain("bottom-4");
+  });
+
   it("confirmar manda los pagos al cobro del POS, con la nota escrita y sin guardar guardada antes", async () => {
     celular();
     await montar();
@@ -538,12 +546,16 @@ describe("menos de 1024 px: el cobro adentro de la hoja del carrito", () => {
     expect(marco()).not.toHaveAttribute("style");
     expect(hoja().className).toContain("max-h-[92dvh]");
     expect(hoja().className).toContain("overflow-y-auto");
+    // «Confirmar cobro» por encima de la barrita de inicio del iPhone (2-dic).
+    expect(hoja().className).toContain("pb-[env(safe-area-inset-bottom)]");
 
     // El teclado tapa 350 px y Android corre lo visible 120 px hacia abajo.
     await mover({ height: window.innerHeight - 350, offsetTop: 120 });
     expect(marco().style.top).toBe("120px");
     expect(marco().style.height).toBe(`${window.innerHeight - 350}px`);
     expect(hoja().className).toContain("max-h-full");
+    // Encima del teclado no hace falta el margen de la barrita.
+    expect(hoja().className).not.toContain("safe-area-inset-bottom");
     expect(confirmarEn(hoja())).toBeInTheDocument();
 
     await mover({ height: window.innerHeight, offsetTop: 0 });
@@ -571,7 +583,10 @@ describe("menos de 1024 px: el cobro adentro de la hoja del carrito", () => {
     const cruces = () => screen.getAllByRole("button", { name: "Cerrar carrito", hidden: true });
     expect(cruces()).toHaveLength(1);
     const enLaHoja = abrirHoja();
-    expect(enLaHoja.className).toBe("relative flex max-h-[85dvh] w-full flex-col rounded-t-2xl bg-white shadow-2xl");
+    // La de siempre; sólo suma el margen seguro de abajo (2-dic: la barrita del iPhone; 0 en lo demás).
+    expect(enLaHoja.className).toBe(
+      "relative flex max-h-[85dvh] w-full flex-col rounded-t-2xl bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl",
+    );
     expect(enLaHoja.parentElement).not.toHaveAttribute("style");
     expect(enLaHoja.parentElement).not.toHaveAttribute("hidden");
     expect(enLaHoja.parentElement).not.toHaveAttribute("inert");

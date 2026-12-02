@@ -26,6 +26,7 @@ import type { CatalogoAgregados } from "../../lib/agregados/tipos";
 import HojaAgregados from "./HojaAgregados";
 import HojaReceta from "./HojaReceta";
 import NotasRapidas from "./NotasRapidas";
+import { MAX_NOTA_LINEA } from "../../lib/notasRapidas";
 import { recetasActivas, recetasDe } from "../../lib/recetas/donde";
 import {
   disponiblesDelPlato,
@@ -224,6 +225,17 @@ export default function PantallaVenta({
   const [carritoAbierto, setCarritoAbierto] = useState(
     () => carritoEnHoja && !!cobro?.error && !modificacion && !esFarmacia(rubro) && carrito.lineas.length > 0,
   );
+  /**
+   * Sin nada en el carrito la hoja no tiene qué mostrar (2-dic): tras «Vaciar
+   * la venta», o al quitar la última línea, se cierra sola. Quedaba abierta con
+   * «Carrito vacío» y el fondo oscuro tapando los productos, y la píldora (que
+   * sale sólo con algo cargado) ya no estaba para volver. Modificando una venta
+   * no: ahí el carrito vacío dice qué pasa si se deja así.
+   */
+  const carritoVacio = carrito.lineas.length === 0 && !lineasExtra;
+  useEffect(() => {
+    if (carritoAbierto && carritoVacio && !modificacion) setCarritoAbierto(false);
+  }, [carritoAbierto, carritoVacio, modificacion]);
 
   // Orden en que ESTE cajero acomodó la grilla. Se lee una vez al abrir el POS
   // y se reescribe cada vez que suelta una card (igual que en Android).
@@ -888,11 +900,13 @@ export default function PantallaVenta({
           no con `left-1/2`: así puede crecer hasta la pantalla entera menos los
           márgenes, no hasta media pantalla, que a 390 px partía el monto en
           dos renglones desde Bs 100,00 («Bs» arriba, «100,00» abajo, 18-nov).
-          El monto nunca se parte. */}
+          El monto nunca se parte. En la app instalada del iPhone, por encima de
+          la barrita de inicio (el margen seguro de abajo, 2-dic), como el botón
+          flotante del Layout; en todo lo demás ese margen es 0. */}
       {(carrito.lineas.length > 0 || !!lineasExtra) && (
         <button
           onClick={() => setCarritoAbierto(true)}
-          className="fixed inset-x-4 bottom-4 z-30 mx-auto flex h-14 w-fit items-center gap-3 rounded-full bg-primary px-6 text-white shadow-xl shadow-primary/30 lg:hidden"
+          className="fixed inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-30 mx-auto flex h-14 w-fit items-center gap-3 rounded-full bg-primary px-6 text-white shadow-xl shadow-primary/30 lg:hidden"
         >
           <Icon name="cart" size={22} />
           <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-white/25 px-1.5 text-xs font-bold">
@@ -981,12 +995,16 @@ export default function PantallaVenta({
             // cierra: lo que se está cobrando queda a la vista hasta el recibo.
             onClick={quieto ? undefined : cerrarCarrito}
           />
+          {/* Lo de abajo de la hoja («Confirmar cobro», «Cobrar») queda por
+              encima de la barrita de inicio del iPhone en la app instalada (el
+              margen seguro de abajo, 2-dic; 0 en todo lo demás). Con el teclado
+              abierto no: la hoja ya termina encima del teclado. */}
           <div
             ref={hojaRef}
             className={
               cobroEnLaHoja
-                ? `relative flex ${areaConTeclado ? "max-h-full" : "max-h-[92dvh]"} w-full flex-col overflow-y-auto rounded-t-2xl bg-white shadow-2xl`
-                : "relative flex max-h-[85dvh] w-full flex-col rounded-t-2xl bg-white shadow-2xl"
+                ? `relative flex ${areaConTeclado ? "max-h-full" : "max-h-[92dvh] pb-[env(safe-area-inset-bottom)]"} w-full flex-col overflow-y-auto rounded-t-2xl bg-white shadow-2xl`
+                : "relative flex max-h-[85dvh] w-full flex-col rounded-t-2xl bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl"
             }
           >
             {panelCarrito(carritoEnHoja)}
@@ -1284,7 +1302,12 @@ function TarjetaVenta({
           // Sin ícono, lo del stock queda arriba a la derecha, como con él. Y
           // si no entra (la pastilla de «Agotado» a 1024 con el «⋯»), arranca
           // donde arranca el nombre en vez de salirse por la izquierda (`safe`).
-          <div className={`flex items-start ${conIcono ? "justify-between" : "justify-end-safe"} gap-1.5${onMenu ? " pr-7" : ""}`}>
+          // Si «N disp.» no entra al lado del ícono (la tarjeta angosta de 1024,
+          // 1280 o 1366 con el menú y el carrito, 2-dic), baja entera a su propio
+          // renglón (`flex-wrap`): se partía en «69» / «disp.» y se salía por
+          // debajo del «⋯». Ese renglón ya queda debajo del «⋯» (el ícono mide
+          // 40 y el «⋯», 32). Donde entra, como siempre.
+          <div className={`flex flex-wrap items-start ${conIcono ? "justify-between" : "justify-end-safe"} gap-1.5${onMenu ? " pr-7" : ""}`}>
             {conIcono && (
               <IconoProducto
                 nombre={p.nombre}
@@ -1312,7 +1335,7 @@ function TarjetaVenta({
                 se leía como una sigla. Mismo tamaño y colores que el badge. */}
             {!agotado && controla && (
               <span
-                className={`inline-flex items-center rounded-lg px-2 py-0.5 text-[11px] font-bold ${
+                className={`inline-flex items-center whitespace-nowrap rounded-lg px-2 py-0.5 text-[11px] font-bold ${
                   p.stockTotal <= p.stockMinimo
                     ? "bg-warning-bg text-warning-text"
                     : "bg-primary-50 text-primary-700"
@@ -1327,7 +1350,7 @@ function TarjetaVenta({
                 «19 disp.» y el cuarto del mismo pollo, nada. Nunca «Agotado». */}
             {platosQueSalen != null && (
               <span
-                className={`inline-flex items-center rounded-lg px-2 py-0.5 text-[11px] font-bold ${
+                className={`inline-flex items-center whitespace-nowrap rounded-lg px-2 py-0.5 text-[11px] font-bold ${
                   quedanPocosPlatos(platosQueSalen) ? "bg-warning-bg text-warning-text" : "bg-primary-50 text-primary-700"
                 }`}
               >
@@ -2150,11 +2173,14 @@ function FilaCarrito({
 
         {!editandoNota &&
           (l.nota ? (
+            // Una nota larga va en dos renglones: el ⚠ no se encoge (quedaba de
+            // 8 × 11 en la hoja a 360 px) y va a la altura del primer renglón.
             <button
               onClick={abrirNota}
-              className="flex items-center gap-1 rounded-lg bg-warning-bg px-2 py-1 text-[11px] font-semibold text-warning-text"
+              className="flex items-start gap-1 rounded-lg bg-warning-bg px-2 py-1 text-left text-[11px] font-semibold text-warning-text"
             >
-              <Icon name="alert" size={11} /> {l.nota}
+              <Icon name="alert" size={11} className="mt-[3px] shrink-0" />
+              <span className="min-w-0 break-words">{l.nota}</span>
             </button>
           ) : (
             <button
@@ -2182,6 +2208,10 @@ function FilaCarrito({
             onBlur={guardarNota}
             placeholder="Ej. sin cebolla"
             aria-label={`Nota de ${l.producto.nombre}`}
+            // El tope del servidor (2-dic): sin él el campo aceptaba 208 letras
+            // y recién al cobrar rebotaba sin decir de qué producto. El mismo
+            // de «Nota para la cocina» de la hoja del plato.
+            maxLength={MAX_NOTA_LINEA}
             autoFocus={enfocarNota}
             onKeyDown={(e) => {
               if (e.key === "Enter") confirmarNota();
