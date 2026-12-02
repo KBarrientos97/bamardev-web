@@ -373,6 +373,67 @@ describe("InscribirmePagina: hay que pagar para inscribirse (28-nov)", () => {
     expect(screen.getByRole("button", { name: "Pagar con QR · Bs 1.300" })).toBeTruthy();
   });
 
+  /** Drick, enero de 2027: Mes a mes (3 × 600), Modular (800 + 600, el 3.º gratis) y Todo el curso (1.300). */
+  const conModular = () => ({
+    ...conPago(),
+    materias: ["Modulo 1: Fundamentos", "Modulo 2: Sombreado", "Modulo 3: Perfeccionamiento"],
+    planes: [
+      { id: 1, nombre: "Mes a mes", generado: "MES_A_MES" as const },
+      { id: 2, nombre: "Pago completo", generado: "COMPLETO" as const },
+      { id: 4, nombre: "Modular", generado: null },
+    ],
+    grupos: [
+      {
+        ...conPago().grupos[0],
+        opciones: [
+          { clave: "COMPLETO" as const, titulo: "", detalle: "", monto: 1300, ahorro: 500, planPagoId: 2, plan: { nombre: "Pago completo", pagos: [1300], gratis: 0, total: 1300 } },
+          { clave: "CUOTA" as const, titulo: "", detalle: "", monto: 600, ahorro: null, planPagoId: 1, plan: { nombre: "Mes a mes", pagos: [600, 600, 600], gratis: 0, total: 1800 } },
+          { clave: "PLAN:4" as const, titulo: "Pagar el primer pago de Modular", detalle: "", monto: 800, ahorro: 400, planPagoId: 4, plan: { nombre: "Modular", pagos: [800, 600], gratis: 1, total: 1400 } },
+          { clave: "ADELANTO" as const, titulo: "", detalle: "", monto: 100, montoMaximo: 1800, ahorro: null, planPagoId: 1 },
+        ],
+      },
+    ],
+  });
+
+  it("con varios planes se ven todos, cada uno como en la hoja de precios (3-dic)", async () => {
+    vi.mocked(apiAcademiaPublica.cursos).mockResolvedValue([conModular()]);
+    await hastaElPago();
+    // La lista: el Mes a mes, el Modular y todo el curso, con sus pagos y su total.
+    expect(screen.getByRole("radio", { name: /Primer mes/ }).textContent).toContain("Son 3 pagos de Bs 600, uno por mes");
+    const modular = screen.getByRole("radio", { name: /Primer pago · Modular/ });
+    expect(modular.textContent).toContain("Bs 800 + Bs 600 + gratis · total Bs 1.400");
+    expect(modular.textContent).toContain("ahorrás Bs 400");
+    expect(screen.getByRole("radio", { name: /Todo el curso/ }).textContent).toContain("Bs 1.300");
+    // Y el recuadro de la reserva dice cómo completar con cada uno.
+    expect(screen.getByText("El primer mes").parentElement?.textContent).toContain("Bs 500");
+    expect(screen.getByText("El primer pago del Modular").parentElement?.textContent).toContain("Bs 700");
+    expect(screen.getByText("O todo el curso").parentElement?.textContent).toContain("Bs 1.200");
+    // «¿Cómo funciona?» lista los planes del grupo.
+    fireEvent.click(screen.getByRole("button", { name: /Cómo funciona/ }));
+    const info = screen.getByRole("dialog").textContent;
+    expect(info).toContain("Mes a mes: 3 × Bs 600 = Bs 1.800");
+    expect(info).toContain("Modular: Bs 800 + Bs 600 + gratis = Bs 1.400 (ahorrás Bs 400)");
+    expect(info).toContain("Todo junto: Bs 1.300 (ahorrás Bs 500)");
+    fireEvent.keyDown(document, { key: "Escape" });
+  });
+
+  it("elegir el Modular paga su primer pago y se inscribe con ese plan", async () => {
+    vi.mocked(apiAcademiaPublica.cursos).mockResolvedValue([conModular()]);
+    vi.mocked(apiAcademiaPublica.preinscribir).mockResolvedValue({
+      ok: true,
+      grupo: { nombre: "g", sede: "Central", fechaInicio: "2099-01-11", direccion: null },
+      token: null,
+      requierePago: true,
+      solicitud: "abcdefghij123456",
+      qr: { monto: 800, etiqueta: "Primer pago", venceEn: "2099-01-01T00:00:00.000Z", imagenQr: "data:image/png;base64,AAAA" },
+    });
+    await hastaElPago();
+    fireEvent.click(screen.getByRole("radio", { name: /Primer pago · Modular/ }));
+    tocar("Pagar con QR · Bs 800");
+    await screen.findByRole("link", { name: /Guardar el QR/ });
+    expect(vi.mocked(apiAcademiaPublica.preinscribir).mock.calls[0][1]).toMatchObject({ opcion: "PLAN:4", planPagoId: 4 });
+  });
+
   it("la primera pantalla va corta y el detalle sale en los botones de información", async () => {
     vi.mocked(apiAcademiaPublica.cursos).mockResolvedValue([conDescuento()]);
     await montar("/p/horizonte/inscribirme");

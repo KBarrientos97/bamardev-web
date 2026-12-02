@@ -1648,6 +1648,15 @@ export interface GrupoPublico {
   opciones?: OpcionDeGrupo[];
 }
 
+/** Cómo se paga un plan, para decirlo en la página: «Bs 800 + Bs 600 + gratis». */
+export interface DetalleDePlan {
+  nombre: string;
+  pagos: number[];
+  /** Módulos que van incluidos sin pago propio (el 3.º del Modular). */
+  gratis: number;
+  total: number;
+}
+
 /** Una cosa que se puede pagar al inscribirse en un grupo; el monto es del servidor. */
 export interface OpcionDeGrupo {
   clave: OpcionPagoClave;
@@ -1657,6 +1666,8 @@ export interface OpcionDeGrupo {
   montoMaximo?: number;
   ahorro: number | null;
   planPagoId: number | null;
+  /** El plan que se ofrece (3-dic); ausente con un servidor anterior. */
+  plan?: DetalleDePlan;
 }
 
 export interface CursoPublico {
@@ -1687,7 +1698,11 @@ export type ModoDeCobro = "AUTOMATIZADO" | "FIJO" | "NINGUNO";
  * Qué paga: todo, la próxima cuota o (03-nov, sólo preinscritos) el adelanto
  * mínimo que asegura el cupo, a cuenta del primer mes.
  */
-export type OpcionPagoClave = "COMPLETO" | "CUOTA" | "ADELANTO";
+/**
+ * `PLAN:<id>` (3-dic): el primer pago de otro plan en cuotas del grupo (el Modular,
+ * por ejemplo); con más de un plan, cada uno se ofrece por separado.
+ */
+export type OpcionPagoClave = "COMPLETO" | "CUOTA" | "ADELANTO" | `PLAN:${number}`;
 
 /** Una cosa que el estudiante puede pagar ahora: el monto lo calcula el servidor (M5). */
 export interface OpcionDePago {

@@ -2,8 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "../../components/Icon";
 import { fechaConDia, sinPrefijoModulo } from "../../lib/academia/formato";
-import type { CursoPublico, GrupoPublico } from "../../lib/academia/tipos";
+import type { CursoPublico, GrupoPublico, OpcionDeGrupo } from "../../lib/academia/tipos";
 import { bs, hoyLocal } from "./piezasInscripcion";
+import { pagosDelPlan } from "./restos";
 
 /**
  * Las explicaciones de la inscripción (28-nov, pedido del dueño): la pantalla
@@ -138,6 +139,7 @@ export function InfoDelPago({ curso, grupo, color }: { curso: CursoPublico; grup
   const opciones = grupo?.opciones ?? [];
   const minimo = opciones.find((o) => o.clave === "ADELANTO")?.monto ?? grupo?.adelantoDesde ?? null;
   const todo = opciones.find((o) => o.clave === "COMPLETO");
+  const planes = opciones.filter((o) => o.clave !== "ADELANTO" && o.plan);
   const empezo = !!grupo && grupo.fechaInicio <= hoyLocal();
   const ahorro = todo ? (todo.ahorro ?? 0) : empezo ? 0 : (curso.ahorro ?? 0);
   const completo = todo?.monto ?? curso.precioCompleto ?? null;
@@ -148,18 +150,25 @@ export function InfoDelPago({ curso, grupo, color }: { curso: CursoPublico; grup
     [
       "Elegí cómo pagar el curso",
       <ul key="formas" className="space-y-1.5">
-        {porModulo != null && n > 0 && (
+        {/* Con el servidor nuevo, cada plan del grupo con sus pagos y su total, como en la hoja de precios. */}
+        {planes.map((o) => (
+          <li key={o.clave}>
+            <strong className="text-[#111827]">{o.clave === "COMPLETO" ? "Todo junto" : o.plan!.nombre}:</strong> {textoDelPlan(o)}
+            {o.clave === "COMPLETO" && grupo && (o.ahorro ?? 0) > 0 ? `, pagando antes del ${fechaConDia(grupo.fechaInicio)}` : ""}.
+          </li>
+        ))}
+        {planes.length === 0 && porModulo != null && n > 0 && (
           <li>
             <strong className="text-[#111827]">Mes a mes:</strong> {n} × {bs(porModulo)} = {bs(n * porModulo)}
           </li>
         )}
-        {ahorro > 0 && completo != null && (
+        {planes.length === 0 && ahorro > 0 && completo != null && (
           <li>
             <strong className="text-[#111827]">Todo junto:</strong> {bs(completo)} (ahorrás {bs(ahorro)}), pagando antes del{" "}
             {grupo ? fechaConDia(grupo.fechaInicio) : "inicio"}.
           </li>
         )}
-        {porModulo == null && <li>Según el plan del curso.</li>}
+        {planes.length === 0 && porModulo == null && <li>Según el plan del curso.</li>}
       </ul>,
     ],
     [
@@ -182,4 +191,14 @@ export function InfoDelPago({ curso, grupo, color }: { curso: CursoPublico; grup
       ))}
     </ol>
   );
+}
+
+/** «3 × Bs 600 = Bs 1.800», «Bs 800 + Bs 600 + gratis = Bs 1.400 (ahorrás Bs 400)», «Bs 1.300 (ahorrás Bs 500)». */
+function textoDelPlan(o: OpcionDeGrupo): string {
+  const p = o.plan!;
+  const ahorro = (o.ahorro ?? 0) > 0 ? ` (ahorrás ${bs(o.ahorro!)})` : "";
+  if (p.pagos.length === 1 && p.gratis === 0) return `${bs(p.total)}${ahorro}`;
+  const iguales = p.gratis === 0 && p.pagos.every((m) => m === p.pagos[0]);
+  const pagos = iguales ? `${p.pagos.length} × ${bs(p.pagos[0])}` : pagosDelPlan(p);
+  return `${pagos} = ${bs(p.total)}${ahorro}`;
 }

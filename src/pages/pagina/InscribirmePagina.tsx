@@ -34,7 +34,7 @@ import ElegirHorario from "./ElegirHorario";
 import ElegirPago from "./ElegirPago";
 import { BotonInfo, InfoDelCurso, InfoDelPago } from "./InfoInscripcion";
 import { bs, tinte } from "./piezasInscripcion";
-import { ORDEN_DE_PAGO, restoDespuesDeReservar } from "./restos";
+import { ordenDePago, pagosDelPlan, restoDespuesDeReservar } from "./restos";
 import { NoDisponible } from "./PaginaPublica";
 import PagoEnLineaPublico from "./PagoEnLineaPublico";
 import PagoParaInscribir, { guardarCobro, leerCobro, type CobroAbierto } from "./PagoParaInscribir";
@@ -372,7 +372,7 @@ function Formulario({
   const edad = fechaMal ? null : edadDe(nacimiento);
   const esMenor = pideTutor || (edad != null && edad < MAYORIA_DE_EDAD);
   const faltanFotos = fotosQueFaltan(fotos);
-  const opciones = [...(grupo?.opciones ?? [])].sort((a, b) => ORDEN_DE_PAGO[a.clave] - ORDEN_DE_PAGO[b.clave]);
+  const opciones = [...(grupo?.opciones ?? [])].sort((a, b) => ordenDePago(a.clave) - ordenDePago(b.clave));
   const pagaAhora = curso.pagoObligatorio === true && opciones.length > 0;
   const pago = pagaAhora ? (opciones.find((o) => o.clave === pagoElegido) ?? opciones[0]) : null;
   // Con la reserva en venta, la pantalla habla de reservar.
@@ -850,7 +850,11 @@ function Formulario({
                       ? ["Mes a mes", bs(curso.precioModulo), `${bs(curso.precioModulo)} por módulo (${n} ${n === 1 ? "cuota" : "cuotas"})`, "El primero al empezar; los demás vencen al empezar cada módulo"]
                       : pl.generado === "COMPLETO" && curso.precioCompleto != null
                         ? ["Pago completo", bs(curso.precioCompleto), curso.ahorro ? `Ahorrás ${bs(curso.ahorro)}` : "", `Un solo pago que cubre ${n === 1 ? "el módulo" : `los ${n} módulos`}`]
-                        : [pl.nombre, "", "", ""];
+                        : (() => {
+                            // Un plan a medida (el Modular): sus pagos y su total, como en la hoja de precios.
+                            const det = (grupo?.opciones ?? []).find((o) => o.planPagoId === pl.id && o.plan)?.plan;
+                            return det ? [pl.nombre, bs(det.total), pagosDelPlan(det), ""] : [pl.nombre, "", "", ""];
+                          })();
                   return (
                     <button
                       key={pl.id}
