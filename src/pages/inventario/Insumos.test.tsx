@@ -619,7 +619,10 @@ describe("Restaurante con las recetas del plato prendidas (27-nov)", { timeout: 
     expect(within(yuca).queryByText("Falta completar")).not.toBeInTheDocument();
     expect(within(yuca).getByText("Cada kilo")).toBeInTheDocument();
     expect(within(yuca).getByText("Todavía sin costo")).toBeInTheDocument();
-    expect(within(yuca).getByText("Sin stock")).toBeInTheDocument();
+    // Se estima («Lo estimo»): desde el 2-dic no tiene stock que vigilar, así que no lleva «Sin stock»;
+    // lo que debería quedar se sigue viendo.
+    expect(within(yuca).getByText("Debería quedar")).toBeInTheDocument();
+    expect(within(yuca).queryByText("Sin stock")).not.toBeInTheDocument();
   });
 
   it("no pide lo invertido del mes; vuelven los filtros por stock, y están «Registrar compra» y «Lista sugerida»", async () => {

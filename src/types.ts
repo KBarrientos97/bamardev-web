@@ -922,6 +922,12 @@ export interface InsumoInput {
   costoCompra?: number;
   categoriaId?: number;
   puntoReorden?: number;
+  /**
+   * «Avisarme cuando queden menos de…» de un preparado (2-dic): la misma
+   * columna que `puntoReorden`, con el nombre de Producción. `null` = sin aviso.
+   * Ausente, no se toca (un insumo común sigue mandando `puntoReorden`).
+   */
+  minimo?: number | null;
   proveedor?: string;
   vencimiento?: string;
   /** El backend lo ignora (el insumo nace sin stock): la web ya no lo manda. */

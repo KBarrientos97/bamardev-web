@@ -63,7 +63,8 @@ function comoInsumo(p: Preparado, unidades: UnidadMedida[]): Insumo {
     unidadMedidaId: u?.id ?? null,
     stock: p.stock,
     costoCompra: p.costo ?? 0,
-    puntoReorden: 0,
+    // «Avisarme cuando queden menos de…» (2-dic): el formulario lo muestra y lo manda como `minimo`.
+    puntoReorden: p.minimo ?? 0,
     proveedor: null,
     vencimiento: null,
     almacen: null,
@@ -305,6 +306,18 @@ export default function Produccion() {
   );
 }
 
+/**
+ * El stock de un preparado, con la regla de Insumos: en cero o menos ya no hay;
+ * con mínimo y en él o debajo, hay que reponer. Lo que se estima («Lo
+ * estimo») no tiene stock que vigilar: ninguna de las dos.
+ */
+function estadoStockPreparado(p: Pick<Preparado, "stock" | "minimo" | "seCuenta">): "sin" | "bajo" | "ok" {
+  if (p.seCuenta === false) return "ok";
+  if (p.stock <= 0) return "sin";
+  if ((p.minimo ?? 0) > 0 && p.stock <= (p.minimo ?? 0)) return "bajo";
+  return "ok";
+}
+
 /** Un preparado: lo que hay, su receta en una línea, lo que cuesta, quién lo usa y lo que le falta. */
 function TarjetaPreparado({
   preparado: p,
@@ -320,12 +333,16 @@ function TarjetaPreparado({
   const conReceta = tieneReceta(p);
   const resumen = resumenRecetaPreparado(p);
   const costo = veCostos ? textoCostoPreparado(p) : null;
+  // Como en Insumos (2-dic): en cero o menos, «Sin stock»; en su mínimo o debajo, «Reponer».
+  const stock = estadoStockPreparado(p);
   return (
     <li className="card flex flex-col gap-2 p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h3 className="min-w-0 break-words text-[15px] font-bold text-texto">{p.nombre}</h3>
-        {(!conReceta || p.sinCosto.length > 0) && (
+        {(!conReceta || p.sinCosto.length > 0 || stock !== "ok") && (
           <div className="flex flex-wrap gap-1.5">
+            {stock === "sin" && <Badge tono="rojo">Sin stock</Badge>}
+            {stock === "bajo" && <Badge tono="amarillo">Reponer</Badge>}
             {!conReceta && <Badge tono="amarillo">Falta su receta</Badge>}
             {conReceta && p.sinCosto.length > 0 && <Badge tono="amarillo">Costo incompleto</Badge>}
           </div>

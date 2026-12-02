@@ -536,6 +536,8 @@ export function FormGasto({
   categorias,
   sucursalSugerida,
   sugerirGeneral = false,
+  fechaInicial,
+  enfocar = true,
   onCerrar,
   onGuardado,
   onCatalogo,
@@ -547,6 +549,17 @@ export function FormGasto({
   sucursalSugerida: number | null;
   /** Se venía mirando «General del negocio»: el gasto nuevo nace general. */
   sugerirGeneral?: boolean;
+  /**
+   * La fecha con que nace un gasto nuevo: «Día a día» lo abre con el día que
+   * se está mirando. Sin esto, hoy (como siempre en Gastos operativos).
+   */
+  fechaInicial?: string;
+  /**
+   * El concepto toma el foco al abrir, como siempre en Gastos operativos.
+   * «Día a día» lo apaga con el dedo (en el teléfono el teclado taparía el
+   * formulario).
+   */
+  enfocar?: boolean;
   onCerrar: () => void;
   onGuardado: (texto: string) => void;
   /**
@@ -559,7 +572,7 @@ export function FormGasto({
   const [concepto, setConcepto] = useState(gasto?.concepto ?? "");
   const [categoria, setCategoria] = useState(gasto?.categoria ?? "");
   const [monto, setMonto] = useState(gasto ? montoParaEditar(gasto.monto) : "");
-  const [fecha, setFecha] = useState(gasto?.fecha ?? hoyIso());
+  const [fecha, setFecha] = useState(gasto?.fecha ?? fechaInicial ?? hoyIso());
   const [vence, setVence] = useState(gasto?.fechaVencimiento ?? "");
   const [beneficiario, setBeneficiario] = useState(gasto?.beneficiario ?? "");
   const [nota, setNota] = useState(gasto?.nota ?? "");
@@ -701,7 +714,7 @@ export function FormGasto({
             value={concepto}
             onChange={(e) => setConcepto(e.target.value)}
             placeholder="Ej: Alquiler del local"
-            autoFocus
+            autoFocus={enfocar}
           />
         </Campo>
         <CampoCategoria

@@ -187,6 +187,10 @@ const HOY = {
           "Finanzas /creditos",
           "  Cuentas por cobrar /creditos",
           "  Gastos operativos /gastos",
+          // Desde el 2-dic, «Día a día» (lo que entró, salió y quedó cada día,
+          // y las metas de ahorro): pide gastos y costos, que el administrador
+          // tiene. Omar, sin la feature `gastos`, no lo ve.
+          "  Día a día /dia-a-dia",
           "Reportes /reportes",
           // Lo que se arma una vez, abajo. «Configuración» es la lista desde
           // el 15-nov (ver OMAR_ADMIN).
@@ -232,8 +236,9 @@ describe("Omar ve lo mismo que hoy con las plantillas de restaurante", () => {
     expect(pantallas("ADMIN", OMAR)).toEqual(
       [...PANTALLAS_06_OCT.OMAR_ADMIN, "Almacenes /inventario/almacenes", CONFIGURACION, SUPERVISION].sort(),
     );
+    // Con el plan completo (que trae `gastos`), desde el 2-dic también «Día a día».
     expect(pantallas("ADMIN", COMPLETO)).toEqual(
-      [...PANTALLAS_06_OCT.COMPLETO_ADMIN, CONFIGURACION, SUPERVISION].sort(),
+      [...PANTALLAS_06_OCT.COMPLETO_ADMIN, CONFIGURACION, SUPERVISION, "Día a día /dia-a-dia"].sort(),
     );
     // Desde el 16-nov la lista empieza por «Punto de venta» (cómo se ve y cómo
     // cobra el POS): lo de fábrica es el POS de siempre, así que nada cambia

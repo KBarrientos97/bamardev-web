@@ -44,6 +44,11 @@ export interface Preparado {
   unidad: string | null;
   /** En su unidad base, de la sucursal pedida. Puede ser negativo. */
   stock: number;
+  /**
+   * «Avisarme cuando queden menos de…» (2-dic), en su unidad base; 0 = sin
+   * aviso. Opcional: un backend anterior no lo manda.
+   */
+  minimo?: number;
   porcionNombre: string | null;
   rindeCantidad: number | null;
   rindePorciones: number | null;

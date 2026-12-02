@@ -5,9 +5,12 @@ import { Badge, Cargando, ErrorMsg, Kpi, Vacio } from "../../components/ui";
 import { Chips } from "../../components/filtros";
 import { api } from "../../lib/api";
 import { fmtCantidad, fmtFecha, fmtMoney, fmtNum } from "../../lib/format";
+import { recetasActivas } from "../../lib/recetas/donde";
 import { useApi } from "../../lib/useApi";
 import { useSucursales } from "../../lib/useSucursales";
+import { useAuth } from "../../store/AuthContext";
 import type { EstadoDocumento } from "../../types";
+import { TableroRestaurante } from "./tablero/TableroRestaurante";
 
 const TONO_ESTADO: Record<EstadoDocumento, "verde" | "amarillo" | "rojo"> = {
   APROBADO: "verde",
@@ -16,6 +19,11 @@ const TONO_ESTADO: Record<EstadoDocumento, "verde" | "amarillo" | "rojo"> = {
 };
 
 export default function Dashboard() {
+  const { rubro, puede, negocio } = useAuth();
+  // El tablero del restaurante (2-dic): con «Día a día» o con las recetas,
+  // arriba va cómo va el día y qué hay que reponer, y se llama «Tablero». Sin
+  // ninguna de las dos (o en otro rubro) es el de siempre, letra por letra.
+  const delRestaurante = rubro === "RESTAURANTE" && (puede("dia_a_dia") || recetasActivas(negocio));
   // Con depósitos: la mercadería entra ahí antes de repartirse, así que su
   // stock es parte del inventario que este resumen valoriza.
   const suc = useSucursales({ incluirDepositos: true });
@@ -40,18 +48,27 @@ export default function Dashboard() {
   return (
     <div className="mx-auto max-w-6xl space-y-5 p-5">
       <header>
-        <h1 className="text-xl font-bold text-texto">Dashboard</h1>
+        <h1 className="text-xl font-bold text-texto">{delRestaurante ? "Tablero" : "Dashboard"}</h1>
         <p className="mt-0.5 text-[13px] text-texto-3">
           {/* `sedeVista`: la elegida (organización) o la propia (asignado, 2+ sucursales). */}
-          {suc.sedeVista
-            ? `Inventario de ${suc.sedeVista}`
-            : "Vista general del sistema de inventario"}
+          {delRestaurante
+            ? suc.sedeVista
+              ? `Cómo va el día y qué hay que reponer en ${suc.sedeVista}`
+              : "Cómo va el día y qué hay que reponer"
+            : suc.sedeVista
+              ? `Inventario de ${suc.sedeVista}`
+              : "Vista general del sistema de inventario"}
         </p>
       </header>
 
       {suc.elegir && (
         <Chips valor={suc.valorChip} opciones={suc.opciones} onChange={suc.alElegir} />
       )}
+
+      {/* El restaurante (2-dic): «Hoy», «Para reponer» y «Últimos 7 días»
+          arriba de lo de siempre, cada uno con su permiso o su ajuste. En los
+          demás rubros no se dibuja nada y el tablero queda como estaba. */}
+      {delRestaurante && <TableroRestaurante sucursalId={suc.sucursalId} />}
 
       {sinControl && <AvisoVendeSinStock />}
 

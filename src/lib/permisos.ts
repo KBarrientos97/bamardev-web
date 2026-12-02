@@ -192,6 +192,13 @@ export type Seccion =
   | "transferencia_mercaderia"
   /** Gastos operativos: el libro del resultado, aparte de la caja. */
   | "gastos"
+  /**
+   * Finanzas › «Día a día» (CONTRATO-dia-a-dia-tablero-movil-2dic §5.1, 2-dic):
+   * lo que entró, lo que salió y lo que quedó cada día, y las metas de ahorro.
+   * Es plata del dueño: pide `gastos.gestionar` Y `costos.ver`, con la feature
+   * `gastos`. Sólo en el restaurante en esta primera versión.
+   */
+  | "dia_a_dia"
   /** El QR de cobro del negocio, la cuenta a la que entra la plata (18-oct). */
   | "qr_cobro"
   // ── Agenda de belleza: configuración ──
@@ -337,6 +344,11 @@ export type Seccion =
 interface Requisito {
   permiso: string;
   tambien?: string[];
+  /**
+   * Otro permiso que hace falta ADEMÁS (los dos a la vez, no cualquiera): «Día
+   * a día» es de quien gestiona los gastos y además ve costos y ganancia.
+   */
+  ademas?: string;
   alcance?: "GENERAL" | "PROPIO";
   sinGeneral?: string;
   feature: Feature | null;
@@ -441,6 +453,10 @@ const REQUISITOS: Record<Seccion, Requisito> = {
   controlados: { permiso: "controlados.libro", feature: null },
   proveedores: { permiso: "proveedores.gestionar", feature: "inventario" },
   gastos: { permiso: "gastos.gestionar", feature: "gastos" },
+  // Lo mismo que pide el backend en `/dia-a-dia` y `/metas-ahorro` (D7, sin
+  // permisos ni features nuevos): la feature y el permiso de Gastos, y además
+  // `costos.ver`, porque lo que queda cada día es la ganancia del dueño.
+  dia_a_dia: { permiso: "gastos.gestionar", ademas: "costos.ver", feature: "gastos" },
   // El mismo permiso que pide el backend para cambiarlo (de fábrica, sólo el
   // Administrador desde el 16-oct) y la feature de los cobros por QR.
   qr_cobro: { permiso: "qr.configurar", feature: "pago_qr_mixto" },
@@ -714,6 +730,9 @@ const SOLO_EN_RUBRO: Partial<Record<Seccion, Rubro[]>> = {
   produccion: ["RESTAURANTE"],
   // Las mermas con motivo, también (la farmacia tiene las suyas, en Reportes).
   mermas: ["RESTAURANTE"],
+  // «Día a día» y las metas (2-dic): la primera versión es del restaurante (D6;
+  // el backend es genérico). Los demás rubros siguen con el menú de siempre.
+  dia_a_dia: ["RESTAURANTE"],
   config_tickets: ["RESTAURANTE"],
   // Personal existe sólo en los negocios con agenda (07-oct): Omar tiene su
   // gente cargada por el backfill, pero no ve la pantalla. El instituto sí:
@@ -915,6 +934,7 @@ function cumplePermiso(ctx: ContextoPermisos, req: Requisito): boolean {
   const permisos = ctx.permisos ?? [];
   const codigo = [req.permiso, ...(req.tambien ?? [])].find((c) => permisos.includes(c));
   if (!codigo) return false;
+  if (req.ademas && !permisos.includes(req.ademas)) return false;
   if (req.sinGeneral && permisos.includes(req.sinGeneral)) return false;
   const propio = (ctx.permisosPropios ?? []).includes(codigo);
   if (req.alcance === "GENERAL") return !propio;

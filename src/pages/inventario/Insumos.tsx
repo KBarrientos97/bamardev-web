@@ -57,8 +57,13 @@ const OPC_SIN_STOCK = OPC_STOCK.filter(([k]) => k === "todos" || k === "papelera
 /** Lo comprado de cada insumo en el mes, por id. */
 type Invertido = ReadonlyMap<number, CompraDeInsumo>;
 
-/** Bajo el punto de reorden hay que reponer; en cero ya no se puede producir. */
-function estadoStock(i: Insumo): "sin" | "bajo" | "ok" {
+/**
+ * Bajo el punto de reorden hay que reponer; en cero ya no se puede producir.
+ * Con las recetas (2-dic), lo que se estima («Lo estimo») no tiene stock que
+ * vigilar: ni «Reponer» ni «Sin stock». Sin recetas, como siempre.
+ */
+function estadoStock(i: Insumo, recetas = false): "sin" | "bajo" | "ok" {
+  if (recetas && i.seCuenta === false) return "ok";
   if (i.stock <= 0) return "sin";
   if (i.puntoReorden > 0 && i.stock <= i.puntoReorden) return "bajo";
   return "ok";
@@ -152,12 +157,12 @@ export default function Insumos() {
       )
         return false;
 
-      const estado = estadoStock(i);
+      const estado = estadoStock(i, recetas);
       if (filtroStock === "bajo") return estado === "bajo";
       if (filtroStock === "sin") return estado === "sin";
       return true;
     });
-  }, [lista, q, filtroStock]);
+  }, [lista, q, filtroStock, recetas]);
 
   /** Devuelve al catálogo un insumo dado de baja. */
   async function restaurar(i: Insumo) {
@@ -282,7 +287,7 @@ export default function Insumos() {
         <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {filtrados.map((i) =>
             recetas ? (
-              <TarjetaInsumoReceta key={i.id} insumo={i} estado={estadoStock(i)} onClick={() => setDetalle(i)} />
+              <TarjetaInsumoReceta key={i.id} insumo={i} estado={estadoStock(i, true)} onClick={() => setDetalle(i)} />
             ) : (
               <TarjetaInsumo
                 key={i.id}
@@ -508,6 +513,8 @@ function DetalleInsumo({
   const [viendoCostos, setViendoCostos] = useState(false);
   if (!i) return null;
   const estado = estadoStock(i);
+  // Con las recetas, lo que se estima no tiene stock que vigilar (2-dic): sin insignia de stock.
+  const vigilaStock = !(recetas && i.seCuenta === false);
   const unidad = i.unidad?.abreviatura ?? i.unidad?.nombre ?? "";
 
   return (
@@ -561,7 +568,7 @@ function DetalleInsumo({
             <p className="text-[13px] text-texto-3">
               {i.codigo ? `Código ${i.codigo}` : "Sin código"}
             </p>
-            {!sinStock && (
+            {!sinStock && vigilaStock && (
               <Badge
                 tono={estado === "sin" ? "rojo" : estado === "bajo" ? "amarillo" : "verde"}
                 className="mt-1.5"

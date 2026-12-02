@@ -278,6 +278,18 @@ export function FormInsumoReceta({
     insumo ? (insumo.seCuenta ?? null) : plantilla ? plantilla.seCuenta : null,
   );
   const [polloEntero, setPolloEntero] = useState(insumo ? insumo.partes === "POLLO_8" : plantilla?.partes === "POLLO_8");
+  /**
+   * «Avisarme cuando queden menos de…» (2-dic): el `puntoReorden` de un insumo
+   * o el `minimo` de un preparado (la misma columna). Vacío = sin aviso: un
+   * alta arranca vacía y un 0 guardado se ve vacío.
+   */
+  const minimoGuardado = insumo && insumo.puntoReorden > 0 ? insumo.puntoReorden : 0;
+  const [minimo, setMinimo] = useState(minimoGuardado > 0 ? String(minimoGuardado) : "");
+  /**
+   * Sólo lo que se cuenta tiene stock que vigilar: con «Lo estimo» (o sin
+   * elegir todavía, que el backend deja en «lo estimo») el mínimo no se pide.
+   */
+  const vigilaStock = seCuenta === true;
   const [proveedor, setProveedor] = useState(insumo?.proveedor ?? "");
   // El input date sólo entiende yyyy-MM-dd.
   const [vencimiento, setVencimiento] = useState((insumo?.vencimiento ?? "").slice(0, 10));
@@ -301,6 +313,8 @@ export function FormInsumoReceta({
   const unidadFinal = unidadDelChip ?? (pideUnidad ? unidadAMano : null);
   const palabras = base ? PALABRAS_BASE[base] : null;
   const enUnidad = palabras?.plural ?? unidadFinal?.nombre.toLowerCase() ?? "su unidad";
+  /** La unidad que va al lado del mínimo; sin unidad elegida todavía, nada. */
+  const unidadDelMinimo = palabras?.plural ?? unidadFinal?.nombre.toLowerCase() ?? null;
   const cambiaUnidad =
     esEdicion && insumo.unidadMedidaId != null && unidadFinal != null && unidadFinal.id !== insumo.unidadMedidaId;
 
@@ -351,6 +365,25 @@ export function FormInsumoReceta({
     if (rc == null || !(rc > 0)) return setError("«Con cuánto» tiene que ser un número mayor a 0.");
     if (rindePorciones.trim() !== "" && (rp == null || !(rp > 0)))
       return setError("«Sirvo» tiene que ser un número mayor a 0.");
+    // El mínimo, sólo de lo que se cuenta (lo que se estima no tiene stock que
+    // vigilar: no se manda uno nuevo y queda el que hubiera). Vacío es «sin
+    // aviso»; si no, de 0 a 100.000 (lo que acepta el backend), a 3 decimales.
+    const minimoEscrito = !vigilaStock || minimo.trim() === "" ? null : parsearMonto(minimo);
+    if (vigilaStock && minimo.trim() !== "" && (minimoEscrito == null || minimoEscrito < 0 || minimoEscrito > 100_000))
+      return setError("«Avisarme cuando queden menos de» tiene que ser un número de 0 a 100.000.");
+    const minimoFinal = minimoEscrito == null ? null : redondear3(minimoEscrito);
+    // Un preparado manda `minimo` sólo si cambió (aditivo: quien no lo toca deja lo que había).
+    const minimoDelPreparado: Pick<InsumoInput, "minimo" | "puntoReorden"> = !vigilaStock
+      ? insumo
+        ? {}
+        : { puntoReorden: 0 }
+      : insumo
+        ? (minimoFinal ?? 0) !== minimoGuardado
+          ? { minimo: minimoFinal }
+          : {}
+        : minimoFinal != null && minimoFinal > 0
+          ? { minimo: minimoFinal }
+          : { puntoReorden: 0 };
 
     const rinde: Pick<InsumoInput, "rindeCantidad" | "rindePorciones" | "porcionNombre" | "seCuenta" | "partes"> = {
       rindeCantidad: redondear3(rc),
@@ -362,12 +395,13 @@ export function FormInsumoReceta({
     const input: InsumoInput = preparado
       ? {
           // Un preparado: sin bulto, proveedor ni vencimiento (no se compra), y su
-          // costo sale de su receta. El punto de reorden, como en un insumo: un
-          // alta nace en 0 y una edición no lo toca.
+          // costo sale de su receta. El mínimo («Avisarme cuando queden menos
+          // de…»): un alta sin él nace en 0, como siempre; una edición lo manda
+          // sólo si cambió.
           nombre: nombre.trim(),
           unidadMedidaId: unidadFinal.id,
           categoriaId: Number(categoriaId),
-          ...(insumo ? {} : { puntoReorden: 0 }),
+          ...minimoDelPreparado,
           ...rinde,
           sePrepara: true,
         }
@@ -375,8 +409,9 @@ export function FormInsumoReceta({
           nombre: nombre.trim(),
           unidadMedidaId: unidadFinal.id,
           categoriaId: Number(categoriaId),
-          // Escondido, como en el restaurante de siempre: viaja con el que ya tenía, y un alta nace en 0.
-          puntoReorden: insumo?.puntoReorden ?? 0,
+          // «Avisarme cuando queden menos de…» (2-dic): lo escrito, o 0 (sin aviso); un alta sin él nace en 0.
+          // Lo que se estima viaja con el que ya tenía, como antes.
+          puntoReorden: vigilaStock ? (minimoFinal ?? 0) : (insumo?.puntoReorden ?? 0),
           proveedor: proveedor.trim(),
           ...(vencimiento ? { vencimiento } : {}),
           // Sin `costoCompra`: con recetas el costo entra sólo por las compras.
@@ -625,6 +660,27 @@ export function FormInsumoReceta({
               onClick={() => setSeCuenta(false)}
             />
           </div>
+          {/* El mínimo (2-dic): con lo que queda en él o debajo, la lista marca «Reponer» y el tablero lo avisa.
+              Sólo con «Lo cuento»: lo que se estima no tiene stock que vigilar. */}
+          {vigilaStock && (
+            <div>
+              <label htmlFor={`${ids}-minimo`} className="mb-1.5 block text-[13px] font-semibold text-texto-2">
+                Avisarme cuando queden menos de
+              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <Input
+                  id={`${ids}-minimo`}
+                  type="number"
+                  inputMode="decimal"
+                  value={minimo}
+                  onChange={(e) => setMinimo(e.target.value)}
+                  className="w-28 text-right"
+                />
+                {unidadDelMinimo && <span className="text-sm text-texto-2">{unidadDelMinimo}</span>}
+              </div>
+              <p className="mt-1 text-xs text-texto-4">Opcional: vacío, no avisa.</p>
+            </div>
+          )}
         </Bloque>
 
         {preparado ? (
