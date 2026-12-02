@@ -1,7 +1,9 @@
 import { fmtCantidad, fmtMoney } from "../../../lib/format";
 import { costoPorcion, estaConfigurado } from "../../../lib/recetas/calculo";
-import { cantidadEnUnidad, deBase, unidadParaMostrar } from "../../../lib/recetas/medida";
+import { aBase, cantidadEnUnidad, deBase, unidadParaMostrar } from "../../../lib/recetas/medida";
+import type { InsumoMedible, UnidadMedidaRenglon } from "../../../lib/recetas/medida";
 import type { FilaVasAUsar } from "../../../lib/recetas/produccion";
+import type { EntraDeMas } from "../../../lib/recetas/proporcion";
 import type { LineaPreparado, Preparado, Produccion } from "../../../lib/recetas/tiposProduccion";
 import { PALABRAS_BASE, baseDeNombre, cantidadConUnidad, textoPorciones } from "../../../lib/recetas/unidades";
 import { normalizar } from "../../../lib/texto";
@@ -164,4 +166,108 @@ export function textoCuestaPreparar(costo: number): string {
 /** Lo que falta para la cuenta: «Costo incompleto: Sal todavía no tiene ninguna compra.» */
 export function textoCostoIncompleto(nombres: string[]): string {
   return `Costo incompleto: ${unir(nombres)} todavía ${nombres.length === 1 ? "no tiene" : "no tienen"} ninguna compra.`;
+}
+
+// ── La receta dicha en palabras y lo que no cuadra (2-dic) ─────────────────
+
+/** Un renglón de la receta como se lee: lo escrito, en qué unidad y lo que hace falta de su insumo. */
+export interface RenglonEnPalabras {
+  nombre: string;
+  /** Lo escrito, en `unidad`; null si no vale (no entra en la frase). */
+  numero: number | null;
+  unidad: UnidadMedidaRenglon;
+  insumo: InsumoMedible;
+}
+
+/**
+ * La receta en lenguaje llano, mientras se escribe: «Para hacer 1 unidad de
+ * Pollo a la brasa usás 8 unidades de Pollo (64 presas) y 200 ml de Aceite.»
+ * Las porciones van entre paréntesis sólo si el insumo tiene rinde y el
+ * renglón no está ya en porciones. Null si lo que sale no vale o si ningún
+ * renglón vale todavía.
+ */
+export function textoParaHacer(
+  preparado: Pick<Preparado, "nombre" | "unidad">,
+  rinde: number | null,
+  renglones: readonly RenglonEnPalabras[],
+): string | null {
+  if (rinde == null || !(rinde > 0)) return null;
+  const partes = renglones.flatMap((r) => {
+    if (r.numero == null) return [];
+    const cuanto = cantidadEnUnidad(r.numero, r.unidad, r.insumo);
+    const base = r.unidad === "PORCION" ? null : aBase(r.numero, r.unidad, r.insumo);
+    const porciones = base != null && estaConfigurado(r.insumo) ? deBase(base, "PORCION", r.insumo) : null;
+    const entre = porciones != null ? ` (${cantidadEnUnidad(porciones, "PORCION", r.insumo)})` : "";
+    return [`${cuanto} de ${r.nombre}${entre}`];
+  });
+  if (!partes.length) return null;
+  return `Para hacer ${enSuUnidad(rinde, preparado.unidad)} de ${preparado.nombre} usás ${unir(partes)}.`;
+}
+
+/**
+ * El aviso cuando de un insumo entran más porciones de las que salen del
+ * preparado (ver `entraDeMas`): «Ojo: de Pollo entran 64 presas y de Pollo a la
+ * brasa salen 8. Si es 1 unidad de Pollo por cada unidad de Pollo a la brasa,
+ * poné 1.» Sin un número prolijo que sugerir: «… Revisá la cantidad de Pollo.»
+ */
+export function textoEntraDeMas(p: {
+  /** El nombre del insumo del renglón. */
+  insumo: string;
+  preparado: Pick<Preparado, "nombre" | "unidad">;
+  aviso: EntraDeMas;
+  /** En qué está escrito el renglón (el número sugerido va en la misma unidad). */
+  unidad: UnidadMedidaRenglon;
+  medible: InsumoMedible;
+}): string {
+  const cabeza = `Ojo: de ${p.insumo} entran ${cantidadEnUnidad(p.aviso.entran, "PORCION", p.medible)} y de ${p.preparado.nombre} salen ${fmtCantidad(p.aviso.salen)}.`;
+  if (p.aviso.sugerido == null || p.aviso.porUnidad == null) return `${cabeza} Revisá la cantidad de ${p.insumo}.`;
+  const porCada = `${cantidadEnUnidad(p.aviso.porUnidad, p.unidad, p.medible)} de ${p.insumo} por cada ${unaDeSuUnidad(p.preparado.unidad)} de ${p.preparado.nombre}`;
+  return `${cabeza} Si es ${porCada}, poné ${fmtCantidad(p.aviso.sugerido)}.`;
+}
+
+/** Lo que falta de un insumo, en el recuadro de «Vas a usar»: «No alcanza: Pollo — vas a usar 80 unidades y hay 19 (faltan 61).» */
+export function textoNoAlcanzaInsumo(f: Pick<FilaVasAUsar, "nombre" | "usa" | "hay" | "quedan" | "unidad">): string {
+  return `No alcanza: ${f.nombre} — vas a usar ${textoUsa(f)} y hay ${numeroDeStock(f.hay ?? 0, f.unidad)} (faltan ${numeroDeStock(-(f.quedan ?? 0), f.unidad)}).`;
+}
+
+/** En la confirmación de guardar igual: «Pollo: vas a usar 80 unidades y hay 19. Si guardás, queda en −61.» */
+export function textoQuedaEnNegativo(f: Pick<FilaVasAUsar, "nombre" | "usa" | "hay" | "quedan" | "unidad">): string {
+  return `${f.nombre}: vas a usar ${textoUsa(f)} y hay ${numeroDeStock(f.hay ?? 0, f.unidad)}. Si guardás, queda en −${numeroDeStock(-(f.quedan ?? 0), f.unidad)}.`;
+}
+
+/** Lo que pide una receta de un insumo por UNA unidad del preparado. */
+export interface LoQuePide {
+  preparado: Pick<Preparado, "nombre" | "unidad">;
+  insumo: string;
+  /** La unidad base del insumo. */
+  unidad: string | null;
+  /** En la unidad base del insumo, por cada unidad del preparado. */
+  porUnidad: number;
+}
+
+/**
+ * Debajo de la confirmación, por si el número sale de una receta mal puesta:
+ * «Si el número te parece raro, revisá la receta: para 1 unidad de Pollo a la
+ * brasa pide 8 unidades de Pollo.» Null si no hay qué decir.
+ */
+export function textoRevisaLaReceta(pide: readonly LoQuePide[]): string | null {
+  if (!pide.length) return null;
+  const partes = pide.map(
+    (x) => `para ${enSuUnidad(1, x.preparado.unidad)} de ${x.preparado.nombre} pide ${cantidadUsada(x.porUnidad, x.unidad)} de ${x.insumo}`,
+  );
+  return `Si el número te parece raro, revisá la receta: ${unir(partes)}.`;
+}
+
+/**
+ * La pregunta antes de anular lo que se preparó, con lo que vuelve y lo que se
+ * saca: «¿Anular esta producción? Vuelven a tu stock 80 unidades de Pollo y se
+ * sacan 10 Pollo a la brasa.»
+ */
+export function preguntaAnularProduccion(h: Pick<Produccion, "usados" | "lineas">): string {
+  const vuelven = h.usados.map((u) => `${cantidadUsada(u.cantidad, u.unidad)} de ${u.nombre}`);
+  const salen = h.lineas.map((l) => textoCantidadDe(l.cantidad, l.nombre, l.unidad));
+  if (!vuelven.length) return salen.length ? `¿Anular esta producción? Se sacan ${unir(salen)}.` : "¿Anular esta producción?";
+  if (!salen.length) return `¿Anular esta producción? Vuelven a tu stock ${unir(vuelven)}.`;
+  // Con dos o más cosas que vuelven, la coma separa las dos listas («… y 1 kg de Sal, y se sacan …»).
+  return `¿Anular esta producción? Vuelven a tu stock ${unir(vuelven)}${vuelven.length > 1 ? "," : ""} y se sacan ${unir(salen)}.`;
 }

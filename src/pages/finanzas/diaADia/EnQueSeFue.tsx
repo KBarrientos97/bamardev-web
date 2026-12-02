@@ -5,7 +5,7 @@ import { Boton } from "../../../components/ui";
 import { fmtPlata } from "../../../lib/format";
 import { indiceDeCompras, movimientosDelRenglon, textoCantidadRenglon } from "../../../lib/diaADia/diaADia";
 import type { DetalleDelDia } from "../../../lib/diaADia/tipos";
-import { RUTA_REGISTRAR_COMPRA } from "../../inventario/Movimientos";
+import { PARAM_FECHA, RUTA_REGISTRAR_COMPRA } from "../../inventario/Movimientos";
 
 /**
  * «En qué se fue la plata» del día que se mira: un renglón por categoría (las
@@ -13,7 +13,8 @@ import { RUTA_REGISTRAR_COMPRA } from "../../inventario/Movimientos";
  * uno se abren sus movimientos: qué fue, quién lo anotó y cuánto.
  *
  * «Anotar un gasto» abre el formulario de Gastos operativos con la fecha de
- * este día; «Registrar una compra» lleva a Movimientos con la entrada abierta.
+ * este día; «Registrar una compra» lleva a Movimientos con la entrada abierta,
+ * también con la fecha de este día (la del negocio, la que dijo el backend).
  *
  * La lista se arma con código + posición: si el dueño creó una categoría de
  * gasto llamada «Compras», su código también es `COMPRAS`.
@@ -23,7 +24,7 @@ export function EnQueSeFue({
   registraCompras,
   onAnotarGasto,
 }: {
-  detalle: Pick<DetalleDelDia, "porCategoria" | "movimientos">;
+  detalle: Pick<DetalleDelDia, "fecha" | "porCategoria" | "movimientos">;
   /** Puede abrir Movimientos: sin eso no se ofrece «Registrar una compra». */
   registraCompras: boolean;
   onAnotarGasto: () => void;
@@ -45,7 +46,7 @@ export function EnQueSeFue({
           </Boton>
           {registraCompras && (
             <Link
-              to={RUTA_REGISTRAR_COMPRA}
+              to={`${RUTA_REGISTRAR_COMPRA}&${PARAM_FECHA}=${detalle.fecha}`}
               className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-borde bg-white px-4 text-sm font-semibold text-texto-2 transition-colors hover:bg-muted"
             >
               <Icon name="cart" size={17} />

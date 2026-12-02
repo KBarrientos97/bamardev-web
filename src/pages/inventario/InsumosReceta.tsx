@@ -298,6 +298,35 @@ export function FormInsumoReceta({
   /** Preguntando si se pasa a Producción (un insumo) o a Insumos (un preparado). */
   const [pasando, setPasando] = useState(false);
   const [moviendo, setMoviendo] = useState(false);
+  /** Cerrar con algo escrito: pregunta «Salir sin guardar» (2-dic). */
+  const [saliendo, setSaliendo] = useState(false);
+  /** Se tocó «Guardar» con «Sirvo» escrito y sin el nombre de la porción: se marca en rojo junto al campo. */
+  const [faltaPorcion, setFaltaPorcion] = useState(false);
+  // Lo que tiene escrito la ficha, para saber si cerrar pierde algo: se compara con como se abrió.
+  const huella = JSON.stringify([
+    nombre,
+    categoriaId,
+    compra,
+    contenido,
+    baseElegida,
+    unidadId,
+    rindeCantidad,
+    rindePorciones,
+    porcionNombre,
+    seCuenta,
+    polloEntero,
+    proveedor,
+    vencimiento,
+    minimo,
+  ]);
+  const [huellaAlAbrir] = useState(huella);
+  const cambiado = huella !== huellaAlAbrir;
+  const cerrar = () => {
+    // Con una pregunta abierta, Escape la cierra a ella y no a la ficha.
+    if (guardando || moviendo || pasando || saliendo) return;
+    if (cambiado) setSaliendo(true);
+    else onClose();
+  };
 
   // ── Lo que se deriva de lo elegido ──
   const forma = formaCompra(compra);
@@ -365,6 +394,13 @@ export function FormInsumoReceta({
     if (rc == null || !(rc > 0)) return setError("«Con cuánto» tiene que ser un número mayor a 0.");
     if (rindePorciones.trim() !== "" && (rp == null || !(rp > 0)))
       return setError("«Sirvo» tiene que ser un número mayor a 0.");
+    // «Sirvo 8» sin decir de qué quedaba «sin configurar» y el 8 no se veía en ningún lado (2-dic):
+    // con número, el nombre de la porción es obligatorio. Se marca en rojo junto al campo.
+    if (rp != null && rp > 0 && !nombrePorcion) {
+      setFaltaPorcion(true);
+      document.getElementById(`${ids}-porcion`)?.scrollIntoView?.({ block: "center" });
+      return;
+    }
     // El mínimo, sólo de lo que se cuenta (lo que se estima no tiene stock que
     // vigilar: no se manda uno nuevo y queda el que hubiera). Vacío es «sin
     // aviso»; si no, de 0 a 100.000 (lo que acepta el backend), a 3 decimales.
@@ -466,13 +502,13 @@ export function FormInsumoReceta({
               ? "Con lo típico ya puesto: cambialo si lo comprás distinto"
               : "Materia prima que se compra, no se vende"
       }
-      onClose={onClose}
+      onClose={cerrar}
       // Un formulario largo: un toque al costado no lo borra.
       cerrarAlClicAfuera={false}
       ancho="max-w-xl"
       acciones={
         <>
-          <Boton variante="ghost" onClick={onClose}>
+          <Boton variante="ghost" onClick={cerrar}>
             Cancelar
           </Boton>
           <Boton icono="save" onClick={guardar} disabled={guardando}>
@@ -618,7 +654,12 @@ export function FormInsumoReceta({
           ) : (
             rp != null &&
             rp > 0 &&
-            !nombrePorcion && <p className="text-[12px] text-texto-3">Elegí cómo se llama lo que servís.</p>
+            !nombrePorcion && (
+              // Después de tocar «Guardar», en rojo: sin el nombre no se guarda (2-dic).
+              <p role={faltaPorcion ? "alert" : undefined} className={faltaPorcion ? "text-[12px] font-semibold text-danger-text" : "text-[12px] text-texto-3"}>
+                Elegí cómo se llama lo que servís.
+              </p>
+            )
           )}
 
           {puedeSerPollo && (
@@ -778,6 +819,17 @@ export function FormInsumoReceta({
             onOk={() => void pasar()}
           />
         )}
+        <Confirmar
+          abierto={saliendo}
+          titulo="Salir sin guardar"
+          texto="Tenés cambios en la ficha que todavía no guardaste. Si salís ahora, se pierden."
+          etiquetaOk="Salir sin guardar"
+          onCancel={() => setSaliendo(false)}
+          onOk={() => {
+            setSaliendo(false);
+            onClose();
+          }}
+        />
       </div>
     </Modal>
   );

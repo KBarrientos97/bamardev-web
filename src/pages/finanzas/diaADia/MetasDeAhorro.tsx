@@ -33,7 +33,8 @@ export function MetasDeAhorro({
   hoyQueda,
 }: {
   metas: { datos: ListaMetas | null; error: string; recargar: () => void };
-  hoy: string;
+  /** Hoy, el del negocio (lo dice el backend); null hasta la primera respuesta. */
+  hoy: string | null;
   /** Lo que quedó hoy en el negocio entero (para «Guardé plata»); null si no se sabe. */
   hoyQueda: number | null;
 }) {
@@ -46,6 +47,7 @@ export function MetasDeAhorro({
   const [error, setError] = useState("");
   const [aviso, setAviso] = useAviso();
   const datos = metas.datos;
+  // Sin saber hoy no se abre ningún formulario: sus fechas se miden contra hoy.
   const dia = datos?.hoy ?? hoy;
 
   async function eliminar() {
@@ -89,6 +91,7 @@ export function MetasDeAhorro({
         <Boton
           icono="plus"
           className="min-h-11"
+          disabled={dia == null}
           onClick={() => {
             setError("");
             setFormulario({ meta: null });
@@ -117,7 +120,7 @@ export function MetasDeAhorro({
               <TarjetaMeta
                 key={m.id}
                 meta={m}
-                hoy={dia}
+                hoy={datos.hoy}
                 onAportar={() => {
                   setError("");
                   setAportando(m);
@@ -140,7 +143,7 @@ export function MetasDeAhorro({
         </>
       )}
 
-      {formulario && (
+      {formulario && dia != null && (
         <FormMeta
           meta={formulario.meta}
           hoy={dia}
@@ -153,7 +156,7 @@ export function MetasDeAhorro({
         />
       )}
 
-      {aportando && (
+      {aportando && dia != null && (
         <FormAporte
           meta={aportando}
           hoy={dia}
@@ -182,7 +185,7 @@ export function MetasDeAhorro({
         titulo="Quitar lo guardado"
         texto={
           aQuitar
-            ? `¿Quitar ${fmtPlata(aQuitar.aporte.monto)} del ${fechaCorta(aQuitar.aporte.fecha, dia)}? Deja de contar en «${aQuitar.meta.nombre}».`
+            ? `¿Quitar ${fmtPlata(aQuitar.aporte.monto)} del ${fechaCorta(aQuitar.aporte.fecha, dia ?? aQuitar.aporte.fecha)}? Deja de contar en «${aQuitar.meta.nombre}».`
             : ""
         }
         etiquetaOk="Quitar"

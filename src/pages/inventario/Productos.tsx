@@ -26,6 +26,7 @@ import { Nota } from "../reportes/ui";
 import { esPositivo, parsearMonto } from "../../lib/dinero";
 import { fmtCantidad, fmtMoney, fmtPct } from "../../lib/format";
 import { iconoPorLlave } from "../../lib/iconosArticulo";
+import { enfocaSolo } from "../../lib/nutricion/foco";
 import SelectorIcono from "../../components/SelectorIcono";
 import { esBelleza, esFarmacia, esPasteleria, termino } from "../../lib/rubro";
 import { tablaDe, textoPorTamano } from "../../lib/pasteleria/catalogo";
@@ -1740,7 +1741,8 @@ function FormProductoCuerpo({
               <Input
                 value={nombre}
                 onChange={(e) => setNombre(e.target.value)}
-                autoFocus
+                // Con el dedo no: el teclado taparía el formulario (como el de siempre, abajo).
+                autoFocus={enfocaSolo()}
                 maxLength={200}
               />
             </Campo>
@@ -1755,7 +1757,8 @@ function FormProductoCuerpo({
         ) : (
           <>
             <Campo label="Nombre">
-              <Input value={nombre} onChange={(e) => setNombre(e.target.value)} autoFocus />
+              {/* En la PC el foco va al nombre; con el dedo no (2-dic): subía el teclado y tapaba el formulario. */}
+              <Input value={nombre} onChange={(e) => setNombre(e.target.value)} autoFocus={enfocaSolo()} />
             </Campo>
 
             <Campo label="Descripción">

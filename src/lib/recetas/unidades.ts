@@ -1,6 +1,6 @@
 import { fmtCantidad, fmtMoney, fmtNum } from "../format";
 import { normalizar } from "../texto";
-import type { Insumo, UnidadMedida } from "../../types";
+import type { Insumo, PartesInsumo, UnidadMedida } from "../../types";
 import { costoPorcion, estaConfigurado, porcionesEnStock, round2 } from "./calculo";
 
 /**
@@ -270,19 +270,31 @@ export function cuentaCompra(p: {
   };
 }
 
-/** «Entran 92 kg, unas 1.104 porciones. Cada porción te sale Bs 0,53.» */
+/**
+ * «Entran 92 kg, unas 1.104 porciones. Cada porción te sale Bs 0,53.» Lo que se
+ * cuenta por pieza (lo que entra en unidades, o un pollo entero) da justo y va
+ * sin «unas/unos»: «Entran 1 unidad, 8 presas.» (2-dic). De kilos a platos es
+ * una estimación y queda «unos 552 platos».
+ */
 export function textoCompraQueEntra(
   c: CuentaCompra,
   base: BaseInsumo | null,
   unidad: string,
   porcionNombre: string | null | undefined,
+  partes?: PartesInsumo | null,
 ): string {
   if (c.cantidadBase == null) return "";
   let texto = `Entran ${cantidadConUnidad(c.cantidadBase, base, unidad)}`;
   const nombre = porcionNombre?.trim();
   if (c.porciones != null && nombre) {
     const n = Math.round(c.porciones);
-    texto += n === 1 ? `, 1 ${nombre}` : `, ${unosUnas(nombre)} ${fmtNum(n)} ${pluralPorcion(nombre)}`;
+    const justo = (partes === "POLLO_8" || base === "UNIDAD") && Math.abs(c.porciones - n) < 1e-6;
+    texto +=
+      n === 1
+        ? `, 1 ${nombre}`
+        : justo
+          ? `, ${fmtNum(n)} ${pluralPorcion(nombre)}`
+          : `, ${unosUnas(nombre)} ${fmtNum(n)} ${pluralPorcion(nombre)}`;
   }
   texto += ".";
   if (c.costoPorcion != null && nombre) texto += ` Cada ${nombre} te sale ${fmtMoney(c.costoPorcion)}.`;

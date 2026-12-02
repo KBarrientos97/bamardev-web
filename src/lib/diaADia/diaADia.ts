@@ -71,12 +71,36 @@ export function partesDelDia(dia: string): { semana: string; numero: string } {
 }
 
 /**
+ * «mié 2 dic» en dos partes: «mié 2» y « dic» (« dic 2025» lejos de hoy). En el
+ * teléfono la tabla de «Por día» muestra sólo la primera: el mes se lee en el
+ * gráfico de arriba y así la tabla entra entera a 360 px.
+ */
+export function diaConSemanaEnPartes(dia: string, hoy: string): { corta: string; resto: string } {
+  const { semana, numero } = partesDelDia(dia);
+  const corta = `${semana} ${numero}`;
+  return { corta, resto: diaConSemana(dia, hoy).slice(corta.length) };
+}
+
+/**
+ * Hoy, para el NEGOCIO: el más nuevo de los que dijo el backend (`hoy` de
+ * `GET /dia-a-dia` y de las metas). El reloj del equipo no sirve: en otra zona
+ * (o una PC en UTC, de 20:00 a 24:00 de La Paz) es otro día. Null mientras no
+ * llegó ninguna respuesta.
+ */
+export function hoyDelNegocio(...dichos: readonly (string | null | undefined)[]): string | null {
+  let hoy: string | null = null;
+  for (const d of dichos) if (esDia(d) && (hoy == null || d > hoy)) hoy = d;
+  return hoy;
+}
+
+/**
  * El día que llega en la dirección (`/dia-a-dia?dia=2026-11-28`, desde el
  * tablero): uno que existe y es anterior a hoy. Hoy, uno futuro o uno mal
- * escrito → null, que es «hoy».
+ * escrito → null, que es «hoy». Mientras no se sabe hoy (`null`, antes de la
+ * primera respuesta) vale cualquier día que exista.
  */
-export function diaDeLaDireccion(texto: string | null | undefined, hoy: string): string | null {
-  return esDia(texto) && texto < hoy ? texto : null;
+export function diaDeLaDireccion(texto: string | null | undefined, hoy: string | null): string | null {
+  return esDia(texto) && (hoy == null || texto < hoy) ? texto : null;
 }
 
 /** Los chips de «Por día». De fábrica, «7 días». */
@@ -88,7 +112,10 @@ export const PERIODOS_DIA_A_DIA: readonly (readonly [PeriodoDiaADia, string])[] 
   ["MES", "Este mes"],
 ];
 
-/** Los días que pide cada chip, los dos incluidos: hoy y los 6 anteriores; hoy y los 29 anteriores; del 1 a hoy. */
+/**
+ * Los días que pide cada chip, los dos incluidos: hoy y los 6 anteriores; hoy y
+ * los 29 anteriores; del 1 a hoy. `hoy` es el del negocio (`hoyDelNegocio`).
+ */
 export function rangoDelPeriodo(periodo: PeriodoDiaADia, hoy: string): { desde: string; hasta: string } {
   if (periodo === "SEMANA") return { desde: sumarDias(hoy, -6), hasta: hoy };
   if (periodo === "TREINTA") return { desde: sumarDias(hoy, -29), hasta: hoy };
@@ -203,13 +230,16 @@ export function movimientosDelRenglon(
 // ── Las metas ───────────────────────────────────────────────────────────────
 
 /**
- * Lo que vino quedando por día, dicho en bolivianos enteros y hacia ABAJO (Bs
- * 310,50 → «Bs 310»): no se promete plata que no hay. Como lo que hay que
- * guardar es entero, «te faltan» sale de la resta de los dos números que se
- * leen (113 − 95 = 18).
+ * Lo que vino quedando por día, dicho en bolivianos enteros y hacia abajo EN
+ * VALOR ABSOLUTO, como el resto de la pantalla y la app (Bs 310,50 → «Bs 310»;
+ * −20,50 → «salió Bs 20»). Como lo que hay que guardar es entero, «te faltan»
+ * sale de los dos números que se leen: 113 − 95 = 18, y con lo que salió de
+ * más, 65 + 20 = 85.
  */
 export function ritmoEntero(queda: number): number {
-  return Math.floor(queda + 1e-9);
+  const entero = Math.floor(Math.abs(queda) + 1e-9);
+  // `|| 0`: un −0 se escribiría «Bs -0».
+  return (queda < 0 ? -entero : entero) || 0;
 }
 
 /** «En los últimos 30 días te quedaron Bs 310 por día en promedio» (o lo que salió de más). */

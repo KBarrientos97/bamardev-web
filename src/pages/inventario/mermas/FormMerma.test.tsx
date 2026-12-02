@@ -382,3 +382,31 @@ describe("Registrar merma · con más de una sucursal", () => {
     expect(apiMermas.registrar).toHaveBeenCalledWith(expect.not.objectContaining({ almacenId: expect.anything() }));
   });
 });
+
+describe("Registrar merma · salir sin guardar (2-dic)", () => {
+  it("sin nada escrito, Cancelar cierra directo", async () => {
+    const { onClose } = await montar();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog", { name: "Salir sin guardar" })).not.toBeInTheDocument();
+  });
+
+  it("con algo escrito pregunta; Escape cierra la pregunta y no la merma", async () => {
+    const { onClose, buscador } = await montar();
+    elegir(buscador, "papa", "Papa");
+    fireEvent.change(cuanto(), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(onClose).not.toHaveBeenCalled();
+    const pregunta = screen.getByRole("dialog", { name: "Salir sin guardar" });
+    expect(within(pregunta).getByText("Tenés una merma a medio cargar. Si salís ahora, se pierde lo que escribiste.")).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Salir sin guardar" })).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(cuanto().value).toBe("2");
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Salir sin guardar" })).getByRole("button", { name: "Salir sin guardar" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(apiMermas.registrar).not.toHaveBeenCalled();
+  });
+});

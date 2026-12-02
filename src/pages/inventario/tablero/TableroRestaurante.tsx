@@ -149,9 +149,13 @@ function ParaReponer({ sucursalId }: { sucursalId: number | null }) {
   );
 }
 
-/** «Preparar» / «Comprar»: a la derecha, también cuando en el teléfono baja de renglón. */
+/**
+ * «Preparar» / «Comprar»: a la derecha, en la misma fila que el nombre (2-dic:
+ * a 360 px bajaba siempre a su renglón y 6 avisos ocupaban ~700 px). En el
+ * teléfono, compacto; desde 640 px, el de siempre.
+ */
 const ACCION =
-  "ml-auto inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl bg-primary-50 px-4 text-sm font-semibold text-primary-700 transition-colors hover:bg-primary-100";
+  "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-primary-50 px-3 text-[13px] font-semibold text-primary-700 transition-colors hover:bg-primary-100 sm:gap-2 sm:px-4 sm:text-sm";
 
 /** Un renglón: lo que se acaba (con qué hacer) o un plato que no alcanza. */
 function FilaReponer({ aviso, prepara, compra }: { aviso: AvisoReponer; prepara: boolean; compra: boolean }) {
@@ -168,12 +172,15 @@ function FilaReponer({ aviso, prepara, compra }: { aviso: AvisoReponer; prepara:
   const r = aviso.renglon;
   const sinStock = r.stock <= 0;
   const porque = textoPorque(r);
+  // A la izquierda el nombre y, debajo, el motivo en una línea (lo que queda · por qué); el botón al lado.
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
-      <div className="min-w-0 flex-[1_1_12rem]">
+    <li className="flex items-center gap-3 py-3">
+      <div className="min-w-0 flex-1">
         <p className="break-words text-sm font-bold text-texto">{r.nombre}</p>
-        <p className={`text-[13px] font-semibold ${sinStock ? "text-danger-text" : "text-warning-text"}`}>{textoQueda(r)}</p>
-        {porque && <p className="text-xs text-texto-3">{porque}</p>}
+        <p className="break-words text-[13px]">
+          <span className={`font-semibold ${sinStock ? "text-danger-text" : "text-warning-text"}`}>{textoQueda(r)}</span>
+          {porque && <span className="text-texto-3"> · {porque}</span>}
+        </p>
       </div>
       {aviso.tipo === "PREPARADO"
         ? prepara && (

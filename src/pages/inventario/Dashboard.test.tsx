@@ -18,6 +18,8 @@ const sesion = vi.hoisted(() => ({
   rubro: "RESTAURANTE" as string,
   secciones: ["dia_a_dia", "produccion", "movimientos"] as string[],
   recetas: true,
+  // Con `multi_almacen` el restaurante muestra el selector de sucursal (con 2+).
+  features: [] as string[],
 }));
 
 vi.mock("../../store/AuthContext", () => ({
@@ -26,7 +28,7 @@ vi.mock("../../store/AuthContext", () => ({
     negocio: {
       id: 1,
       tipoNegocio: sesion.rubro,
-      features: [],
+      features: sesion.features,
       recetas: { activas: sesion.recetas, elegirPresa: false, puroDoble: true, produccion: true },
     },
     rubro: sesion.rubro,
@@ -124,6 +126,7 @@ beforeEach(() => {
   sesion.rubro = "RESTAURANTE";
   sesion.secciones = ["dia_a_dia", "produccion", "movimientos"];
   sesion.recetas = true;
+  sesion.features = [];
   vi.mocked(api.getDashboard).mockResolvedValue(DATOS);
   vi.mocked(api.getSucursales).mockResolvedValue([PRINCIPAL]);
   vi.mocked(apiDiaADia.dias).mockResolvedValue(SEMANA);
@@ -186,14 +189,30 @@ describe("el tablero del restaurante", () => {
     expect(filas().map((f) => f.textContent)).toEqual([
       "Pollo a la brasaSin stockPreparar",
       "No alcanza para: Brasa entero (falta Pollo a la brasa)",
-      "ArrozQuedan 3 kilosNo llega a mañanaComprar",
-      "PolloQuedan 0,6 unidades (5 presas)Mínimo 5 unidadesComprar",
+      "ArrozQuedan 3 kilos · No llega a mañanaComprar",
+      "PolloQuedan 0,6 unidades (5 presas) · Mínimo 5 unidadesComprar",
     ]);
     const lista = region("Para reponer");
     expect(within(lista).getByRole("link", { name: "Preparar Pollo a la brasa" })).toHaveAttribute("href", "/inventario/produccion");
     expect(within(lista).getByRole("link", { name: "Comprar Arroz" })).toHaveAttribute("href", "/inventario/movimientos?nuevo=entrada");
     // Con seis o menos no hay «Ver todos».
     expect(within(lista).queryByRole("button", { name: /Ver todos/ })).not.toBeInTheDocument();
+  });
+
+  it("en el teléfono cada aviso es una fila: nombre y motivo a la izquierda, el botón compacto al lado", async () => {
+    await montar();
+    const arroz = filas()[2];
+    // Sin `flex-wrap`: el botón ya no baja a su propio renglón.
+    expect(arroz).toHaveClass("flex", "items-center");
+    expect(arroz).not.toHaveClass("flex-wrap");
+    const [nombre, motivo] = Array.from(arroz.querySelectorAll("p"));
+    expect(nombre).toHaveTextContent(/^Arroz$/);
+    expect(motivo).toHaveTextContent(/^Quedan 3 kilos · No llega a mañana$/);
+    // El texto se parte en renglones antes que cortarse; el botón no se achica.
+    expect(nombre.parentElement).toHaveClass("min-w-0", "flex-1");
+    expect(motivo).toHaveClass("break-words");
+    const comprar = within(arroz).getByRole("link", { name: "Comprar Arroz" });
+    expect(comprar).toHaveClass("shrink-0", "min-h-11", "px-3", "text-[13px]", "sm:px-4", "sm:text-sm");
   });
 
   it("sin permiso para preparar o comprar, el renglón avisa igual pero sin el botón", async () => {
@@ -244,8 +263,9 @@ describe("el tablero del restaurante", () => {
     expect(apiDiaADia.dias).not.toHaveBeenCalled();
     expect(apiMetas.listar).not.toHaveBeenCalled();
     expect(region("Para reponer")).toBeInTheDocument();
-    // Con «Para reponer» arriba, también es el «Tablero».
+    // Con «Para reponer» arriba, también es el «Tablero», y el subtítulo dice sólo eso.
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Tablero");
+    expect(titulo()).toHaveTextContent(/^TableroQué hay que reponer$/);
   });
 
   it("con las recetas apagadas no hay «Para reponer» y no se pide", async () => {
@@ -254,6 +274,33 @@ describe("el tablero del restaurante", () => {
     expect(screen.queryByRole("region", { name: "Para reponer" })).not.toBeInTheDocument();
     expect(apiReponer.listar).not.toHaveBeenCalled();
     expect(region("Hoy")).toBeInTheDocument();
+    // Sólo «Hoy» arriba: el subtítulo no promete lo que no está.
+    expect(titulo()).toHaveTextContent(/^TableroCómo va el día$/);
+  });
+
+  it("con el reloj del equipo en otro día, «Hoy» y los días salen del hoy del backend", async () => {
+    // Para el equipo ya es el 3; para el negocio, todavía el 2.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 3, 1, 30, 0));
+    try {
+      await montar();
+      expect(apiDiaADia.dias).toHaveBeenCalledWith({ sucursalId: null });
+      expect(within(region("Hoy")).getByRole("group", { name: "Entró" })).toHaveTextContent("Bs 1.84046 ventas");
+      // El hoy del backend va a «Día a día» sin día; el anterior, con su día.
+      fireEvent.click(within(region("Últimos 7 días")).getByRole("button", { name: /^mié 2 dic:/ }));
+      expect(await screen.findByText("ahora en /dia-a-dia")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("con varias sucursales, los chips del tablero del restaurante miden 44 px", async () => {
+    sesion.features = ["multi_almacen"];
+    vi.mocked(api.getSucursales).mockResolvedValue([PRINCIPAL, { ...PRINCIPAL, id: 2, nombre: "Norte", esPrincipal: false }]);
+    await montar();
+    const todas = await screen.findByRole("button", { name: "Todas las sucursales" });
+    expect(todas).toHaveClass("min-h-11");
+    expect(screen.getByRole("button", { name: "Norte" })).toHaveClass("min-h-11");
   });
 
   it("si el backend dice que las recetas están apagadas (sesión vieja), no se dibuja", async () => {
@@ -290,5 +337,34 @@ describe("el tablero de los demás rubros", () => {
     sesion.rubro = "RESTAURANTE";
     const restaurante = await montar();
     expect(restaurante.container.innerHTML).toBe(conTodo);
+  });
+
+  it("con varias sucursales, sus chips siguen con el alto de siempre", async () => {
+    sesion.rubro = "MINIMARKET";
+    sesion.features = ["multi_almacen"];
+    vi.mocked(api.getSucursales).mockResolvedValue([PRINCIPAL, { ...PRINCIPAL, id: 2, nombre: "Norte", esPrincipal: false }]);
+    await montar();
+    expect(await screen.findByRole("button", { name: "Todas las sucursales" })).not.toHaveClass("min-h-11");
+  });
+});
+
+describe("«Movimientos recientes» (2-dic)", () => {
+  it("un movimiento sin comprobante (o con uno vacío) se nombra «#id», como en Movimientos", async () => {
+    sesion.rubro = "MINIMARKET";
+    const mov = (id: number, comprobante: string | null) => ({
+      id,
+      comprobante,
+      tipo: "ENTRADA" as const,
+      estado: "APROBADO" as const,
+      fecha: "2026-12-02T10:00:00.000Z",
+      almacen: "Principal",
+      items: 2,
+      monto: 100,
+    });
+    vi.mocked(api.getDashboard).mockResolvedValue({ ...DATOS, movimientos: [mov(12, null), mov(13, ""), mov(14, "FAC-1")] });
+    await montar();
+    expect(screen.getByText("#12")).toBeInTheDocument();
+    expect(screen.getByText("#13")).toBeInTheDocument();
+    expect(screen.getByText("FAC-1")).toBeInTheDocument();
   });
 });

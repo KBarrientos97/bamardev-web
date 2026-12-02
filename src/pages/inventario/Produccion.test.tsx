@@ -268,7 +268,12 @@ describe("Producción", () => {
     const pedidos = vi.mocked(apiProduccion.preparados).mock.calls.length;
     fireEvent.click(within(loPreparado()).getByRole("button", { name: "Anular" }));
     const pregunta = screen.getByRole("dialog", { name: "Anular la producción" });
-    expect(within(pregunta).getByText("¿Anular esta producción? Vuelven los insumos y se saca lo preparado.")).toBeInTheDocument();
+    // Desde el 2-dic dice qué vuelve y qué se saca.
+    expect(
+      within(pregunta).getByText(
+        "¿Anular esta producción? Vuelven a tu stock 50 unidades de Pollo y 1 kg de Sal, y se sacan 30 Pollo broaster y 20 Pollo brasa.",
+      ),
+    ).toBeInTheDocument();
     await act(async () => {
       fireEvent.click(within(pregunta).getByRole("button", { name: "Anular" }));
     });
@@ -286,6 +291,19 @@ describe("Producción", () => {
       fireEvent.click(within(screen.getByRole("dialog", { name: "Anular la producción" })).getByRole("button", { name: "Anular" }));
     });
     expect(screen.getByText("Ya se usó parte de lo preparado.")).toBeInTheDocument();
+  });
+
+  it("si no se puede anular, el motivo sale en un aviso a la vista, con «Entendido»", async () => {
+    vi.mocked(apiProduccion.anular).mockRejectedValueOnce(new Error("Ya se usó parte de lo preparado."));
+    await montar();
+    fireEvent.click(within(loPreparado()).getByRole("button", { name: "Anular" }));
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole("dialog", { name: "Anular la producción" })).getByRole("button", { name: "Anular" }));
+    });
+    const aviso = screen.getByRole("dialog", { name: "No se pudo anular" });
+    expect(within(aviso).getByText("Ya se usó parte de lo preparado.")).toBeInTheDocument();
+    fireEvent.click(within(aviso).getByRole("button", { name: "Entendido" }));
+    expect(screen.queryByRole("dialog", { name: "No se pudo anular" })).not.toBeInTheDocument();
   });
 
   it("con más de una sucursal, la organización ve de dónde es cada producción", async () => {

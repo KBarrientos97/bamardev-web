@@ -340,6 +340,57 @@ describe("la receta de un preparado", () => {
     expect(screen.queryByRole("button", { name: "Cargar un insumo nuevo" })).not.toBeInTheDocument();
   });
 
+  it("lo que sale dice de qué es: «unidades de Pollo broaster»", async () => {
+    await montar();
+    expect(screen.getByText("unidades").parentElement).toHaveTextContent(/^unidades de Pollo broaster$/);
+  });
+
+  it("la receta en palabras, al escribir: lo que usa para lo que sale (con las presas entre paréntesis)", async () => {
+    await montar();
+    fireEvent.change(salen(), { target: { value: "1" } });
+    sumar(/^\+ Pollo$/);
+    fireEvent.change(cuanto("Pollo"), { target: { value: "1" } });
+    sumar(/^\+ Sal/);
+    fireEvent.change(cuanto("Sal"), { target: { value: "20" } });
+    expect(screen.getByText("Para hacer 1 unidad de Pollo broaster usás 1 unidad de Pollo (8 presas) y 20 g de Sal.")).toBeInTheDocument();
+    // Sin lo que sale no hay frase.
+    fireEvent.change(salen(), { target: { value: "" } });
+    expect(screen.queryByText(/^Para hacer/)).not.toBeInTheDocument();
+  });
+
+  it("si entra más de lo que sale avisa en ámbar con el número que va, y deja guardar igual", async () => {
+    await montar();
+    fireEvent.change(salen(), { target: { value: "1" } });
+    sumar(/^\+ Pollo$/);
+    fireEvent.change(cuanto("Pollo"), { target: { value: "8" } });
+    const aviso = screen.getByText(
+      "Ojo: de Pollo entran 64 presas y de Pollo broaster salen 8. Si es 1 unidad de Pollo por cada unidad de Pollo broaster, poné 1.",
+    );
+    expect(aviso).toHaveClass("text-warning-text");
+    expect(screen.getByText("Para hacer 1 unidad de Pollo broaster usás 8 unidades de Pollo (64 presas).")).toBeInTheDocument();
+    // 1 pollo por cada uno: el aviso se va.
+    fireEvent.change(cuanto("Pollo"), { target: { value: "1" } });
+    expect(screen.queryByText(/^Ojo: de Pollo/)).not.toBeInTheDocument();
+    // Es un aviso, no un freno: con 8 también se guarda.
+    fireEvent.change(cuanto("Pollo"), { target: { value: "8" } });
+    await act(async () => {
+      fireEvent.click(guardar());
+    });
+    expect(apiProduccion.guardarReceta).toHaveBeenCalledWith(8, { rinde: 1, lineas: [{ insumoId: 5, cantidad: 8 }] });
+  });
+
+  it("el error de arriba se va apenas se corrige el dato", async () => {
+    await montar();
+    fireEvent.click(guardar());
+    expect(await screen.findByText("Poné cuánto sale con esta receta.")).toBeInTheDocument();
+    fireEvent.change(salen(), { target: { value: "1" } });
+    expect(screen.queryByText("Poné cuánto sale con esta receta.")).not.toBeInTheDocument();
+    // El que sigue aparece recién al volver a guardar.
+    expect(screen.queryByText("Agregá al menos un insumo a la receta.")).not.toBeInTheDocument();
+    fireEvent.click(guardar());
+    expect(await screen.findByText("Agregá al menos un insumo a la receta.")).toBeInTheDocument();
+  });
+
   it("si el backend no guarda, lo dice y se puede volver a intentar", async () => {
     vi.mocked(apiProduccion.guardarReceta).mockRejectedValueOnce(new Error("Una receta no puede llevarse a sí misma."));
     const { onGuardado } = await montar(CON_RECETA);

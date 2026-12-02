@@ -23,7 +23,12 @@ export default function Dashboard() {
   // El tablero del restaurante (2-dic): con «Día a día» o con las recetas,
   // arriba va cómo va el día y qué hay que reponer, y se llama «Tablero». Sin
   // ninguna de las dos (o en otro rubro) es el de siempre, letra por letra.
-  const delRestaurante = rubro === "RESTAURANTE" && (puede("dia_a_dia") || recetasActivas(negocio));
+  const veHoy = rubro === "RESTAURANTE" && puede("dia_a_dia");
+  const veReponer = rubro === "RESTAURANTE" && recetasActivas(negocio);
+  const delRestaurante = veHoy || veReponer;
+  // El subtítulo dice sólo lo que hay arriba: sin costos no se ve «Hoy»; sin recetas, «Para reponer».
+  const queHayArriba =
+    veHoy && veReponer ? "Cómo va el día y qué hay que reponer" : veHoy ? "Cómo va el día" : "Qué hay que reponer";
   // Con depósitos: la mercadería entra ahí antes de repartirse, así que su
   // stock es parte del inventario que este resumen valoriza.
   const suc = useSucursales({ incluirDepositos: true });
@@ -53,8 +58,8 @@ export default function Dashboard() {
           {/* `sedeVista`: la elegida (organización) o la propia (asignado, 2+ sucursales). */}
           {delRestaurante
             ? suc.sedeVista
-              ? `Cómo va el día y qué hay que reponer en ${suc.sedeVista}`
-              : "Cómo va el día y qué hay que reponer"
+              ? `${queHayArriba} en ${suc.sedeVista}`
+              : queHayArriba
             : suc.sedeVista
               ? `Inventario de ${suc.sedeVista}`
               : "Vista general del sistema de inventario"}
@@ -62,7 +67,8 @@ export default function Dashboard() {
       </header>
 
       {suc.elegir && (
-        <Chips valor={suc.valorChip} opciones={suc.opciones} onChange={suc.alElegir} />
+        // En el tablero del restaurante, de 44 px (se mira en el teléfono); en los demás, los de siempre.
+        <Chips valor={suc.valorChip} opciones={suc.opciones} onChange={suc.alElegir} grande={delRestaurante} />
       )}
 
       {/* El restaurante (2-dic): «Hoy», «Para reponer» y «Últimos 7 días»
@@ -171,7 +177,8 @@ export default function Dashboard() {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <span className="text-[13px] font-bold text-texto">
-                        {m.comprobante ?? `#${m.id}`}
+                        {/* Sin comprobante (también uno vacío) quedaba sin título y sólo se leía «APROBADO»: «#id», como en Movimientos. */}
+                        {m.comprobante?.trim() || `#${m.id}`}
                       </span>
                       <Badge tono={TONO_ESTADO[m.estado]}>{m.estado}</Badge>
                     </div>

@@ -11,12 +11,15 @@ import {
 import { parsearMonto } from "../../lib/dinero";
 import { fmtMoney } from "../../lib/format";
 import { PALABRAS_BASE, baseDeNombre, cuentaCompra, textoCompraQueEntra } from "../../lib/recetas/unidades";
+import type { PartesInsumo } from "../../types";
 
 /** El rinde de un insumo, para decir para cuántas porciones alcanza lo que entra. */
 export interface RindeDeLinea {
   cantidad: number | null;
   porciones: number | null;
   nombre: string | null;
+  /** Un pollo entero: lo que entra se cuenta justo («8 presas», sin «unas»). */
+  partes?: PartesInsumo | null;
 }
 
 /**
@@ -75,6 +78,7 @@ export default function CamposCompra({
     base,
     unidad,
     rinde?.nombre,
+    rinde?.partes,
   );
   // Con «cuánto trae» no queda casilla para el precio de cada uno: va abajo.
   const resumen =

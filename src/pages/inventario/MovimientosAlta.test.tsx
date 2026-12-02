@@ -515,3 +515,43 @@ describe("Sin features en la sesión: el formulario falla abierto, el detalle no
     expect(within(detalle).getByRole("button", { name: "Aprobar" })).toBeInTheDocument();
   });
 });
+
+describe("Salir sin guardar y el error de una línea (2-dic)", () => {
+  it("cerrar sin nada cargado cierra directo", async () => {
+    const formulario = await abrirNuevo();
+    fireEvent.click(within(formulario).getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByRole("dialog", { name: "Nuevo movimiento" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Salir sin guardar" })).not.toBeInTheDocument();
+  });
+
+  it("con un artículo cargado, Cancelar pregunta; Escape cierra la pregunta y no el formulario", async () => {
+    const formulario = await abrirNuevo();
+    agregar(formulario, "coca", "Coca Cola 2L");
+    fireEvent.click(within(formulario).getByRole("button", { name: "Cancelar" }));
+    expect(
+      within(screen.getByRole("dialog", { name: "Salir sin guardar" })).getByText(
+        "Tenés un movimiento cargado que todavía no guardaste. Si salís ahora, se pierde.",
+      ),
+    ).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Salir sin guardar" })).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Nuevo movimiento" })).toBeInTheDocument();
+
+    fireEvent.click(within(formulario).getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Salir sin guardar" })).getByRole("button", { name: "Salir sin guardar" }));
+    expect(screen.queryByRole("dialog", { name: "Nuevo movimiento" })).not.toBeInTheDocument();
+    expect(api.crearMovimiento).not.toHaveBeenCalled();
+  });
+
+  it("el error de una línea se va cuando se corrige esa línea", async () => {
+    const formulario = await abrirNuevo();
+    fireEvent.change(within(formulario).getByRole("combobox", { name: "Tipo" }), { target: { value: "SALIDA" } });
+    agregar(formulario, "coca", "Coca Cola 2L");
+    fireEvent.change(within(formulario).getByRole("textbox", { name: "Cantidad" }), { target: { value: "0" } });
+    guardar(formulario);
+    expect(await within(formulario).findByText('La cantidad de "Coca Cola 2L" tiene que ser mayor a cero.')).toBeInTheDocument();
+    fireEvent.change(within(formulario).getByRole("textbox", { name: "Cantidad" }), { target: { value: "2" } });
+    expect(within(formulario).queryByText('La cantidad de "Coca Cola 2L" tiene que ser mayor a cero.')).not.toBeInTheDocument();
+    expect(api.crearMovimiento).not.toHaveBeenCalled();
+  });
+});

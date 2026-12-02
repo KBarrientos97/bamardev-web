@@ -17,6 +17,7 @@ import {
   Vacio,
 } from "../../components/ui";
 import { api } from "../../lib/api";
+import { esDia } from "../../lib/diaADia/diaADia";
 import { fmtCantidad, fmtFecha, fmtFechaHora, fmtMoney, isoDia } from "../../lib/format";
 import { rangoParaApi } from "../../lib/rangoApi";
 import { usePalabras } from "../../lib/academia/usePalabras";
@@ -116,6 +117,13 @@ export const PARAM_NUEVO = "nuevo";
 export const RUTA_REGISTRAR_COMPRA = `/inventario/movimientos?${PARAM_NUEVO}=entrada`;
 
 /**
+ * Con `&fecha=AAAA-MM-DD` (2-dic, desde «Día a día»): la entrada arranca en ese
+ * día, el que se estaba mirando, y la lista de atrás también, para ver la
+ * compra recién cargada. Se va de la URL junto con `nuevo`.
+ */
+export const PARAM_FECHA = "fecha";
+
+/**
  * Sólo la entrada suma: salida y ajuste se leen como movimiento negativo.
  *
  * Una TRANSFERENCIA no suma ni resta al negocio —la mercadería cambia de
@@ -171,14 +179,22 @@ export default function Movimientos() {
 
   const [params, setParams] = useSearchParams();
   const pideEntrada = params.get(PARAM_NUEVO) === "entrada";
+  /** El día con el que llegó «Registrar una compra» (ver `PARAM_FECHA`); null, hoy. */
+  const [fechaDelAlta, setFechaDelAlta] = useState<string | null>(null);
   // Recién con los almacenes cargados: el formulario elige el primero al
   // montarse, y abierto antes quedaba en "Elegí uno" con el buscador trabado
   // hasta que alguien eligiera el almacén a mano.
   useEffect(() => {
     if (!pideEntrada || almacenes.cargando) return;
+    const pedida = params.get(PARAM_FECHA);
+    if (esDia(pedida)) {
+      setFechaDelAlta(pedida);
+      setFecha(pedida);
+    }
     setCreando(true);
     const resto = new URLSearchParams(params);
     resto.delete(PARAM_NUEVO);
+    resto.delete(PARAM_FECHA);
     setParams(resto, { replace: true });
   }, [pideEntrada, almacenes.cargando, params, setParams]);
 
@@ -398,8 +414,11 @@ export default function Movimientos() {
       <FormMovimiento
         abierto={creando}
         almacenes={almacenes.datos ?? []}
+        fechaInicial={fechaDelAlta}
         onClose={(quizasCreado) => {
           setCreando(false);
+          // La próxima con «Nuevo» arranca en hoy, como siempre.
+          setFechaDelAlta(null);
           // Un alta quedó sin respuesta y el formulario mandó a fijarse acá si
           // ya está: con la lista de antes no aparecía aunque se hubiera
           // creado, y lo natural era cargarlo de nuevo.
@@ -407,6 +426,7 @@ export default function Movimientos() {
         }}
         onGuardado={(r) => {
           setCreando(false);
+          setFechaDelAlta(null);
           movimientos.recargar();
           // Quedó pendiente (con el doble control, o porque aprobar falló): se
           // abre ESE movimiento para aprobarlo o corregirlo. El formulario ya
@@ -879,7 +899,13 @@ function fichaDeCompra(a: ArticuloMovimiento | undefined, recetas: boolean): Fic
 }
 
 function rindeDe(a: ArticuloMovimiento): RindeDeLinea {
-  return { cantidad: a.rindeCantidad ?? null, porciones: a.rindePorciones ?? null, nombre: a.porcionNombre ?? null };
+  return {
+    cantidad: a.rindeCantidad ?? null,
+    porciones: a.rindePorciones ?? null,
+    nombre: a.porcionNombre ?? null,
+    // Un pollo entero: lo que entra se dice justo («8 presas», sin «unas»).
+    partes: a.partes ?? null,
+  };
 }
 
 /**
@@ -1190,18 +1216,23 @@ interface LineaDetalle extends CompraEnEdicion {
 function FormMovimiento({
   abierto,
   almacenes,
+  fechaInicial,
   onClose,
   onGuardado,
 }: {
   abierto: boolean;
   almacenes: Almacen[];
+  /** El día con el que arranca (`AAAA-MM-DD`); sin él, hoy. */
+  fechaInicial?: string | null;
   onClose: (quizasCreado: boolean) => void;
   onGuardado: (r?: { id: number; aviso?: string }) => void;
 }) {
   // La clave remonta el formulario en cada apertura: un movimiento a medias
   // no debe reaparecer la próxima vez que se abra el modal.
   if (!abierto) return null;
-  return <FormMovimientoCuerpo almacenes={almacenes} onClose={onClose} onGuardado={onGuardado} />;
+  return (
+    <FormMovimientoCuerpo almacenes={almacenes} fechaInicial={fechaInicial} onClose={onClose} onGuardado={onGuardado} />
+  );
 }
 
 /**
@@ -1225,10 +1256,12 @@ function plataDeLinea(d: LineaMovimiento): number {
 
 function FormMovimientoCuerpo({
   almacenes,
+  fechaInicial,
   onClose,
   onGuardado,
 }: {
   almacenes: Almacen[];
+  fechaInicial?: string | null;
   /**
    * `quizasCreado`: un alta quedó sin respuesta y el movimiento pudo haberse
    * creado igual (ver `guardar`); la pantalla vuelve a pedir la lista.
@@ -1261,11 +1294,16 @@ function FormMovimientoCuerpo({
     const sugerido = almacenInicial(almacenes, usuario?.sucursalId);
     if (sugerido) setAlmacenId(String(sugerido.id));
   }, [almacenes, almacenId, usuario?.sucursalId]);
-  const [fecha, setFecha] = useState(isoDia(new Date()));
+  // Hoy, o el día con el que se abrió (la compra de un día pasado, desde «Día a día»).
+  const [fecha, setFecha] = useState(() => fechaInicial || isoDia(new Date()));
   const [comprobante, setComprobante] = useState("");
   const [descripcion, setDescripcion] = useState("");
   const [lineas, setLineas] = useState<LineaDetalle[]>([]);
   const [error, setError] = useState("");
+  /** La línea de la que habla `error` (el artículo): al corregirla, el error se va (2-dic). */
+  const [lineaConError, setLineaConError] = useState<number | null>(null);
+  /** Cerrar con algo cargado: pregunta «Salir sin guardar» (2-dic). */
+  const [saliendo, setSaliendo] = useState(false);
   const [guardando, setGuardando] = useState(false);
   /**
    * Guardar en curso. `guardando` apaga el botón recién en el render
@@ -1323,13 +1361,28 @@ function FormMovimientoCuerpo({
     ]);
   }
 
+  /** El error era de esta línea: se va apenas se la toca para corregirla. */
+  function olvidarErrorDe(articuloId: number) {
+    if (lineaConError !== articuloId) return;
+    setError("");
+    setLineaConError(null);
+  }
+
   function editarLinea(i: number, cambio: Partial<LineaDetalle>) {
+    const id = lineas[i]?.articuloId;
     setLineas((ls) => ls.map((l, j) => (j === i ? { ...l, ...cambio } : l)));
+    if (id != null) olvidarErrorDe(id);
   }
 
   async function guardar() {
     if (enVuelo.current) return;
     setError("");
+    setLineaConError(null);
+    /** El error de una línea: queda atado a ella para irse cuando se corrija. */
+    const errorDe = (l: LineaDetalle, texto: string) => {
+      setLineaConError(l.articuloId);
+      setError(texto);
+    };
 
     if (!almacenId) return setError("Elegí un almacén.");
     if (lineas.length === 0) return setError("Agregá al menos un artículo.");
@@ -1340,7 +1393,7 @@ function FormMovimientoCuerpo({
       // por total o en bulto, además lo pagado (`lib/compra`).
       if (tipo === "ENTRADA") {
         const renglon = renglonDeCompra(l, l.nombre);
-        if (typeof renglon === "string") return setError(renglon);
+        if (typeof renglon === "string") return errorDe(l, renglon);
         detalles.push({
           productoId: l.articuloId,
           ...renglon,
@@ -1358,10 +1411,10 @@ function FormMovimientoCuerpo({
       }
       const cantidad = parsearMonto(String(l.cantidad));
       if (cantidad === null || cantidad <= 0)
-        return setError(`La cantidad de "${l.nombre}" tiene que ser mayor a cero.`);
+        return errorDe(l, `La cantidad de "${l.nombre}" tiene que ser mayor a cero.`);
       const costo = l.costo === "" ? 0 : parsearMonto(String(l.costo));
       if (costo === null || costo < 0)
-        return setError(`El costo de "${l.nombre}" tiene que ser un número válido.`);
+        return errorDe(l, `El costo de "${l.nombre}" tiene que ser un número válido.`);
 
       // En una SALIDA no se puede sacar más de lo que hay. Se avisa acá y no
       // al aprobar: con diez líneas cargadas, un rechazo del backend no dice
@@ -1372,9 +1425,7 @@ function FormMovimientoCuerpo({
         // no se bloquea: decide el backend.
         // Sin control de stock no hay tope: ver `FormLineaMovimiento`.
         if (art && !art.vendeSinStock && cantidad > art.stock) {
-          return setError(
-            `No hay stock suficiente de "${l.nombre}": quedan ${fmtCantidad(art.stock)}.`,
-          );
+          return errorDe(l, `No hay stock suficiente de "${l.nombre}": quedan ${fmtCantidad(art.stock)}.`);
         }
       }
 
@@ -1465,11 +1516,20 @@ function FormMovimientoCuerpo({
    * el error del primero se perdía con el formulario cerrado.
    */
   function cerrar() {
-    if (enVuelo.current) return;
+    if (enVuelo.current || saliendo) return;
+    // Con algo cargado, primero «Salir sin guardar» (2-dic: se perdía una compra
+    // entera de un toque). Si el alta quedó en duda (pudo haberse guardado), no:
+    // lo que corresponde es ir a mirar la lista.
+    const conCambios = lineas.length > 0 || comprobante.trim() !== "" || descripcion.trim() !== "";
+    if (conCambios && !quizasCreado.current) {
+      setSaliendo(true);
+      return;
+    }
     onClose(quizasCreado.current);
   }
 
   return (
+    <>
     <Modal
       abierto
       titulo="Nuevo movimiento"
@@ -1557,7 +1617,10 @@ function FormMovimientoCuerpo({
                       )}
                     </span>
                     <button
-                      onClick={() => setLineas((ls) => ls.filter((_, j) => j !== i))}
+                      onClick={() => {
+                        setLineas((ls) => ls.filter((_, j) => j !== i));
+                        olvidarErrorDe(l.articuloId);
+                      }}
                       aria-label={`Quitar ${l.nombre}`}
                       className="rounded-lg p-1.5 text-danger-text hover:bg-danger-bg"
                     >
@@ -1662,5 +1725,17 @@ function FormMovimientoCuerpo({
         <ErrorMsg>{error || articulos.error}</ErrorMsg>
       </div>
     </Modal>
+    <Confirmar
+      abierto={saliendo}
+      titulo="Salir sin guardar"
+      texto="Tenés un movimiento cargado que todavía no guardaste. Si salís ahora, se pierde."
+      etiquetaOk="Salir sin guardar"
+      onCancel={() => setSaliendo(false)}
+      onOk={() => {
+        setSaliendo(false);
+        onClose(quizasCreado.current);
+      }}
+    />
+    </>
   );
 }

@@ -338,3 +338,66 @@ describe("«Reponer» y «Sin stock»", () => {
     expect(campoMinimo(form)).toHaveValue("5");
   });
 });
+
+describe("la ficha del insumo: salir sin guardar y la porción (2-dic)", () => {
+  function abrir(insumoEditado: Insumo | null = null) {
+    const onClose = vi.fn();
+    render(
+      <MemoryRouter>
+        <FormInsumoReceta
+          insumo={insumoEditado}
+          plantilla={null}
+          categorias={[{ id: 1, nombre: "Cocina" } as never]}
+          unidades={[KG, LITRO, UNIDAD]}
+          registraCompras
+          onClose={onClose}
+          onGuardado={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+    return { onClose, form: screen.getByRole("dialog", { name: insumoEditado ? "Editar insumo" : "Nuevo insumo" }) };
+  }
+
+  it("sin cambios cierra directo; con algo escrito pregunta, y Escape cierra sólo la pregunta", () => {
+    const { onClose, form } = abrir();
+    fireEvent.click(within(form).getByRole("button", { name: "Cancelar" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(within(form).getByRole("textbox", { name: "Nombre" }), { target: { value: "Arroz" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Cancelar" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(
+      within(screen.getByRole("dialog", { name: "Salir sin guardar" })).getByText(
+        "Tenés cambios en la ficha que todavía no guardaste. Si salís ahora, se pierden.",
+      ),
+    ).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Salir sin guardar" })).not.toBeInTheDocument();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(within(form).getByRole("textbox", { name: "Nombre" })).toHaveValue("Arroz");
+
+    fireEvent.click(within(form).getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Salir sin guardar" })).getByRole("button", { name: "Salir sin guardar" }));
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("con «Sirvo» escrito, elegir cómo se llama la porción es obligatorio: lo marca en rojo y no guarda", async () => {
+    const { form } = abrir();
+    fireEvent.change(within(form).getByRole("textbox", { name: "Nombre" }), { target: { value: "Arroz" } });
+    fireEvent.change(within(form).getByRole("combobox", { name: "Categoría" }), { target: { value: "1" } });
+    fireEvent.click(within(within(form).getByRole("group", { name: "Cómo lo comprás" })).getByRole("button", { name: "Quintal" }));
+    fireEvent.change(within(form).getByRole("textbox", { name: "Sirvo (cuántas)" }), { target: { value: "8" } });
+    await act(async () => {
+      fireEvent.click(within(form).getByRole("button", { name: "Guardar" }));
+    });
+    expect(api.crearInsumo).not.toHaveBeenCalled();
+    expect(within(form).getByText("Elegí cómo se llama lo que servís.")).toHaveClass("text-danger-text");
+
+    fireEvent.click(within(form).getByRole("button", { name: "porciones" }));
+    expect(within(form).queryByText("Elegí cómo se llama lo que servís.")).not.toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(within(form).getByRole("button", { name: "Guardar" }));
+    });
+    expect(api.crearInsumo).toHaveBeenCalledWith(expect.objectContaining({ rindePorciones: 8, porcionNombre: "porción" }));
+  });
+});

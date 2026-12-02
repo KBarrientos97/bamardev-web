@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { Link, MemoryRouter, useLocation, useNavigationType } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DetalleDelDia, DiaDelNegocio, ListaDiaADia, ListaMetas, MetaAhorro } from "../../lib/diaADia/tipos";
 import type { Almacen, CategoriaGasto } from "../../types";
@@ -308,11 +308,19 @@ describe("Día a día · en qué se fue la plata", () => {
     expect(within(lista).queryByRole("list", { name: "Lo de Compras de mercadería" })).not.toBeInTheDocument();
   });
 
-  it("«Registrar una compra» lleva a Movimientos; sin permiso de mover inventario no se ofrece", async () => {
+  it("«Registrar una compra» lleva a Movimientos con la fecha del día mirado (la del negocio)", async () => {
     await montar();
     expect(within(enQueSeFue()).getByRole("link", { name: "Registrar una compra" })).toHaveAttribute(
       "href",
-      "/inventario/movimientos?nuevo=entrada",
+      "/inventario/movimientos?nuevo=entrada&fecha=2026-12-02",
+    );
+    // Desde un día pasado, la compra arranca en ese día (como «Anotar un gasto»).
+    await act(async () => {
+      fireEvent.click(within(elDia()).getByRole("button", { name: "Día anterior" }));
+    });
+    expect(within(enQueSeFue()).getByRole("link", { name: "Registrar una compra" })).toHaveAttribute(
+      "href",
+      "/inventario/movimientos?nuevo=entrada&fecha=2026-12-01",
     );
   });
 
@@ -355,7 +363,8 @@ describe("Día a día · por día", () => {
   it("de fábrica «7 días»: el gráfico con su leyenda, el promedio y la tabla corta", async () => {
     await montar();
     const seccion = porDia();
-    expect(apiDiaADia.dias).toHaveBeenCalledWith({ desde: "2026-11-26", hasta: HOY, sucursalId: null });
+    // Sin fechas: los últimos 7 con el hoy del backend (no el del equipo).
+    expect(apiDiaADia.dias).toHaveBeenCalledWith({ sucursalId: null });
     expect(within(seccion).getByRole("button", { name: "7 días" })).toHaveAttribute("aria-pressed", "true");
     expect(within(within(seccion).getByRole("list", { name: "Leyenda" })).getAllByRole("listitem").map((l) => l.textContent)).toEqual([
       "Entró",
@@ -405,6 +414,181 @@ describe("Día a día · por día", () => {
       fireEvent.click(within(porDia()).getByRole("button", { name: "Este mes" }));
     });
     expect(apiDiaADia.dias).toHaveBeenLastCalledWith({ desde: "2026-12-01", hasta: HOY, sucursalId: null });
+  });
+
+  it("los chips del período miden 44 px, lo que pide un dedo", async () => {
+    await montar();
+    for (const nombre of ["7 días", "30 días", "Este mes"]) {
+      expect(within(porDia()).getByRole("button", { name: nombre })).toHaveClass("min-h-11");
+    }
+  });
+
+  it("la tabla entra entera a 360 px: letra y aire chicos en el teléfono, fecha corta y montos que se parten antes que cortarse", async () => {
+    vi.mocked(apiDiaADia.dias).mockResolvedValue({
+      ...SEMANA,
+      dias: [...SEMANA.dias.slice(0, 6), { ...dia(HOY, 98765, 111110), cantidadVentas: 99 }],
+    });
+    await montar();
+    const tabla = within(porDia()).getByRole("table");
+    expect(tabla).toHaveClass("w-full", "max-sm:text-[12px]");
+    const titulos = within(tabla).getAllByRole("columnheader");
+    expect(titulos.map((t) => t.textContent)).toEqual(["Fecha", "Entró", "Salió", "Quedó"]);
+    for (const t of titulos) expect(t).toHaveClass("max-sm:text-[10px]", "max-sm:tracking-normal");
+    expect(titulos[0]).toHaveClass("max-sm:pr-1");
+    expect(titulos[1]).toHaveClass("max-sm:px-1");
+    expect(titulos[3]).toHaveClass("max-sm:pl-1");
+
+    const fila = within(tabla).getAllByRole("row")[1];
+    // «mié 2» en el teléfono: el mes se esconde ahí, pero el botón se sigue llamando con el mes.
+    const fecha = within(fila).getByRole("button", { name: "mié 2 dic" });
+    expect(fecha).toHaveTextContent("mié 2 dic");
+    expect(within(fecha).getByText("dic")).toHaveClass("max-sm:hidden");
+
+    // Montos largos: números tabulares y, si no entran, «Bs» y el número en dos líneas (espacio común, que parte).
+    const montos = within(fila).getAllByRole("cell");
+    expect(montos.map((c) => c.textContent)).toEqual(["Bs 98.765", "Bs 111.110", "−Bs 12.345"]);
+    for (const c of montos) {
+      expect(c).toHaveClass("tabular-nums", "max-sm:whitespace-normal");
+      expect(c.textContent).toMatch(/Bs \d/);
+    }
+    expect(montos[0]).toHaveClass("max-sm:px-1");
+    expect(montos[2]).toHaveClass("max-sm:pl-1", "text-danger-text");
+  });
+});
+
+describe("Día a día · el día va en la dirección (2-dic)", () => {
+  /** Dónde quedó la dirección y cómo se llegó («REPLACE»: sin sumar al historial). */
+  function Ubicacion() {
+    const l = useLocation();
+    const tipo = useNavigationType();
+    return (
+      <p data-testid="ubicacion" data-tipo={tipo}>
+        {`${l.pathname}${l.search}`}
+      </p>
+    );
+  }
+
+  /** Con un enlace como el del menú, para cambiar la dirección desde afuera. */
+  async function montarConMenu(ruta: string) {
+    render(
+      <MemoryRouter initialEntries={[ruta]}>
+        <Link to="/dia-a-dia">Menú: Día a día</Link>
+        <DiaADia />
+        <Ubicacion />
+      </MemoryRouter>,
+    );
+    await screen.findByRole("heading", { name: "Día a día", level: 1 });
+    await act(async () => {});
+  }
+
+  const ubicacion = () => screen.getByTestId("ubicacion");
+
+  it("navegar los días cambia `?dia=` sin llenar el historial; hoy va sin parámetro", async () => {
+    await montarConMenu("/dia-a-dia");
+    expect(ubicacion()).toHaveTextContent(/^\/dia-a-dia$/);
+    await act(async () => {
+      fireEvent.click(within(elDia()).getByRole("button", { name: "Día anterior" }));
+    });
+    expect(ubicacion()).toHaveTextContent(/^\/dia-a-dia\?dia=2026-12-01$/);
+    expect(ubicacion()).toHaveAttribute("data-tipo", "REPLACE");
+    await act(async () => {
+      fireEvent.click(within(elDia()).getByRole("button", { name: "Día anterior" }));
+    });
+    expect(ubicacion()).toHaveTextContent(/^\/dia-a-dia\?dia=2026-11-30$/);
+    await act(async () => {
+      fireEvent.click(within(elDia()).getByRole("button", { name: "Hoy" }));
+    });
+    expect(ubicacion()).toHaveTextContent(/^\/dia-a-dia$/);
+    expect(apiDiaADia.detalle).toHaveBeenLastCalledWith({ fecha: null, sucursalId: null });
+  });
+
+  it("tocar un día de la tabla también lo pone en la dirección", async () => {
+    await montarConMenu("/dia-a-dia");
+    await act(async () => {
+      fireEvent.click(within(within(porDia()).getByRole("table")).getByRole("button", { name: "vie 27 nov" }));
+    });
+    expect(ubicacion()).toHaveTextContent(/^\/dia-a-dia\?dia=2026-11-27$/);
+  });
+
+  it("si la dirección cambia desde afuera (el menú), la pantalla la sigue", async () => {
+    await montarConMenu("/dia-a-dia?dia=2026-11-29");
+    expect(within(elDia()).getByText("dom 29 nov")).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("link", { name: "Menú: Día a día" }));
+    });
+    expect(ubicacion()).toHaveTextContent(/^\/dia-a-dia$/);
+    expect(within(elDia()).getByText("mié 2 dic")).toBeInTheDocument();
+    expect(within(elDia()).getByRole("button", { name: "Hoy" })).toHaveAttribute("aria-pressed", "true");
+    expect(apiDiaADia.detalle).toHaveBeenLastCalledWith({ fecha: null, sucursalId: null });
+  });
+
+  it("hoy (o un día futuro) en la dirección se saca", async () => {
+    await montarConMenu("/dia-a-dia?dia=2026-12-02");
+    await waitFor(() => expect(ubicacion()).toHaveTextContent(/^\/dia-a-dia$/));
+    expect(within(elDia()).getByRole("button", { name: "Hoy" })).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
+describe("Día a día · el día del negocio, no el del equipo (2-dic)", () => {
+  it("con el reloj del equipo ya en el día siguiente, todo se arma con el hoy del backend", async () => {
+    // El equipo en otra zona: para él ya es el 3; para el negocio, todavía el 2.
+    vi.setSystemTime(new Date(2026, 11, 3, 1, 30, 0));
+    await montar();
+    // Lo primero va sin fechas: el backend da los últimos 7 con SU hoy.
+    expect(vi.mocked(apiDiaADia.dias).mock.calls[0]).toEqual([{ sucursalId: null }]);
+    expect(within(elDia()).getByText("mié 2 dic")).toBeInTheDocument();
+    expect(within(elDia()).getByRole("button", { name: "Día siguiente" })).toBeDisabled();
+
+    await act(async () => {
+      fireEvent.click(within(porDia()).getByRole("button", { name: "30 días" }));
+    });
+    expect(apiDiaADia.dias).toHaveBeenLastCalledWith({ desde: "2026-11-03", hasta: HOY, sucursalId: null });
+    await act(async () => {
+      fireEvent.click(within(porDia()).getByRole("button", { name: "Este mes" }));
+    });
+    expect(apiDiaADia.dias).toHaveBeenLastCalledWith({ desde: "2026-12-01", hasta: HOY, sucursalId: null });
+
+    // «¿Qué día?» de «Guardé plata», también el del negocio.
+    fireEvent.click(within(tarjeta("Cocina nueva")).getByRole("button", { name: "Guardé plata" }));
+    const qeDia = within(screen.getByRole("dialog", { name: "Guardé plata" })).getByLabelText("¿Qué día?");
+    expect(qeDia).toHaveValue(HOY);
+    expect(qeDia).toHaveAttribute("max", HOY);
+  });
+
+  it("el 30 a la noche con la PC en UTC: «Este mes» pide del 1 al 30, no un rango al revés", async () => {
+    // Para el equipo ya es 1-dic; para el negocio (La Paz), el 30-nov.
+    vi.setSystemTime(new Date(2026, 11, 1, 1, 0, 0));
+    const AL_30 = "2026-11-30";
+    vi.mocked(apiDiaADia.dias).mockResolvedValue({ ...SEMANA, hoy: AL_30, dias: SEMANA.dias.slice(0, 5) });
+    vi.mocked(apiMetas.listar).mockResolvedValue({ ...METAS, hoy: AL_30 });
+    vi.mocked(apiDiaADia.detalle).mockImplementation(async (f = {}) => vacio(f.fecha ?? AL_30));
+    await montar();
+    expect(within(elDia()).getByText("lun 30 nov")).toBeInTheDocument();
+    expect(within(elDia()).getByRole("button", { name: "Día siguiente" })).toBeDisabled();
+    await act(async () => {
+      fireEvent.click(within(porDia()).getByRole("button", { name: "Este mes" }));
+    });
+    expect(apiDiaADia.dias).toHaveBeenLastCalledWith({ desde: "2026-11-01", hasta: AL_30, sucursalId: null });
+  });
+
+  it("un chip tocado antes de la primera respuesta le pregunta primero hoy al backend", async () => {
+    vi.setSystemTime(new Date(2026, 11, 3, 1, 30, 0));
+    // Ni los días ni las metas contestaron todavía.
+    vi.mocked(apiDiaADia.dias).mockImplementationOnce(() => new Promise<ListaDiaADia>(() => {}));
+    vi.mocked(apiMetas.listar).mockImplementationOnce(() => new Promise<ListaMetas>(() => {}));
+    render(
+      <MemoryRouter initialEntries={["/dia-a-dia"]}>
+        <DiaADia />
+      </MemoryRouter>,
+    );
+    await screen.findByRole("heading", { name: "Día a día", level: 1 });
+    // Sin saber hoy, «El día» no tiene flechas (el reloj del equipo podría ser otro día).
+    expect(within(elDia()).queryByRole("button", { name: "Día anterior" })).not.toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(within(porDia()).getByRole("button", { name: "30 días" }));
+    });
+    await waitFor(() => expect(apiDiaADia.dias).toHaveBeenCalledWith({ desde: "2026-11-03", hasta: HOY, sucursalId: null }));
+    expect(apiDiaADia.dias).not.toHaveBeenCalledWith(expect.objectContaining({ hasta: "2026-12-03" }));
   });
 });
 

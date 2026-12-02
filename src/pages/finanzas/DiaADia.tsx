@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Chips, EncabezadoPagina } from "../../components/filtros";
 import { AvisoOk, Cargando, ErrorMsg, useAviso } from "../../components/ui";
@@ -7,10 +7,12 @@ import { apiDiaADia, apiMetas } from "../../lib/diaADia/api";
 import {
   comprasYGastosDelDia,
   diaDeLaDireccion,
+  esDia,
+  hoyDelNegocio,
   rangoDelPeriodo,
   type PeriodoDiaADia,
 } from "../../lib/diaADia/diaADia";
-import { isoDia } from "../../lib/format";
+import type { ListaDiaADia } from "../../lib/diaADia/tipos";
 import { enfocaSolo } from "../../lib/nutricion/foco";
 import { useApi } from "../../lib/useApi";
 import { useSucursales } from "../../lib/useSucursales";
@@ -22,6 +24,21 @@ import { MetasDeAhorro } from "./diaADia/MetasDeAhorro";
 import { NavegadorDia } from "./diaADia/NavegadorDia";
 import { PorDia } from "./diaADia/PorDia";
 
+/** El día que se mira va en la dirección (`/dia-a-dia?dia=2026-11-28`); hoy, sin nada. */
+const PARAM_DIA = "dia";
+
+/**
+ * Los días de un chip de «Por día». «7 días» va sin fechas: el backend da los
+ * últimos 7 con SU hoy. Los otros se arman con el hoy del negocio; si todavía
+ * no se sabe (el chip se tocó antes de la primera respuesta), se le pregunta
+ * primero. Nunca con el reloj del equipo.
+ */
+async function diasDelPeriodo(periodo: PeriodoDiaADia, hoy: string | null, sucursalId: number | null): Promise<ListaDiaADia> {
+  if (periodo === "SEMANA") return apiDiaADia.dias({ sucursalId });
+  const elHoy = hoy ?? (await apiDiaADia.dias({ sucursalId })).hoy;
+  return apiDiaADia.dias({ ...rangoDelPeriodo(periodo, elHoy), sucursalId });
+}
+
 /**
  * Finanzas › «Día a día» (CONTRATO-dia-a-dia-tablero-movil-2dic §5.2): lo que
  * ENTRÓ (ventas), lo que SALIÓ (compras de mercadería + gastos anotados) y lo
@@ -32,6 +49,12 @@ import { PorDia } from "./diaADia/PorDia";
  * De arriba abajo: el día (con su navegador y sus tres cifras), en qué se fue
  * la plata ese día, el gráfico por día y las metas de ahorro.
  *
+ * El día de referencia es el del NEGOCIO, el `hoy` que manda el backend (2-dic:
+ * con el equipo en otra zona, «7 días» traía 6 y «Este mes» pedía un rango al
+ * revés). El día que se mira vive en la dirección: navegar los días la
+ * actualiza sin llenar el historial, y si la dirección cambia desde afuera (el
+ * menú, «atrás») la pantalla la sigue.
+ *
  * Existe sólo en el restaurante, para quien gestiona los gastos y además ve
  * costos y ganancia (ver `dia_a_dia` en `lib/permisos.ts`). La sucursal, con
  * el selector de siempre a quien ve más de una; las metas son del negocio.
@@ -40,30 +63,66 @@ export default function DiaADia() {
   const { puede } = useAuth();
   const suc = useSucursales();
   const sucursalId = suc.elegirSucursal ? suc.sucursalId : null;
-  const [params] = useSearchParams();
-  // Hoy del equipo sólo para armar los días que se piden; el de verdad lo dice el backend.
-  const hoyLocal = isoDia(new Date());
-  // null = hoy. Desde el tablero se puede llegar con un día (`?dia=`).
-  const [dia, setDia] = useState<string | null>(() => diaDeLaDireccion(params.get("dia"), hoyLocal));
+  const [params, setParams] = useSearchParams();
   const [periodo, setPeriodo] = useState<PeriodoDiaADia>("SEMANA");
-  const rango = rangoDelPeriodo(periodo, hoyLocal);
-  const claveDias = `${rango.desde}:${rango.hasta}:${sucursalId ?? ""}`;
-  const porDia = useApi(() => apiDiaADia.dias({ ...rango, sucursalId }), [claveDias], { clave: claveDias });
+  // El último hoy que dijo el backend: no se pierde mientras se vuelve a pedir.
+  const [hoySabido, setHoySabido] = useState<string | null>(null);
+
+  // «7 días» no depende de hoy; los otros sí (pasada la medianoche son otros días).
+  const claveDias = `${periodo}:${periodo === "SEMANA" ? "" : (hoySabido ?? "")}:${sucursalId ?? ""}`;
+  const porDia = useApi(() => diasDelPeriodo(periodo, hoySabido, sucursalId), [claveDias], { clave: claveDias });
+  const metas = useApi(() => apiMetas.listar(), []);
+  // Null hasta la primera respuesta.
+  const hoy = hoyDelNegocio(hoySabido, porDia.datos?.hoy, metas.datos?.hoy);
+  useEffect(() => {
+    if (hoy != null && hoy !== hoySabido) setHoySabido(hoy);
+  }, [hoy, hoySabido]);
+
+  // null = hoy. Desde el tablero se llega con un día (`?dia=`).
+  const enLaDireccion = params.get(PARAM_DIA);
+  const dia = diaDeLaDireccion(enLaDireccion, hoy);
   const claveDetalle = `${dia ?? "hoy"}:${sucursalId ?? ""}`;
   const detalle = useApi(() => apiDiaADia.detalle({ fecha: dia, sucursalId }), [claveDetalle], { clave: claveDetalle });
-  const metas = useApi(() => apiMetas.listar(), []);
-  const hoy = porDia.datos?.hoy ?? metas.datos?.hoy ?? hoyLocal;
-  const diaVisto = dia ?? hoy;
+  const elDetalle = detalle.datos;
   // Lo que quedó hoy en el negocio entero, para «Guardé plata» (con un local elegido no es eso).
-  const hoyQueda = sucursalId == null ? (porDia.datos?.dias.find((d) => d.fecha === hoy)?.queda ?? null) : null;
+  const hoyQueda =
+    sucursalId == null && hoy != null ? (porDia.datos?.dias.find((d) => d.fecha === hoy)?.queda ?? null) : null;
 
-  const [anotando, setAnotando] = useState(false);
+  // Hoy, un día futuro o uno mal escrito no quedan en la dirección: hoy va sin parámetro.
+  useEffect(() => {
+    if (enLaDireccion == null) return;
+    if (esDia(enLaDireccion) && (hoy == null || enLaDireccion < hoy)) return;
+    setParams(
+      (p) => {
+        const sin = new URLSearchParams(p);
+        sin.delete(PARAM_DIA);
+        return sin;
+      },
+      { replace: true },
+    );
+  }, [enLaDireccion, hoy, setParams]);
+
+  /** Mirar otro día (null = hoy): cambia la dirección, sin sumar una entrada al historial. */
+  function irAlDia(nuevo: string | null) {
+    setParams(
+      (p) => {
+        const sigue = new URLSearchParams(p);
+        if (nuevo != null && (hoy == null || nuevo < hoy)) sigue.set(PARAM_DIA, nuevo);
+        else sigue.delete(PARAM_DIA);
+        return sigue;
+      },
+      { replace: true },
+    );
+  }
+
+  /** La fecha del día que se miraba al tocar «Anotar un gasto» (la que dijo el backend). */
+  const [anotando, setAnotando] = useState<string | null>(null);
   const [aviso, setAviso] = useAviso();
   const elDia = useRef<HTMLElement>(null);
 
   /** Un día tocado en el gráfico o en la tabla pasa a «El día» (y se lo trae a la vista si quedó arriba). */
   function elegirDia(fecha: string) {
-    setDia(fecha >= hoy ? null : fecha);
+    irAlDia(fecha);
     elDia.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
   }
 
@@ -72,49 +131,47 @@ export default function DiaADia() {
       <EncabezadoPagina titulo="Día a día" subtitulo="Lo que entró, lo que salió y cuánto podés guardar" />
 
       {suc.elegirSucursal && (
-        <Chips titulo="Sucursal" valor={suc.valorChip} opciones={suc.opciones} onChange={suc.alElegir} envolver />
+        <Chips titulo="Sucursal" valor={suc.valorChip} opciones={suc.opciones} onChange={suc.alElegir} envolver grande />
       )}
 
       <AvisoOk>{aviso}</AvisoOk>
 
       <section ref={elDia} aria-label="El día" className="scroll-mt-4 space-y-3">
-        <NavegadorDia dia={diaVisto} hoy={hoy} onCambiar={setDia} />
-        {detalle.error && !detalle.datos ? (
+        {/* Hasta saber hoy (la primera respuesta) no hay flechas: el reloj del equipo puede ser otro día. */}
+        {hoy != null ? (
+          <NavegadorDia dia={dia ?? hoy} hoy={hoy} onCambiar={irAlDia} />
+        ) : (
+          <div aria-hidden="true" className="h-11" />
+        )}
+        {detalle.error && !elDetalle ? (
           <ErrorMsg onReintentar={detalle.recargar}>{detalle.error}</ErrorMsg>
-        ) : !detalle.datos ? (
+        ) : !elDetalle ? (
           <Cargando />
         ) : (
-          <CifrasDelDia dia={detalle.datos} conteo={comprasYGastosDelDia(detalle.datos)} />
+          <CifrasDelDia dia={elDetalle} conteo={comprasYGastosDelDia(elDetalle)} />
         )}
       </section>
 
-      {detalle.datos && (
+      {elDetalle && (
         <EnQueSeFue
           key={claveDetalle}
-          detalle={detalle.datos}
+          detalle={elDetalle}
           registraCompras={puede("movimientos")}
-          onAnotarGasto={() => setAnotando(true)}
+          onAnotarGasto={() => setAnotando(elDetalle.fecha)}
         />
       )}
 
-      <PorDia
-        periodo={periodo}
-        onPeriodo={setPeriodo}
-        lista={porDia}
-        hoy={hoy}
-        elegido={diaVisto}
-        onElegir={elegirDia}
-      />
+      <PorDia periodo={periodo} onPeriodo={setPeriodo} lista={porDia} elegido={dia ?? hoy} onElegir={elegirDia} />
 
       <MetasDeAhorro metas={metas} hoy={hoy} hoyQueda={hoyQueda} />
 
-      {anotando && (
+      {anotando != null && (
         <AnotarGasto
-          fecha={diaVisto}
+          fecha={anotando}
           sucursalId={sucursalId}
-          onCerrar={() => setAnotando(false)}
+          onCerrar={() => setAnotando(null)}
           onGuardado={(texto) => {
-            setAnotando(false);
+            setAnotando(null);
             setAviso(texto);
             detalle.recargar();
             porDia.recargar();

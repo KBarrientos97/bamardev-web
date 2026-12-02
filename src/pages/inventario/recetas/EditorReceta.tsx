@@ -246,6 +246,8 @@ export default function EditorReceta({
   const [volviendo, setVolviendo] = useState(false);
   /** A qué pantalla se quiere ir con cambios sin guardar (pregunta «Salir sin guardar»). */
   const [saliendoA, setSaliendoA] = useState<string | null>(null);
+  /** Cerrar (Cancelar, la X o Escape) con cambios sin guardar: la misma pregunta (2-dic). */
+  const [cerrandoConCambios, setCerrandoConCambios] = useState(false);
 
   // Los platos para copiar: los que manda quien abre el editor, o los del
   // catálogo (sólo si hace falta, al tocar «Ver los platos»).
@@ -424,7 +426,11 @@ export default function EditorReceta({
   }
 
   const cerrar = () => {
-    if (!guardando) onClose();
+    // Con una pregunta abierta, Escape la cierra a ella y no al editor.
+    if (guardando || volviendo || saliendoA != null || cerrandoConCambios) return;
+    // Con cambios sin guardar, primero «Salir sin guardar» (se perdía una receta entera de un toque).
+    if (cambiado) setCerrandoConCambios(true);
+    else onClose();
   };
   /** Ir a otra pantalla (registrar la compra, cargar un insumo): con cambios sin guardar, primero pregunta. */
   const irA = (ruta: string) => (cambiado ? setSaliendoA(ruta) : navigate(ruta));
@@ -671,12 +677,21 @@ export default function EditorReceta({
         onOk={() => void guardar(false)}
       />
       <Confirmar
-        abierto={saliendoA != null}
+        abierto={saliendoA != null || cerrandoConCambios}
         titulo="Salir sin guardar"
         texto="Tenés cambios en la receta que todavía no guardaste. Si salís ahora, se pierden."
         etiquetaOk="Salir sin guardar"
-        onCancel={() => setSaliendoA(null)}
-        onOk={() => saliendoA != null && navigate(saliendoA)}
+        onCancel={() => {
+          setSaliendoA(null);
+          setCerrandoConCambios(false);
+        }}
+        onOk={() => {
+          if (saliendoA != null) navigate(saliendoA);
+          else {
+            setCerrandoConCambios(false);
+            onClose();
+          }
+        }}
       />
     </>
   );

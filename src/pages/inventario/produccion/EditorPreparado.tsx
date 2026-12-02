@@ -2,6 +2,7 @@ import { useId, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Icon } from "../../../components/Icon";
 import { Boton, Confirmar, ErrorMsg, Input, Modal } from "../../../components/ui";
+import { parsearMonto } from "../../../lib/dinero";
 import { fmtMoney } from "../../../lib/format";
 import { tienePermiso } from "../../../lib/permisos";
 import { apiRecetas } from "../../../lib/recetas/api";
@@ -22,8 +23,9 @@ import {
   unidadInicial,
   unidadParaMostrar,
 } from "../../../lib/recetas/medida";
-import type { UnidadMedidaRenglon } from "../../../lib/recetas/medida";
+import type { InsumoMedible, UnidadMedidaRenglon } from "../../../lib/recetas/medida";
 import { MAX_RENGLONES } from "../../../lib/recetas/planilla";
+import { entraDeMas } from "../../../lib/recetas/proporcion";
 import type { InsumoReceta } from "../../../lib/recetas/tipos";
 import type { LineaPreparado, Preparado } from "../../../lib/recetas/tiposProduccion";
 import { PALABRAS_BASE, baseDeNombre, pluralPorcion } from "../../../lib/recetas/unidades";
@@ -41,7 +43,7 @@ import {
   textoFueraDeLosInsumos,
   textoPoneCuanto,
 } from "../recetas/textos";
-import { textoCostoIncompleto } from "./textos";
+import { textoCostoIncompleto, textoEntraDeMas, textoParaHacer } from "./textos";
 
 /**
  * La receta de un preparado (CONTRATO-produccion-mermas §3.5, 29-nov): lo que
@@ -112,6 +114,26 @@ function firma(renglones: Renglon[], rinde: string): string {
   ]);
 }
 
+/** Lo escrito tal como se ve (200 si dice 200 ml), si vale; null si no. */
+function escrito(r: Renglon): number | null {
+  return leido(r) == null ? null : parsearMonto(r.valor);
+}
+
+/**
+ * El insumo de un renglón, para medirlo y decirlo. Sin rinde completo no lleva
+ * nombre de porción: el «porción» de relleno de la vista no tiene que hacerlo
+ * pasar por configurado.
+ */
+function medibleDe(v: Vista): InsumoMedible {
+  return {
+    unidad: v.unidad,
+    rindeCantidad: v.rindeCantidad,
+    rindePorciones: v.rindePorciones,
+    porcionNombre: v.configurado ? v.porcionNombre : null,
+    configurado: v.configurado,
+  };
+}
+
 /** Un renglón para las cuentas de plata: por porciones o por cantidad en la base (lo que no vale cuenta 0). */
 function enCuentas(v: Vista) {
   const porCantidad = v.r.unidad !== "PORCION";
@@ -167,7 +189,10 @@ export default function EditorPreparado({
   const [rinde, setRinde] = useState(rindeOriginal);
   const [renglones, setRenglones] = useState<Renglon[]>(() => desdeLineas(preparado.lineas));
   const [agregando, setAgregando] = useState(false);
+  /** El error del backend al guardar (queda hasta el próximo intento). */
   const [error, setError] = useState("");
+  /** Lo que faltaba al tocar «Guardar»: se va apenas se corrige (ver abajo). */
+  const [problemaVisto, setProblemaVisto] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
   const enVuelo = useRef(false);
   /** Lo que se quería hacer con cambios sin guardar: espera el «Salir sin guardar». */
@@ -253,10 +278,8 @@ export default function EditorPreparado({
     if (enVuelo.current) return;
     setError("");
     const p = problema();
-    if (p) {
-      setError(p);
-      return;
-    }
+    setProblemaVisto(p);
+    if (p) return;
     enVuelo.current = true;
     setGuardando(true);
     try {
@@ -273,6 +296,23 @@ export default function EditorPreparado({
       setGuardando(false);
     }
   }
+
+  // Lo que faltaba se deja de mostrar apenas se corrige: si el problema de ahora
+  // ya no es ése (se escribió lo que sale, se sumó un insumo), se va. El próximo,
+  // si lo hay, aparece al volver a tocar «Guardar».
+  const problemaAhora = problema();
+  const errorVisible = error || (problemaVisto != null && problemaVisto === problemaAhora ? problemaVisto : "");
+
+  // La receta en palabras y lo que no cuadra, mientras se escribe.
+  const enPalabras = vistas.map((v) => ({ nombre: v.nombre, numero: escrito(v.r), unidad: v.r.unidad, insumo: medibleDe(v) }));
+  const fraseReceta = textoParaHacer(preparado, rindeLeido, enPalabras);
+  const avisos = vistas.flatMap((v, k) => {
+    const { numero, insumo } = enPalabras[k];
+    const aviso = entraDeMas({ preparado, rinde: rindeLeido, insumo, numero, unidad: v.r.unidad });
+    return aviso
+      ? [{ insumoId: v.r.insumoId, texto: textoEntraDeMas({ insumo: v.nombre, preparado, aviso, unidad: v.r.unidad, medible: insumo }) }]
+      : [];
+  });
 
   return (
     <>
@@ -296,7 +336,7 @@ export default function EditorPreparado({
         }
       >
         <div className="space-y-5">
-          <ErrorMsg>{error}</ErrorMsg>
+          <ErrorMsg>{errorVisible}</ErrorMsg>
           {insumos.error && (
             <ErrorMsg onReintentar={insumos.recargar}>No se pudieron traer tus insumos: {insumos.error}</ErrorMsg>
           )}
@@ -315,7 +355,10 @@ export default function EditorPreparado({
                   className="min-h-11 text-right font-bold"
                 />
               </div>
-              <span className="text-sm font-semibold text-texto-2">{enQueSale(preparado.unidad)}</span>
+              {/* De qué son: «unidades de Pollo a la brasa» (no las del insumo de abajo). */}
+              <span className="min-w-0 break-words text-sm font-semibold text-texto-2">
+                <span>{enQueSale(preparado.unidad)}</span> de {preparado.nombre}
+              </span>
             </div>
             <p className="text-xs text-texto-3">
               Poné la cantidad que te resulte cómoda: para 1 unidad, para la olla entera o para los 30 del día.
@@ -350,6 +393,23 @@ export default function EditorPreparado({
               onCargarNuevo={puede("insumos") ? () => sinPerder(() => navigate(RUTA_INSUMOS)) : undefined}
             />
           </section>
+
+          {/* La receta en palabras (se lee de corrido lo que se escribió) y, si de un insumo entra más de lo que sale, el aviso: no impide guardar. */}
+          {(fraseReceta || avisos.length > 0) && (
+            <div className="space-y-2">
+              {fraseReceta && (
+                <p className="rounded-xl bg-muted px-3.5 py-2.5 text-[13px] font-semibold text-texto-2">{fraseReceta}</p>
+              )}
+              {avisos.map((a) => (
+                <p
+                  key={a.insumoId}
+                  className="rounded-xl border border-warning-borde bg-warning-suave px-3.5 py-2.5 text-[13px] font-semibold text-warning-text"
+                >
+                  {a.texto}
+                </p>
+              ))}
+            </div>
+          )}
 
           {veCostos && (
             <section aria-label="Cuánto te sale" className="card space-y-3 p-4">

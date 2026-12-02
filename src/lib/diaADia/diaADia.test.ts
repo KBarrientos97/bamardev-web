@@ -3,10 +3,12 @@ import {
   cambiosDeMeta,
   comprasYGastosDelDia,
   diaConSemana,
+  diaConSemanaEnPartes,
   diaDeLaDireccion,
   esDia,
   estadoDeMeta,
   fechaCorta,
+  hoyDelNegocio,
   indiceDeCompras,
   movimientosDelRenglon,
   plataConSigno,
@@ -93,6 +95,28 @@ describe("los días", () => {
     expect(diaDeLaDireccion("2026-12-05", HOY)).toBeNull();
     expect(diaDeLaDireccion("ayer", HOY)).toBeNull();
     expect(diaDeLaDireccion(null, HOY)).toBeNull();
+    // Antes de la primera respuesta (sin saber hoy) vale cualquier día que exista.
+    expect(diaDeLaDireccion("2026-11-28", null)).toBe("2026-11-28");
+    expect(diaDeLaDireccion("2026-02-31", null)).toBeNull();
+  });
+
+  it("hoy es el del negocio: el más nuevo que dijo el backend; sin ninguno, null", () => {
+    expect(hoyDelNegocio(null, undefined)).toBeNull();
+    expect(hoyDelNegocio(null, HOY)).toBe(HOY);
+    expect(hoyDelNegocio("2026-12-01", HOY, undefined)).toBe(HOY);
+    expect(hoyDelNegocio(HOY, "2026-12-01")).toBe(HOY);
+    expect(hoyDelNegocio("mañana", HOY)).toBe(HOY);
+  });
+
+  it("con el hoy del negocio, el último día del mes a la noche «Este mes» no pide un rango al revés", () => {
+    // Una PC en UTC a las 21:00 de La Paz del 30-nov ya está en el 1-dic: el día es el del negocio.
+    expect(rangoDelPeriodo("MES", "2026-11-30")).toEqual({ desde: "2026-11-01", hasta: "2026-11-30" });
+  });
+
+  it("la fecha de la tabla en dos partes: «mié 2» y « dic» (en el teléfono sólo la primera)", () => {
+    expect(diaConSemanaEnPartes(HOY, HOY)).toEqual({ corta: "mié 2", resto: " dic" });
+    expect(diaConSemanaEnPartes("2026-11-28", HOY)).toEqual({ corta: "sáb 28", resto: " nov" });
+    expect(diaConSemanaEnPartes("2025-11-01", HOY)).toEqual({ corta: "sáb 1", resto: " nov 2025" });
   });
 });
 
@@ -201,9 +225,17 @@ describe("las metas", () => {
     expect(resumenDeMetas({ ritmo: null, necesitaPorDia: 0 })).toBe(
       "Todavía no hay días cerrados para saber cuánto te queda por día.",
     );
+    // Lo que salió de más, en bolivianos enteros truncando en valor absoluto (como la app), y
+    // «te faltan» = lo que hay que guardar + ese número que se lee: los números visibles suman.
     expect(resumenDeMetas({ ritmo: ritmo(-40.3), necesitaPorDia: 113 })).toBe(
-      "Para tus metas tenés que guardar Bs 113 por día. En los últimos 30 días salió Bs 41 por día más de lo que entró, en promedio: te faltan Bs 154 por día.",
+      "Para tus metas tenés que guardar Bs 113 por día. En los últimos 30 días salió Bs 40 por día más de lo que entró, en promedio: te faltan Bs 153 por día.",
     );
+    expect(resumenDeMetas({ ritmo: ritmo(-20.5), necesitaPorDia: 65 })).toBe(
+      "Para tus metas tenés que guardar Bs 65 por día. En los últimos 30 días salió Bs 20 por día más de lo que entró, en promedio: te faltan Bs 85 por día.",
+    );
+    expect(ritmoEntero(-20.5)).toBe(-20);
+    // Lo que salió de más no llega a un boliviano: quedaron Bs 0.
+    expect(resumenDeMetas({ ritmo: ritmo(-0.4), necesitaPorDia: 0 })).toBe("En los últimos 30 días te quedaron Bs 0 por día en promedio.");
   });
 
   it("cada meta en sus cuatro estados", () => {

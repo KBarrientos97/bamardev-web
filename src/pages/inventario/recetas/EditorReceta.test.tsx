@@ -374,6 +374,26 @@ describe("EditorReceta", () => {
     expect(await screen.findByText("ahora en /inventario/movimientos?nuevo=entrada")).toBeInTheDocument();
   });
 
+  it("Cancelar, la X o Escape con cambios sin guardar preguntan; sin cambios cierran directo", async () => {
+    const { onClose } = await montar(RECETA);
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Más Aceite" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(within(screen.getByRole("dialog", { name: "Salir sin guardar" })).getByText(SALIR)).toBeInTheDocument();
+    // Escape cierra la pregunta, no el editor con la receta.
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Salir sin guardar" })).not.toBeInTheDocument();
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    // La X también pregunta; «Salir sin guardar» cierra.
+    fireEvent.click(within(screen.getByRole("dialog", { name: /^Receta · / })).getAllByRole("button", { name: "Cerrar" })[0]);
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Salir sin guardar" })).getByRole("button", { name: "Salir sin guardar" }));
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
   it("un insumo dado de baja queda marcado y no deja guardar hasta sacarlo", async () => {
     vi.mocked(apiRecetas.insumos).mockResolvedValue(INSUMOS.filter((i) => i.id !== 4));
     await montar(RECETA);

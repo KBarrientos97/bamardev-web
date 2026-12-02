@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RecetaPlato } from "../../lib/recetas/tipos";
 import type { Producto } from "../../types";
 
@@ -354,5 +354,30 @@ describe("Artículos con las recetas prendidas", () => {
     expect(vi.mocked(apiRecetas.guardar).mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(api.actualizarProducto).mock.invocationCallOrder[0],
     );
+  });
+});
+
+describe("Artículos › Nuevo y el foco (2-dic)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("con mouse, el nombre toma el foco al abrir (como siempre)", async () => {
+    await montar();
+    await nuevo();
+    expect(within(screen.getByRole("dialog", { name: "Nuevo artículo" })).getByRole("textbox", { name: "Nombre" })).toHaveFocus();
+  });
+
+  it("con el dedo, ningún campo toma el foco solo (el teclado no sube)", async () => {
+    // El teléfono o la tablet: pantalla sólo táctil, sin mouse.
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      matches: q === "(hover: none) and (pointer: coarse)",
+      media: q,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    await montar();
+    await nuevo();
+    const form = screen.getByRole("dialog", { name: "Nuevo artículo" });
+    expect(within(form).getByRole("textbox", { name: "Nombre" })).not.toHaveFocus();
+    expect(document.activeElement?.tagName).not.toBe("INPUT");
   });
 });
