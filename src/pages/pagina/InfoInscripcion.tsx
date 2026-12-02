@@ -197,7 +197,8 @@ export function InfoDelPago({ curso, grupo, color }: { curso: CursoPublico; grup
 function textoDelPlan(o: OpcionDeGrupo): string {
   const p = o.plan!;
   const ahorro = (o.ahorro ?? 0) > 0 ? ` (ahorrás ${bs(o.ahorro!)})` : "";
-  if (p.pagos.length === 1 && p.gratis === 0) return `${bs(p.total)}${ahorro}`;
+  // Un solo pago (el completo cubre los 3 módulos): nada va «gratis», es un pago único.
+  if (p.pagos.length === 1) return `${bs(p.total)}${ahorro}`;
   const iguales = p.gratis === 0 && p.pagos.every((m) => m === p.pagos[0]);
   const pagos = iguales ? `${p.pagos.length} × ${bs(p.pagos[0])}` : pagosDelPlan(p);
   return `${pagos} = ${bs(p.total)}${ahorro}`;
