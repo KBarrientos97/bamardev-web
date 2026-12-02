@@ -11,10 +11,11 @@ import type { Producto } from "../../types";
  * con el MISMO `cobrar` de la pantalla aparte (el cupo, la idempotencia y el
  * recibo después).
  *
- * Sólo vale en pantalla ancha (el carrito es una columna fija) y en la venta
- * de mostrador; en lo demás, el «Cobrar» de siempre. Mesa o para llevar queda
- * como hoy: los botones «Todo en mesa / Todo para llevar» y el chip de cada
- * línea, nada nuevo.
+ * En pantalla ancha va en la columna del carrito; más angosto (el celular y la
+ * tablet vertical, desde el 2-dic), adentro de la hoja del carrito. Sólo en la
+ * venta de mostrador; en lo demás (una mesa, un pedido para recoger o
+ * delivery), el «Cobrar» de siempre. Mesa o para llevar queda como hoy: los
+ * botones «Todo en mesa / Todo para llevar» y el chip de cada línea, nada nuevo.
  */
 
 // Cada caso monta el POS entero (venta, carrito y cobro reales): solo tarda
@@ -125,6 +126,16 @@ const producto = (id: number, nombre: string, precio: number): Producto =>
 const POLLO = producto(1, "Pollo entero", 35);
 const COCA = producto(2, "Coca 2 L", 12);
 
+/**
+ * Las media queries con el ancho de `sesion`: «desde» (`min-width`) y su
+ * contrario exacto (`not all and (min-width: …)`: el carrito como hoja y el
+ * encabezado del teléfono). Lo demás, que no.
+ */
+function coincide(q: string): boolean {
+  const desde = sesion.ancho >= Number(/min-width:\s*(\d+)px/.exec(q)?.[1] ?? Infinity);
+  return q.startsWith("not all and ") ? !desde : desde;
+}
+
 async function montar() {
   render(
     <MemoryRouter initialEntries={["/pos"]}>
@@ -158,7 +169,7 @@ beforeEach(() => {
   sesion.ancho = 1366;
   sesion.cupo = undefined;
   vi.stubGlobal("matchMedia", (q: string) => ({
-    matches: sesion.ancho >= Number(/min-width:\s*(\d+)px/.exec(q)?.[1] ?? Infinity),
+    matches: coincide(q),
     addEventListener: () => {},
     removeEventListener: () => {},
   }));
@@ -412,16 +423,229 @@ describe("el cupo del plan (Emprendedor)", () => {
   });
 });
 
-describe("dónde no se usa: el «Cobrar» de siempre", () => {
-  it("con la pantalla de menos de 1024 px", async () => {
-    sesion.ancho = 900;
-    await montar();
-    tocar("Pollo entero");
-    expect(screen.queryByLabelText("Efectivo recibido")).not.toBeInTheDocument();
-    fireEvent.click(within(carrito()).getByRole("button", { name: "Cobrar Bs 35,00" }));
-    expect(screen.getByRole("heading", { name: "Cobrar" })).toBeInTheDocument();
+/**
+ * 2-dic: con «En la misma pantalla», en el celular y la tablet vertical se
+ * seguía cobrando aparte (el cobro vivía sólo en la columna). Ahora va adentro
+ * de la hoja del carrito: el mismo cobro, con el mismo `cobrar` del POS.
+ */
+describe("menos de 1024 px: el cobro, adentro de la hoja del carrito", () => {
+  const pildora = () => document.querySelector<HTMLButtonElement>("button.fixed");
+  /** Abre la hoja con la píldora: el cobro tiene que estar ahí y no en la columna (escondida en el celular). */
+  function abrirHoja(): HTMLElement {
+    fireEvent.click(pildora()!);
+    const boton = screen.getByRole("button", { name: /Confirmar cobro/ });
+    expect(carrito()).not.toContainElement(boton);
+    return boton.closest(".rounded-t-2xl") as HTMLElement;
+  }
+  const confirmarEn = (hoja: HTMLElement) => within(hoja).getByRole("button", { name: /Confirmar cobro/ });
+
+  beforeEach(() => {
+    sesion.ancho = 390;
+  });
+  afterEach(() => {
+    // `clearAllMocks` no borra lo que devuelve un mock: la mesa no queda esperando en los demás casos.
+    vi.mocked(api.mesasPorCobrar).mockResolvedValue([]);
   });
 
+  it("de punta a punta: la línea y debajo el cobro; Confirmar, el recibo, y la venta nueva con la hoja cerrada y el carrito vacío", async () => {
+    await montar();
+    tocar("Pollo entero");
+    // Hasta abrir la hoja el cobro está montado (como el de la columna) pero no se ve, y la columna no dibuja otro.
+    expect(screen.getByLabelText("Efectivo recibido")).not.toBeVisible();
+    expect(within(carrito()).queryByRole("button", { name: /Confirmar cobro/ })).not.toBeInTheDocument();
+
+    const hoja = abrirHoja();
+    const enOrden = [
+      within(hoja).getByText("Pollo entero"),
+      within(hoja).getByText("Total"),
+      within(hoja).getByRole("button", { name: /^Efectivo/ }),
+      within(hoja).getByLabelText("Efectivo recibido"),
+      confirmarEn(hoja),
+    ];
+    for (let i = 1; i < enOrden.length; i++) {
+      expect(enOrden[i - 1].compareDocumentPosition(enOrden[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(confirmarEn(hoja)).toHaveTextContent("Confirmar cobro · Bs 35,00");
+    // Ningún campo tomó el foco solo.
+    expect(document.activeElement).toBe(document.body);
+
+    fireEvent.change(within(hoja).getByLabelText("Efectivo recibido"), { target: { value: "50" } });
+    expect(within(hoja).getByText("Cambio")).toBeInTheDocument();
+    expect(within(hoja).getByText("Bs 15,00")).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(confirmarEn(hoja));
+    });
+    expect(api.crearVenta).toHaveBeenCalledTimes(1);
+    expect(venta().detalles).toEqual([{ productoId: 1, cantidad: 1, precio: 35, consumo: "MESA" }]);
+    expect(venta().pagos).toEqual([{ formaPagoId: 10, monto: 35, recibido: 50 }]);
+    expect(venta().tipoPedido).toBe("LOCAL");
+    // El recibo de siempre; «Nueva venta» vuelve con la hoja cerrada y el carrito vacío.
+    expect(screen.getByText("recibo")).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "nueva venta" }));
+    });
+    expect(pildora()).toBeNull();
+    expect(screen.queryByRole("button", { name: /Confirmar cobro/ })).not.toBeInTheDocument();
+    expect(within(carrito()).getByText("Carrito vacío")).toBeInTheDocument();
+    // La venta que sigue arranca con el cobro limpio, como en la columna.
+    tocar("Coca 2 L");
+    const nueva = abrirHoja();
+    expect(within(nueva).getByLabelText("Efectivo recibido")).toHaveValue("");
+    expect(confirmarEn(nueva)).toHaveTextContent("Confirmar cobro · Bs 12,00");
+  });
+
+  it("si el servidor rechaza por stock, el catálogo se recarga y la hoja vuelve abierta con el error; el reintento es el mismo cobro", async () => {
+    vi.mocked(api.crearVenta).mockRejectedValueOnce(new Error("Stock insuficiente de Pollo entero"));
+    await montar();
+    tocar("Pollo entero");
+    let hoja = abrirHoja();
+    // «Stock insuficiente» vuelve a pedir el catálogo, que tarda: mientras, el
+    // POS dice «Cargando el catálogo…» y la pantalla de venta se desmonta.
+    let catalogoNuevo: (p: Producto[]) => void = () => {};
+    vi.mocked(api.getProductos).mockImplementationOnce(
+      () =>
+        new Promise<Producto[]>((listo) => {
+          catalogoNuevo = listo;
+        }),
+    );
+    fireEvent.change(within(hoja).getByLabelText("Efectivo recibido"), { target: { value: "35" } });
+    await act(async () => {
+      fireEvent.click(confirmarEn(hoja));
+    });
+    expect(screen.getByText("Cargando el catálogo…")).toBeInTheDocument();
+    await act(async () => {
+      catalogoNuevo([POLLO, COCA]);
+    });
+    // Vuelve con la hoja abierta: el porqué se lee donde se cobró, sin buscarlo.
+    hoja = confirmarEn(document.body).closest(".rounded-t-2xl") as HTMLElement;
+    expect(within(hoja).getByText("Stock insuficiente de Pollo entero")).toBeInTheDocument();
+    fireEvent.change(within(hoja).getByLabelText("Efectivo recibido"), { target: { value: "35" } });
+    await act(async () => {
+      fireEvent.click(confirmarEn(hoja));
+    });
+    expect(api.crearVenta).toHaveBeenCalledTimes(2);
+    expect(venta(1).clienteRequestId).toBe(venta(0).clienteRequestId);
+    expect(screen.getByText("recibo")).toBeInTheDocument();
+  });
+
+  it("por QR, adentro de la hoja: los dos pasos de siempre", async () => {
+    await montar();
+    tocar("Pollo entero");
+    const hoja = abrirHoja();
+    fireEvent.click(within(hoja).getByRole("button", { name: "QR" }));
+    await act(async () => {
+      fireEvent.click(confirmarEn(hoja));
+    });
+    expect(api.crearVenta).not.toHaveBeenCalled();
+    expect(within(hoja).getByText("Confirmá que el pago por QR llegó antes de cobrar.")).toBeInTheDocument();
+    fireEvent.click(within(hoja).getByRole("button", { name: "Ya llegó el QR" }));
+    await act(async () => {
+      fireEvent.click(confirmarEn(hoja));
+    });
+    expect(venta().pagos).toEqual([{ formaPagoId: 11, monto: 35 }]);
+  });
+
+  it("cerrar la hoja no pierde el cobro: lo tecleado sigue al reabrirla, también después de sumar un producto (como en la columna)", async () => {
+    await montar();
+    tocar("Pollo entero");
+    let hoja = abrirHoja();
+    fireEvent.change(within(hoja).getByLabelText("Efectivo recibido"), { target: { value: "100" } });
+    // Se cierra tocando afuera y se suma una gaseosa desde el catálogo.
+    fireEvent.click(hoja.previousElementSibling!);
+    tocar("Coca 2 L");
+    hoja = abrirHoja();
+    // Lo mismo que hace la columna al cambiar el pedido: el efectivo queda y el total es el nuevo.
+    expect(within(hoja).getByLabelText("Efectivo recibido")).toHaveValue("100");
+    expect(confirmarEn(hoja)).toHaveTextContent("Bs 47,00");
+    expect(within(hoja).getByText("Cambio")).toBeInTheDocument();
+    expect(within(hoja).getByText("Bs 53,00")).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(confirmarEn(hoja));
+    });
+    expect(venta().pagos).toEqual([{ formaPagoId: 10, monto: 47, recibido: 100 }]);
+  });
+
+  it("por QR: lo confirmado sigue al cerrar y reabrir la hoja, y se desmarca si cambia el total, como en la columna", async () => {
+    await montar();
+    tocar("Pollo entero");
+    let hoja = abrirHoja();
+    fireEvent.click(within(hoja).getByRole("button", { name: "QR" }));
+    fireEvent.click(within(hoja).getByRole("button", { name: "Ya llegó el QR" }));
+    // Cerrar y reabrir no lo pierde.
+    fireEvent.click(hoja.previousElementSibling!);
+    hoja = abrirHoja();
+    expect(within(hoja).getByText("QR confirmado")).toBeVisible();
+    // Se cierra, se suma una gaseosa (Bs 35 → Bs 47) y se reabre: nadie vio entrar el monto nuevo.
+    fireEvent.click(hoja.previousElementSibling!);
+    tocar("Coca 2 L");
+    hoja = abrirHoja();
+    expect(within(hoja).queryByText("QR confirmado")).not.toBeInTheDocument();
+    // Sigue en QR (el método no se pierde) y vuelve a pedir la confirmación.
+    fireEvent.click(within(hoja).getByRole("button", { name: "Ya llegó el QR" }));
+    await act(async () => {
+      fireEvent.click(confirmarEn(hoja));
+    });
+    expect(venta().pagos).toEqual([{ formaPagoId: 11, monto: 47 }]);
+  });
+
+  it("con «En pantalla aparte», la hoja de siempre: «Cobrar» lleva a la pantalla de cobro", async () => {
+    sesion.pos = { cobro: "APARTE" };
+    await montar();
+    tocar("Pollo entero");
+    fireEvent.click(pildora()!);
+    expect(screen.queryByLabelText("Efectivo recibido")).not.toBeInTheDocument();
+    const cobrar = screen.getAllByRole("button", { name: "Cobrar Bs 35,00" }).find((b) => !carrito().contains(b))!;
+    fireEvent.click(cobrar);
+    expect(screen.getByRole("heading", { name: "Cobrar" })).toBeInTheDocument();
+    expect(screen.getByText("Total a cobrar")).toBeInTheDocument();
+  });
+
+  it("un pedido para recoger sigue yendo a la pantalla de cobro de siempre", async () => {
+    sesion.features = [...sesion.features, "recoger"];
+    await montar();
+    tocar("Pollo entero");
+    fireEvent.click(screen.getByRole("button", { name: "Para recoger" }));
+    fireEvent.change(screen.getByLabelText("Nombre del cliente"), { target: { value: "Lucía" } });
+    fireEvent.click(screen.getByRole("button", { name: /Cobrar ahora en caja/ }));
+    expect(screen.getByRole("heading", { name: "Cobrar" })).toBeInTheDocument();
+    expect(screen.getByText("Total a cobrar")).toBeInTheDocument();
+    expect(pildora()).toBeNull();
+  });
+
+  it("cobrar una mesa sigue yendo a la pantalla de cobro de siempre", async () => {
+    sesion.features = [...sesion.features, "salon"];
+    vi.mocked(api.mesasPorCobrar).mockResolvedValue([
+      {
+        id: 4,
+        codigo: "M4",
+        nombre: "Mesa M4",
+        zonaCodigo: "salon",
+        zonaNombre: "Salón",
+        capacidad: 4,
+        capacidadTotal: 4,
+        unidas: [],
+        activa: true,
+        estado: "CUENTA",
+        meseroId: 7,
+        meseroNombre: "Luis",
+        comensales: 2,
+        consumo: 50,
+        propina: 0,
+        comandas: [],
+      },
+    ] as never);
+    await montar();
+    fireEvent.click(screen.getByRole("button", { name: "Mesas (1)" }));
+    await act(async () => {});
+    fireEvent.click(screen.getByText("M4").closest("button")!);
+    expect(screen.getByRole("heading", { name: "Cobrar" })).toBeInTheDocument();
+    expect(screen.getByText("Total a cobrar")).toBeInTheDocument();
+    expect(screen.getByText("Propina (opcional)")).toBeInTheDocument();
+    expect(pildora()).toBeNull();
+  });
+});
+
+describe("dónde no se usa: el «Cobrar» de siempre", () => {
   it("con el ajuste en «En pantalla aparte», o sin el dato", async () => {
     for (const pos of [{ cobro: "APARTE" }, undefined]) {
       sesion.pos = pos;
@@ -440,11 +664,12 @@ describe("dónde no se usa: el «Cobrar» de siempre", () => {
     }
   });
 
-  it("si la ventana se achica en medio de la venta, vuelve el «Cobrar» con el pedido intacto", async () => {
+  it("si la ventana se achica en medio de la venta, el cobro pasa a la hoja del carrito con el pedido intacto", async () => {
+    // Hasta el 2-dic volvía el «Cobrar» de siempre (el cobro era sólo de la columna).
     const oyentes = new Set<() => void>();
     vi.stubGlobal("matchMedia", (q: string) => ({
       get matches() {
-        return sesion.ancho >= Number(/min-width:\s*(\d+)px/.exec(q)?.[1] ?? Infinity);
+        return coincide(q);
       },
       addEventListener: (_e: string, f: () => void) => oyentes.add(f),
       removeEventListener: (_e: string, f: () => void) => oyentes.delete(f),
@@ -454,7 +679,10 @@ describe("dónde no se usa: el «Cobrar» de siempre", () => {
     expect(confirmar()).toBeInTheDocument();
     sesion.ancho = 900;
     act(() => oyentes.forEach((f) => f()));
-    expect(within(carrito()).getByRole("button", { name: "Cobrar Bs 35,00" })).toBeInTheDocument();
-    expect(screen.queryByLabelText("Efectivo recibido")).not.toBeInTheDocument();
+    // La columna (escondida desde acá) ya no lo dibuja; la hoja, sí (cerrada, sin verse).
+    expect(within(carrito()).queryByRole("button", { name: /Confirmar cobro/ })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Efectivo recibido")).not.toBeVisible();
+    fireEvent.click(document.querySelector<HTMLButtonElement>("button.fixed")!);
+    expect(screen.getByRole("button", { name: /Confirmar cobro/ })).toHaveTextContent("Confirmar cobro · Bs 35,00");
   });
 });

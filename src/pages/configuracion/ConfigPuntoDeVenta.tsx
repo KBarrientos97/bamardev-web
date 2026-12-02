@@ -35,10 +35,12 @@ import { SiNo, Tarjeta } from "../tickets/piezas";
  * de siempre, así que quien no entra acá no nota nada. Se elige:
  *
  *  - **La vista**: las tarjetas de siempre o una columna por categoría, en
- *    lista (la comida a un lado, las bebidas al otro). En el celular siempre
- *    son tarjetas: la lista en columnas es para pantalla grande.
+ *    lista (la comida a un lado, las bebidas al otro). En el celular, desde el
+ *    2-dic, una sola lista con las categorías una debajo de otra (antes eran
+ *    las tarjetas, y el dueño creía que el ajuste no andaba).
  *  - **Dónde se cobra**: en la pantalla de cobro de siempre o al lado de los
- *    productos, sin cambiar de pantalla (sólo en pantalla ancha).
+ *    productos, sin cambiar de pantalla; en el celular y la tablet vertical,
+ *    adentro del carrito (2-dic).
  *  - **Íconos y filtros**, y **el orden de las categorías**, que vale para los
  *    filtros y para las columnas.
  *  - (Delivery full, 18-nov) **Imprimir el pedido de Yango/PedidosYa** al
@@ -272,7 +274,8 @@ export default function ConfigPuntoDeVenta() {
                 {
                   valor: "COLUMNAS",
                   titulo: "Columnas por categoría",
-                  texto: "Una columna por categoría, en lista. Entra más a la vista. En el celular se ven las tarjetas de siempre.",
+                  texto:
+                    "Una columna por categoría, en lista. Entra más a la vista. En el celular, una sola lista con las categorías una debajo de otra.",
                   dibujo: <DibujoColumnas />,
                 },
               ]}
@@ -296,7 +299,7 @@ export default function ConfigPuntoDeVenta() {
                   valor: "EN_VENTA",
                   titulo: "En la misma pantalla",
                   texto:
-                    "El medio de pago, el efectivo y Confirmar quedan al lado de los productos. En computadora y tablet horizontal; en el celular se cobra como siempre.",
+                    "El medio de pago, el efectivo y Confirmar quedan al lado de los productos. En el celular y la tablet vertical, adentro del carrito.",
                   dibujo: <DibujoCobroEnVenta />,
                 },
               ]}

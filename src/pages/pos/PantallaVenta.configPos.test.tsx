@@ -1,13 +1,15 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CatalogoAgregados } from "../../lib/agregados/tipos";
 import type { Categoria, Producto } from "../../types";
 
 /**
  * El punto de venta según Configuración › Punto de venta (16-nov): el orden de
  * las categorías, los filtros, los íconos y la vista en columnas. Con lo de
  * fábrica (o sin el dato) el POS es el de siempre; la farmacia no lo toma, y en
- * el celular las columnas vuelven a ser las tarjetas de siempre. Modificar una
+ * el celular (desde el 2-dic) las columnas son una sola lista, una categoría
+ * debajo de otra; hasta ese día volvían a ser las tarjetas. Modificar una
  * venta lo toma desde el 18-nov (menos el cobro en la misma pantalla).
  */
 
@@ -137,11 +139,15 @@ beforeEach(() => {
   sesion.pos = undefined;
   sesion.permisos = [];
   sesion.ancho = 1366;
-  vi.stubGlobal("matchMedia", (q: string) => ({
-    matches: sesion.ancho >= Number(/min-width:\s*(\d+)px/.exec(q)?.[1] ?? Infinity),
-    addEventListener: () => {},
-    removeEventListener: () => {},
-  }));
+  vi.stubGlobal("matchMedia", (q: string) => {
+    // «Desde» (`min-width`) y su contrario exacto (`not all and (min-width: …)`, el carrito como hoja).
+    const desde = sesion.ancho >= Number(/min-width:\s*(\d+)px/.exec(q)?.[1] ?? Infinity);
+    return {
+      matches: q.startsWith("not all and ") ? !desde : desde,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+  });
   vi.mocked(api.productosPausados).mockResolvedValue({ sucursal: { id: 3, nombre: "Centro" }, pausados: [] });
 });
 
@@ -617,16 +623,222 @@ describe("acomodar la lista arrastrando (17-nov)", () => {
   });
 });
 
-describe("dónde las columnas no se usan", () => {
-  it("en el celular (menos de 768 px): las tarjetas de siempre, con su arrastre", async () => {
+/**
+ * 2-dic: el dueño elegía «Columnas por categoría», se guardaba, y en el celular
+ * seguían las tarjetas: creía que el ajuste no andaba. Ahora, como la «Lista
+ * por categoría» de la app: los mismos bloques, uno debajo del otro.
+ */
+describe("en el celular (menos de 768 px): la lista por categoría, en una sola columna", () => {
+  /** El ancho que mide la lista (jsdom no mide nada: sin esto, `useAncho` da 0 y entra una columna). */
+  function anchoDeLaLista(px: number) {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        avisar: ResizeObserverCallback;
+        constructor(avisar: ResizeObserverCallback) {
+          this.avisar = avisar;
+        }
+        observe() {
+          this.avisar([{ contentRect: { width: px } } as ResizeObserverEntry], this as unknown as ResizeObserver);
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+  }
+  /** Las columnas en pantalla: cada una es la pila donde van sus bloques. */
+  const pilas = () => new Set(screen.getAllByRole("region").map((s) => s.parentElement));
+  const levantada = (nombre: string) => fila(nombre).className.includes("outline-2");
+
+  beforeEach(() => {
     sesion.pos = { vista: "COLUMNAS" };
     sesion.ancho = 390;
-    await montar();
-    expect(screen.queryAllByRole("region")).toEqual([]);
-    const tarjeta = screen.getByRole("heading", { name: "Pollo entero" }).closest("li")!;
-    expect(tarjeta).toHaveAttribute("data-arrastre-id", "1");
   });
 
+  it("los mismos bloques, en el orden del dueño, con su título y su cantidad; ni una tarjeta, y se arrastran", async () => {
+    sesion.pos = { vista: "COLUMNAS", ordenCategorias: [2, 3] };
+    await montar();
+    expect(columnas()).toEqual([
+      ["Bebidas", ["Coca 2 L", "Fanta 2 L"]],
+      ["Extras", ["Papas extra"]],
+      ["Pollos", ["Pollo entero", "Cuarto de pollo"]],
+      ["Otros", ["Servilletas"]],
+    ]);
+    const pollos = screen.getByRole("region", { name: "Pollos" });
+    expect(within(pollos).getByRole("heading", { name: "Pollos" })).toBeInTheDocument();
+    expect(within(pollos).getByText("2")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Pollo entero" })).not.toBeInTheDocument();
+    expect(fila("Pollo entero")).toHaveAttribute("data-arrastre-id", "1");
+  });
+
+  it("una sola columna aunque entren dos (entre 500 y 767 px entraban); en la compu, con el mismo ancho, dos", async () => {
+    anchoDeLaLista(700);
+    sesion.ancho = 700;
+    const r = await montar();
+    expect(pilas().size).toBe(1);
+    r.unmount();
+
+    // La misma lista de 700 px en la compu (el menú abierto y el carrito al lado): dos, como siempre.
+    sesion.ancho = 1024;
+    await montar();
+    expect(pilas().size).toBe(2);
+  });
+
+  it("una categoría sola (el chip o una búsqueda) tampoco reparte sus filas: la lista sigue de arriba abajo", async () => {
+    anchoDeLaLista(700);
+    sesion.ancho = 700;
+    await montar();
+    fireEvent.click(screen.getByRole("button", { name: "Bebidas" }));
+    expect(columnas()).toEqual([["Bebidas", ["Coca 2 L", "Fanta 2 L"]]]);
+    expect(within(screen.getByRole("region", { name: "Bebidas" })).getByRole("list").className).not.toContain("columns-");
+    fireEvent.click(screen.getByRole("button", { name: "Todos" }));
+    fireEvent.change(screen.getByPlaceholderText("Buscar producto o código"), { target: { value: "pollo" } });
+    expect(columnas()).toEqual([["Pollos", ["Pollo entero", "Cuarto de pollo"]]]);
+    expect(within(screen.getByRole("region", { name: "Pollos" })).getByRole("list").className).not.toContain("columns-");
+  });
+
+  it("cada fila, alta para el dedo: el precio arriba y la cantidad con su «−» debajo, en la misma columna; entrar al carrito no le cambia el alto", async () => {
+    await montar({ lineas: [{ producto: ENTERO, cantidad: 2, enMesa: 2, nota: "" }] });
+    const entero = fila("Pollo entero");
+    // 58 px (3,625 rem): el alto del precio y la cantidad juntos, esté o no en el carrito.
+    expect(entero.firstElementChild!.className).toContain("min-h-[3.625rem]");
+    expect(fila("Coca 2 L").firstElementChild!.className).toContain("min-h-[3.625rem]");
+    expect(entero.className).toContain("bg-primary-50");
+    const precio = within(entero).getByText("Bs 21,00", { exact: false });
+    const menos = within(entero).getByRole("button", { name: "Uno menos de Pollo entero" });
+    expect(menos.parentElement!.parentElement).toBe(precio.parentElement);
+    expect(precio.compareDocumentPosition(menos) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(entero).getByText("2")).toBeInTheDocument();
+    // Sin «+» ni renglón de más; sumar es tocar la fila.
+    expect(within(entero).queryByRole("button", { name: /Uno más/ })).not.toBeInTheDocument();
+    expect(entero.children).toHaveLength(1);
+    fireEvent.click(botonFila("Pollo entero"));
+    expect(carrito.agregar).toHaveBeenCalledWith(ENTERO);
+    fireEvent.click(menos);
+    expect(carrito.setCantidad).toHaveBeenCalledWith(1, 1);
+    // El ícono, como en la compu (y sin el ajuste, nada).
+    expect(within(entero).getByText("PE")).toBeInTheDocument();
+  });
+
+  it("agotado, poco stock y pausado lo dicen como en la compu; el pausado pregunta antes de sumarlo", async () => {
+    vi.mocked(api.productosPausados).mockResolvedValue({
+      sucursal: { id: 3, nombre: "Centro" },
+      pausados: [{ productoId: 2, nombre: "Cuarto de pollo", desde: "2026-12-02T12:00:00Z", por: "ana" }],
+    });
+    await montar();
+    expect(botonFila("Fanta 2 L")).toBeDisabled();
+    expect(within(fila("Fanta 2 L")).getByText("Agotado")).toBeInTheDocument();
+    expect(within(fila("Coca 2 L")).getByText("2 disp.")).toBeInTheDocument();
+    expect(within(fila("Cuarto de pollo")).getByText("Pausado")).toBeInTheDocument();
+    fireEvent.click(botonFila("Cuarto de pollo"));
+    expect(carrito.agregar).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Sí, venderlo" }));
+    expect(carrito.agregar).toHaveBeenCalledWith(CUARTO);
+    // Y el chip «Pausados (1)» filtra la lista, como en la compu.
+    fireEvent.click(screen.getByRole("button", { name: "Pausados (1)" }));
+    expect(columnas()).toEqual([["Pollos", ["Cuarto de pollo"]]]);
+  });
+
+  it("un producto con toppings dice «Incluye 2 toppings» y tocarlo abre su hoja, como en la compu", async () => {
+    const toppings: CatalogoAgregados = {
+      activo: true,
+      grupos: [
+        {
+          id: 7,
+          nombre: "Toppings",
+          incluidos: 2,
+          precioExtra: null,
+          maximo: null,
+          opciones: [
+            { productoId: 31, nombre: "Chubi", precio: 5, icono: null },
+            { productoId: 32, nombre: "Oreo", precio: 5, icono: null },
+          ],
+        },
+      ],
+      productos: [{ productoId: 1, grupos: [{ grupoId: 7, incluidos: 2 }] }],
+    };
+    carrito = carritoCon();
+    render(
+      <MemoryRouter>
+        <PantallaVenta
+          productos={TODOS}
+          categorias={CATEGORIAS}
+          carrito={carrito}
+          onCobrar={() => {}}
+          sucursalId={3}
+          catalogoAgregados={toppings}
+        />
+      </MemoryRouter>,
+    );
+    await act(async () => {});
+    expect(within(fila("Pollo entero")).getByText("Incluye 2 toppings")).toBeInTheDocument();
+    expect(within(fila("Cuarto de pollo")).queryByText(/Incluye/)).not.toBeInTheDocument();
+    fireEvent.click(botonFila("Pollo entero"));
+    const hoja = screen.getByRole("dialog", { name: /Toppings de Pollo entero/ });
+    fireEvent.click(within(hoja).getByRole("button", { name: "Agregar Oreo" }));
+    fireEvent.click(within(hoja).getByRole("button", { name: "Agregar al pedido" }));
+    expect(carrito.agregar).toHaveBeenCalledWith(ENTERO, expect.anything());
+  });
+
+  it("con el permiso de pausar, el «⋯» de cada fila, más grande para el dedo", async () => {
+    sesion.permisos = ["productos.pausar"];
+    await montar();
+    const menu = screen.getByRole("button", { name: "Pausar Pollo entero" });
+    expect(menu.className).toContain("h-12");
+    fireEvent.click(menu);
+    expect(await screen.findByRole("dialog", { name: "Pausar producto" })).toBeInTheDocument();
+  });
+
+  it("deslizar con el dedo scrollea: moverse antes de mantener presionado no levanta la fila; mantener presionado sí", async () => {
+    await montar();
+    vi.useFakeTimers();
+    try {
+      fireEvent.pointerDown(botonFila("Pollo entero"), { pointerType: "touch", button: 0, clientX: 10, clientY: 100 });
+      // El dedo baja enseguida: es el scroll de la lista, no un arrastre.
+      act(() => {
+        window.dispatchEvent(new MouseEvent("pointermove", { clientX: 10, clientY: 60 }));
+      });
+      act(() => vi.advanceTimersByTime(600));
+      expect(levantada("Pollo entero")).toBe(false);
+      // Y el gesto queda para el navegador: la fila no le saca el scroll.
+      expect(fila("Pollo entero").style.touchAction).toBe("");
+      act(() => {
+        window.dispatchEvent(new MouseEvent("pointerup"));
+      });
+
+      fireEvent.pointerDown(botonFila("Pollo entero"), { pointerType: "touch", button: 0, clientX: 10, clientY: 100 });
+      act(() => vi.advanceTimersByTime(500));
+      expect(levantada("Pollo entero")).toBe(true);
+      act(() => {
+        window.dispatchEvent(new MouseEvent("pointerup"));
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(levantada("Pollo entero")).toBe(false);
+    expect(carrito.agregar).not.toHaveBeenCalled();
+  });
+
+  it("con «Tarjetas», en el celular las tarjetas de siempre", async () => {
+    sesion.pos = { vista: "TARJETAS" };
+    await montar();
+    expect(screen.queryAllByRole("region")).toEqual([]);
+    expect(screen.getByRole("heading", { name: "Pollo entero" }).closest("li")).toHaveAttribute("data-arrastre-id", "1");
+  });
+
+  it("desde 768 px, la fila de siempre: la cantidad al lado del precio", async () => {
+    sesion.ancho = 768;
+    await montar({ lineas: [{ producto: ENTERO, cantidad: 2, enMesa: 2, nota: "" }] });
+    const entero = fila("Pollo entero");
+    expect(entero.firstElementChild!.className).toContain("min-h-11");
+    const precio = within(entero).getByText("Bs 21,00", { exact: false });
+    const cantidad = within(entero).getByRole("button", { name: "Uno menos de Pollo entero" }).parentElement!;
+    expect(cantidad.parentElement).toBe(precio.parentElement);
+    expect(cantidad.className).toContain("h-9");
+  });
+});
+
+describe("dónde las columnas no se usan", () => {
   it("de 768 px para arriba, sí", async () => {
     sesion.pos = { vista: "COLUMNAS" };
     sesion.ancho = 768;

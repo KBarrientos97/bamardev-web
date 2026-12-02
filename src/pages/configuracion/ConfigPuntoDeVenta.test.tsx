@@ -116,6 +116,32 @@ describe("las secciones del 18-nov", () => {
   });
 });
 
+/**
+ * 2-dic: el dueño elegía «Columnas por categoría» o «En la misma pantalla» y en
+ * el celular no veía cambio («el ajuste no funciona»). Desde ese día el
+ * celular los respeta, y lo que dice cada opción también.
+ */
+describe("lo que dicen la vista y el cobro del celular (2-dic)", () => {
+  it("columnas: una sola lista en el celular; en la misma pantalla: adentro del carrito en el celular y la tablet vertical", async () => {
+    await montar();
+    const columnas = screen.getByRole("radio", { name: /Columnas por categoría/ });
+    expect(
+      within(columnas).getByText(
+        "Una columna por categoría, en lista. Entra más a la vista. En el celular, una sola lista con las categorías una debajo de otra.",
+      ),
+    ).toBeInTheDocument();
+    const enLaVenta = screen.getByRole("radio", { name: /En la misma pantalla/ });
+    expect(
+      within(enLaVenta).getByText(
+        "El medio de pago, el efectivo y Confirmar quedan al lado de los productos. En el celular y la tablet vertical, adentro del carrito.",
+      ),
+    ).toBeInTheDocument();
+    // Lo de antes, que ya no es así, no se dice más.
+    expect(screen.queryByText(/tarjetas de siempre/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/se cobra como siempre/)).not.toBeInTheDocument();
+  });
+});
+
 describe("«Mi punto de venta»: el cajero cambia sólo lo suyo (18-nov)", () => {
   /** Lo que eligió el negocio. */
   const DEL_NEGOCIO = { vista: "TARJETAS", cobro: "APARTE", iconos: true, filtros: true, ordenCategorias: [] };

@@ -22,11 +22,20 @@ vi.mock("../../store/AuthContext", () => ({
 }));
 
 vi.mock("../../lib/api", () => ({
-  api: { productosPausados: vi.fn(async () => ({ sucursal: { id: 3, nombre: "Centro" }, pausados: [] })) },
+  api: {
+    productosPausados: vi.fn(async () => ({ sucursal: { id: 3, nombre: "Centro" }, pausados: [] })),
+    // El QR del banco (`useCobroQrBanco`): sin respuesta, el QR fijo de siempre.
+    cobroQrDisponible: vi.fn(),
+    crearCobroQr: vi.fn(),
+    estadoCobroQr: vi.fn(),
+    verificarCobroQr: vi.fn(),
+    anularCobroQr: vi.fn(),
+  },
 }));
 vi.mock("../../components/QrCobro", () => ({ QrParaCobrar: () => <p>el QR</p> }));
 vi.mock("../farmacia/CatalogoVenta", () => ({ default: () => <p>catálogo de la farmacia</p> }));
 
+import { api } from "../../lib/api";
 import PantallaVenta, { type CobroEnLaVenta, type ModoModificacion } from "./PantallaVenta";
 import type { Carrito } from "./useCarrito";
 
@@ -313,12 +322,283 @@ describe("dónde el carrito sigue con «Cobrar» aunque llegue el cobro", () => 
     expect(within(carritoEnPantalla()).getByRole("button", { name: "Cobrar Bs 35,00" })).toBeInTheDocument();
   });
 
-  it("en la hoja del carrito del celular, nunca: el cobro va sólo en la columna", async () => {
+  it("en pantalla ancha, la hoja que quedó abierta no dibuja un segundo cobro: va sólo en la columna", async () => {
+    // Hasta el 2-dic la hoja nunca llevaba el cobro; desde ese día lo lleva
+    // debajo de 1024 px (ver «el cobro adentro de la hoja del carrito»). Ancho,
+    // el cobro es de la columna y la hoja (escondida) sigue con «Cobrar».
     await montar();
     // La píldora flotante (la del celular) abre la hoja: ahí el carrito es el de siempre, con «Cobrar».
     fireEvent.click(document.querySelector<HTMLButtonElement>("button.fixed")!);
     const botonesCobrar = screen.getAllByRole("button", { name: "Cobrar Bs 35,00" });
     expect(botonesCobrar).toHaveLength(1);
     expect(screen.getAllByRole("button", { name: /Confirmar cobro/ })).toHaveLength(1);
+  });
+});
+
+/**
+ * 2-dic: debajo de 1024 px el carrito es la hoja que abre la píldora, y el
+ * dueño que elegía «En la misma pantalla» seguía cobrando aparte. Ahora la
+ * hoja lleva las líneas y debajo el MISMO cobro incrustado de la columna
+ * (como el carrito de la app); la columna, escondida en el celular, no
+ * dibuja otro.
+ */
+describe("menos de 1024 px: el cobro adentro de la hoja del carrito", () => {
+  /**
+   * Un teléfono de 390 px que se maneja con el dedo; `alto`, el de la ventana
+   * (baja: 860 o menos). Entiende «desde» (`min-width`) y su contrario exacto
+   * (`not all and (min-width: …)`, el carrito como hoja).
+   */
+  function celular({ alto = 900 }: { alto?: number } = {}) {
+    vi.stubGlobal("matchMedia", (q: string) => {
+      const desde = /min-width:\s*(\d+)px/.exec(q);
+      const altoHasta = /max-height:\s*(\d+)px/.exec(q);
+      const alcanza = desde ? 390 >= Number(desde[1]) : false;
+      return {
+        matches:
+          q === "(pointer: coarse)" ||
+          (desde ? (q.startsWith("not all and ") ? !alcanza : alcanza) : false) ||
+          (altoHasta ? alto <= Number(altoHasta[1]) : false),
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      };
+    });
+  }
+  /** La hoja del carrito: la que abre la píldora flotante (su «✕» es el que no está en la columna). */
+  function hoja(): HTMLElement {
+    const cerrar = screen
+      .getAllByRole("button", { name: "Cerrar carrito", hidden: true })
+      .find((b) => !carritoEnPantalla().contains(b))!;
+    return cerrar.closest(".rounded-t-2xl") as HTMLElement;
+  }
+  function abrirHoja(): HTMLElement {
+    fireEvent.click(document.querySelector<HTMLButtonElement>("button.fixed")!);
+    return hoja();
+  }
+  const confirmarEn = (el: HTMLElement) => within(el).getByRole("button", { name: /Confirmar cobro/ });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete (window as { visualViewport?: unknown }).visualViewport;
+    // Lo del QR del banco, como estaba (sin respuesta: el QR fijo).
+    for (const f of [api.cobroQrDisponible, api.crearCobroQr, api.estadoCobroQr, api.anularCobroQr]) vi.mocked(f).mockReset();
+  });
+
+  it("las líneas y debajo el mismo cobro: el medio de pago, el efectivo, Confirmar y el fiado; ni «Cobrar» ni otro cobro en la columna", async () => {
+    celular();
+    await montar();
+    // Con la hoja cerrada el cobro ya está montado (como el de la columna), pero no se ve ni se puede tocar.
+    expect(screen.getByRole("button", { name: /Confirmar cobro/, hidden: true })).not.toBeVisible();
+    expect(screen.queryByRole("button", { name: /Confirmar cobro/ })).not.toBeInTheDocument();
+    const enLaHoja = abrirHoja();
+    for (const m of ["Efectivo", "QR", "Mixto"]) expect(within(enLaHoja).getByRole("button", { name: m })).toBeInTheDocument();
+    const enOrden = [
+      within(enLaHoja).getByText("Pollo entero"),
+      within(enLaHoja).getByText("Total"),
+      within(enLaHoja).getByRole("button", { name: "Efectivo" }),
+      within(enLaHoja).getByLabelText("Efectivo recibido"),
+      confirmarEn(enLaHoja),
+      within(enLaHoja).getByRole("button", { name: "Vender a crédito (fiado)" }),
+    ];
+    for (let i = 1; i < enOrden.length; i++) {
+      expect(enOrden[i - 1].compareDocumentPosition(enOrden[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(confirmarEn(enLaHoja)).toHaveTextContent("Confirmar cobro · Bs 35,00");
+    expect(within(enLaHoja).queryByRole("button", { name: /^Cobrar / })).not.toBeInTheDocument();
+    // Uno solo en toda la pantalla.
+    expect(screen.getAllByRole("button", { name: /Confirmar cobro/ })).toHaveLength(1);
+    expect(within(carritoEnPantalla()).queryByLabelText("Efectivo recibido")).not.toBeInTheDocument();
+    // Sin la cabecera «← Cobrar» ni el cartel del total, como en la columna.
+    expect(screen.queryByRole("heading", { name: "Cobrar" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Total a cobrar")).not.toBeInTheDocument();
+  });
+
+  it("con el dedo, al abrir la hoja ningún campo toma el foco", async () => {
+    celular();
+    await montar();
+    abrirHoja();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("confirmar manda los pagos al cobro del POS, con la nota escrita y sin guardar guardada antes", async () => {
+    celular();
+    await montar();
+    const enLaHoja = abrirHoja();
+    fireEvent.click(within(enLaHoja).getByRole("button", { name: "Nota" }));
+    fireEvent.change(within(enLaHoja).getByLabelText("Nota de Pollo entero"), { target: { value: "sin ají" } });
+    fireEvent.change(within(enLaHoja).getByLabelText("Efectivo recibido"), { target: { value: "40" } });
+    await act(async () => {
+      fireEvent.click(confirmarEn(enLaHoja));
+    });
+    expect(carrito.setNota).toHaveBeenCalledWith(1, "sin ají");
+    expect(cobro.onConfirmar).toHaveBeenCalledTimes(1);
+    expect(cobro.onConfirmar).toHaveBeenCalledWith([{ formaPagoId: 10, monto: 35, recibido: 40 }]);
+    expect(vi.mocked(carrito.setNota).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(cobro.onConfirmar).mock.invocationCallOrder[0],
+    );
+  });
+
+  it("mientras registra: «Registrando…», las líneas quietas, y tocar afuera no cierra la hoja", async () => {
+    celular();
+    cobro = { ...cobro, enviando: true };
+    await montar();
+    const enLaHoja = abrirHoja();
+    // `hidden`: lo que está `inert` puede no contar como accesible para la consulta.
+    const oculto = { hidden: true } as const;
+    expect(within(enLaHoja).getByRole("button", { name: "Registrando…" })).toBeDisabled();
+    expect(within(enLaHoja).getByRole("list", oculto)).toHaveAttribute("inert");
+    fireEvent.click(within(enLaHoja).getByRole("button", { name: "Agregar una unidad", ...oculto }));
+    fireEvent.click(within(enLaHoja).getByRole("button", { name: "Quitar una unidad", ...oculto }));
+    expect(carrito.setCantidad).not.toHaveBeenCalled();
+    // El velo de atrás: lo que se está cobrando queda a la vista hasta el recibo.
+    fireEvent.click(enLaHoja.previousElementSibling!);
+    expect(within(hoja()).getByRole("button", { name: "Registrando…" })).toBeInTheDocument();
+  });
+
+  it("sin registrar nada, tocar afuera la cierra: se esconde sin desmontarse (sin lugar, sin foco ni toques, fuera del lector de pantalla)", async () => {
+    celular();
+    await montar();
+    const enLaHoja = abrirHoja();
+    const efectivo = within(enLaHoja).getByLabelText("Efectivo recibido");
+    efectivo.focus();
+    fireEvent.click(enLaHoja.previousElementSibling!);
+    const marco = enLaHoja.parentElement!;
+    expect(marco).toHaveAttribute("hidden");
+    expect(marco).toHaveAttribute("inert");
+    // La misma hoja, montada: no se ve, el campo soltó el foco (baja el teclado) y no se la encuentra por su rol.
+    expect(hoja()).toBe(enLaHoja);
+    expect(efectivo).not.toBeVisible();
+    expect(document.activeElement).not.toBe(efectivo);
+    expect(screen.queryByRole("button", { name: /Confirmar cobro/ })).not.toBeInTheDocument();
+    // La píldora la vuelve a mostrar, la misma.
+    expect(abrirHoja()).toBe(enLaHoja);
+    expect(marco).not.toHaveAttribute("hidden");
+    expect(marco).not.toHaveAttribute("inert");
+  });
+
+  it("cerrar la hoja no corta la espera del QR del banco: no lo anula ni pide otro, y cuando el banco avisa la venta sale igual", async () => {
+    vi.useFakeTimers();
+    try {
+      const VENCE = "2099-01-01T00:00:00Z";
+      vi.mocked(api.cobroQrDisponible).mockResolvedValue({ automatico: true });
+      vi.mocked(api.crearCobroQr).mockResolvedValue({ id: 7, monto: 35, venceEn: VENCE, imagenQr: "data:image/png;base64,AAAA" });
+      vi.mocked(api.estadoCobroQr).mockResolvedValue({ id: 7, estado: "PENDIENTE", monto: 35, venceEn: VENCE, pagadoEn: null });
+      vi.mocked(api.anularCobroQr).mockResolvedValue({ id: 7, estado: "ANULADO", monto: 35, venceEn: VENCE, pagadoEn: null });
+      const avanzar = (ms: number) =>
+        act(async () => {
+          await vi.advanceTimersByTimeAsync(ms);
+        });
+      celular();
+      await montar();
+      await avanzar(0);
+      let enLaHoja = abrirHoja();
+      await avanzar(0);
+      fireEvent.click(within(enLaHoja).getByRole("button", { name: "QR" }));
+      await avanzar(800);
+      expect(api.crearCobroQr).toHaveBeenCalledTimes(1);
+
+      // Se cierra la hoja mientras el cliente paga, pasa un rato y se vuelve a abrir: el mismo QR.
+      fireEvent.click(enLaHoja.previousElementSibling!);
+      await avanzar(3100);
+      enLaHoja = abrirHoja();
+      expect(api.anularCobroQr).not.toHaveBeenCalled();
+      expect(api.crearCobroQr).toHaveBeenCalledTimes(1);
+
+      // Se cierra otra vez y el banco avisa con la hoja cerrada: la venta sale sola, con su pagoQrId.
+      fireEvent.click(enLaHoja.previousElementSibling!);
+      vi.mocked(api.estadoCobroQr).mockResolvedValue({ id: 7, estado: "PAGADO", monto: 35, venceEn: VENCE, pagadoEn: "2026-12-02T12:00:00Z" });
+      await avanzar(3100);
+      await avanzar(1600);
+      expect(cobro.onConfirmar).toHaveBeenCalledTimes(1);
+      expect(cobro.onConfirmar).toHaveBeenCalledWith([{ formaPagoId: 11, monto: 35, pagoQrId: 7 }]);
+      expect(api.anularCobroQr).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("con el teclado abierto, la hoja ocupa justo lo que se ve y se desplaza entera; al cerrarlo, vuelve a lo de siempre", async () => {
+    // El `visualViewport` de mentira (como en `teclado.test.ts`): sin teclado, la ventana entera.
+    const vista = Object.assign(new EventTarget(), { height: window.innerHeight, offsetTop: 0, scale: 1 });
+    Object.defineProperty(window, "visualViewport", { configurable: true, value: vista });
+    const mover = async (cambios: Partial<typeof vista>) => {
+      Object.assign(vista, cambios);
+      act(() => {
+        vista.dispatchEvent(new Event("resize"));
+      });
+      await act(() => new Promise<void>((listo) => requestAnimationFrame(() => listo())));
+    };
+    celular();
+    await montar();
+    const marco = () => hoja().parentElement!;
+    // Cerrada (montada y escondida) no se mide el teclado.
+    await mover({ height: window.innerHeight - 350, offsetTop: 120 });
+    expect(marco().style.top).toBe("");
+    await mover({ height: window.innerHeight, offsetTop: 0 });
+    abrirHoja();
+    expect(marco()).not.toHaveAttribute("style");
+    expect(hoja().className).toContain("max-h-[92dvh]");
+    expect(hoja().className).toContain("overflow-y-auto");
+
+    // El teclado tapa 350 px y Android corre lo visible 120 px hacia abajo.
+    await mover({ height: window.innerHeight - 350, offsetTop: 120 });
+    expect(marco().style.top).toBe("120px");
+    expect(marco().style.height).toBe(`${window.innerHeight - 350}px`);
+    expect(hoja().className).toContain("max-h-full");
+    expect(confirmarEn(hoja())).toBeInTheDocument();
+
+    await mover({ height: window.innerHeight, offsetTop: 0 });
+    // (React deja `style=""` al sacarle el estilo: lo que importa es que no queda ni el alto ni el corrimiento.)
+    expect(marco().style.top).toBe("");
+    expect(marco().style.height).toBe("");
+    expect(hoja().className).toContain("max-h-[92dvh]");
+  });
+
+  it("en una ventana baja (casi todos los teléfonos), el cobro apretado de la columna: el fiado en la fila de las apps", async () => {
+    celular({ alto: 740 });
+    await montar({ plataformas: { disponibles: ["YANGO"], onElegir: vi.fn() } });
+    const enLaHoja = abrirHoja();
+    expect(within(enLaHoja).getByText("Total").closest("div")).toHaveTextContent(/^Total · 1 unidadBs\s35,00$/);
+    const fiado = within(enLaHoja).getByRole("button", { name: "Vender a crédito (fiado)" });
+    expect(fiado).toHaveTextContent(/^Fiado$/);
+    expect(within(enLaHoja).getByRole("button", { name: /Yango/ }).parentElement).toBe(fiado.parentElement);
+    expect(confirmarEn(enLaHoja)).toHaveTextContent("Confirmar cobro · Bs 35,00");
+  });
+
+  it("en pantalla aparte (sin el cobro), la hoja de siempre, con «Cobrar», que se monta y se desmonta como siempre", async () => {
+    celular();
+    await montar({ cobro: undefined });
+    /** Los «✕» del carrito: el de la columna (escondida en el celular) y, si está montada, el de la hoja. */
+    const cruces = () => screen.getAllByRole("button", { name: "Cerrar carrito", hidden: true });
+    expect(cruces()).toHaveLength(1);
+    const enLaHoja = abrirHoja();
+    expect(enLaHoja.className).toBe("relative flex max-h-[85dvh] w-full flex-col rounded-t-2xl bg-white shadow-2xl");
+    expect(enLaHoja.parentElement).not.toHaveAttribute("style");
+    expect(enLaHoja.parentElement).not.toHaveAttribute("hidden");
+    expect(enLaHoja.parentElement).not.toHaveAttribute("inert");
+    expect(screen.queryByRole("button", { name: /Confirmar cobro/ })).not.toBeInTheDocument();
+    fireEvent.click(within(enLaHoja).getByRole("button", { name: "Cobrar Bs 35,00" }));
+    expect(onCobrar).toHaveBeenCalled();
+    expect(cruces()).toHaveLength(1);
+    // Y tocar afuera también la desmonta.
+    abrirHoja();
+    fireEvent.click(hoja().previousElementSibling!);
+    expect(cruces()).toHaveLength(1);
+  });
+
+  it("modificando una venta, la hoja sigue con su pie de siempre aunque llegue el cobro", async () => {
+    celular();
+    await montar({
+      modificacion: { titulo: "Cambio de V-000012", resumen: null, etiqueta: "Cobrar Bs 4,00 de diferencia", vacio: "Sin nada" },
+    });
+    expect(within(abrirHoja()).getByRole("button", { name: "Cobrar Bs 4,00 de diferencia" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Confirmar cobro/ })).not.toBeInTheDocument();
+  });
+
+  it("en la farmacia, la hoja sigue con su «Cobrar» aunque llegue el cobro", async () => {
+    celular();
+    sesion.rubro = "FARMACIA";
+    await montar();
+    expect(within(abrirHoja()).getByRole("button", { name: "Cobrar Bs 35,00" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Confirmar cobro/ })).not.toBeInTheDocument();
   });
 });

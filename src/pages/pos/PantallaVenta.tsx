@@ -46,6 +46,7 @@ import HojaPausa, { textoVenderPausado } from "./HojaPausa";
 import { usePausados } from "./usePausados";
 import { configPosDe, mismoOrden, ordenarCategorias, rubroConConfigPos } from "../../lib/configPos";
 import { useCoincideMedia } from "../../lib/useCoincideMedia";
+import { useAreaVisible, useCampoALaVista } from "../../lib/teclado";
 import VistaColumnas from "./VistaColumnas";
 import { claveDeBloque } from "./columnasPos";
 import {
@@ -108,10 +109,12 @@ export default function PantallaVenta({
   conteo?: ConteoEnLaVenta;
   /**
    * El cobro en la misma pantalla (Configuración › Punto de venta, 16-nov):
-   * en la columna del carrito, donde va «Cobrar», el medio de pago, el
-   * efectivo y «Confirmar cobro». Lo arma el POS sólo cuando vale (el ajuste,
-   * pantalla ancha, ni cita ni mesa); sin esto, «Cobrar» lleva a la pantalla de
-   * cobro, como siempre.
+   * en el carrito, donde va «Cobrar», el medio de pago, el efectivo y
+   * «Confirmar cobro». Lo arma el POS sólo cuando vale (el ajuste, la venta de
+   * mostrador, ni cita ni mesa); dónde va lo decide esta pantalla: en la
+   * columna del carrito desde 1024 px y, más angosto, adentro de la hoja del
+   * carrito (2-dic, ver `carritoEnHoja`). Sin esto, «Cobrar» lleva a la
+   * pantalla de cobro, como siempre.
    */
   cobro?: CobroEnLaVenta;
   /**
@@ -176,10 +179,23 @@ export default function PantallaVenta({
    * su catálogo aparte).
    */
   const config = useMemo(() => configPosDe(negocio), [negocio]);
-  // La lista en columnas es para pantalla grande: en el celular se trabaja con
-  // las tarjetas de siempre (con su arrastre), diga lo que diga el ajuste.
+  // «Columnas por categoría»: desde 768 px, una columna por categoría; en el
+  // celular, las mismas categorías una debajo de la otra, en una sola lista
+  // (2-dic), como la «Lista por categoría» de la app. Hasta ese día el celular
+  // dibujaba las tarjetas diga lo que diga el ajuste, y el dueño que lo había
+  // elegido creía que no andaba.
   const pantallaParaColumnas = useCoincideMedia("(min-width: 768px)");
-  const enColumnas = config.vista === "COLUMNAS" && pantallaParaColumnas;
+  const enColumnas = config.vista === "COLUMNAS";
+  /**
+   * El carrito es la hoja que abre la píldora flotante (menos de 1024 px: el
+   * celular y la tablet vertical) y no la columna de la derecha. Decide dónde
+   * va el cobro en la misma pantalla (2-dic): en la columna o adentro de la
+   * hoja, nunca en los dos. Es justo lo contrario del `lg:` de Tailwind, dicho
+   * con `not all and` y no con una consulta de rango (`width <`): el Safari de
+   * antes de la 16.4 no las entiende, y el cobro quedaba en la columna
+   * escondida. Sin `matchMedia` responde que no: el cobro, en la columna.
+   */
+  const carritoEnHoja = useCoincideMedia("not all and (min-width: 1024px)");
   /** Las categorías en el orden del dueño: el de los chips y el de las columnas. */
   const categoriasPos = useMemo(
     () => ordenarCategorias(categorias, config.ordenCategorias),
@@ -200,7 +216,14 @@ export default function PantallaVenta({
   const cat = config.filtros ? catElegida : TODAS;
   // En móvil el carrito es una hoja que se abre; en escritorio es una columna
   // siempre visible, así que este estado sólo pesa abajo de lg.
-  const [carritoAbierto, setCarritoAbierto] = useState(false);
+  //
+  // Arranca abierta si la pantalla se vuelve a montar con el cobro de la hoja
+  // rechazado (2-dic): un «Stock insuficiente» recarga el catálogo, el POS
+  // dibuja «Cargando…» mientras tanto, y la hoja cerrada escondía por qué no
+  // salió la venta. En la columna no hace falta: el error ya está a la vista.
+  const [carritoAbierto, setCarritoAbierto] = useState(
+    () => carritoEnHoja && !!cobro?.error && !modificacion && !esFarmacia(rubro) && carrito.lineas.length > 0,
+  );
 
   // Orden en que ESTE cajero acomodó la grilla. Se lee una vez al abrir el POS
   // y se reescribe cada vez que suelta una card (igual que en Android).
@@ -515,8 +538,16 @@ export default function PantallaVenta({
     for (const [id, nota] of notasAbiertas.current) carrito.setNota(id, nota.trim());
     notasAbiertas.current.clear();
   };
+  /** La hoja del carrito (el panel blanco). */
+  const hojaRef = useRef<HTMLDivElement>(null);
   const cerrarCarrito = () => {
     confirmarNotasAbiertas();
+    // Con el cobro adentro la hoja se esconde y no se desmonta (ver
+    // `cobroEnLaHoja`): el campo que tenía el foco (el efectivo recibido) lo
+    // suelta, así se baja el teclado y nadie sigue escribiendo en algo que no
+    // se ve. Sin el cobro la hoja se desmonta, como siempre.
+    const enfocado = document.activeElement;
+    if (cobroEnLaHoja && enfocado instanceof HTMLElement && hojaRef.current?.contains(enfocado)) enfocado.blur();
     setCarritoAbierto(false);
   };
 
@@ -617,10 +648,48 @@ export default function PantallaVenta({
       : undefined;
 
   /**
+   * El cobro en la misma pantalla adentro de la hoja del carrito (2-dic): el
+   * dueño elegía «En la misma pantalla» y en el celular seguía el «Cobrar» de
+   * siempre. Es el MISMO cobro de la columna (`PanelCarrito` con su
+   * `PantallaCobro` incrustada), debajo de las líneas, como el carrito de la
+   * app. La hoja con el cobro es un poco más alta, y si lo de adentro no entra
+   * (un teléfono chico, con el fiado y un error a la vista) se desplaza entera:
+   * «Confirmar» nunca queda abajo, fuera de la pantalla.
+   *
+   * Y queda MONTADA aunque se cierre: cerrada se esconde (`hidden` e `inert`:
+   * no ocupa lugar, no recibe foco ni toques y no la lee el lector de
+   * pantalla), como el cobro de la columna, que sigue montado mientras se
+   * cargan productos. Desmontarla perdía lo tecleado y, peor, cerraba el QR del
+   * banco que estaba esperando el pago (`useCobroQrBanco` lo anula al salir).
+   * Al cobrar, el POS pasa al recibo y todo vuelve a arrancar de cero, como en
+   * la columna. Sin el cobro adentro, la hoja se monta y se desmonta como
+   * siempre.
+   */
+  const cobroEnLaHoja = carritoEnHoja && !!cobroDelCarrito;
+  /**
+   * Con el teclado abierto (el efectivo recibido), la hoja ocupa justo lo que
+   * se ve, como las hojas grandes del seguimiento (`HojaGrande`): en el iPhone
+   * el teclado tapa lo de abajo, y en Android además corre lo visible hacia
+   * abajo; así «Confirmar» queda encima del teclado o, si no entra, a un
+   * desplazamiento de la hoja. El campo enfocado se trae a la vista cuando el
+   * teclado termina de subir. Sin el cobro adentro, la hoja de siempre.
+   */
+  const areaConTeclado = useAreaVisible(carritoAbierto && cobroEnLaHoja);
+  useCampoALaVista(hojaRef, carritoAbierto && cobroEnLaHoja);
+  const altoConTeclado = areaConTeclado?.alto;
+  useEffect(() => {
+    if (altoConTeclado == null) return;
+    const el = document.activeElement;
+    if (!(el instanceof HTMLElement) || !hojaRef.current?.contains(el) || !el.matches("input, textarea, select")) return;
+    el.scrollIntoView?.({ block: "center" });
+  }, [altoConTeclado]);
+
+  /**
    * El carrito: en la columna de la derecha (desde lg) y en la hoja del
-   * celular. El cobro incrustado va sólo en la columna: en la hoja nunca
-   * corresponde (es pantalla angosta), y así un carrito que quedó abierto al
-   * agrandar la ventana no dibuja un segundo cobro escondido.
+   * celular. El cobro incrustado va en uno solo de los dos (`carritoEnHoja`):
+   * desde 1024 px en la columna, como siempre; más angosto, en la hoja. Así un
+   * carrito que quedó abierto al agrandar la ventana no dibuja un segundo
+   * cobro escondido, ni la columna escondida del celular uno que nadie ve.
    */
   const panelCarrito = (conCobro: boolean) => (
     <PanelCarrito
@@ -772,6 +841,7 @@ export default function PantallaVenta({
               onMenu={puedePausar ? setHojaPausa : undefined}
               arrastre={arrastre}
               arrastreCategorias={ordenaCategorias ? arrastreBloques : undefined}
+              unaColumna={!pantallaParaColumnas}
             />
           ) : (
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
@@ -807,7 +877,7 @@ export default function PantallaVenta({
 
       {/* Carrito: columna fija desde lg, igual que la app en tablet horizontal */}
       <aside className="hidden w-[380px] shrink-0 border-l border-borde bg-white lg:flex lg:flex-col xl:w-[420px]">
-        {panelCarrito(true)}
+        {panelCarrito(!carritoEnHoja)}
       </aside>
 
       {/* Móvil y tablet vertical: píldora flotante + hoja inferior.
@@ -896,14 +966,30 @@ export default function PantallaVenta({
         />
       )}
 
-      {carritoAbierto && (
-        <div className="fixed inset-0 z-40 flex items-end lg:hidden">
+      {/* Con el cobro adentro, montada siempre: cerrada, escondida (ver `cobroEnLaHoja`). */}
+      {(carritoAbierto || cobroEnLaHoja) && (
+        <div
+          hidden={!carritoAbierto}
+          inert={!carritoAbierto}
+          className="fixed inset-0 z-40 flex items-end lg:hidden"
+          // Con el cobro adentro y el teclado abierto, justo lo que se ve (ver `areaConTeclado`).
+          style={areaConTeclado ? { top: areaConTeclado.arriba, height: areaConTeclado.alto, bottom: "auto" } : undefined}
+        >
           <div
             className="absolute inset-0 bg-slate-900/40"
-            onClick={cerrarCarrito}
+            // Mientras se registra el cobro de la hoja, tocar afuera no la
+            // cierra: lo que se está cobrando queda a la vista hasta el recibo.
+            onClick={quieto ? undefined : cerrarCarrito}
           />
-          <div className="relative flex max-h-[85dvh] w-full flex-col rounded-t-2xl bg-white shadow-2xl">
-            {panelCarrito(false)}
+          <div
+            ref={hojaRef}
+            className={
+              cobroEnLaHoja
+                ? `relative flex ${areaConTeclado ? "max-h-full" : "max-h-[92dvh]"} w-full flex-col overflow-y-auto rounded-t-2xl bg-white shadow-2xl`
+                : "relative flex max-h-[85dvh] w-full flex-col rounded-t-2xl bg-white shadow-2xl"
+            }
+          >
+            {panelCarrito(carritoEnHoja)}
           </div>
         </div>
       )}
