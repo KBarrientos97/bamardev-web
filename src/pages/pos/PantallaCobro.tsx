@@ -76,6 +76,9 @@ export default function PantallaCobro({
   compacto = false,
   alLadoDelFiado,
   qrBanco = false,
+  sinMixto = false,
+  textoConfirmar,
+  totalCambiante = false,
 }: {
   total: number;
   /** Qué se está cobrando ("Mesa 4 · Juan"), para no cobrar la mesa equivocada. */
@@ -167,6 +170,19 @@ export default function PantallaCobro({
   compacto?: boolean;
   /** Con `compacto`: los botones de Yango y PedidosYa, en la misma fila que el del fiado. */
   alLadoDelFiado?: ReactNode;
+  /**
+   * Un solo medio por cobro: sin «Mixto» (pastelería, «Registrar pago»: el
+   * servidor recibe un medio). Sin esto, los tres de siempre.
+   */
+  sinMixto?: boolean;
+  /** El texto del botón principal, en lugar de «Confirmar cobro · total» (pastelería). */
+  textoConfirmar?: string;
+  /**
+   * El monto se elige en esta misma pantalla (pastelería: el anticipo y los
+   * pagos de un pedido, en `destino`): al cambiar, el QR confirmado vuelve a
+   * pedir confirmación y el efectivo no roba el foco del campo del monto.
+   */
+  totalCambiante?: boolean;
 }) {
   // Apretado sólo dentro del carrito: como pantalla aparte siempre hay lugar.
   const apretado = incrustado && compacto;
@@ -226,7 +242,7 @@ export default function PantallaCobro({
    * cambiar el pedido hay que salir, y al volver arranca de cero.)
    */
   const [totalVisto, setTotalVisto] = useState(total);
-  if (incrustado && aCentavos(total) !== aCentavos(totalVisto)) {
+  if ((incrustado || totalCambiante) && aCentavos(total) !== aCentavos(totalVisto)) {
     setTotalVisto(total);
     setQrConfirmado(false);
   }
@@ -410,7 +426,7 @@ export default function PantallaCobro({
   // Sin la capacidad no se dibujan botones apagados: el cobro es en
   // efectivo y punto, como en un negocio que no cobra por QR.
   const metodos = permiteQr && !nadaQueCobrar && (
-    <div className="grid grid-cols-3 gap-2">
+    <div className={`grid gap-2 ${sinMixto ? "grid-cols-2" : "grid-cols-3"}`}>
       <BotonMetodo
         activo={metodo === "EFECTIVO"}
         icono="dollar"
@@ -425,13 +441,15 @@ export default function PantallaCobro({
         onClick={() => elegirMetodo("QR")}
         compacto={incrustado}
       />
-      <BotonMetodo
-        activo={metodo === "MIXTO"}
-        icono="swap"
-        label="Mixto"
-        onClick={() => elegirMetodo("MIXTO")}
-        compacto={incrustado}
-      />
+      {!sinMixto && (
+        <BotonMetodo
+          activo={metodo === "MIXTO"}
+          icono="swap"
+          label="Mixto"
+          onClick={() => elegirMetodo("MIXTO")}
+          compacto={incrustado}
+        />
+      )}
     </div>
   );
   const totalYMetodo = (
@@ -548,7 +566,7 @@ export default function PantallaCobro({
                   // el teclado tapaba de quién es el cobro y cuánto se reparte.
                   // En el carrito tampoco: aparece con el primer producto, y el
                   // foco es del buscador (en una tablet abría el teclado).
-                  autoFocus={extras.montoVale === 0 && !encabezado && !incrustado}
+                  autoFocus={extras.montoVale === 0 && !encabezado && !incrustado && !totalCambiante}
                   className="text-lg font-bold"
                 />
               </Campo>
@@ -705,7 +723,8 @@ export default function PantallaCobro({
           >
             {enviando
               ? "Registrando…"
-              : `${conQrEnUnPaso ? "Llegó el QR · " : ""}Confirmar cobro · ${fmtMoney(total)}${propinasTotal > 0 ? ` + ${fmtMoney(propinasTotal)} de propina` : ""}`}
+              : (textoConfirmar ??
+                `${conQrEnUnPaso ? "Llegó el QR · " : ""}Confirmar cobro · ${fmtMoney(total)}${propinasTotal > 0 ? ` + ${fmtMoney(propinasTotal)} de propina` : ""}`)}
           </Boton>
           {apretado && alLadoDelFiado ? (
             // Ventana baja: el fiado y las apps de delivery en una fila, que se

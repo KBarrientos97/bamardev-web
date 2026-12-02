@@ -77,6 +77,8 @@ export const CATEGORIA_DEL_RUBRO: Record<Rubro, ClaveCategoriaIcono> = {
   LICORERIA: "licoreria",
   // Lo que vende además de la consulta son suplementos: frascos y cápsulas.
   NUTRICION: "farmacia",
+  // Las tortas y los dulces están en Comidas.
+  PASTELERIA: "comidas",
 };
 
 /** La sección con la que abre el selector; sin rubro conocido, la primera. */

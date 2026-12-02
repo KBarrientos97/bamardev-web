@@ -1,5 +1,5 @@
 import type { TextoAyuda } from "../../components/AyudaCalculo";
-import { esBillar } from "../../lib/rubro";
+import { esBillar, esPasteleria } from "../../lib/rubro";
 import { palabraProductos } from "./vistas/vocabularioProductos";
 
 /**
@@ -240,6 +240,13 @@ export function ayudaDeReporte(id: string, rubro: string | undefined): TextoAyud
         deDonde: "Sale del arqueo de cada cierre del período. Faltante en rojo, sobrante en azul.",
         noIncluye: ["Las cajas que siguen abiertas."],
       };
+    case "pedidos-encargo":
+      return {
+        queMuestra: "La plata de los pedidos por encargo: los anticipos cobrados, lo que sigue sin entregar y lo retenido o devuelto de los cancelados.",
+        deDonde:
+          "Los anticipos cuentan el día en que se cobraron; los cancelados, el día en que se cancelaron. «Sin entregar» es lo de hoy y no cambia con el período.",
+        noIncluye: ["El saldo cobrado al entregar: está en Ventas, con la venta entera, el día de la entrega."],
+      };
     case "cajeros":
       return {
         queMuestra: "Quién atendió, cuánto vendió, cuántas de sus ventas se anularon y cómo le quedó la caja.",
@@ -250,7 +257,10 @@ export function ayudaDeReporte(id: string, rubro: string | undefined): TextoAyud
       return {
         queMuestra: "El efectivo que entró o salió del cajón sin una venta: el sencillo, un retiro, un pago en efectivo.",
         deDonde: "Son los movimientos de caja del período, con quién los registró.",
-        incluye: ["Lo que te pagaron de un fiado en efectivo: entra al cajón sin una venta."],
+        incluye: [
+          "Lo que te pagaron de un fiado en efectivo: entra al cajón sin una venta.",
+          ...(esPasteleria(rubro) ? ["Los anticipos de pedidos cobrados en efectivo, el día en que entraron."] : []),
+        ],
         noIncluye: ["Las ventas: están en Ventas.", "Los movimientos anulados."],
       };
     case "pedidos-plataforma":

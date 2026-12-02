@@ -132,8 +132,20 @@ describe("academia (L5, 28-oct)", () => {
   });
 });
 
+describe("Pedidos y anticipos (pastelería)", () => {
+  const ve = (ctx: ContextoCatalogo) => ids(ctx).flatMap(([, f]) => f).includes("pedidos-encargo");
+  const conPedidos = ["pedidos_encargo"] as ContextoCatalogo["features"];
+
+  it("sólo en una pastelería, con la función y el permiso de reportes", () => {
+    expect(ve(dueno("PASTELERIA", { features: conPedidos }))).toBe(true);
+    expect(ve(dueno("RESTAURANTE", { features: conPedidos }))).toBe(false);
+    expect(ve(dueno("PASTELERIA", { features: ["pos"] as ContextoCatalogo["features"] }))).toBe(false);
+    expect(ve(dueno("PASTELERIA", { features: conPedidos, permisos: [] }))).toBe(false);
+  });
+});
+
 describe("cada reporte explica cómo se calcula (L5)", () => {
-  const RUBROS = ["RESTAURANTE", "BILLAR", "PELUQUERIA", "FARMACIA", "MINIMARKET", "ACADEMIA", undefined];
+  const RUBROS = ["RESTAURANTE", "BILLAR", "PELUQUERIA", "FARMACIA", "MINIMARKET", "ACADEMIA", "PASTELERIA", undefined];
 
   it("todas las fichas del catálogo y el Resumen tienen su ayuda, en todos los rubros", () => {
     for (const rubro of RUBROS) {

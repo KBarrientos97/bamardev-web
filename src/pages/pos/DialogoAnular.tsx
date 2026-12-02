@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Chips } from "../../components/filtros";
 import { Boton, Campo, ErrorMsg, Input, Modal } from "../../components/ui";
 import { esVentaDeCuotas, textoAnularCuotas } from "../../lib/academia/cobroCuotas";
 import { api } from "../../lib/api";
 import { fmtMoney } from "../../lib/format";
-import { esBelleza } from "../../lib/rubro";
+import { devuelveAlAnular } from "../../lib/pasteleria/reglas";
+import { esBelleza, esPasteleria } from "../../lib/rubro";
 import { useAuth } from "../../store/AuthContext";
 import { useCupo } from "../../store/useCupo";
 import type { Venta } from "../../types";
@@ -23,7 +24,7 @@ import type { Venta } from "../../types";
  * que es lo único que necesita para decir cuánto vuelve por QR y cuánto en
  * efectivo).
  */
-export type VentaParaAnular = Pick<Venta, "id" | "comprobante" | "total" | "cuotas" | "detalles"> & {
+export type VentaParaAnular = Pick<Venta, "id" | "comprobante" | "total" | "cuotas" | "detalles" | "pedidoEncargo"> & {
   pagos?: { formaPago?: string; monto: number }[];
 };
 
@@ -45,6 +46,11 @@ const MOTIVOS_ANULACION_CUOTA = [
   ["Otro", "Otro"],
 ] as const;
 type MotivoAnulacion = (typeof MOTIVOS_ANULACION)[number][0] | (typeof MOTIVOS_ANULACION_CUOTA)[number][0];
+
+/** ¿Quien abre el diálogo ya leyó la venta entera y sabe que no entregó un pedido? */
+function detalleConPedido(v: VentaParaAnular): boolean {
+  return v.pedidoEncargo !== undefined || (v.detalles ?? []).length > 0;
+}
 
 /**
  * Si un pago entró por QR. Se mira por NOMBRE y no por id: `FormaPago` es una
@@ -81,6 +87,30 @@ export function DialogoAnular({
   const [detalle, setDetalle] = useState("");
   const [error, setError] = useState("");
   const [enviando, setEnviando] = useState(false);
+
+  /**
+   * Pastelería: la venta de una entrega junta el anticipo con el saldo, y
+   * anular devuelve SÓLO el saldo (el anticipo se queda con el pedido, que
+   * vuelve a Listo). Con los renglones por medio de pago se leía que salía de
+   * la caja la venta entera, y se devolvía de más. La Supervisión no trae el
+   * dato: se lee la venta.
+   */
+  const faltaPedido = esPasteleria(rubro) && !detalleConPedido(venta);
+  const [leida, setLeida] = useState<{ pedido: Venta["pedidoEncargo"] } | null>(null);
+  useEffect(() => {
+    if (!faltaPedido) return;
+    let vivo = true;
+    api
+      .getVenta(venta.id)
+      .then((v) => vivo && setLeida({ pedido: v.pedidoEncargo }))
+      // Sin poder leerla (permiso o red) quedan los renglones y el aviso general.
+      .catch(() => vivo && setLeida({ pedido: undefined }));
+    return () => {
+      vivo = false;
+    };
+  }, [faltaPedido, venta.id]);
+  const pedido = venta.pedidoEncargo ?? leida?.pedido;
+  const leyendoPedido = faltaPedido && leida === null;
 
   /**
    * Por dónde vuelve la plata: por el mismo medio por el que entró. Lo de QR
@@ -142,13 +172,29 @@ export function DialogoAnular({
           <Boton variante="ghost" onClick={onClose}>
             Cancelar
           </Boton>
-          <Boton variante="danger" onClick={anular} disabled={enviando}>
+          <Boton variante="danger" onClick={anular} disabled={enviando || leyendoPedido}>
             {enviando ? "Anulando…" : "Anular"}
           </Boton>
         </>
       }
     >
       <div className="space-y-3">
+        {pedido && (
+          <div role="note" className="space-y-1.5 rounded-xl bg-warning-bg px-3.5 py-2.5 text-[13px] text-warning-text">
+            {devuelveAlAnular(venta.total, pedido.anticipado) > 0 && (
+              <p>
+                <span className="font-bold">
+                  {fmtMoney(devuelveAlAnular(venta.total, pedido.anticipado))} cobrados al entregar:
+                </span>{" "}
+                es lo único que se devuelve, por el mismo medio con que se cobró.
+              </p>
+            )}
+            <p>
+              El anticipo de {fmtMoney(pedido.anticipado)} se queda con el pedido {pedido.codigo}, que vuelve a Listo.
+            </p>
+          </div>
+        )}
+
         <p className="text-[13px] text-texto-2">
           {/* En un salón lo que se vende es sobre todo servicios, que no tienen
               stock (QA B-21): se dice sólo lo que pasa de verdad. */}
@@ -158,7 +204,7 @@ export function DialogoAnular({
               : "La venta queda anulada y el stock vuelve al inventario. No se puede deshacer.")}
         </p>
 
-        {(porQr > 0 || enEfectivo > 0) && (
+        {!pedido && !leyendoPedido && (porQr > 0 || enEfectivo > 0) && (
           <ul className="space-y-1.5 rounded-xl bg-muted px-3.5 py-2.5 text-[13px] text-texto-2">
             {porQr > 0 && (
               <li>

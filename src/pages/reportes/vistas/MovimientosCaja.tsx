@@ -6,6 +6,7 @@ import { api } from "../../../lib/api";
 import { esCero, esPositivo } from "../../../lib/dinero";
 import { fmtFechaHora, fmtMoney, fmtNum } from "../../../lib/format";
 import { tieneFeature } from "../../../lib/permisos";
+import { esPasteleria } from "../../../lib/rubro";
 import { useApi } from "../../../lib/useApi";
 import { useAuth } from "../../../store/AuthContext";
 import type { PaginaMeta } from "../../../types";
@@ -167,9 +168,11 @@ export default function MovimientosCaja() {
                     entradas lleno parecía un error. */}
                 {tipo
                   ? "Los totales de arriba son de los dos sentidos, aunque filtres."
-                  : verFiado
-                    ? "Sencillo, retiros, pagos en efectivo y cobros de fiado"
-                    : "Sencillo, retiros y pagos en efectivo"}
+                  : esPasteleria(rubro)
+                    ? "Sencillo, retiros, pagos en efectivo y anticipos de pedidos"
+                    : verFiado
+                      ? "Sencillo, retiros, pagos en efectivo y cobros de fiado"
+                      : "Sencillo, retiros y pagos en efectivo"}
               </p>
             </div>
             {x.items.length === 0 ? (

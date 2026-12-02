@@ -3,6 +3,8 @@ import { Outlet } from "react-router-dom";
 import { conBotonFlotante, tieneAyuda } from "../lib/ayuda/ayuda";
 import { tituloDe, useMenu } from "../lib/menu";
 import { etiquetaRol } from "../lib/permisos";
+import { esPasteleria } from "../lib/rubro";
+import AccesosInventario from "../pages/pasteleria/AccesosInventario";
 import { useAuth } from "../store/AuthContext";
 import AvisoLicencia from "./AvisoLicencia";
 import AvisoPedidosWeb from "./AvisoPedidosWeb";
@@ -55,7 +57,7 @@ function leerColapsada(): boolean {
 }
 
 export default function Layout() {
-  const { usuario, negocio, puede } = useAuth();
+  const { usuario, negocio, puede, rubro } = useAuth();
   const [abierto, setAbierto] = useState(false);
   const [colapsada, setColapsada] = useState(leerColapsada);
   // Acá y no en el menú: en el celular, abrir el formulario cierra el cajón,
@@ -285,6 +287,8 @@ export default function Layout() {
             ...(puede("hoy") || puede("agenda") ? (["CITA"] as const) : []),
           ]}
         />
+        {/* Sólo pastelería: desde Inventario, volver a Vender y ver los precios. */}
+        {esPasteleria(rubro) && /^\/inventario(\/|$)/.test(menu.pathname) && <AccesosInventario />}
 
         {/* `relative` para que lo `absolute` sin otro ancla (los `sr-only` de
             Primeros pasos, Inscripción en línea, Cobranza…) se acomode dentro

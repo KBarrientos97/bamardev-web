@@ -1,5 +1,6 @@
 import { agruparHijas } from "./agregados/hijas";
 import { fmtFecha, fmtMoney } from "./format";
+import { conTamano } from "./pasteleria/linea";
 import { Telefono } from "./telefono";
 import type { Venta } from "../types";
 
@@ -25,11 +26,18 @@ export function mensajeRecibo(venta: Venta, negocio: string, sucursal?: string |
   } else {
     // Los toppings (líneas hijas) van debajo de su vaso: «   + Oreo (incluido)».
     for (const { linea: d, hijas } of agruparHijas(venta.detalles ?? [])) {
-      renglones.push(`• ${d.cantidad} × ${d.producto ?? "Artículo"}: ${fmtMoney(d.subtotal)}`);
+      // Pastelería: con el tamaño, y la descripción de un extra.
+      const extra = d.precioLibre && d.nota ? ` (${d.nota})` : "";
+      renglones.push(`• ${d.cantidad} × ${d.producto ? conTamano(d) : "Artículo"}${extra}: ${fmtMoney(d.subtotal)}`);
       for (const h of hijas) renglones.push(`   + ${h.cantidad !== 1 ? `${h.cantidad} × ` : ""}${h.producto}${h.incluido || h.subtotal === 0 ? " (incluido)" : `: ${fmtMoney(h.subtotal)}`}`);
     }
   }
   renglones.push(`Total: ${fmtMoney(venta.total + (venta.tarifaEnvio ?? 0))}`);
+  if (venta.pedidoEncargo) {
+    renglones.push(
+      `Pedido ${venta.pedidoEncargo.codigo}: incluye el anticipo de ${fmtMoney(venta.pedidoEncargo.anticipado)} ya cobrado.`,
+    );
+  }
   const ultima = cuotas.at(-1);
   if (ultima) {
     renglones.push("");

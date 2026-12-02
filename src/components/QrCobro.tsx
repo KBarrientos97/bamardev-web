@@ -10,7 +10,7 @@ import {
 import { tienePermiso, tieneFeature } from "../lib/permisos";
 import { useSedeDeCobro } from "../lib/useSedeDeCobro";
 import type { CobroBanco } from "../lib/cobroQrBanco";
-import { esBelleza, esBillar } from "../lib/rubro";
+import { esBelleza, esBillar, esPasteleria } from "../lib/rubro";
 import { useAuth } from "../store/AuthContext";
 import type { SesionUsuario } from "../types";
 import { Icon } from "./Icon";
@@ -67,9 +67,9 @@ export function CargarQrCobro({
    */
   const conSalon = tieneFeature(negocio?.features, "salon");
   const conReparto = tieneFeature(negocio?.features, "delivery");
-  // Un instituto tampoco tiene meseros: como en belleza y el billar, se nombra
-  // lo que hay.
-  const segunFeatures = esBelleza(rubro) || esBillar(rubro) || rubro === "ACADEMIA";
+  // Un instituto tampoco tiene meseros, ni una pastelería: como en belleza y el
+  // billar, se nombra lo que hay.
+  const segunFeatures = esBelleza(rubro) || esBillar(rubro) || esPasteleria(rubro) || rubro === "ACADEMIA";
   const quienesMas = !segunFeatures
     ? "los meseros y el reparto"
     : conSalon && conReparto
@@ -268,7 +268,7 @@ export function QrParaCobrar({
   /** Con `compacto`: lo que va arriba del botón («Cobrá Bs 25,00 por QR»). */
   leyenda?: ReactNode;
 }) {
-  const { negocio, usuario } = useAuth();
+  const { negocio, usuario, rubro } = useAuth();
   const alias = negocio?.alias;
   // La sede de la caja, para la organización con un QR por sucursal; para los
   // demás, nada (`listo` de entrada) y todo como siempre.
@@ -292,7 +292,9 @@ export function QrParaCobrar({
       const subida = await subirQr(alias);
       if (!subida.ok) {
         setErrorCarga(
-          `El QR quedó en este equipo, pero no se pudo compartir con los meseros: ${subida.error}`,
+          `El QR quedó en este equipo, pero no se pudo compartir con ${
+            esPasteleria(rubro) ? "los demás equipos" : "los meseros"
+          }: ${subida.error}`,
         );
       }
     } else {

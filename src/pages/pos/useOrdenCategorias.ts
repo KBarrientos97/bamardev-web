@@ -21,14 +21,20 @@ export const NO_SE_GUARDO_EL_ORDEN = "No se pudo guardar el orden de las categor
  *   a la vez podían llegar al revés y dejar el de antes.
  * - Si falla, vuelve al último orden que el servidor sí guardó y lo avisa.
  */
-export function useOrdenCategorias(): { guardar: (orden: number[]) => void; aviso: string } {
+export function useOrdenCategorias(
+  /**
+   * Cómo se lee la configuración de la sesión. La pastelería pasa la suya:
+   * `configPosDe` sólo la reconoce en el restaurante.
+   */
+  leer: typeof configPosDe = configPosDe,
+): { guardar: (orden: number[]) => void; aviso: string } {
   const { negocio, usuario, fijarConfigPos } = useAuth();
   const [aviso, setAviso] = useAviso(6000);
 
   // En refs: el pedido que viaja vuelve después de otros dibujos, y tiene que
   // armar la sesión con lo de ahora y no con lo del dibujo en que salió.
-  const sesion = useRef(configPosDe(negocio));
-  sesion.current = configPosDe(negocio);
+  const sesion = useRef(leer(negocio));
+  sesion.current = leer(negocio);
   const delNegocio = useRef(false);
   delNegocio.current = configuraElNegocio(usuario);
   const fijar = useRef(fijarConfigPos);

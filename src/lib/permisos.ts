@@ -1,5 +1,5 @@
 import type { Feature, PerfilRubro, Rol, SesionUsuario } from "../types";
-import { RUBROS_BELLEZA, esBelleza, etiquetaRolDelRubro, type Rubro } from "./rubro";
+import { RUBROS_BELLEZA, esBelleza, esPasteleria, etiquetaRolDelRubro, type Rubro } from "./rubro";
 
 /**
  * Qué ve y qué puede tocar cada quien (PLAN-ROLES-NEGOCIO). Hay dos
@@ -305,7 +305,18 @@ export type Seccion =
    * tratamientos y pagos anotados. Un módulo de nutrición, no una ficha de
    * Reportes de ventas. Sólo en NUTRICION.
    */
-  | "nutricion_reportes";
+  | "nutricion_reportes"
+  // ── Rubro Pastelería (PLAN-TORTAS) ──
+  /** La agenda de pedidos por encargo, su detalle y su edición. */
+  | "pedidos_encargo"
+  /**
+   * Ajustes de pedidos: días de anticipación, anticipo mínimo, qué pasa al
+   * cancelar y el extra personalizado. Quien sólo administra el catálogo entra
+   * y ve «Precios por tamaño», que cuelga de ahí.
+   */
+  | "ajustes_pedidos"
+  /** Las listas de precios por número de personas. */
+  | "precios_tamano";
 
 /**
  * Qué pide cada sección: un permiso (o varios, con `tambien`: alcanza con
@@ -546,6 +557,12 @@ const REQUISITOS: Record<Seccion, Requisito> = {
   seguimiento: { permiso: "seguimiento.ver", feature: "nutricion" },
   // Los reportes del módulo: su propio permiso (sensible), no `reportes.ver`.
   nutricion_reportes: { permiso: "nutricion.reportes", feature: "nutricion" },
+  // ── Pastelería ──
+  pedidos_encargo: { permiso: "pedidos_encargo.ver", feature: "pedidos_encargo" },
+  // Además de leer los ajustes, pide tener algo adentro: guardarlos o las
+  // listas de precios (ver `puedeVer`).
+  ajustes_pedidos: { permiso: "pedidos_encargo.ver", feature: "pedidos_encargo" },
+  precios_tamano: { permiso: "catalogo.editar", feature: "venta_por_tamanos" },
 };
 
 /**
@@ -613,6 +630,10 @@ const FEATURES_ESTRICTAS: Feature[] = [
   // La evaluación de pacientes (22-nov): nace con la vertical Salud, donde
   // viene siempre; nadie la tuvo antes.
   "nutricion",
+  // Las tres de la pastelería (30-nov): sólo existen en ese rubro.
+  "venta_por_tamanos",
+  "precio_libre",
+  "pedidos_encargo",
 ];
 
 /**
@@ -705,6 +726,11 @@ const SOLO_EN_RUBRO: Partial<Record<Seccion, Rubro[]>> = {
   seguimiento: ["NUTRICION"],
   // Y sus reportes (25-nov).
   nutricion_reportes: ["NUTRICION"],
+  // Los pedidos por encargo y las tablas de tamaños son de la pastelería: el
+  // servidor las rechaza en cualquier otro rubro.
+  pedidos_encargo: ["PASTELERIA"],
+  ajustes_pedidos: ["PASTELERIA"],
+  precios_tamano: ["PASTELERIA"],
 };
 
 /**
@@ -720,19 +746,19 @@ const FUERA_DE_RUBRO: Partial<Record<Seccion, Rubro[]>> = {
   // El salón entero es de restaurante: una farmacia no atiende mesas, y una
   // peluquería tampoco (su "salón" es otra cosa). Un instituto, menos. La
   // licorería vende en el mostrador: ni mesas, ni insumos, ni billar. Un
-  // consultorio de nutrición, tampoco.
-  mesas: ["FARMACIA", ...RUBROS_BELLEZA, "ACADEMIA", "LICORERIA", "NUTRICION"],
-  salon: ["FARMACIA", ...RUBROS_BELLEZA, "ACADEMIA", "LICORERIA", "NUTRICION"],
+  // consultorio de nutrición, tampoco, ni una pastelería.
+  mesas: ["FARMACIA", ...RUBROS_BELLEZA, "ACADEMIA", "LICORERIA", "NUTRICION", "PASTELERIA"],
+  salon: ["FARMACIA", ...RUBROS_BELLEZA, "ACADEMIA", "LICORERIA", "NUTRICION", "PASTELERIA"],
   // Los insumos son materia prima: harina, aceite, pollo crudo. Una farmacia
   // no transforma nada, compra y vende lo mismo. El tinte de un salón se
   // gasta, pero no es una receta que se descuente al vender.
-  insumos: ["FARMACIA", ...RUBROS_BELLEZA, "ACADEMIA", "LICORERIA", "NUTRICION"],
+  insumos: ["FARMACIA", ...RUBROS_BELLEZA, "ACADEMIA", "LICORERIA", "NUTRICION", "PASTELERIA"],
   // Una farmacia o un salón de belleza no tienen mesas de pool, aunque alguien
   // les prenda el extra en el panel por error.
-  billar: ["FARMACIA", ...RUBROS_BELLEZA, "ACADEMIA", "LICORERIA", "NUTRICION"],
-  mesas_billar: ["FARMACIA", ...RUBROS_BELLEZA, "ACADEMIA", "LICORERIA", "NUTRICION"],
-  supervision_billar: ["FARMACIA", ...RUBROS_BELLEZA, "ACADEMIA", "LICORERIA", "NUTRICION"],
-  reportes_billar: ["FARMACIA", ...RUBROS_BELLEZA, "ACADEMIA", "LICORERIA", "NUTRICION"],
+  billar: ["FARMACIA", ...RUBROS_BELLEZA, "ACADEMIA", "LICORERIA", "NUTRICION", "PASTELERIA"],
+  mesas_billar: ["FARMACIA", ...RUBROS_BELLEZA, "ACADEMIA", "LICORERIA", "NUTRICION", "PASTELERIA"],
+  supervision_billar: ["FARMACIA", ...RUBROS_BELLEZA, "ACADEMIA", "LICORERIA", "NUTRICION", "PASTELERIA"],
+  reportes_billar: ["FARMACIA", ...RUBROS_BELLEZA, "ACADEMIA", "LICORERIA", "NUTRICION", "PASTELERIA"],
   // La Supervisión del local va en la lista NEGRA y no en la blanca: el
   // minimarket o la ferretería que cobran en caja la necesitan igual que el
   // restaurante. La farmacia y el billar ya tienen la suya (con sus libros y
@@ -921,6 +947,14 @@ export function puedeVer(ctx: ContextoPermisos, seccion: Seccion): boolean {
   // GENERAL). Si dicta clases, la ve igual, con el mismo permiso.
   const dictaYPasaLista = seccion === "academia_mis_clases" && ctx.dictaClases === true && (ctx.permisos ?? []).includes(req.permiso);
   if (!cumplePermiso(ctx, req) && !dictaYPasaLista) return false;
+  // Ajustes de pedidos: sin poder guardarlos, sólo con las listas de precios adentro.
+  if (
+    seccion === "ajustes_pedidos" &&
+    !ctx.permisos?.includes("pedidos_encargo.configurar") &&
+    !puedeVer(ctx, "precios_tamano")
+  ) {
+    return false;
+  }
   if (req.feature && !(cumpleFeature(ctx, req.feature) || (!!req.oFeature && cumpleFeature(ctx, req.oFeature)))) {
     return false;
   }
@@ -1013,7 +1047,7 @@ const PERMISO_CAPACIDAD: Partial<Record<Capacidad, string>> = {
  */
 const CAPACIDAD_FUERA_DE_RUBRO: Partial<Record<Capacidad, Rubro[]>> = {
   // Un corte de pelo no se sirve en mesa ni se lleva: en belleza tampoco.
-  mesa_llevar: ["FARMACIA", ...RUBROS_BELLEZA, "ACADEMIA"],
+  mesa_llevar: ["FARMACIA", ...RUBROS_BELLEZA, "ACADEMIA", "PASTELERIA"],
 };
 
 export function puede(ctx: ContextoPermisos, capacidad: Capacidad): boolean {
@@ -1069,6 +1103,11 @@ export function rutaInicial(ctx: ContextoPermisos): string {
     return "/reparto";
   }
   if (tiene("salon.atender") && !tiene("ventas.vender") && puedeVer(ctx, "salon")) return "/salon";
+
+  // La pastelería la lleva una sola persona, desde el celular: quien vende abre
+  // en su punto de venta, también la dueña (que ve Inventario). Sólo cambia el
+  // inicio: los enlaces directos y las recargas siguen en su pantalla.
+  if (esPasteleria(ctx.rubro) && puedeVer(ctx, "pos")) return "/pos";
 
   // En un salón, quien configura la agenda empieza el día mirándola entera;
   // quien atiende el mostrador, en "Hoy" (la lista con los botones rápidos).
@@ -1187,6 +1226,9 @@ const ORDEN_INICIO: [Seccion, string][] = [
   ["academia_reportes", "/academia/reportes"],
   ["salon", "/salon"],
   ["reparto", "/reparto"],
+  // Pastelería: un rol que sólo mira los pedidos o cambia los precios entra ahí.
+  ["pedidos_encargo", "/pedidos-encargo"],
+  ["precios_tamano", "/inventario/precios-por-tamano"],
 ];
 
 /**
