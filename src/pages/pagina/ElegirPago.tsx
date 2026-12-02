@@ -2,10 +2,10 @@ import { diaYMes } from "../../lib/academia/formato";
 import type { CursoPublico, GrupoPublico, OpcionDeGrupo, OpcionPagoClave } from "../../lib/academia/tipos";
 import { BotonInfo, InfoDelPago } from "./InfoInscripcion";
 import { bs, tinte } from "./piezasInscripcion";
-import { restoDespuesDeReservar } from "./restos";
+import { pagosDelPlan, restoDespuesDeReservar } from "./restos";
 import ListaDeRestos from "./ListaDeRestos";
 
-const TITULO: Record<OpcionPagoClave, string> = {
+const TITULO: Record<"ADELANTO" | "CUOTA" | "COMPLETO", string> = {
   ADELANTO: "Reserva",
   CUOTA: "Primer mes",
   COMPLETO: "Todo el curso",
@@ -36,8 +36,21 @@ export default function ElegirPago({
   const n = (curso.modulos?.length ? curso.modulos : curso.materias).length;
   const porModulo = curso.precioModulo ?? null;
 
+  /** Las tres de siempre tienen su título; las `PLAN:<id>` llevan el nombre de su plan. */
+  function titulo(o: OpcionDeGrupo): string {
+    if (o.clave === "ADELANTO" || o.clave === "CUOTA" || o.clave === "COMPLETO") return TITULO[o.clave];
+    const nombre = curso.planes?.find((p) => p.id === o.planPagoId)?.nombre;
+    return nombre ? `Primer pago · ${nombre}` : o.titulo;
+  }
+
   function linea(o: OpcionDeGrupo): string {
     if (o.clave === "ADELANTO") return "Lo mínimo para asegurar tu lugar";
+    // Otro plan en cuotas (el Modular): sus pagos y el total, como en la hoja de precios.
+    if (o.clave !== "CUOTA" && o.clave !== "COMPLETO") return o.plan ? `${pagosDelPlan(o.plan)} · total ${bs(o.plan.total)}` : o.detalle;
+    if (o.clave === "CUOTA" && o.plan && o.plan.pagos.length > 1) {
+      const iguales = o.plan.pagos.every((m) => m === o.plan!.pagos[0]);
+      return iguales ? `Son ${o.plan.pagos.length} pagos de ${bs(o.plan.pagos[0])}, uno por mes` : `${pagosDelPlan(o.plan)} · total ${bs(o.plan.total)}`;
+    }
     if (o.clave === "CUOTA") return porModulo != null && n > 1 ? `Son ${n} pagos de ${bs(porModulo)}, uno por mes` : "El resto, mes a mes";
     const fecha = diaYMes(grupo.fechaInicio);
     return (o.ahorro ?? 0) > 0 && fecha ? `Precio hasta antes del ${fecha.dia} ${fecha.mes.toLowerCase()}` : "No pagás nada más";
@@ -67,7 +80,7 @@ export default function ElegirPago({
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-x-2 text-sm font-bold text-[#111827]">
-                    {TITULO[o.clave]}
+                    {titulo(o)}
                     {o.ahorro != null && o.ahorro > 0 && (
                       <span className="rounded-full bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-semibold text-[#047857]">ahorrás {bs(o.ahorro)}</span>
                     )}
