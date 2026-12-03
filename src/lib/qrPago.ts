@@ -202,7 +202,7 @@ export async function guardarQr(
 }
 
 /** Dibuja la imagen en un canvas del tamaño tope y la devuelve como data URL. */
-function reescalar(archivo: File): Promise<string> {
+export function reescalar(archivo: File): Promise<string> {
   return new Promise((resolver, rechazar) => {
     const url = URL.createObjectURL(archivo);
     const img = new Image();

@@ -5,18 +5,22 @@ import {
   elegirForma,
   esDeFicha,
   formasDeLinea,
+  textosDeCompra,
   type CompraEnEdicion,
   type FichaDeCompra,
 } from "../../lib/compra";
 import { parsearMonto } from "../../lib/dinero";
-import { fmtMoney } from "../../lib/format";
+import { fmtCosto, sinCortarPlata } from "../../lib/format";
 import { PALABRAS_BASE, baseDeNombre, cuentaCompra, textoCompraQueEntra } from "../../lib/recetas/unidades";
+import type { PartesInsumo } from "../../types";
 
 /** El rinde de un insumo, para decir para cuántas porciones alcanza lo que entra. */
 export interface RindeDeLinea {
   cantidad: number | null;
   porciones: number | null;
   nombre: string | null;
+  /** Un pollo entero: lo que entra se cuenta justo («8 presas», sin «unas»). */
+  partes?: PartesInsumo | null;
 }
 
 /**
@@ -60,8 +64,7 @@ export default function CamposCompra({
   const pideCosto = enBase && !ficha;
   const cuenta = cuentaDeCompraEnEdicion(compra);
   // El que se tecleó se muestra tal cual; el otro, la cuenta.
-  const costo = compra.precio === "unitario" ? compra.costo : cuenta.unitario != null ? String(cuenta.unitario) : "";
-  const total = compra.precio === "total" ? compra.total : cuenta.total ? String(cuenta.total) : "";
+  const { costo, total } = textosDeCompra(compra);
 
   const queEntra = textoCompraQueEntra(
     cuentaCompra({
@@ -75,11 +78,12 @@ export default function CamposCompra({
     base,
     unidad,
     rinde?.nombre,
+    rinde?.partes,
   );
   // Con «cuánto trae» no queda casilla para el precio de cada uno: va abajo.
   const resumen =
     ficha || !enBase
-      ? [queEntra, preguntaTrae && queEntra && cuenta.unitario != null ? `Cada ${cadaUno}: ${fmtMoney(cuenta.unitario)}.` : ""]
+      ? [queEntra, preguntaTrae && queEntra && cuenta.unitario != null ? `Cada ${cadaUno}: ${fmtCosto(cuenta.unitario)}.` : ""]
           .filter(Boolean)
           .join(" ")
       : "";
@@ -157,12 +161,12 @@ export default function CamposCompra({
           <div className="min-w-0 pb-2.5 text-right">
             <p className="text-[11px] font-semibold uppercase text-texto-4">Cada {cadaUno}</p>
             <p className={`text-sm font-bold ${cuenta.unitario != null ? "text-texto" : "text-texto-4"}`}>
-              {cuenta.unitario != null ? fmtMoney(cuenta.unitario) : "—"}
+              {cuenta.unitario != null ? fmtCosto(cuenta.unitario) : "—"}
             </p>
           </div>
         )}
       </div>
-      {resumen && <p className="mt-1.5 text-[12px] text-texto-3">{resumen}</p>}
+      {resumen && <p className="mt-1.5 text-[12px] text-texto-3">{sinCortarPlata(resumen)}</p>}
     </>
   );
 }

@@ -11,6 +11,7 @@ import { PIE_BAMARDEV } from "../../../lib/pieBamarDev";
 import { useApi } from "../../../lib/useApi";
 import { useSucursales } from "../../../lib/useSucursales";
 import { useAuth } from "../../../store/AuthContext";
+import InformeCierre from "./InformeCierre";
 
 /** "3 de noviembre de 2026": en el papel va la fecha entera. */
 function fechaLarga(iso: string | null): string {
@@ -168,6 +169,10 @@ export default function ComprobantePago({
               {aviso}
             </p>
           )}
+          <div className="space-y-1.5 border-t border-borde-soft pt-3">
+            <p className="text-[13px] font-semibold text-texto-2">Informe de cómo cerró el mes</p>
+            <InformeCierre personalId={personalId} mes={mes} />
+          </div>
         </div>
       )}
     </Modal>

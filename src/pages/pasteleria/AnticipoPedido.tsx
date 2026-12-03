@@ -4,6 +4,7 @@ import { Campo } from "../../components/ui";
 import { fmtMoney } from "../../lib/format";
 import { leerMonto } from "../../lib/montoTecleado";
 import {
+  anticipoExigido,
   anticipoMinimo,
   montoDeAnticipo,
   opcionesDeAnticipo,
@@ -47,7 +48,9 @@ export default function AnticipoPedido({
   const opcion = opciones.includes(elegida) ? elegida : opciones[0];
   const monto = montoDeAnticipo(opcion, total, minimoPct, leerMonto(otro));
   const problema = problemaDelAnticipo(monto, total, minimoPct);
+  /** El sugerido (el botón del %) y lo menos que se acepta en «Otro». */
   const minimo = anticipoMinimo(total, minimoPct);
+  const exigido = anticipoExigido(total, minimoPct);
   // Con un monto que no sirve se ve igual cómo se cobraría (entre 0 y el total);
   // el botón queda apagado.
   const cobra = Math.min(Math.max(monto ?? 0, 0), total);
@@ -64,6 +67,7 @@ export default function AnticipoPedido({
       titulo="Anticipo"
       total={cobra}
       totalCambiante
+      enColumnas
       formasPago={formasPago}
       enviando={enviando}
       error={error}
@@ -107,7 +111,7 @@ export default function AnticipoPedido({
             className={`text-xs ${problema && problema !== "SIN_MONTO" ? "font-semibold text-danger-text" : "text-texto-3"}`}
           >
             {problema === "MENOR_AL_MINIMO"
-              ? `El anticipo mínimo es ${fmtMoney(minimo)}.`
+              ? `El anticipo mínimo es ${fmtMoney(exigido)}.`
               : problema === "MAYOR_AL_TOTAL"
                 ? `No puede pasar el total (${fmtMoney(total)}).`
                 : problema === "SIN_MONTO"
@@ -116,7 +120,7 @@ export default function AnticipoPedido({
                     ? "El pedido se puede guardar sin anticipo."
                     : opciones.length === 1
                       ? "Este pedido se paga entero para guardarlo."
-                      : `Mínimo para guardar el pedido: ${fmtMoney(minimo)}`}
+                      : `Con «Otro» podés cobrar cualquier monto desde ${fmtMoney(exigido)}.`}
           </p>
           <div className="flex items-baseline justify-between rounded-xl bg-muted px-4 py-2.5 text-sm">
             <span className="text-texto-2">Saldo al entregar</span>

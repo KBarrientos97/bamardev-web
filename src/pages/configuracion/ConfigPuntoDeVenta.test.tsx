@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -9,6 +9,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  *
  * Y la misma pantalla como «Mi punto de venta» del cajero
  * (CONTRATO-pos-por-cajero §3.2): sin `negocio.configurar` cambia sólo lo suyo.
+ *
+ * Desde el 1-dic (CONTRATO-pos-rapido §4.2), «Notas rápidas del pedido»: las
+ * frases que el cajero toca en vez de escribir, sólo en la pantalla del dueño.
  */
 
 const sesion = vi.hoisted(() => ({
@@ -38,6 +41,7 @@ vi.mock("../../lib/api", () => ({
 }));
 
 import { api } from "../../lib/api";
+import { NOTAS_RAPIDAS_SUGERIDAS, type ConfigPos } from "../../lib/configPos";
 import ConfigPuntoDeVenta from "./ConfigPuntoDeVenta";
 
 async function montar() {
@@ -109,6 +113,32 @@ describe("las secciones del 18-nov", () => {
       fireEvent.click(screen.getByRole("switch", { name: "Controlar la plata de los repartidores" }));
     });
     expect(api.guardarConfigPos).toHaveBeenLastCalledWith({ rendirRepartidores: true });
+  });
+});
+
+/**
+ * 2-dic: el dueño elegía «Columnas por categoría» o «En la misma pantalla» y en
+ * el celular no veía cambio («el ajuste no funciona»). Desde ese día el
+ * celular los respeta, y lo que dice cada opción también.
+ */
+describe("lo que dicen la vista y el cobro del celular (2-dic)", () => {
+  it("columnas: una sola lista en el celular; en la misma pantalla: adentro del carrito en el celular y la tablet vertical", async () => {
+    await montar();
+    const columnas = screen.getByRole("radio", { name: /Columnas por categoría/ });
+    expect(
+      within(columnas).getByText(
+        "Una columna por categoría, en lista. Entra más a la vista. En el celular, una sola lista con las categorías una debajo de otra.",
+      ),
+    ).toBeInTheDocument();
+    const enLaVenta = screen.getByRole("radio", { name: /En la misma pantalla/ });
+    expect(
+      within(enLaVenta).getByText(
+        "El medio de pago, el efectivo y Confirmar quedan al lado de los productos. En el celular y la tablet vertical, adentro del carrito.",
+      ),
+    ).toBeInTheDocument();
+    // Lo de antes, que ya no es así, no se dice más.
+    expect(screen.queryByText(/tarjetas de siempre/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/se cobra como siempre/)).not.toBeInTheDocument();
   });
 });
 
@@ -194,5 +224,252 @@ describe("«Mi punto de venta»: el cajero cambia sólo lo suyo (18-nov)", () =>
     // Sin nada suyo, ya no hay a qué volver.
     expect(screen.queryByRole("button", { name: "Volver a lo que eligió el negocio" })).not.toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("no ve «Notas rápidas del pedido»: la lista es del negocio, aunque su sesión la traiga", async () => {
+    vi.mocked(api.miConfigPos).mockResolvedValue({
+      config: { ...DEL_NEGOCIO, notasRapidas: ["Sin sal"] },
+      propios: [],
+      esDelNegocio: false,
+    });
+    await montar();
+    expect(screen.getByRole("heading", { name: "Mi punto de venta" })).toBeInTheDocument();
+    expect(screen.queryByText("Notas rápidas del pedido")).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Nota rápida nueva" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Sugeridas:")).not.toBeInTheDocument();
+  });
+});
+
+describe("«Notas rápidas del pedido» (1-dic)", () => {
+  /** Lo que tiene el backend: el GET lo lee y el PATCH lo pisa con lo que llega y lo devuelve entero. */
+  let guardada: Partial<ConfigPos>;
+
+  const campo = () => screen.getByRole("textbox", { name: "Nota rápida nueva" });
+  const botonAgregar = () => screen.getByRole("button", { name: "Agregar" });
+  const frasesEnPantalla = () =>
+    within(screen.getByRole("list", { name: "Notas rápidas" }))
+      .getAllByRole("listitem")
+      .map((li) => li.textContent);
+  const tarjeta = () => screen.getByRole("heading", { name: "Notas rápidas del pedido" }).closest("section") as HTMLElement;
+  const sugeridas = () => screen.queryAllByRole("button", { name: /^Agregar «/ });
+
+  beforeEach(() => {
+    guardada = { vista: "TARJETAS", cobro: "APARTE", notasRapidas: [] };
+    vi.mocked(api.configPos).mockImplementation(async () => guardada);
+    vi.mocked(api.guardarConfigPos).mockImplementation(async (c) => (guardada = { ...guardada, ...c }));
+  });
+
+  it("el dueño la ve después de «Qué se muestra»: vacía, con el campo vacío y sin foco, y las ocho sugeridas", async () => {
+    // Un backend de antes, que no la manda: la tarjeta sale igual, vacía.
+    guardada = { vista: "TARJETAS", cobro: "APARTE" };
+    await montar();
+    const titulos = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(titulos.indexOf("Notas rápidas del pedido")).toBe(titulos.indexOf("Qué se muestra") + 1);
+    // 2-dic: con comanda el recibo del cliente no lleva la nota; decía «en la comanda y en el recibo».
+    expect(
+      within(tarjeta()).getByText(
+        "Atajos para la nota de cada producto: en el punto de venta se tocan en vez de escribir («Extra ají»). Salen con la nota del producto: en la comanda de cocina o, si no usás comanda, en el recibo.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(tarjeta()).getByText("Todavía no cargaste ninguna.")).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Notas rápidas" })).not.toBeInTheDocument();
+
+    expect(campo()).toHaveValue("");
+    expect(campo()).toHaveAttribute("placeholder", "Ej. Extra ají");
+    expect((campo() as HTMLInputElement).maxLength).toBe(30);
+    // Con el dedo el teclado sube sólo si se toca el campo.
+    expect(campo()).not.toHaveFocus();
+    expect(campo()).toBeEnabled();
+
+    expect(within(tarjeta()).getByText("Sugeridas:")).toBeInTheDocument();
+    expect(sugeridas().map((b) => b.textContent)).toEqual([...NOTAS_RAPIDAS_SUGERIDAS]);
+    expect(api.guardarConfigPos).not.toHaveBeenCalled();
+  });
+
+  it("el campo dice cuántas letras lleva de las 30, y en el tope el contador se pone ámbar (2-dic: cortaba sin avisar)", async () => {
+    await montar();
+    const contador = () => within(tarjeta()).getByText(/^\d+\/30$/);
+    expect(contador()).toHaveTextContent("0/30");
+    expect(campo()).toHaveAttribute("aria-describedby", contador().id);
+    expect(contador().className).not.toContain("text-warning-text");
+    fireEvent.change(campo(), { target: { value: "Sin cebolla" } });
+    expect(contador()).toHaveTextContent("11/30");
+    expect(contador().className).not.toContain("text-warning-text");
+    fireEvent.change(campo(), { target: { value: "x".repeat(30) } });
+    expect(contador()).toHaveTextContent("30/30");
+    expect(contador().className).toContain("text-warning-text");
+    // Al agregarla, el campo y el contador vuelven a cero.
+    await act(async () => {
+      fireEvent.click(botonAgregar());
+    });
+    expect(contador()).toHaveTextContent("0/30");
+  });
+
+  it("escribir una y tocar «Agregar» guarda la lista entera, limpia; la pastilla sale con su «×» y la sesión se entera", async () => {
+    guardada = { ...guardada, notasRapidas: ["Extra ají"] };
+    await montar();
+    expect(frasesEnPantalla()).toEqual(["Extra ají"]);
+    expect(screen.getByRole("button", { name: "Quitar «Extra ají»" })).toBeInTheDocument();
+
+    fireEvent.change(campo(), { target: { value: "  Sin   cebolla, " } });
+    await act(async () => {
+      fireEvent.click(botonAgregar());
+    });
+    expect(api.guardarConfigPos).toHaveBeenLastCalledWith({ notasRapidas: ["Extra ají", "Sin cebolla"] });
+    expect(sesion.fijarConfigPos).toHaveBeenLastCalledWith(expect.objectContaining({ notasRapidas: ["Extra ají", "Sin cebolla"] }));
+    expect(frasesEnPantalla()).toEqual(["Extra ají", "Sin cebolla"]);
+    expect(screen.getByRole("button", { name: "Quitar «Sin cebolla»" })).toBeInTheDocument();
+    expect(campo()).toHaveValue("");
+    expect(screen.getByText("Guardado")).toBeInTheDocument();
+    // La sugerida que ya está no se vuelve a ofrecer.
+    expect(screen.queryByRole("button", { name: "Agregar «Sin cebolla»" })).not.toBeInTheDocument();
+  });
+
+  it("Enter también agrega; vacía o con puros espacios no hace nada", async () => {
+    await montar();
+    fireEvent.keyDown(campo(), { key: "Enter" });
+    fireEvent.click(botonAgregar());
+    fireEvent.change(campo(), { target: { value: "   " } });
+    fireEvent.keyDown(campo(), { key: "Enter" });
+    fireEvent.click(botonAgregar());
+    expect(api.guardarConfigPos).not.toHaveBeenCalled();
+    expect(screen.queryByText("Esa nota ya está.")).not.toBeInTheDocument();
+
+    fireEvent.change(campo(), { target: { value: "Bien jugoso" } });
+    await act(async () => {
+      fireEvent.keyDown(campo(), { key: "Enter" });
+    });
+    expect(api.guardarConfigPos).toHaveBeenCalledTimes(1);
+    expect(api.guardarConfigPos).toHaveBeenLastCalledWith({ notasRapidas: ["Bien jugoso"] });
+    expect(frasesEnPantalla()).toEqual(["Bien jugoso"]);
+  });
+
+  it("una repetida, sin mirar mayúsculas ni tildes, avisa y no se manda; escribir de nuevo borra el aviso", async () => {
+    guardada = { ...guardada, notasRapidas: ["Extra ají"] };
+    await montar();
+    fireEvent.change(campo(), { target: { value: "EXTRA  AJI" } });
+    fireEvent.click(botonAgregar());
+    expect(within(tarjeta()).getByText("Esa nota ya está.")).toBeInTheDocument();
+    expect(api.guardarConfigPos).not.toHaveBeenCalled();
+    // Lo escrito queda, para corregirlo.
+    expect(campo()).toHaveValue("EXTRA  AJI");
+
+    fireEvent.change(campo(), { target: { value: "Extra ají picante" } });
+    expect(screen.queryByText("Esa nota ya está.")).not.toBeInTheDocument();
+  });
+
+  it("la «×» la quita y guarda la lista sin ella; la sugerida vuelve a ofrecerse", async () => {
+    guardada = { ...guardada, notasRapidas: ["Extra ají", "Sin sal", "Bien jugoso"] };
+    await montar();
+    expect(screen.queryByRole("button", { name: "Agregar «Sin sal»" })).not.toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Quitar «Sin sal»" }));
+    });
+    expect(api.guardarConfigPos).toHaveBeenLastCalledWith({ notasRapidas: ["Extra ají", "Bien jugoso"] });
+    expect(sesion.fijarConfigPos).toHaveBeenLastCalledWith(expect.objectContaining({ notasRapidas: ["Extra ají", "Bien jugoso"] }));
+    expect(frasesEnPantalla()).toEqual(["Extra ají", "Bien jugoso"]);
+    expect(screen.getByRole("button", { name: "Agregar «Sin sal»" })).toBeInTheDocument();
+  });
+
+  it("las sugeridas: sólo las que faltan (sin mirar mayúsculas ni tildes) y una se suma al final con un toque", async () => {
+    guardada = { ...guardada, notasRapidas: ["extra aji"] };
+    await montar();
+    expect(sugeridas().map((b) => b.textContent)).toEqual(NOTAS_RAPIDAS_SUGERIDAS.filter((s) => s !== "Extra ají"));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Agregar «Sin sal»" }));
+    });
+    expect(api.guardarConfigPos).toHaveBeenLastCalledWith({ notasRapidas: ["extra aji", "Sin sal"] });
+    expect(frasesEnPantalla()).toEqual(["extra aji", "Sin sal"]);
+    expect(screen.queryByRole("button", { name: "Agregar «Sin sal»" })).not.toBeInTheDocument();
+  });
+
+  it("con todas las sugeridas cargadas, el bloque no se dibuja", async () => {
+    guardada = { ...guardada, notasRapidas: [...NOTAS_RAPIDAS_SUGERIDAS] };
+    await montar();
+    expect(frasesEnPantalla()).toEqual([...NOTAS_RAPIDAS_SUGERIDAS]);
+    expect(screen.queryByText("Sugeridas:")).not.toBeInTheDocument();
+    expect(sugeridas()).toEqual([]);
+  });
+
+  it("con 12 se apagan el campo, «Agregar» y las sugeridas, y lo dice; quitar una los vuelve a prender", async () => {
+    const ONCE = Array.from({ length: 11 }, (_, i) => `Nota ${i + 1}`);
+    guardada = { ...guardada, notasRapidas: ONCE };
+    await montar();
+    expect(screen.queryByText("Llegaste a 12, el máximo.")).not.toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Agregar «Extra ají»" }));
+    });
+    expect(api.guardarConfigPos).toHaveBeenLastCalledWith({ notasRapidas: [...ONCE, "Extra ají"] });
+    expect(within(tarjeta()).getByText("Llegaste a 12, el máximo.")).toBeInTheDocument();
+    expect(campo()).toBeDisabled();
+    expect(botonAgregar()).toBeDisabled();
+    expect(sugeridas().length).toBe(NOTAS_RAPIDAS_SUGERIDAS.length - 1);
+    for (const b of sugeridas()) expect(b).toBeDisabled();
+    // Las «×» siguen andando: es la forma de hacer lugar.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Quitar «Nota 3»" }));
+    });
+    expect(api.guardarConfigPos).toHaveBeenLastCalledWith({ notasRapidas: [...ONCE.filter((n) => n !== "Nota 3"), "Extra ají"] });
+    expect(screen.queryByText("Llegaste a 12, el máximo.")).not.toBeInTheDocument();
+    expect(campo()).toBeEnabled();
+    expect(botonAgregar()).toBeEnabled();
+    for (const b of sugeridas()) expect(b).toBeEnabled();
+  });
+
+  it("mientras viaja dice «Guardando…»; si el servidor no la guarda, vuelve a lo guardado y lo dice en la tarjeta", async () => {
+    guardada = { ...guardada, notasRapidas: ["Extra ají"] };
+    let rechazar: (e: Error) => void = () => {};
+    vi.mocked(api.guardarConfigPos).mockImplementationOnce(
+      () =>
+        new Promise((_, r) => {
+          rechazar = r;
+        }),
+    );
+    await montar();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Agregar «Sin sal»" }));
+    });
+    // Lo tocado se ve ya, mientras viaja.
+    expect(frasesEnPantalla()).toEqual(["Extra ají", "Sin sal"]);
+    expect(screen.getByText("Guardando…")).toBeInTheDocument();
+
+    await act(async () => {
+      rechazar(new Error("Sin conexión"));
+    });
+    expect(screen.queryByText("Guardando…")).not.toBeInTheDocument();
+    expect(within(tarjeta()).getByText("Sin conexión")).toBeInTheDocument();
+    expect(frasesEnPantalla()).toEqual(["Extra ají"]);
+    expect(screen.getByRole("button", { name: "Agregar «Sin sal»" })).toBeInTheDocument();
+    expect(sesion.fijarConfigPos).not.toHaveBeenCalled();
+  });
+
+  it("dos toques seguidos: el segundo sale cuando vuelve el primero, con la lista entera", async () => {
+    let soltar: () => void = () => {};
+    vi.mocked(api.guardarConfigPos).mockImplementationOnce(
+      (c) =>
+        new Promise((r) => {
+          soltar = () => r((guardada = { ...guardada, ...c }));
+        }),
+    );
+    await montar();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Agregar «Extra ají»" }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Agregar «Sin sal»" }));
+    });
+    expect(api.guardarConfigPos).toHaveBeenCalledTimes(1);
+    expect(api.guardarConfigPos).toHaveBeenLastCalledWith({ notasRapidas: ["Extra ají"] });
+    expect(frasesEnPantalla()).toEqual(["Extra ají", "Sin sal"]);
+
+    await act(async () => {
+      soltar();
+    });
+    await waitFor(() => expect(api.guardarConfigPos).toHaveBeenCalledTimes(2));
+    expect(api.guardarConfigPos).toHaveBeenLastCalledWith({ notasRapidas: ["Extra ají", "Sin sal"] });
+    await waitFor(() =>
+      expect(sesion.fijarConfigPos).toHaveBeenLastCalledWith(expect.objectContaining({ notasRapidas: ["Extra ají", "Sin sal"] })),
+    );
+    expect(frasesEnPantalla()).toEqual(["Extra ají", "Sin sal"]);
   });
 });

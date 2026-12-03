@@ -17,6 +17,7 @@ import {
   Boton,
   Campo,
   Cargando,
+  Confirmar,
   ErrorMsg,
   Input,
   Kpi,
@@ -29,6 +30,9 @@ import { api } from "../lib/api";
 import { usePalabras } from "../lib/academia/usePalabras";
 import { cubre, esPositivo, excede } from "../lib/dinero";
 import { leerMonto, montoParaEditar } from "../lib/montoTecleado";
+import { enfocaSolo } from "../lib/nutricion/foco";
+import { useAtrasConCambios } from "../lib/useAtrasConCambios";
+import { useAvisoAlCerrar } from "../lib/useAvisoAlCerrar";
 import {
   badgeEstado,
   contar,
@@ -536,6 +540,8 @@ export function FormGasto({
   categorias,
   sucursalSugerida,
   sugerirGeneral = false,
+  fechaInicial,
+  enfocar = enfocaSolo(),
   onCerrar,
   onGuardado,
   onCatalogo,
@@ -547,6 +553,17 @@ export function FormGasto({
   sucursalSugerida: number | null;
   /** Se venía mirando «General del negocio»: el gasto nuevo nace general. */
   sugerirGeneral?: boolean;
+  /**
+   * La fecha con que nace un gasto nuevo: «Día a día» lo abre con el día que
+   * se está mirando. Sin esto, hoy (como siempre en Gastos operativos).
+   */
+  fechaInicial?: string;
+  /**
+   * ¿El concepto toma el foco al abrir? De fábrica, sólo donde hay teclado de
+   * verdad (3-dic: con el dedo, ningún campo toma el foco solo; el teclado
+   * tapaba el formulario). En la PC, como siempre.
+   */
+  enfocar?: boolean;
   onCerrar: () => void;
   onGuardado: (texto: string) => void;
   /**
@@ -559,7 +576,7 @@ export function FormGasto({
   const [concepto, setConcepto] = useState(gasto?.concepto ?? "");
   const [categoria, setCategoria] = useState(gasto?.categoria ?? "");
   const [monto, setMonto] = useState(gasto ? montoParaEditar(gasto.monto) : "");
-  const [fecha, setFecha] = useState(gasto?.fecha ?? hoyIso());
+  const [fecha, setFecha] = useState(gasto?.fecha ?? fechaInicial ?? hoyIso());
   const [vence, setVence] = useState(gasto?.fechaVencimiento ?? "");
   const [beneficiario, setBeneficiario] = useState(gasto?.beneficiario ?? "");
   const [nota, setNota] = useState(gasto?.nota ?? "");
@@ -579,6 +596,24 @@ export function FormGasto({
     sugerida: sucursalSugerida,
     sugerirGeneral,
   });
+
+  /**
+   * «Salir sin guardar» (3-dic): con algo escrito en un alta, o cambiado en una
+   * edición, la X, Cancelar, Escape y el atrás del navegador preguntan antes de
+   * perderlo. Sin cambios, o mientras guarda, como siempre.
+   */
+  const huella = JSON.stringify([concepto, categoria, monto, fecha, vence, beneficiario, nota, pagado, metodo]);
+  const [huellaAlAbrir] = useState(huella);
+  const cambiado = huella !== huellaAlAbrir || sucursal.cambiado;
+  const [saliendo, setSaliendo] = useState(false);
+  const cerrar = () => {
+    if (saliendo) return;
+    if (cambiado && !guardando) setSaliendo(true);
+    else onCerrar();
+  };
+  // Con el panel de categorías a la vista, el atrás vuelve al gasto (como la X ahí).
+  useAtrasConCambios(cambiado && !guardando, () => (panel ? setConCategorias(false) : cerrar()));
+  useAvisoAlCerrar(cambiado);
 
   const guardar = async () => {
     if (enVuelo.current) return;
@@ -646,13 +681,14 @@ export function FormGasto({
   };
 
   return (
+    <>
     <Modal
       abierto
       titulo={panel ? "Categorías de gasto" : gasto ? "Editar gasto" : "Nuevo gasto"}
       subtitulo={panel ? "Tocá una para elegirla" : undefined}
       // Con el panel abierto, cerrar (la X o Escape) vuelve al gasto: cerrar
       // todo tiraba lo que ya estaba escrito.
-      onClose={panel ? () => setConCategorias(false) : onCerrar}
+      onClose={panel ? () => setConCategorias(false) : cerrar}
       cerrarAlClicAfuera={false}
       acciones={
         panel ? (
@@ -661,7 +697,7 @@ export function FormGasto({
           </Boton>
         ) : (
           <>
-            <Boton variante="ghost" onClick={onCerrar} disabled={guardando}>
+            <Boton variante="ghost" onClick={cerrar} disabled={guardando}>
               Cancelar
             </Boton>
             <Boton onClick={guardar} disabled={guardando}>
@@ -701,7 +737,7 @@ export function FormGasto({
             value={concepto}
             onChange={(e) => setConcepto(e.target.value)}
             placeholder="Ej: Alquiler del local"
-            autoFocus
+            autoFocus={enfocar}
           />
         </Campo>
         <CampoCategoria
@@ -771,6 +807,22 @@ export function FormGasto({
         {error && <ErrorMsg>{error}</ErrorMsg>}
       </div>
     </Modal>
+    <Confirmar
+      abierto={saliendo}
+      titulo="Salir sin guardar"
+      texto={
+        gasto
+          ? "Tenés cambios en el gasto que todavía no guardaste. Si salís ahora, se pierden."
+          : "Tenés un gasto a medio cargar. Si salís ahora, se pierde lo que escribiste."
+      }
+      etiquetaOk="Salir sin guardar"
+      onCancel={() => setSaliendo(false)}
+      onOk={() => {
+        setSaliendo(false);
+        onCerrar();
+      }}
+    />
+    </>
   );
 }
 
@@ -907,7 +959,8 @@ export function PanelPago({
           {gasto.concepto} · saldo <strong>{fmtMoney(gasto.saldo)}</strong>
         </p>
         <Campo label="Cuánto pagaste (Bs)">
-          <InputMonto value={monto} onChange={setMonto} autoFocus />
+          {/* Con el dedo no toma el foco solo (el teclado sube al tocarlo). */}
+          <InputMonto value={monto} onChange={setMonto} autoFocus={enfocaSolo()} />
         </Campo>
         <div className="grid gap-3 sm:grid-cols-2">
           <Campo label="Cuándo se pagó">

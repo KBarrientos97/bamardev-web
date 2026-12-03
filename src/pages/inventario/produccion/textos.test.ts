@@ -99,6 +99,13 @@ describe("la receta de un preparado en una línea", () => {
     expect(textoCostoPreparado({ ...pollo, costo: 0 })).toBeNull();
   });
 
+  it("con el costo de seis decimales (3-dic) se lee a centavos: 792 ÷ 7 = 113,142857", () => {
+    const pollo = { costo: 113.142857, unidad: "Unidad", rindeCantidad: 1, rindePorciones: 8, porcionNombre: "presa" };
+    // Cada presa: 113,142857 ÷ 8 = 14,142857…
+    expect(textoCostoPreparado(pollo)).toBe("Cada unidad Bs 113,14 · cada presa Bs 14,14");
+    expect(textoCostoPreparado({ ...pollo, costo: 0.033333, rindePorciones: null })).toBe("Cada unidad Bs 0,03");
+  });
+
   it("cuántos platos lo usan", () => {
     expect(textoEnPlatos(4)).toBe("Lo usan 4 platos");
     expect(textoEnPlatos(1)).toBe("Lo usa 1 plato");

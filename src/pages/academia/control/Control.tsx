@@ -29,6 +29,7 @@ import {
   TABLA,
   Tarjeta,
 } from "../piezas";
+import { usePideFotos } from "../../../lib/academia/usePideFotos";
 
 type Mirar = "asistenSinPagar" | "pagaronNoVienen" | "descuentosConPin" | "ventasAnuladas";
 type FotoPendiente = PanelControl["fotosPorRevisar"][number];
@@ -59,6 +60,7 @@ export default function Control() {
   const [paginaFotos, setPaginaFotos] = useState(1);
   const [aprobando, setAprobando] = useState<number | null>(null);
   const [errorFotos, setErrorFotos] = useState("");
+  const pideFotos = usePideFotos();
   const datos = useApi(() => apiAcademia.control(mes, sede.sucursalId), [mes, sede.sucursalId]);
   const d = datos.datos;
 
@@ -117,13 +119,15 @@ export default function Control() {
                 ))}
               </Select>
             </div>
-            <Boton disabled={!pendientes.length} onClick={() => setRevisando(pendientes[0])}>
-              {pendientes.length
-                ? faltanVer > 0
-                  ? `Revisar ${pendientes.length} de ${pendientesTotal} fotos`
-                  : `Revisar ${pendientes.length} ${pendientes.length === 1 ? "foto" : "fotos"}`
-                : "Fotos al día"}
-            </Boton>
+            {pideFotos && (
+              <Boton disabled={!pendientes.length} onClick={() => setRevisando(pendientes[0])}>
+                {pendientes.length
+                  ? faltanVer > 0
+                    ? `Revisar ${pendientes.length} de ${pendientesTotal} fotos`
+                    : `Revisar ${pendientes.length} ${pendientes.length === 1 ? "foto" : "fotos"}`
+                  : "Fotos al día"}
+              </Boton>
+            )}
           </>
         }
       />
@@ -136,6 +140,8 @@ export default function Control() {
         <Cargando />
       ) : (
         <>
+          {pideFotos && (
+          <>
           <Tarjeta
             id="t-fotos"
             titulo="Fotos por revisar"
@@ -244,6 +250,8 @@ export default function Control() {
           <FotosObservadas filas={d.fotosObservadas ?? []} total={d.fotosObservadasTotal} />
 
           <FotosFaltan filas={d.fotosFaltan ?? []} total={d.fotosFaltanTotal} />
+          </>
+          )}
 
           {/* M5: los comprobantes de pago de la página, con su permiso (desde el 08-nov, no el de las fotos). */}
           {revisaPagosEnLinea(usuario) && <PagosPorRevisar sede={sede.sucursalId} />}

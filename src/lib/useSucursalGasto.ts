@@ -136,6 +136,8 @@ export function useSucursalDelGasto({
     opciones,
     valor,
     setValor: setTocado,
+    /** Se eligió otro local que el de entrada: para «Salir sin guardar» del formulario (3-dic). */
+    cambiado: tocado != null && tocado !== porDefecto,
     /** El campo sigue vacío (`SIN_ELEGIR`): no se puede guardar así. */
     falta,
     /** El aviso bajo el campo: sólo después de intentar guardar sin elegir. */

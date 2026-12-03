@@ -31,6 +31,7 @@ vi.mock("../../../lib/academia/apiAcademia", async (importOriginal) => {
       guardarMotivoNoPago: vi.fn(),
       quitarMotivoNoPago: vi.fn(),
       pagosDocente: vi.fn(),
+      qrDocente: vi.fn().mockResolvedValue({ imagen: null, actualizadoEn: null, actualizadoPor: null }),
     },
   };
 });

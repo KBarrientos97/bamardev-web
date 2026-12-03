@@ -314,6 +314,22 @@ describe("Planilla de recetas · la tabla", () => {
     expect(document.activeElement?.tagName).not.toBe("INPUT");
   });
 
+  it("en el teléfono los nombres de los platos quedan fijos arriba, el insumo a la izquierda y cada plato del ancho que queda (2-dic)", async () => {
+    montar();
+    await abrir(["Brasa medio", "Brasa cuarto"]);
+    const tabla = screen.getByRole("table", { name: "Planilla de recetas" });
+    // La caja scrollea para los dos lados con su propio alto (también en el teléfono): lo de arriba queda fijo.
+    const caja = tabla.parentElement!;
+    expect(caja).toHaveClass("overflow-auto", "max-sm:snap-x", "max-sm:snap-mandatory");
+    expect(caja.className.split(" ").some((c) => c.startsWith("max-h-["))).toBe(true);
+    const [esquina, ...platos] = Array.from(tabla.querySelectorAll("thead th"));
+    expect(esquina).toHaveClass("sticky", "left-0", "top-0");
+    expect(platos).toHaveLength(2);
+    for (const p of platos) expect(p).toHaveClass("sticky", "top-0", "max-sm:snap-start", "max-sm:w-[calc(100cqw-10rem)]");
+    // El insumo de cada fila, fijo a la izquierda.
+    expect(filaDe("Aceite").querySelector("th")).toHaveClass("sticky", "left-0");
+  });
+
   it("un insumo que dos platos llevan en partes distintas son dos filas; en el mismo plato, no se guarda", async () => {
     const medioConArrozFijo: RecetaPlato = {
       ...MEDIO,

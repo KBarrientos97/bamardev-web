@@ -21,6 +21,7 @@ import {
   renglonSinCosto,
   round2,
   round3,
+  round6,
   sinCosto,
   vaPorCantidad,
   type RenglonCosto,
@@ -58,6 +59,61 @@ describe("round2: medio hacia arriba, sobre el decimal que se lee", () => {
     expect(Object.is(round2(-0.001), 0)).toBe(true);
     expect(round2(Number.NaN)).toBe(0);
     expect(round2(Number.POSITIVE_INFINITY)).toBe(0);
+  });
+});
+
+// ── El costo unitario con seis decimales (CONTRATO-costo-6-decimales, 3-dic) ──
+// Los números de la tabla del §3: los mismos en el backend y en la app.
+
+describe("round6: un costo unitario a seis decimales, medio hacia arriba", () => {
+  it("los cuatro del contrato", () => {
+    expect(round6(290 / 46)).toBe(6.304348);
+    expect(round6(40 / 3)).toBe(13.333333);
+    expect(round6(0.035)).toBe(0.035);
+    expect(round6(1 / 30)).toBe(0.033333);
+    // Los otros de la tabla.
+    expect(round6(580 / 92)).toBe(6.304348);
+    expect(round6(80 / 6)).toBe(13.333333);
+    expect(round6(250 / 360)).toBe(0.694444);
+    expect(round6(10 / 300)).toBe(0.033333);
+  });
+
+  it("redondea el número que se lee, no el binario (hermana de round2)", () => {
+    // 4,0000005 en binario es 4,00000049999…: `Math.round(n * 1e6) / 1e6` da 4.
+    expect(Math.round(4.0000005 * 1e6) / 1e6).toBe(4);
+    expect(round6(4.0000005)).toBe(4.000001);
+    expect(round6(0.5000005)).toBe(0.500001);
+    expect(round6(0.1234565)).toBe(0.123457);
+    expect(round6(-4.0000005)).toBe(-4.000001);
+  });
+
+  it("deja como están los de dos decimales, los enteros y el cero; nunca -0 ni NaN", () => {
+    expect(round6(6.3)).toBe(6.3);
+    expect(round6(36.9)).toBe(36.9);
+    expect(round6(28)).toBe(28);
+    expect(round6(0)).toBe(0);
+    expect(round6(0.0000004)).toBe(0);
+    expect(Object.is(round6(-0.0000004), 0)).toBe(true);
+    expect(round6(Number.NaN)).toBe(0);
+  });
+
+  it("la plata sale del costo completo y se redondea al final: el bulto es lo que se pagó", () => {
+    // round2(costo × contenido): el quintal de Bs 290 ya no vuelve como 289,80.
+    expect(round2(round6(290 / 46) * 46)).toBe(290);
+    expect(round2(round6(580 / 92) * 92)).toBe(580);
+    expect(round2(round6(80 / 6) * 6)).toBe(80);
+    expect(round2(round6(35 / 1000) * 1000)).toBe(35);
+    // 360 × 0,694444 = 249,99984.
+    expect(round2(round6(250 / 360) * 360)).toBe(250);
+    // A centavos no cerraba: 6,30 × 46 = 289,80 y 0,04 × 1000 = 40.
+    expect(round2(round2(290 / 46) * 46)).toBe(289.8);
+    expect(round2(round2(35 / 1000) * 1000)).toBe(40);
+  });
+
+  it("una porción de arroz (1 kg, 12 porciones) a 6,304348 el kilo: el renglón de 1 porción es Bs 0,53", () => {
+    const porcion = costoPorcion({ rindeCantidad: 1, rindePorciones: 12, porcionNombre: "porción", costo: round6(290 / 46) });
+    expect(porcion).toBeCloseTo(0.525362, 6);
+    expect(costoRenglon(porcion, 1)).toBe(0.53);
   });
 });
 
@@ -316,14 +372,24 @@ describe("round3: lo que se descuenta del stock, como el backend", () => {
 });
 
 describe("el costo de un preparado", () => {
-  it("su receta entera ÷ lo que sale, a centavos: 792 ÷ 30 = 26,40", () => {
+  it("su receta entera ÷ lo que sale, a seis decimales: 792 ÷ 30 = 26,40", () => {
     // 30 pollos a Bs 26 y 600 g de sal a Bs 20 el kilo: 780 + 12.
     const receta = [
       { porciones: null, cantidad: 30, costoPorcion: null, costoBase: 26 },
       { porciones: null, cantidad: 0.6, costoPorcion: null, costoBase: 20 },
     ];
     expect(costoDePreparado(receta, 30)).toBe(26.4);
-    expect(costoDePreparado(receta, 7)).toBe(113.14);
+    // Es un costo unitario (3-dic): 792 ÷ 7 = 113,142857…, ya no 113,14.
+    expect(costoDePreparado(receta, 7)).toBe(113.142857);
+  });
+
+  it("una receta de Bs 10,00 de la que salen 300: 0,033333 cada una, y un plato con 6 cuesta Bs 0,20", () => {
+    const receta = [{ porciones: null, cantidad: 1, costoPorcion: null, costoBase: 10 }];
+    const cada = costoDePreparado(receta, 300);
+    expect(cada).toBe(0.033333);
+    // 6 × 0,033333 = 0,199998 → Bs 0,20 (a centavos era 0,03 y el plato, Bs 0,18).
+    expect(costoCantidad(cada, 6)).toBe(0.2);
+    expect(costoPlato([{ porciones: null, cantidad: 6, costoPorcion: null, costoBase: cada }])).toBe(0.2);
   });
 
   it("sin lo que sale (todavía no tiene receta) no hay costo", () => {

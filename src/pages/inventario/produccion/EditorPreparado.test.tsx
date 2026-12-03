@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { InsumoReceta } from "../../../lib/recetas/tipos";
 import type { LineaPreparado, Preparado } from "../../../lib/recetas/tiposProduccion";
+import { avisaAlCerrar, historialDePrueba } from "../../../test/historial";
 
 /**
  * La receta de un preparado (CONTRATO-produccion-mermas §3.5): lo que sale con
@@ -317,6 +318,25 @@ describe("la receta de un preparado", () => {
     expect(within(sale).getByText("Costo incompleto: Sal todavía no tiene ninguna compra.")).toBeInTheDocument();
   });
 
+  it("un preparado sin costo en la receta no «tiene ninguna compra»: sale de su receta (3-dic)", async () => {
+    vi.mocked(apiRecetas.insumos).mockResolvedValue([POLLO, { ...SAL, costoBase: null }, BROASTER_EN_LISTA, LLAJUA]);
+    await montar(
+      preparado({
+        id: 12,
+        nombre: "Milanesa de pollo",
+        rinde: 10,
+        lineas: [linea(SAL, { cantidad: 0.2 }), linea(LLAJUA, { cantidad: 0.5 })],
+      }),
+    );
+    const sale = screen.getByRole("region", { name: "Cuánto te sale" });
+    expect(within(sale).getByText("Costo incompleto: Sal todavía no tiene ninguna compra.")).toBeInTheDocument();
+    expect(
+      within(sale).getByText(
+        "Costo incompleto: Llajua todavía no tiene costo, porque sale de su receta: armala en Producción (y registrá la compra de lo que lleva).",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("sin «costos.ver», ni la plata de cada renglón ni «Cuánto te sale»", async () => {
     sesion.permisos = ["insumos.gestionar"];
     await montar(CON_RECETA);
@@ -340,6 +360,57 @@ describe("la receta de un preparado", () => {
     expect(screen.queryByRole("button", { name: "Cargar un insumo nuevo" })).not.toBeInTheDocument();
   });
 
+  it("lo que sale dice de qué es: «unidades de Pollo broaster»", async () => {
+    await montar();
+    expect(screen.getByText("unidades").parentElement).toHaveTextContent(/^unidades de Pollo broaster$/);
+  });
+
+  it("la receta en palabras, al escribir: lo que usa para lo que sale (con las presas entre paréntesis)", async () => {
+    await montar();
+    fireEvent.change(salen(), { target: { value: "1" } });
+    sumar(/^\+ Pollo$/);
+    fireEvent.change(cuanto("Pollo"), { target: { value: "1" } });
+    sumar(/^\+ Sal/);
+    fireEvent.change(cuanto("Sal"), { target: { value: "20" } });
+    expect(screen.getByText("Para hacer 1 unidad de Pollo broaster usás 1 unidad de Pollo (8 presas) y 20 g de Sal.")).toBeInTheDocument();
+    // Sin lo que sale no hay frase.
+    fireEvent.change(salen(), { target: { value: "" } });
+    expect(screen.queryByText(/^Para hacer/)).not.toBeInTheDocument();
+  });
+
+  it("si entra más de lo que sale avisa en ámbar con el número que va, y deja guardar igual", async () => {
+    await montar();
+    fireEvent.change(salen(), { target: { value: "1" } });
+    sumar(/^\+ Pollo$/);
+    fireEvent.change(cuanto("Pollo"), { target: { value: "8" } });
+    const aviso = screen.getByText(
+      "Ojo: de Pollo entran 64 presas y de Pollo broaster salen 8. Si es 1 unidad de Pollo por cada unidad de Pollo broaster, poné 1.",
+    );
+    expect(aviso).toHaveClass("text-warning-text");
+    expect(screen.getByText("Para hacer 1 unidad de Pollo broaster usás 8 unidades de Pollo (64 presas).")).toBeInTheDocument();
+    // 1 pollo por cada uno: el aviso se va.
+    fireEvent.change(cuanto("Pollo"), { target: { value: "1" } });
+    expect(screen.queryByText(/^Ojo: de Pollo/)).not.toBeInTheDocument();
+    // Es un aviso, no un freno: con 8 también se guarda.
+    fireEvent.change(cuanto("Pollo"), { target: { value: "8" } });
+    await act(async () => {
+      fireEvent.click(guardar());
+    });
+    expect(apiProduccion.guardarReceta).toHaveBeenCalledWith(8, { rinde: 1, lineas: [{ insumoId: 5, cantidad: 8 }] });
+  });
+
+  it("el error de arriba se va apenas se corrige el dato", async () => {
+    await montar();
+    fireEvent.click(guardar());
+    expect(await screen.findByText("Poné cuánto sale con esta receta.")).toBeInTheDocument();
+    fireEvent.change(salen(), { target: { value: "1" } });
+    expect(screen.queryByText("Poné cuánto sale con esta receta.")).not.toBeInTheDocument();
+    // El que sigue aparece recién al volver a guardar.
+    expect(screen.queryByText("Agregá al menos un insumo a la receta.")).not.toBeInTheDocument();
+    fireEvent.click(guardar());
+    expect(await screen.findByText("Agregá al menos un insumo a la receta.")).toBeInTheDocument();
+  });
+
   it("si el backend no guarda, lo dice y se puede volver a intentar", async () => {
     vi.mocked(apiProduccion.guardarReceta).mockRejectedValueOnce(new Error("Una receta no puede llevarse a sí misma."));
     const { onGuardado } = await montar(CON_RECETA);
@@ -354,5 +425,36 @@ describe("la receta de un preparado", () => {
     });
     expect(apiProduccion.guardarReceta).toHaveBeenCalledTimes(2);
     expect(onGuardado).toHaveBeenCalledTimes(1);
+  });
+});
+
+// 3-dic: el atrás del navegador (el gesto del teléfono) se llevaba la receta con los cambios.
+describe("la receta de un preparado · el atrás del navegador", () => {
+  let h: ReturnType<typeof historialDePrueba>;
+  beforeEach(() => {
+    h = historialDePrueba(5);
+  });
+  afterEach(() => h.limpiar());
+
+  it("con cambios se queda y pregunta; «Salir sin guardar» cierra la receta sin repetir el viaje", async () => {
+    const { onClose } = await montar(CON_RECETA);
+    fireEvent.change(salen(), { target: { value: "25" } });
+    h.viajar(4);
+    expect(h.go).toHaveBeenCalledWith(1);
+    h.viajar(5);
+    expect(h.router).not.toHaveBeenCalled();
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Salir sin guardar" })).getByRole("button", { name: "Salir sin guardar" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(h.go).toHaveBeenCalledTimes(1);
+  });
+
+  it("sin cambios el atrás hace lo de siempre, y cerrar la pestaña avisa sólo con cambios", async () => {
+    const { onClose } = await montar(CON_RECETA);
+    expect(avisaAlCerrar()).toBe(false);
+    h.viajar(4);
+    expect(h.router).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.change(salen(), { target: { value: "25" } });
+    expect(avisaAlCerrar()).toBe(true);
   });
 });

@@ -306,8 +306,15 @@ function PuntoDeVenta() {
     pantallaAnterior.current = pantalla;
     if (pantalla === "venta" && antes !== "venta") recargarConteo();
   }, [pantalla, recargarConteo]);
-  /** Desde acá el carrito es una columna fija al lado de los productos (ver `cobroEnLaVenta`). */
-  const pantallaAncha = useCoincideMedia("(min-width: 1024px)");
+  /**
+   * El teléfono (menos de 640 px, justo lo contrario del `sm:` de Tailwind):
+   * el encabezado va compacto (2-dic). Ocupaba casi media pantalla: el título
+   * repetido (la barra de arriba ya dice «Punto de venta») y los botones en dos
+   * o tres renglones. Con `not all and` y no con una consulta de rango, que el
+   * Safari de antes de la 16.4 no entiende. Sin `matchMedia` responde que no:
+   * el de siempre.
+   */
+  const encabezadoCompacto = useCoincideMedia("not all and (min-width: 640px)");
   // «Publicar en tu sitio» (PLAN-PAGINA-PRO M4): lo diario se publica desde la
   // caja. Con la feature explícita (no falla abierto: un plan sin sitio no
   // tiene que ver el botón) y el permiso que pide el backend.
@@ -1284,16 +1291,17 @@ function PuntoDeVenta() {
   /**
    * El cobro en la misma pantalla (Configuración › Punto de venta, 16-nov):
    * el medio de pago, el efectivo y «Confirmar» quedan en el carrito, al lado
-   * de los productos. Sólo donde el carrito es una columna fija (pantalla de
-   * 1024 px o más) y en la venta de mostrador de siempre: la farmacia, cobrar
+   * de los productos: en la columna desde 1024 px y, más angosto, adentro de la
+   * hoja del carrito (2-dic; dónde, lo decide `PantallaVenta`). Hasta ese día
+   * era sólo con la columna, y el dueño que lo elegía seguía cobrando aparte en
+   * el celular. Sólo en la venta de mostrador de siempre: la farmacia, cobrar
    * una cita o una mesa, y armar un delivery o un recoger siguen con su
-   * pantalla de cobro, igual que si el ajuste no existiera. Si la ventana se
-   * achica en medio de una venta, vuelve el «Cobrar» de siempre (lo tecleado en
-   * el cobro se pierde; el carrito no).
+   * pantalla de cobro, igual que si el ajuste no existiera. Si la ventana cambia
+   * de ancho en medio de una venta, el cobro pasa de la columna a la hoja o al
+   * revés (lo tecleado en el cobro se pierde; el carrito no).
    */
   const cobroEnLaVenta =
     configPosDe(negocio).cobro === "EN_VENTA" &&
-    pantallaAncha &&
     !esFarmacia(rubro) &&
     !ventaFarmacia &&
     !citaCobrando &&
@@ -1711,6 +1719,17 @@ function PuntoDeVenta() {
 
   if (productos.cargando) return <Cargando texto="Cargando el catálogo…" />;
 
+  /** La sucursal del turno en el encabezado: el selector con varias sedes, o su nombre si el backend lo manda. */
+  const sucursalDeLaCaja = variasSedes ? (
+    <SelectorSedeCaja valor={abierta.almacenId} onElegir={elegirSede} />
+  ) : (
+    abierta.almacen && (
+      <span className="truncate rounded-lg bg-primary-50 px-2 py-0.5 text-[12px] font-semibold text-primary-700">
+        {abierta.almacen}
+      </span>
+    )
+  );
+
   return (
     <>
     {/* «La venta no cubre la cita» es de cobrar una cita, que nunca va en el
@@ -1791,8 +1810,35 @@ function PuntoDeVenta() {
         <>
         {/* flex-wrap: con el texto en los botones, en una pantalla angosta
             (o con el carrito abierto al lado) los botones bajan a una segunda
-            línea en vez de aplastar el título. */}
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-borde bg-white px-4 py-3">
+            línea en vez de aplastar el título. En el teléfono, compacto (ver
+            `encabezadoCompacto`): desde 640 px, el de siempre. */}
+        <div
+          className={
+            encabezadoCompacto
+              ? "border-b border-borde bg-white px-4 py-2"
+              : "flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-borde bg-white px-4 py-3"
+          }
+        >
+          {encabezadoCompacto ? (
+            // Sin el título repetido (lo dice la barra de arriba; queda para el
+            // lector de pantalla): la sucursal y el estado de la caja en un
+            // renglón, que baja entero al siguiente si no entra, sin cortarse.
+            <div className="min-w-0">
+              <h1 className="sr-only">Punto de venta</h1>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                {sucursalDeLaCaja}
+                <p className="flex items-center gap-1.5 text-xs text-texto-3">
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
+                  Caja abierta {abiertaDesde(abierta.fechaApertura)} · {fmtMoney(abierta.montoApertura)}
+                </p>
+              </div>
+              {avisoSede && (
+                <p role="alert" className="mt-1 text-xs font-medium text-red-600">
+                  {avisoSede}
+                </p>
+              )}
+            </div>
+          ) : (
           <div className="min-w-0">
             <h1 className="flex items-center gap-2 text-[15px] font-bold text-texto">
               Punto de venta
@@ -1801,15 +1847,7 @@ function PuntoDeVenta() {
                   que quien cobra tiene que poder verlo sin buscarlo. Sólo
                   aparece si el backend la manda — un negocio de un local no ve
                   nada, que es lo correcto. */}
-              {variasSedes ? (
-                <SelectorSedeCaja valor={abierta.almacenId} onElegir={elegirSede} />
-              ) : (
-                abierta.almacen && (
-                  <span className="truncate rounded-lg bg-primary-50 px-2 py-0.5 text-[12px] font-semibold text-primary-700">
-                    {abierta.almacen}
-                  </span>
-                )
-              )}
+              {sucursalDeLaCaja}
             </h1>
             <p className="flex items-center gap-1.5 truncate text-xs text-texto-3">
               <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
@@ -1822,13 +1860,21 @@ function PuntoDeVenta() {
               </p>
             )}
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
+          )}
+          {/* En el teléfono, una fila de casilleros iguales (ver `BotonTipo`).
+              Si no entran todos (siete a 360 px), la fila se desliza de costado
+              sin barra a la vista (`sin-barra`); la página no. */}
+          <div
+            className={encabezadoCompacto ? "sin-barra mt-2 flex gap-1 overflow-x-auto" : "flex flex-wrap items-center gap-1.5"}
+          >
             {conSitio && (
               <BotonTipo
                 icono="compartir"
                 etiqueta="Publicar en tu sitio"
+                corta="Publicar"
                 titulo="El almuerzo, la oferta o los turnos libres de hoy, en tu sitio"
                 onClick={() => setPublicandoSitio(true)}
+                compacto={encabezadoCompacto}
               />
             )}
             {conSitio && (
@@ -1852,6 +1898,7 @@ function PuntoDeVenta() {
                   setTipoPedido("DELIVERY");
                   setPantalla("entrega");
                 }}
+                compacto={encabezadoCompacto}
               />
             )}
             {permiteRecoger && (
@@ -1868,6 +1915,7 @@ function PuntoDeVenta() {
                   setTipoPedido("RECOGER");
                   setPantalla("entrega");
                 }}
+                compacto={encabezadoCompacto}
               />
             )}
             {/* Igual que las mesas: sólo con citas terminadas sin cobrar, y
@@ -1878,6 +1926,7 @@ function PuntoDeVenta() {
                 etiqueta={`Citas (${citasEsperando.length})`}
                 titulo={`Citas por cobrar (${citasEsperando.length})`}
                 onClick={() => setPantalla("citasPorCobrar")}
+                compacto={encabezadoCompacto}
               />
             )}
             {/* Sólo aparece cuando hay cuentas esperando: si el negocio no
@@ -1888,6 +1937,7 @@ function PuntoDeVenta() {
                 etiqueta={`Mesas (${mesasEsperando.length})`}
                 titulo={`Mesas por cobrar (${mesasEsperando.length})`}
                 onClick={() => setPantalla("mesasPorCobrar")}
+                compacto={encabezadoCompacto}
               />
             )}
             <BotonTipo
@@ -1895,19 +1945,32 @@ function PuntoDeVenta() {
               etiqueta="Ventas"
               titulo="Ventas del turno"
               onClick={() => setPantalla("historial")}
+              compacto={encabezadoCompacto}
             />
             <BotonTipo
               icono="lock"
               etiqueta="Cerrar caja"
               titulo="Cerrar caja"
               onClick={() => setPantalla("cierre")}
+              compacto={encabezadoCompacto}
             />
             {/* Los ajustes del punto de venta (18-nov), a un toque: el dueño va a
                 los de todo el negocio y el cajero a los suyos. Sólo en el
                 restaurante, donde existen esas dos pantallas. Sólo el ícono, de
                 la misma altura que los de al lado, para sumarle a la fila lo
-                menos posible de ancho. */}
-            {(puede("config_pos") || puede("mi_pos")) && (
+                menos posible de ancho. En el teléfono, un casillero como los
+                demás, con su palabra. */}
+            {(puede("config_pos") || puede("mi_pos")) && encabezadoCompacto && (
+              <BotonTipo
+                icono="settings"
+                etiqueta="Ajustes del punto de venta"
+                corta="Ajustes"
+                titulo="Ajustes del punto de venta"
+                onClick={() => navigate(puede("config_pos") ? "/configuracion/punto-de-venta" : "/mi-punto-de-venta")}
+                compacto
+              />
+            )}
+            {(puede("config_pos") || puede("mi_pos")) && !encabezadoCompacto && (
               <button
                 type="button"
                 onClick={() => navigate(puede("config_pos") ? "/configuracion/punto-de-venta" : "/mi-punto-de-venta")}
@@ -2245,6 +2308,17 @@ function AvisoSalon({
  * papel no dicen "delivery", "para recoger" y "ventas del turno": la cajera
  * tenía que pasar el mouse por cada uno (y en una tablet no hay mouse). El
  * `titulo` sigue como ayuda larga, y cuando el botón está apagado dice por qué.
+ *
+ * En el teléfono (`compacto`, 2-dic) es un casillero de la fila: el ícono
+ * arriba y la palabra abajo, en letra chica, todos del mismo ancho y del mismo
+ * alto (los estira la fila). La palabra puede bajar a un segundo renglón pero
+ * no se corta; la más larga va abreviada (`corta`) y el nombre entero queda
+ * para el lector de pantalla (`aria-label`) y al pasar el mouse.
+ *
+ * Nunca más angosto que 47 px: «Publicar» y «Delivery» en 10 px miden unos
+ * 37 px en Roboto y 39 en la letra del iPhone, más 2 + 2 de relleno y 1 + 1 de
+ * borde. A 360 px (328 útiles) entran seis sin desplazarse (6 × 47 + 5 × 4 =
+ * 302); con siete (353) la fila se desliza de costado, y a 390 entran.
  */
 function BotonTipo({
   icono,
@@ -2252,13 +2326,33 @@ function BotonTipo({
   titulo,
   onClick,
   deshabilitado,
+  compacto = false,
+  corta,
 }: {
-  icono: "truck" | "clock" | "fileText" | "lock" | "grid" | "calendar" | "compartir";
+  icono: "truck" | "clock" | "fileText" | "lock" | "grid" | "calendar" | "compartir" | "settings";
   etiqueta: string;
   titulo: string;
   onClick: () => void;
   deshabilitado?: boolean;
+  /** El casillero del teléfono. Sin esto, el botón de siempre. */
+  compacto?: boolean;
+  /** Lo que dice el casillero si el nombre entero no entra («Publicar»). */
+  corta?: string;
 }) {
+  if (compacto)
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={deshabilitado}
+        title={titulo}
+        aria-label={etiqueta}
+        className="flex min-w-[47px] flex-1 basis-0 flex-col items-center gap-0.5 rounded-lg border border-borde px-0.5 py-1.5 text-center text-[10px] font-semibold leading-tight text-texto-2 transition-colors enabled:hover:border-primary enabled:hover:bg-primary-50 enabled:hover:text-primary-700 disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        <Icon name={icono} size={18} />
+        <span className="max-w-full break-words">{corta ?? etiqueta}</span>
+      </button>
+    );
   return (
     <button
       onClick={onClick}

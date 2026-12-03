@@ -32,8 +32,11 @@ function SumarFoto({ onFoto, ocupado }: { onFoto: (foto: Blob) => void | Promise
   const apagado = ocupado || preparando;
   return (
     <>
+      {/* `relative`: sin esto el input `sr-only` (absoluto) se ubicaba contra el
+          <main>, y la pantalla entera se corría hacia arriba dejando un hueco
+          debajo de «Continuar» (3-dic, la laptop de la pastelería). */}
       <label
-        className={`flex h-20 w-20 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-borde text-[12px] font-semibold text-texto-3 focus-within:border-primary hover:border-primary hover:text-primary-700 ${apagado ? "pointer-events-none opacity-50" : ""}`}
+        className={`relative flex h-20 w-20 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-borde text-[12px] font-semibold text-texto-3 focus-within:border-primary hover:border-primary hover:text-primary-700 ${apagado ? "pointer-events-none opacity-50" : ""}`}
       >
         <Icon name="camara" size={18} />
         {apagado ? "Un momento…" : "+ Foto"}

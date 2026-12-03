@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ArticuloMerma, Merma } from "../../../lib/mermas/tipos";
+import { avisaAlCerrar, historialDePrueba } from "../../../test/historial";
 import type { Almacen } from "../../../types";
 
 /**
@@ -111,7 +113,12 @@ beforeEach(() => {
 async function montar() {
   const onClose = vi.fn();
   const onRegistrada = vi.fn();
-  render(<FormMerma onClose={onClose} onRegistrada={onRegistrada} />);
+  // Dentro de un router: el atrás del navegador con algo escrito pregunta (3-dic).
+  render(
+    <MemoryRouter>
+      <FormMerma onClose={onClose} onRegistrada={onRegistrada} />
+    </MemoryRouter>,
+  );
   const buscador = screen.getByRole("combobox", { name: "Buscar artículo" });
   await waitFor(() => expect(buscador).not.toBeDisabled());
   await act(async () => {});
@@ -380,5 +387,66 @@ describe("Registrar merma · con más de una sucursal", () => {
       fireEvent.click(guardar());
     });
     expect(apiMermas.registrar).toHaveBeenCalledWith(expect.not.objectContaining({ almacenId: expect.anything() }));
+  });
+});
+
+describe("Registrar merma · salir sin guardar (2-dic)", () => {
+  it("sin nada escrito, Cancelar cierra directo", async () => {
+    const { onClose } = await montar();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog", { name: "Salir sin guardar" })).not.toBeInTheDocument();
+  });
+
+  it("con algo escrito pregunta; Escape cierra la pregunta y no la merma", async () => {
+    const { onClose, buscador } = await montar();
+    elegir(buscador, "papa", "Papa");
+    fireEvent.change(cuanto(), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(onClose).not.toHaveBeenCalled();
+    const pregunta = screen.getByRole("dialog", { name: "Salir sin guardar" });
+    expect(within(pregunta).getByText("Tenés una merma a medio cargar. Si salís ahora, se pierde lo que escribiste.")).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Salir sin guardar" })).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(cuanto().value).toBe("2");
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Salir sin guardar" })).getByRole("button", { name: "Salir sin guardar" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(apiMermas.registrar).not.toHaveBeenCalled();
+  });
+});
+
+// 3-dic: el atrás del navegador (el gesto del teléfono) se llevaba la merma a medio cargar.
+describe("Registrar merma · el atrás del navegador", () => {
+  let h: ReturnType<typeof historialDePrueba>;
+  beforeEach(() => {
+    h = historialDePrueba(5);
+  });
+  afterEach(() => h.limpiar());
+
+  it("con algo escrito se queda y pregunta; «Salir sin guardar» cierra la merma sin repetir el viaje", async () => {
+    const { onClose, buscador } = await montar();
+    elegir(buscador, "papa", "Papa");
+    h.viajar(4);
+    expect(h.go).toHaveBeenCalledWith(1);
+    h.viajar(5);
+    expect(h.router).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Salir sin guardar" })).getByRole("button", { name: "Salir sin guardar" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(h.go).toHaveBeenCalledTimes(1);
+  });
+
+  it("sin nada escrito el atrás hace lo de siempre, y cerrar la pestaña avisa sólo con algo escrito", async () => {
+    const { onClose, buscador } = await montar();
+    expect(avisaAlCerrar()).toBe(false);
+    h.viajar(4);
+    expect(h.router).toHaveBeenCalledTimes(1);
+    expect(h.go).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    elegir(buscador, "papa", "Papa");
+    expect(avisaAlCerrar()).toBe(true);
   });
 });

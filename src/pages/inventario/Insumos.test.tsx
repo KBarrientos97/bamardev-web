@@ -384,6 +384,32 @@ describe("Restaurante: el formulario", () => {
     await waitFor(() => expect(api.actualizarInsumo).toHaveBeenCalled());
     expect(vi.mocked(api.actualizarInsumo).mock.calls[0]).toEqual([3, expect.objectContaining({ puntoReorden: 10 })]);
   });
+
+  it("al editar, el costo de compra se precarga a centavos: un 13,333333 se ve 13.33 y viaja así (3-dic)", async () => {
+    vi.mocked(api.getInsumos).mockResolvedValue([insumo(1, "Pollo crudo", { costoCompra: 13.333333 }), ACEITE, PAPA]);
+    montar();
+    await cargada();
+    fireEvent.click(within(await abrirDetalle("Pollo crudo")).getByRole("button", { name: "Editar" }));
+    const form = screen.getByRole("dialog", { name: "Editar insumo" });
+    expect(within(form).getByRole("textbox", { name: "Costo de compra" })).toHaveValue("13.33");
+    fireEvent.click(within(form).getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(api.actualizarInsumo).toHaveBeenCalled());
+    // Llega igual a centavos: el servidor no pisa la ficha (CONTRATO-costo-6-decimales §4.2.6).
+    expect(vi.mocked(api.actualizarInsumo).mock.calls[0]).toEqual([1, expect.objectContaining({ costoCompra: 13.33 })]);
+  });
+
+  it("con un costo de hoy el campo queda como siempre, y el alta arranca vacío", async () => {
+    montar();
+    await cargada();
+    fireEvent.click(within(await abrirDetalle("Papa")).getByRole("button", { name: "Editar" }));
+    const form = screen.getByRole("dialog", { name: "Editar insumo" });
+    expect(within(form).getByRole("textbox", { name: "Costo de compra" })).toHaveValue("4");
+    fireEvent.click(within(form).getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Nuevo" }));
+    expect(
+      within(screen.getByRole("dialog", { name: "Nuevo insumo" })).getByRole("textbox", { name: "Costo de compra" }),
+    ).toHaveValue("");
+  });
 });
 
 describe("Belleza y los demás rubros: igual que antes", () => {
@@ -619,7 +645,10 @@ describe("Restaurante con las recetas del plato prendidas (27-nov)", { timeout: 
     expect(within(yuca).queryByText("Falta completar")).not.toBeInTheDocument();
     expect(within(yuca).getByText("Cada kilo")).toBeInTheDocument();
     expect(within(yuca).getByText("Todavía sin costo")).toBeInTheDocument();
-    expect(within(yuca).getByText("Sin stock")).toBeInTheDocument();
+    // Se estima («Lo estimo»): desde el 2-dic no tiene stock que vigilar, así que no lleva «Sin stock»;
+    // lo que debería quedar se sigue viendo.
+    expect(within(yuca).getByText("Debería quedar")).toBeInTheDocument();
+    expect(within(yuca).queryByText("Sin stock")).not.toBeInTheDocument();
   });
 
   it("no pide lo invertido del mes; vuelven los filtros por stock, y están «Registrar compra» y «Lista sugerida»", async () => {
@@ -851,6 +880,24 @@ describe("Restaurante con las recetas del plato prendidas (27-nov)", { timeout: 
     expect(costo).toHaveTextContent("Es lo que pagaste en tu última compra.");
     fireEvent.click(within(costo).getByRole("button", { name: "Registrar una compra" }));
     expect(await screen.findByText("ahora en /inventario/movimientos?nuevo=entrada")).toBeInTheDocument();
+  });
+
+  it("con el costo de seis decimales (un quintal pagado Bs 290): el quintal Bs 290,00 y cada kilo Bs 6,30 (3-dic)", async () => {
+    // 290 ÷ 46 = 6,304348. El quintal sale del costo completo (46 × 6,304348 =
+    // 290,000008); con el costo a centavos decía 6,30 × 46 = Bs 289,80.
+    vi.mocked(api.getInsumos).mockResolvedValue([
+      { ...ARROZ, costoCompra: 6.304348, costoPorcion: 6.304348 / 12 },
+      POLLO_BROASTER,
+      YUCA,
+    ]);
+    montar();
+    await tarjeta("Arroz");
+    fireEvent.click(within(await abrirDetalle("Arroz")).getByRole("button", { name: "Editar" }));
+    const costo = within(screen.getByRole("dialog", { name: "Editar insumo" })).getByRole("region", { name: "Costo" });
+    expect(costo).toHaveTextContent(`El quintal${fmtMoney(290)}`);
+    expect(costo).toHaveTextContent(`Cada kilo${fmtMoney(6.3)}`);
+    expect(costo).toHaveTextContent(`Cada porción${fmtMoney(0.53)}`);
+    expect(costo).not.toHaveTextContent(fmtMoney(289.8));
   });
 
   it("al guardar una edición no manda el costo (no se toca) y el punto de reorden escondido viaja como estaba", async () => {

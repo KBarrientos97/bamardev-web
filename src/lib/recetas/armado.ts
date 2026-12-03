@@ -30,7 +30,11 @@ export const NOMBRE_PIEZA: Record<PiezaPollo, { una: string; varias: string }> =
 /** Hasta cuántas de una misma presa acepta el backend. */
 const MAX_PIEZA = 8;
 
-/** La tarjeta del plato dice «N disp.» desde estos platos para abajo (§4.2). */
+/**
+ * Desde estos platos para abajo, «N disp.» va en ámbar (§4.2). Hasta el 1-dic
+ * decidía también si se decía; ahora se dice siempre (`disponiblesDelPlato`) y
+ * esto sólo pone el color (`quedanPocosPlatos`).
+ */
 export const POCOS_PLATOS = 20;
 
 type Piezas = Partial<Record<PiezaPollo, number>>;
@@ -130,38 +134,66 @@ export function recetaDelPlato(p: Pick<Producto, "conReceta" | "receta"> | null 
 }
 
 /**
- * Si tocar el plato abre la hoja de la presa (§4.2): el pollo en 8, con 1 o 2
- * presas, y el local pidió que el punto de venta pregunte cuál (Configuración).
- * Si no, el plato se agrega directo, como siempre.
+ * Si el plato tiene presa para marcar: el pollo en 8, con 1 o 2 presas. No mira
+ * ningún ajuste (CONTRATO-pos-rapido §1): con el de Configuración apagado la
+ * presa no se pregunta al tocar el plato, pero se marca igual a pedido, desde
+ * el botón de la línea del pedido.
+ */
+export function admitePresa(receta: RecetaPlatoPos | null | undefined): boolean {
+  return !!receta && receta.partes === "POLLO_8" && (receta.presas === 1 || receta.presas === 2);
+}
+
+/**
+ * Si tocar el plato abre la hoja de la presa (§4.2): el plato tiene presa y el
+ * local pidió que el punto de venta pregunte cuál (Configuración). Si no, el
+ * plato se agrega directo, como siempre.
  */
 export function pideLaPresa(
   receta: RecetaPlatoPos | null | undefined,
   sesion: Pick<SesionRecetas, "elegirPresa"> | null | undefined,
 ): boolean {
-  return (
-    !!receta &&
-    sesion?.elegirPresa === true &&
-    receta.partes === "POLLO_8" &&
-    (receta.presas === 1 || receta.presas === 2)
-  );
-}
-
-/** Si en el carrito hay algo para cambiar del plato: la guarnición, o la presa para elegir. */
-export function tieneQueElegir(
-  receta: RecetaPlatoPos | null | undefined,
-  sesion: Pick<SesionRecetas, "elegirPresa"> | null | undefined,
-): boolean {
-  return !!receta && (receta.guarnicion.length > 0 || pideLaPresa(receta, sesion));
+  return admitePresa(receta) && sesion?.elegirPresa === true;
 }
 
 /**
- * «N disp.» en la tarjeta del plato: cuántos platos salen con lo que se cuenta,
- * sólo cuando son pocos (§4.2). Nunca «Agotado» ni nada que frene: un plato
- * que no alcanza dice «0 disp.» y se vende igual. null = no se dice nada.
+ * Si en el carrito hay algo para marcar del plato: la guarnición, o la presa.
+ * Desde el 1-dic no depende del ajuste: apagado, la presa se marca sólo cuando
+ * el cliente pide una, y eso se hace desde la línea.
+ */
+export function tieneQueElegir(receta: RecetaPlatoPos | null | undefined): boolean {
+  return !!receta && (receta.guarnicion.length > 0 || admitePresa(receta));
+}
+
+/**
+ * Lo que dice el botón de la línea del pedido: lo que abre (CONTRATO-pos-rapido
+ * §1). Decía «Cambiar» y el dueño no sabía qué cambiaba. null = no hay nada que
+ * marcar en ese plato y la línea no lleva botón.
+ */
+export function rotuloDeArmar(receta: RecetaPlatoPos | null | undefined): string | null {
+  if (!receta) return null;
+  const presa = admitePresa(receta);
+  const guarnicion = receta.guarnicion.length > 0;
+  if (presa && guarnicion) return "Presa y guarnición";
+  if (presa) return "Presa";
+  if (guarnicion) return "Guarnición";
+  return null;
+}
+
+/**
+ * «N disp.» en la tarjeta del plato: cuántos platos salen con lo que se cuenta
+ * (§4.2). Siempre que se sepa (CONTRATO-pos-rapido §1); antes, sólo con 20 o
+ * menos, y el entero decía «19 disp.» mientras el cuarto del mismo pollo no
+ * decía nada. Nunca «Agotado» ni nada que frene: un plato que no alcanza dice
+ * «0 disp.» y se vende igual. null = nada se cuenta: no se dice nada.
  */
 export function disponiblesDelPlato(receta: RecetaPlatoPos | null | undefined): number | null {
-  if (!receta || receta.alcanza == null || receta.alcanza > POCOS_PLATOS) return null;
+  if (!receta || receta.alcanza == null) return null;
   return Math.max(0, Math.floor(receta.alcanza));
+}
+
+/** Si son pocos platos: «N disp.» va en ámbar; si no, en el verde suave del stock que sobra. */
+export function quedanPocosPlatos(n: number): boolean {
+  return n <= POCOS_PLATOS;
 }
 
 // ── El texto (§4.1) ─────────────────────────────────────────────────────────

@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { fijarMoneda, fmtCantidad, fmtFecha, fmtMoney, fmtNum, fmtPlata, isoDia, iniciales } from "./format";
+import { describe, expect, it, vi } from "vitest";
+import { fijarMoneda, fmtCantidad, fmtCosto, fmtFecha, fmtMoney, fmtNum, fmtPlata, isoDia, iniciales, sinCortarPlata } from "./format";
+import { round2 } from "./recetas/calculo";
 
 describe("fmtFecha", () => {
   it("no corre el día con una fecha suelta yyyy-MM-dd", () => {
@@ -47,6 +48,43 @@ describe("fmtMoney", () => {
     fijarMoneda("BOB");
     expect(fmtMoney(null)).toBe("Bs 0,00");
     expect(fmtMoney(undefined)).toBe("Bs 0,00");
+  });
+});
+
+describe("fmtCosto: un costo unitario a centavos (CONTRATO-costo-6-decimales, 3-dic)", () => {
+  it("un costo con seis decimales se lee como plata", () => {
+    fijarMoneda("BOB");
+    expect(fmtCosto(6.304348)).toBe("Bs 6,30");
+    expect(fmtCosto(13.333333)).toBe("Bs 13,33");
+    expect(fmtCosto(0.035)).toBe("Bs 0,04");
+    expect(fmtCosto(0.694444)).toBe("Bs 0,69");
+    // Un bidón de 20 L por Bs 290,50: 14,525 el litro, igual que el campo que se precarga («14.53»).
+    expect(fmtCosto(290.5 / 20)).toBe("Bs 14,53");
+    expect(fmtCosto(null)).toBe("Bs 0,00");
+  });
+
+  it("no depende de cómo redondee el navegador: con uno que mira el binario, fmtMoney(1,005) diría 1,00", () => {
+    fijarMoneda("BOB");
+    const enBinario = vi.spyOn(Number.prototype, "toLocaleString").mockImplementation(function (this: unknown) {
+      return (this as number).toFixed(2).replace(".", ",");
+    });
+    try {
+      expect(fmtMoney(1.005)).toBe("Bs 1,00");
+      expect(fmtCosto(1.005)).toBe("Bs 1,01");
+      expect(fmtCosto(0.285)).toBe("Bs 0,29");
+    } finally {
+      enBinario.mockRestore();
+    }
+  });
+
+  it("con dos decimales es exactamente fmtMoney", () => {
+    fijarMoneda("BOB");
+    // fmtCosto(x) es fmtMoney(round2(x)): con dos decimales, round2 devuelve el
+    // mismo número. Del 0,00 al 2.000,00 de a un centavo, y montos grandes salteados.
+    const centavos = [...Array.from({ length: 200_001 }, (_, i) => i), ...Array.from({ length: 5000 }, (_, i) => 200_001 + i * 19_997)];
+    expect(centavos.map((c) => c / 100).filter((x) => round2(x) !== x)).toEqual([]);
+    // Y el texto, en una muestra (toLocaleString es lento).
+    for (const x of [0, 0.01, 0.1, 0.5, 1.05, 6.3, 14.81, 25, 99.99, 1234.5, 98765.43]) expect(fmtCosto(x)).toBe(fmtMoney(x));
   });
 });
 
@@ -132,5 +170,14 @@ describe("fmtPlata", () => {
 
   it("redondea a centavos antes de decidir: un 39.999999 de una suma es Bs 40", () => {
     expect(fmtPlata(39.999999)).toBe("Bs 40");
+  });
+});
+
+describe("sinCortarPlata", () => {
+  it("pone un espacio de no corte entre el símbolo y el número, sin tocar el resto", () => {
+    fijarMoneda("BOB");
+    expect(sinCortarPlata("Arroz: pasó de Bs 276,00 a Bs 290,00.")).toBe("Arroz: pasó de Bs 276,00 a Bs 290,00.");
+    expect(sinCortarPlata("− Bs 0,91")).toBe("− Bs 0,91");
+    expect(sinCortarPlata("Bs lunes")).toBe("Bs lunes");
   });
 });

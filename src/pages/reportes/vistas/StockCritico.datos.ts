@@ -1,6 +1,10 @@
 import { fmtCantidad } from "../../../lib/format";
+import type { HojaNueva } from "../../../lib/planilla";
+import { round2 } from "../../../lib/recetas/calculo";
 import type { SugerenciaApi } from "../api";
+import { hoja } from "../contexto";
 import { plural } from "../formato";
+import { conMayuscula, palabraProductos } from "./vocabularioProductos";
 
 /**
  * Las cuentas de Stock crítico, aparte de la pantalla para poder probarlas.
@@ -93,4 +97,29 @@ export function plazo(dias: number): string {
 /** "para 2 semanas": lo que cubre lo que se pide. */
 export function textoCobertura(dias: number): string {
   return `para ${plazo(dias)}`;
+}
+
+/**
+ * La planilla de Stock crítico. El costo unitario va a centavos, como toda la
+ * plata que se ve. Hoy el servidor ya lo manda así, pero desde el 3-dic el
+ * costo de un artículo puede tener seis decimales (6,304348) y la planilla
+ * escribe el número tal cual: se asegura acá.
+ */
+export function hojaStockCritico(items: ItemStock[], dias: number, rubro: string | undefined): HojaNueva {
+  return hoja<ItemStock>(
+    "Stock crítico",
+    [
+      [conMayuscula(palabraProductos(rubro, false)), (i) => i.nombre],
+      ["Categoría", (i) => i.categoria],
+      ["Estado", (i) => estadoStock(i).texto],
+      ["Quedan", (i) => utilDe(i)],
+      ["Vencido", (i) => i.vencido],
+      [`Vendido en ${dias} días`, (i) => i.vendidas],
+      ["Alcanza (días)", (i) => i.alcanzaDias],
+      ["Pedir", (i) => i.sugerido],
+      ["Costo unitario (Bs)", (i) => round2(i.costo)],
+      ["Subtotal (Bs)", (i) => i.subtotal],
+    ],
+    items,
+  );
 }

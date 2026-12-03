@@ -98,8 +98,9 @@ const TABLERO: TableroCostos = {
         compraUnidad: "Quintal",
         compraContenido: 46,
         unidad: "Kilogramo",
+        // El quintal de Bs 276 y el de Bs 290: el kilo, con seis decimales (290 ÷ 46).
         costoAntes: 6,
-        costoAhora: 6.3,
+        costoAhora: 6.304348,
       },
     ],
   },
@@ -161,7 +162,7 @@ describe("Costos de platos", () => {
 
     const aviso = screen.getByRole("region", { name: "Cambios de costo" });
     expect(within(aviso).getByRole("heading", { name: "Subió el costo de 1 plato" })).toBeInTheDocument();
-    expect(within(aviso).getByText("Arroz: el quintal pasó de Bs 276,00 a Bs 289,80.")).toBeInTheDocument();
+    expect(within(aviso).getByText("Arroz: el quintal pasó de Bs 276,00 a Bs 290,00.")).toBeInTheDocument();
     expect(within(aviso).getByText(/Te costaba Bs 13,90 · ahora/)).toHaveTextContent("Te costaba Bs 13,90 · ahora Bs 14,81");
     expect(within(aviso).getByText("+ Bs 0,91")).toBeInTheDocument();
     expect(within(aviso).getByText("Ganás Bs 13,19 por plato")).toBeInTheDocument();

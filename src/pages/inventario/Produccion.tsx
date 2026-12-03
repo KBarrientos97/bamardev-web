@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Chips, EncabezadoPagina } from "../../components/filtros";
-import { AvisoOk, Badge, Boton, Cargando, Confirmar, ErrorMsg, useAviso } from "../../components/ui";
+import { AvisoOk, Badge, Boton, Cargando, Confirmar, ErrorMsg, Modal, useAviso } from "../../components/ui";
 import { api } from "../../lib/api";
 import { fmtFechaHora, fmtMoney, isoDia } from "../../lib/format";
 import { tienePermiso } from "../../lib/permisos";
@@ -16,6 +16,7 @@ import { FormInsumoReceta } from "./InsumosReceta";
 import EditorPreparado from "./produccion/EditorPreparado";
 import Preparar from "./produccion/Preparar";
 import {
+  preguntaAnularProduccion,
   resumenRecetaPreparado,
   textoCostoPreparado,
   textoEnPlatos,
@@ -63,7 +64,8 @@ function comoInsumo(p: Preparado, unidades: UnidadMedida[]): Insumo {
     unidadMedidaId: u?.id ?? null,
     stock: p.stock,
     costoCompra: p.costo ?? 0,
-    puntoReorden: 0,
+    // «Avisarme cuando queden menos de…» (2-dic): el formulario lo muestra y lo manda como `minimo`.
+    puntoReorden: p.minimo ?? 0,
     proveedor: null,
     vencimiento: null,
     almacen: null,
@@ -123,6 +125,8 @@ export default function Produccion() {
   const [aAnular, setAAnular] = useState<ProduccionHecha | null>(null);
   const [anulando, setAnulando] = useState(false);
   const [errorAccion, setErrorAccion] = useState("");
+  /** Por qué no se pudo anular (lo del servidor), en un aviso donde se está mirando y no arriba de todo. */
+  const [noSePudoAnular, setNoSePudoAnular] = useState<string | null>(null);
 
   const preparados = lista.datos?.preparados ?? [];
   const algunoConReceta = preparados.some(tieneReceta);
@@ -146,7 +150,8 @@ export default function Produccion() {
       lista.recargar();
     } catch (e) {
       setAAnular(null);
-      setErrorAccion(e instanceof Error ? e.message : "No se pudo anular la producción.");
+      // Arriba de la página quedaba fuera de la vista (en un teléfono, a más de mil píxeles) y parecía que no pasó nada.
+      setNoSePudoAnular(e instanceof Error ? e.message : "No se pudo anular la producción.");
     } finally {
       setAnulando(false);
     }
@@ -291,18 +296,45 @@ export default function Produccion() {
         />
       )}
 
+      {/* Con lo que vuelve y lo que se saca, para que se sepa qué hace (2-dic). */}
       <Confirmar
         abierto={aAnular != null}
         titulo="Anular la producción"
-        texto="¿Anular esta producción? Vuelven los insumos y se saca lo preparado."
+        texto={aAnular ? preguntaAnularProduccion(aAnular) : ""}
         etiquetaOk="Anular"
         peligroso
         procesando={anulando}
         onCancel={() => setAAnular(null)}
         onOk={() => void anular()}
       />
+
+      <Modal
+        abierto={noSePudoAnular != null}
+        titulo="No se pudo anular"
+        ancho="max-w-sm"
+        onClose={() => setNoSePudoAnular(null)}
+        acciones={
+          <Boton className="min-h-11" onClick={() => setNoSePudoAnular(null)}>
+            Entendido
+          </Boton>
+        }
+      >
+        <p className="text-sm text-texto-2">{noSePudoAnular}</p>
+      </Modal>
     </div>
   );
+}
+
+/**
+ * El stock de un preparado, con la regla de Insumos: en cero o menos ya no hay;
+ * con mínimo y en él o debajo, hay que reponer. Lo que se estima («Lo
+ * estimo») no tiene stock que vigilar: ninguna de las dos.
+ */
+function estadoStockPreparado(p: Pick<Preparado, "stock" | "minimo" | "seCuenta">): "sin" | "bajo" | "ok" {
+  if (p.seCuenta === false) return "ok";
+  if (p.stock <= 0) return "sin";
+  if ((p.minimo ?? 0) > 0 && p.stock <= (p.minimo ?? 0)) return "bajo";
+  return "ok";
 }
 
 /** Un preparado: lo que hay, su receta en una línea, lo que cuesta, quién lo usa y lo que le falta. */
@@ -320,12 +352,16 @@ function TarjetaPreparado({
   const conReceta = tieneReceta(p);
   const resumen = resumenRecetaPreparado(p);
   const costo = veCostos ? textoCostoPreparado(p) : null;
+  // Como en Insumos (2-dic): en cero o menos, «Sin stock»; en su mínimo o debajo, «Reponer».
+  const stock = estadoStockPreparado(p);
   return (
     <li className="card flex flex-col gap-2 p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h3 className="min-w-0 break-words text-[15px] font-bold text-texto">{p.nombre}</h3>
-        {(!conReceta || p.sinCosto.length > 0) && (
+        {(!conReceta || p.sinCosto.length > 0 || stock !== "ok") && (
           <div className="flex flex-wrap gap-1.5">
+            {stock === "sin" && <Badge tono="rojo">Sin stock</Badge>}
+            {stock === "bajo" && <Badge tono="amarillo">Reponer</Badge>}
             {!conReceta && <Badge tono="amarillo">Falta su receta</Badge>}
             {conReceta && p.sinCosto.length > 0 && <Badge tono="amarillo">Costo incompleto</Badge>}
           </div>

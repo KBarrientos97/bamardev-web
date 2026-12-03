@@ -17,6 +17,7 @@ import { useApi } from "../../lib/useApi";
 import { useAuth } from "../../store/AuthContext";
 import { HorarioDocente } from "./HorarioDocente";
 import { NuevoDocenteRapido, type AltaDocente } from "./NuevoDocenteRapido";
+import QrDocente from "./QrDocente";
 import { Chip, EncabezadoPagina, PaginaAcademia, Tarjeta } from "./piezas";
 
 /** Un grupo que dicta el docente este mes, como se lo nombra en su tarjeta. */
@@ -182,6 +183,7 @@ function TarjetaDocente({
   const { puede } = useAuth();
   const tel = telefonoOculto(x.telefono);
   const [verHorario, setVerHorario] = useState(false);
+  const [verQr, setVerQr] = useState(false);
   return (
     <li aria-label={x.nombre} className="card space-y-3 p-4 sm:p-5">
       <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
@@ -227,6 +229,9 @@ function TarjetaDocente({
         <Boton variante="ghost" icono="calendar" className="min-h-11" aria-expanded={verHorario} onClick={() => setVerHorario((v) => !v)}>
           {verHorario ? "Ocultar horario" : "Ver su horario"}
         </Boton>
+        <Boton variante="ghost" icono="qr" className="min-h-11" aria-expanded={verQr} onClick={() => setVerQr((v) => !v)}>
+          {verQr ? "Ocultar QR" : "QR de pago"}
+        </Boton>
         {puede("academia_planilla") && (
           <Link
             to={`/academia/planilla?docente=${x.id}`}
@@ -252,6 +257,7 @@ function TarjetaDocente({
         )}
       </div>
       {verHorario && <HorarioDocente personalId={x.id} nombre={x.nombre} />}
+      {verQr && <QrDocente personalId={x.id} nombre={x.nombre} />}
     </li>
   );
 }

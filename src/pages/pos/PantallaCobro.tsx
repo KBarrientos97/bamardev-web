@@ -16,6 +16,7 @@ import {
 } from "../../lib/dinero";
 import { fmtMoney } from "../../lib/format";
 import { leerMonto, montoParaEditar } from "../../lib/montoTecleado";
+import { useCoincideMedia } from "../../lib/useCoincideMedia";
 import { useAuth } from "../../store/AuthContext";
 import type { FormaPago, PagoInput } from "../../types";
 import type { PropinaInput } from "../../lib/belleza/apiExtras";
@@ -79,6 +80,7 @@ export default function PantallaCobro({
   sinMixto = false,
   textoConfirmar,
   totalCambiante = false,
+  enColumnas = false,
 }: {
   total: number;
   /** Qué se está cobrando ("Mesa 4 · Juan"), para no cobrar la mesa equivocada. */
@@ -183,9 +185,25 @@ export default function PantallaCobro({
    * pedir confirmación y el efectivo no roba el foco del campo del monto.
    */
   totalCambiante?: boolean;
+  /**
+   * Pastelería, cobros de un pedido (3-dic): con lugar, lo que se paga
+   * (`destino`) queda a la izquierda y cómo se paga a la derecha, sin el cartel
+   * del total (ya está en `destino` y en el botón) y con los medios y el QR
+   * apretados: en una laptop los medios de pago quedaban abajo, fuera de la
+   * vista. En una columna el orden es el de siempre.
+   */
+  enColumnas?: boolean;
 }) {
   // Apretado sólo dentro del carrito: como pantalla aparte siempre hay lugar.
   const apretado = incrustado && compacto;
+  /**
+   * Se maneja con el dedo (teléfono, tablet): ningún campo toma el foco solo,
+   * porque sube el teclado y tapa media pantalla (2-dic, la regla de Kevin del
+   * 26-nov). Con mouse, el efectivo listo para teclear, como siempre.
+   */
+  const conDedo = useCoincideMedia("(pointer: coarse)");
+  /** Los medios de pago en un renglón y el QR al lado de su botón. */
+  const enFila = incrustado || enColumnas;
   const { incluye, negocio, usuario } = useAuth();
   const formaEfectivo = buscarForma(formasPago, "Efectivo");
   const formaQr = buscarForma(formasPago, "QR");
@@ -432,14 +450,14 @@ export default function PantallaCobro({
         icono="dollar"
         label="Efectivo"
         onClick={() => elegirMetodo("EFECTIVO")}
-        compacto={incrustado}
+        compacto={enFila}
       />
       <BotonMetodo
         activo={metodo === "QR"}
         icono="qr"
         label="QR"
         onClick={() => elegirMetodo("QR")}
-        compacto={incrustado}
+        compacto={enFila}
       />
       {!sinMixto && (
         <BotonMetodo
@@ -447,14 +465,13 @@ export default function PantallaCobro({
           icono="swap"
           label="Mixto"
           onClick={() => elegirMetodo("MIXTO")}
-          compacto={incrustado}
+          compacto={enFila}
         />
       )}
     </div>
   );
-  const totalYMetodo = (
-    <>
-      <div className="rounded-2xl bg-marca p-5 text-center text-white">
+  const cartelDelTotal = (
+      <div className={`rounded-2xl bg-marca p-5 text-center text-white ${enColumnas ? "@3xl:hidden" : ""}`}>
         <p className="text-xs font-semibold uppercase tracking-wide opacity-90">
           Total a cobrar
         </p>
@@ -468,6 +485,10 @@ export default function PantallaCobro({
           </p>
         )}
       </div>
+  );
+  const totalYMetodo = (
+    <>
+      {cartelDelTotal}
 
       {extras.ui}
 
@@ -503,8 +524,8 @@ export default function PantallaCobro({
               </Campo>
 
               {qrNum > 0 && (
-                <div className={`rounded-2xl border border-borde bg-white ${incrustado ? "p-3" : "p-5"}`}>
-                  {extraQr > 0 && !incrustado && (
+                <div className={`rounded-2xl border border-borde bg-white ${enFila ? "p-3" : "p-5"}`}>
+                  {extraQr > 0 && !enFila && (
                     <p className="mb-3 text-center text-sm font-semibold text-texto">
                       Cobrá {fmtMoney(qrConPropina(qrNum))} por QR
                       <span className="block text-xs font-normal text-texto-3">
@@ -519,9 +540,9 @@ export default function PantallaCobro({
                     sinBoton={qrEnUnPaso}
                     monto={fmtMoney(qrConPropina(qrNum))}
                     // En el carrito, el QR al lado del botón (ver QrParaCobrar).
-                    compacto={incrustado}
+                    compacto={enFila}
                     leyenda={
-                      incrustado ? (
+                      enFila ? (
                         <p className="text-sm font-semibold leading-snug text-texto">
                           Cobrá {fmtMoney(qrConPropina(qrNum))} por QR
                           {extraQr > 0 && (
@@ -565,8 +586,9 @@ export default function PantallaCobro({
                   // Con encabezado (el cobro del instituto) tampoco: en el celular
                   // el teclado tapaba de quién es el cobro y cuánto se reparte.
                   // En el carrito tampoco: aparece con el primer producto, y el
-                  // foco es del buscador (en una tablet abría el teclado).
-                  autoFocus={extras.montoVale === 0 && !encabezado && !incrustado && !totalCambiante}
+                  // foco es del buscador (en una tablet abría el teclado). Y con
+                  // el dedo nunca: el teclado sube recién al tocar el campo.
+                  autoFocus={extras.montoVale === 0 && !encabezado && !incrustado && !totalCambiante && !conDedo}
                   className="text-lg font-bold"
                 />
               </Campo>
@@ -592,7 +614,7 @@ export default function PantallaCobro({
                 </p>
               )}
 
-              {incrustado ? (
+              {enFila ? (
                 // En el carrito, en un renglón: el monto grande sigue, el alto no.
                 <p
                   className={`flex items-baseline justify-between gap-3 rounded-xl px-4 ${apretado ? "py-1" : "py-2"} ${
@@ -625,8 +647,8 @@ export default function PantallaCobro({
           )}
 
           {metodo === "QR" && !nadaQueCobrar && (
-            <div className={`rounded-2xl border border-borde bg-white ${incrustado ? "p-3" : "p-5"}`}>
-              {!incrustado && (
+            <div className={`rounded-2xl border border-borde bg-white ${enFila ? "p-3" : "p-5"}`}>
+              {!enFila && (
               <p className="mb-3 text-center text-sm font-semibold text-texto">
                 Cobrá {fmtMoney(qrConPropina(aCubrir))} por QR
                 {extraQr > 0 && (
@@ -644,9 +666,9 @@ export default function PantallaCobro({
                 monto={fmtMoney(qrConPropina(aCubrir))}
                 // En el carrito, el QR al lado del botón y el monto arriba de él:
                 // uno debajo del otro no entraba en 1366×768 (QA 16-nov).
-                compacto={incrustado}
+                compacto={enFila}
                 leyenda={
-                  incrustado ? (
+                  enFila ? (
                     <p className="text-sm font-semibold leading-snug text-texto">
                       Cobrá {fmtMoney(qrConPropina(aCubrir))} por QR
                       {extraQr > 0 && (
@@ -811,14 +833,20 @@ export default function PantallaCobro({
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto py-4 px-[max(1rem,calc(50%-16rem+1rem))] @3xl:px-[max(1.5rem,calc(50%-30rem+1.5rem))] @3xl:grid @3xl:grid-cols-2 @3xl:content-start @3xl:items-start @3xl:gap-6 @3xl:space-y-0 @3xl:py-6">
+      <div className={`relative min-h-0 flex-1 space-y-4 overflow-y-auto py-4 px-[max(1rem,calc(50%-16rem+1rem))] @3xl:px-[max(1.5rem,calc(50%-30rem+1.5rem))] @3xl:grid @3xl:grid-cols-2 @3xl:content-start @3xl:items-start @3xl:gap-6 @3xl:space-y-0 ${enColumnas ? "" : "@3xl:py-6"}`}>
         <div className="space-y-4">
           {destino}
-          {conDetalle ? encabezado : totalYMetodo}
+          {conDetalle ? encabezado : enColumnas ? cartelDelTotal : totalYMetodo}
         </div>
 
         <div className="space-y-4">
           {conDetalle && totalYMetodo}
+          {!conDetalle && enColumnas && (
+            <>
+              {extras.ui}
+              {metodos}
+            </>
+          )}
           {detalle}
         </div>
       </div>

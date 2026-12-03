@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Armado, Consumo, DetalleVentaInput, Producto, TipoPedido } from "../../types";
 import { agregadosParaEnviar, firmaDeAgregados, vistaDeAgregados, type VistaAgregados } from "../../lib/agregados/calculo";
 import type { AgregadoElegido, CatalogoAgregados } from "../../lib/agregados/tipos";
+import { juntarNotas } from "../../lib/notasRapidas";
 import { firmaDeArmado, normalizarArmado } from "../../lib/recetas/armado";
 import {
   entraOtra,
@@ -449,11 +450,15 @@ export function useCarrito(
       const gemela = prev.find((l) => l !== linea && mismaClave(claveDeLinea(l), claveNueva));
       if (!gemela) return prev.map((l) => (l === linea ? nueva : l));
       // Quedó igual a otra línea del mismo plato: se juntan en vez de repetirse.
+      // Con las dos notas (CONTRATO-pos-rapido): la hoja del plato guarda la
+      // nota y el armado en el mismo «Guardar cambios», y quedarse con una sola
+      // (`gemela.nota || linea.nota`) borraba sin aviso lo recién escrito en la
+      // hoja cuando la otra línea ya tenía nota.
       const juntas: LineaCarrito = {
         ...gemela,
         cantidad: gemela.cantidad + linea.cantidad,
         enMesa: gemela.enMesa + linea.enMesa,
-        nota: gemela.nota || linea.nota,
+        nota: juntarNotas(gemela.nota, linea.nota),
       };
       return prev.filter((l) => l !== linea).map((l) => (l === gemela ? juntas : l));
     });

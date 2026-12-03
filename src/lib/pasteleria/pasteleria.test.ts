@@ -166,7 +166,10 @@ describe("la plata", () => {
     expect(anticipoMinimo(95.01, 50)).toBe(47.51);
     expect(anticipoMinimo(185, 50)).toBe(92.5);
     expect(anticipoMinimo(185, 0)).toBe(0);
-    expect(problemaDelAnticipo(92.49, 185, 50)).toBe("MENOR_AL_MINIMO");
+    // El 50 % es sólo el sugerido: desde Bs 1 se acepta (3-dic).
+    expect(problemaDelAnticipo(20, 185, 50)).toBeNull();
+    expect(problemaDelAnticipo(0.99, 185, 50)).toBe("MENOR_AL_MINIMO");
+    expect(problemaDelAnticipo(184, 185, 100)).toBe("MENOR_AL_MINIMO");
     expect(problemaDelAnticipo(185.01, 185, 50)).toBe("MAYOR_AL_TOTAL");
     expect(problemaDelAnticipo(92.5, 185, 50)).toBeNull();
   });

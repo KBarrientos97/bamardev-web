@@ -804,6 +804,25 @@ describe("useCarrito · el armado del plato con receta es parte de la línea", (
     expect(claveDeLinea(result.current.lineas[0])).toBe(12);
   });
 
+  it("al juntarse no se pierde ninguna nota: la de la línea que queda y, al final, la de la que se le suma", () => {
+    // La hoja guarda la nota y el armado en el mismo «Guardar cambios»: antes
+    // quedaba sólo la nota de la otra línea y lo recién escrito desaparecía.
+    const { result } = renderHook(() => useCarrito("LOCAL", [cuarto]));
+    act(() => result.current.agregar(cuarto));
+    act(() => result.current.agregar(cuarto, undefined, piernaYContra));
+    const conPierna = claveDeLinea(result.current.lineas[1]);
+    act(() => result.current.setNota(12, "Extra ají"));
+    act(() => result.current.setNota(conPierna, "sin sal"));
+    // A la que no tenía armado se le marca «Pierna»: queda igual a la otra.
+    act(() => result.current.setArmado?.(12, piernaYContra));
+    expect(result.current.lineas).toHaveLength(1);
+    expect(result.current.lineas[0]).toMatchObject({ cantidad: 2, enMesa: 2, armado: piernaYContra, nota: "sin sal, Extra ají" });
+    expect(claveDeLinea(result.current.lineas[0])).toBe(conPierna);
+    expect(result.current.aDetalles()).toStrictEqual([
+      { productoId: 12, cantidad: 2, precio: 28, consumo: "MESA", nota: "sin sal, Extra ají", armado: piernaYContra },
+    ]);
+  });
+
   it("un F5 conserva el armado y lo guardado viejo o roto no rompe nada", () => {
     const primero = renderHook(() => useCarrito("LOCAL", [cuarto]));
     act(() => primero.result.current.agregar(cuarto, undefined, { ...pechoYAla, sin: [7] }));

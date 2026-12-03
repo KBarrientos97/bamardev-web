@@ -182,12 +182,13 @@ describe("la compra por bulto (Movimientos)", () => {
   it("2 quintales a Bs 580: entran 92 kg a Bs 6,30 el kilo, unas 1.104 porciones de Bs 0,53", () => {
     const c = cuentaCompra({ cantidad: 2, contenido: 46, total: 580, ...RINDE });
     expect(c.cantidadBase).toBe(92);
-    // 580 ÷ 92 = 6,3043…: a centavos, como el servidor.
-    expect(c.costoUnitario).toBe(6.3);
+    // 580 ÷ 92 = 6,3043…: con seis decimales, como el servidor (3-dic).
+    expect(c.costoUnitario).toBe(6.304348);
     expect(c.porciones).toBe(1104);
-    expect(c.costoPorcion).toBeCloseTo(0.525, 6);
+    expect(c.costoPorcion).toBeCloseTo(0.525362, 6);
+    // Lo que se ve, a centavos.
     expect(textoCompraQueEntra(c, "KILO", "Kilogramo", "porción")).toBe(
-      `Entran 92 kg, unas ${fmtNum(1104)} porciones. Cada porción te sale ${fmtMoney(0.525)}.`,
+      `Entran 92 kg, unas ${fmtNum(1104)} porciones. Cada porción te sale ${fmtMoney(0.53)}.`,
     );
   });
 
@@ -195,6 +196,12 @@ describe("la compra por bulto (Movimientos)", () => {
     const c = cuentaCompra({ cantidad: 10, contenido: 1, total: 63, ...RINDE });
     expect(c.cantidadBase).toBe(10);
     expect(c.costoUnitario).toBe(6.3);
+  });
+
+  it("lo que no da justo a centavos queda con sus seis decimales: la caja de 1000 y el paquete de 6", () => {
+    expect(cuentaCompra({ cantidad: 1, contenido: 1000, total: 35 }).costoUnitario).toBe(0.035);
+    expect(cuentaCompra({ cantidad: 1, contenido: 6, total: 80 }).costoUnitario).toBe(13.333333);
+    expect(cuentaCompra({ cantidad: 12, contenido: 30, total: 250 }).costoUnitario).toBe(0.694444);
   });
 
   it("sin total todavía: dice lo que entra y nada de plata", () => {

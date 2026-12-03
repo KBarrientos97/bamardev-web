@@ -10,6 +10,7 @@ import type { AlumnoFila, EstadoFotos, FiltroAlumnos } from "../../lib/academia/
 import { useFiltroSede } from "../../lib/academia/useFiltroSede";
 import { busquedaValida, useBusquedaEstudiante } from "../../lib/academia/useBusquedaEstudiante";
 import { usePalabras } from "../../lib/academia/usePalabras";
+import { usePideFotos } from "../../lib/academia/usePideFotos";
 import { rutaCobroInscripcion, textoEstadoInscripcion } from "../../lib/academia/vista";
 import { fmtMoney } from "../../lib/format";
 import { usePaginado } from "../../lib/paginado";
@@ -78,7 +79,8 @@ export default function Alumnos() {
   const [vista, setVista] = useState<Vista>("todos");
   const [inscribiendo, setInscribiendo] = useState(false);
   const [aviso, setAviso] = useAviso(8000);
-  const revisaFotos = tienePermiso(usuario, "academia.fotos");
+  const pideFotos = usePideFotos();
+  const revisaFotos = tienePermiso(usuario, "academia.fotos") && pideFotos;
   // Sin el permiso no se piden los conteos de sus pestañas: no se ofrecen.
   const vistas = (Object.keys(FILTRO_VISTA) as Vista[]).filter((v) => revisaFotos || !VISTAS_DE_FOTOS.includes(v));
 
@@ -191,7 +193,7 @@ export default function Alumnos() {
           />
         ) : (
           <>
-            <ListaAlumnos filas={lista.items} sinMontos={sinMontos} onAbrir={(a) => navigate(`/academia/alumnos/${a.id}`)} />
+            <ListaAlumnos filas={lista.items} conFotos={pideFotos} sinMontos={sinMontos} onAbrir={(a) => navigate(`/academia/alumnos/${a.id}`)} />
             {/* `empty:hidden`: con pocas filas la paginación no dibuja nada y no queda una franja vacía. */}
             <div className="border-t border-borde-soft px-4 py-3 empty:hidden sm:px-5">
               <Paginacion {...lista.paginacion} />
@@ -257,7 +259,7 @@ function EstadoInscripcion({ estado }: { estado: string }) {
   return <Chip tono={e.tono}>{e.texto}</Chip>;
 }
 
-function ListaAlumnos({ filas, sinMontos, onAbrir }: { filas: AlumnoFila[]; sinMontos: boolean; onAbrir: (a: AlumnoFila) => void }) {
+function ListaAlumnos({ filas, conFotos, sinMontos, onAbrir }: { filas: AlumnoFila[]; conFotos: boolean; sinMontos: boolean; onAbrir: (a: AlumnoFila) => void }) {
   const p = usePalabras();
   const grupo = (a: AlumnoFila) => (a.grupoActual ? a.grupoActual.nombre : "—");
   return (
@@ -282,9 +284,11 @@ function ListaAlumnos({ filas, sinMontos, onAbrir }: { filas: AlumnoFila[]; sinM
                   </th>
                 </>
               )}
-              <th scope="col" className={TABLA.th}>
-                Fotos
-              </th>
+              {conFotos && (
+                <th scope="col" className={TABLA.th}>
+                  Fotos
+                </th>
+              )}
               <th scope="col" className={TABLA.th}>
                 <span className="sr-only">Acciones</span>
               </th>
@@ -324,9 +328,11 @@ function ListaAlumnos({ filas, sinMontos, onAbrir }: { filas: AlumnoFila[]; sinM
                       </td>
                     </>
                   )}
-                  <td className={TABLA.td}>
-                    <Fotos estado={a.fotos} />
-                  </td>
+                  {conFotos && (
+                    <td className={TABLA.td}>
+                      <Fotos estado={a.fotos} />
+                    </td>
+                  )}
                   <td className={`${TABLA.td} text-right`}>
                     <BotonFila variante="ghost" a={`/academia/alumnos/${a.id}`} aria-label={`Ver ficha de ${nombreAlumno(a)}`}>
                       Ver ficha
@@ -355,7 +361,7 @@ function ListaAlumnos({ filas, sinMontos, onAbrir }: { filas: AlumnoFila[]; sinM
                   <span className="flex flex-wrap gap-1.5">
                     <EstadoCuenta a={a} />
                     <EstadoInscripcion estado={a.estado} />
-                    {a.fotos && a.fotos !== "COMPLETAS" && <Fotos estado={a.fotos} />}
+                    {conFotos && a.fotos && a.fotos !== "COMPLETAS" && <Fotos estado={a.fotos} />}
                   </span>
                 </span>
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-borde bg-white text-texto-3">

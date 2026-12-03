@@ -922,6 +922,12 @@ export interface InsumoInput {
   costoCompra?: number;
   categoriaId?: number;
   puntoReorden?: number;
+  /**
+   * «Avisarme cuando queden menos de…» de un preparado (2-dic): la misma
+   * columna que `puntoReorden`, con el nombre de Producción. `null` = sin aviso.
+   * Ausente, no se toca (un insumo común sigue mandando `puntoReorden`).
+   */
+  minimo?: number | null;
   proveedor?: string;
   vencimiento?: string;
   /** El backend lo ignora (el insumo nace sin stock): la web ya no lo manda. */
@@ -1216,8 +1222,9 @@ export interface DetalleMovimientoInput {
    * Compra por bulto (recetas del plato, 27-nov; desde el 30-nov de cualquier
    * artículo): «2» «Quintal» y lo que se pagó por todo. `cantidad` va igual en
    * la unidad del artículo (92 kg). Con `totalPagado` el servidor calcula el
-   * `costo` de la línea (total ÷ cantidad) e ignora el que llegue. En la
-   * edición de un renglón, `null` borra el campo.
+   * `costo` de la línea (total ÷ cantidad, con hasta seis decimales desde el
+   * 3-dic: 580 ÷ 92 = 6,304348) e ignora el que llegue. En la edición de un
+   * renglón, `null` borra el campo.
    */
   presentacion?: string | null;
   cantidadPresentacion?: number | null;
@@ -1638,6 +1645,8 @@ export interface DetalleVenta {
    * la misma regla (`textoDelArmado`). null o ausente en las demás líneas.
    */
   armadoTexto?: string | null;
+  /** Plato con receta: el armado tal cual, si el servidor lo manda (hoy viaja sólo `armadoTexto`). */
+  armado?: Armado | null;
   /** Pastelería: el tamaño de la línea («30 personas»); sólo en las que lo llevan. */
   tamanoId?: number | null;
   tamanoNombre?: string | null;
@@ -1771,6 +1780,12 @@ export interface Venta {
   pedidoEncargo?: PedidoDelRecibo;
   /** Lo mismo en el listado `GET /ventas`, que no trae el resto. */
   pedidoEncargoId?: number;
+  /**
+   * Lleva platos con receta (`GET /ventas/:id`, 2-dic): no se modifica, se
+   * anula y se carga de nuevo. Un backend anterior no lo manda (ver
+   * `tienePlatosConReceta`).
+   */
+  conRecetas?: boolean;
   /**
    * Sólo en una venta con cupón o promoción: el bruto, el descuento y cada
    * renglón con su nombre. `total` sigue siendo lo que se cobró.

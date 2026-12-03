@@ -1,24 +1,35 @@
 import { useEffect, useRef, useState } from "react";
-import { Boton, Campo, Cargando, ErrorMsg, Input, Modal, Select } from "../../../components/ui";
+import { Boton, Campo, Cargando, Confirmar, ErrorMsg, Input, Modal, Select } from "../../../components/ui";
 import { tienePermiso } from "../../../lib/permisos";
 import { apiProduccion, nuevaClaveDeEnvio } from "../../../lib/recetas/apiProduccion";
+import { baseDeRenglon, round3 } from "../../../lib/recetas/calculo";
 import { cantidadValida } from "../../../lib/recetas/medida";
 import { consumosDePreparacion, costoDePreparacion, tieneReceta, vasAUsar } from "../../../lib/recetas/produccion";
 import type { APreparar } from "../../../lib/recetas/produccion";
 import type { Preparado, Produccion } from "../../../lib/recetas/tiposProduccion";
 import { PALABRAS_BASE, baseDeNombre, pluralPorcion } from "../../../lib/recetas/unidades";
 import { useApi } from "../../../lib/useApi";
+import { useAtrasConCambios } from "../../../lib/useAtrasConCambios";
+import { useAvisoAlCerrar } from "../../../lib/useAvisoAlCerrar";
 import { useSucursales } from "../../../lib/useSucursales";
 import { useAuth } from "../../../store/AuthContext";
 import { almacenInicial } from "../almacenInicial";
+import { faltanCostoPorTipo, textoPreparadoSinCosto } from "../recetas/textos";
 import {
+  resumenRecetaPreparado,
   textoCostoIncompleto,
   textoCuestaPreparar,
   textoHayCorto,
   textoHayYQueda,
-  textoNoAlcanza,
+  textoNoAlcanzaInsumo,
+  textoQuedaEnNegativo,
+  textoRevisaLaReceta,
   textoUsa,
+  type LoQuePide,
 } from "./textos";
+
+/** Debajo de un campo que no vale: por qué no se puede guardar así. */
+const CANTIDAD_MAL = "Tiene que ser más de 0 y hasta 100.000, con 3 decimales como mucho.";
 
 /**
  * «¿Qué preparás hoy?» (CONTRATO-produccion-mermas §3.5, 29-nov): cuánto se deja
@@ -85,14 +96,54 @@ export default function Preparar({
     (p) => tieneReceta(p) && (cantidades[p.id] ?? "").trim() !== "" && cantidadValida(cantidades[p.id], "BASE") == null,
   );
   const filas = lista.datos && lineas.length ? vasAUsar(lineas, lista.datos) : [];
-  const noAlcanzan = filas.filter((f) => f.quedan != null && f.quedan < 0).map((f) => f.nombre);
+  const noAlcanzan = filas.filter((f) => f.quedan != null && f.quedan < 0);
   const plata = costoDePreparacion(consumosDePreparacion(lineas));
   const sinCostoNombres = plata.sinCosto.map((id) => filas.find((f) => f.insumoId === id)?.nombre ?? `Insumo ${id}`);
+  // Lo que se compra y lo que se prepara (un preparado que va en otra receta), cada uno con lo suyo (3-dic).
+  const nombresDePreparados = new Set(
+    plata.sinCosto.flatMap((id, k) => (preparados.some((p) => p.id === id) ? [sinCostoNombres[k]] : [])),
+  );
+  const sinCosto = faltanCostoPorTipo(sinCostoNombres, nombresDePreparados);
+  /** Guardar con algo que no alcanza pregunta antes (es un aviso: se puede guardar igual). */
+  const [confirmando, setConfirmando] = useState(false);
+  // Por si el número sale de una receta mal puesta: lo que pide cada receta de
+  // lo que no alcanza, por UNA unidad del preparado. Sale de `preparados` (con
+  // nombre y unidad), no de `lineas`: ahí el preparado viene recortado.
+  const faltanIds = new Set(noAlcanzan.map((f) => f.insumoId));
+  const sePreparan = new Set(lineas.map((l) => l.preparado.id));
+  const loQuePide: LoQuePide[] = preparados.flatMap((p) => {
+    const rinde = p.rinde;
+    if (!sePreparan.has(p.id) || rinde == null || !(rinde > 0)) return [];
+    return p.lineas.flatMap((r) => {
+      const base = faltanIds.has(r.insumoId) ? baseDeRenglon(r, r) : null;
+      return base != null ? [{ preparado: p, insumo: r.nombre, unidad: r.unidad, porUnidad: round3(base / rinde) }] : [];
+    });
+  });
+  const revisaLaReceta = textoRevisaLaReceta(loQuePide);
 
   // La organización con varios locales espera la lista: sin ella no se sabe en cuál se prepara.
   const esperandoLocales = suc.cargandoLocales || (suc.elegirSucursal && !almacenId);
+  // «Guardar» apagado sin decir por qué (3-dic): mientras no haya ninguna cantidad que sirva, se dice.
+  const faltaCantidad = lista.datos != null && !lineas.length && preparados.some(tieneReceta);
 
-  async function guardar() {
+  /**
+   * Salir con cantidades (o la nota) escritas: X, Cancelar, Escape y el atrás
+   * del navegador preguntan «Salir sin guardar» (3-dic: el atrás se las
+   * llevaba). Sin nada escrito, cierra.
+   */
+  const [saliendo, setSaliendo] = useState(false);
+  const algoEscrito = Object.values(cantidades).some((t) => t.trim() !== "") || nota.trim() !== "";
+  const cerrar = () => {
+    // Con una pregunta abierta, Escape la cierra a ella y no a esta hoja.
+    if (guardando || confirmando || saliendo) return;
+    if (algoEscrito) setSaliendo(true);
+    else onClose();
+  };
+  useAtrasConCambios(algoEscrito && !guardando, cerrar);
+  useAvisoAlCerrar(algoEscrito);
+
+  /** `confirmado`: ya se dijo «Guardar igual» a lo que no alcanza. */
+  async function guardar(confirmado = false) {
     if (enVuelo.current || !lineas.length || esperandoLocales) return;
     setError("");
     if (malEscritos.length) {
@@ -101,6 +152,11 @@ export default function Preparar({
       );
       return;
     }
+    if (noAlcanzan.length && !confirmado) {
+      setConfirmando(true);
+      return;
+    }
+    setConfirmando(false);
     enVuelo.current = true;
     setGuardando(true);
     try {
@@ -126,10 +182,13 @@ export default function Preparar({
       subtitulo="Escribí cuánto dejás listo. Al guardar se descuentan los insumos y se suma lo preparado."
       ancho="max-w-2xl"
       cerrarAlClicAfuera={false}
-      onClose={() => !guardando && onClose()}
+      onClose={cerrar}
       acciones={
         <>
-          <Boton variante="ghost" className="min-h-11" onClick={onClose} disabled={guardando}>
+          {faltaCantidad && (
+            <p className="basis-full text-right text-[13px] text-texto-3">Escribí cuánto preparás de al menos uno.</p>
+          )}
+          <Boton variante="ghost" className="min-h-11" onClick={cerrar} disabled={guardando}>
             Cancelar
           </Boton>
           <Boton
@@ -167,10 +226,13 @@ export default function Preparar({
                 const conReceta = tieneReceta(p);
                 const texto = cantidades[p.id] ?? "";
                 const mal = texto.trim() !== "" && cantidadValida(texto, "BASE") == null;
+                // La proporción de su receta, como en la tarjeta de Producción: así se ve qué multiplica lo que se escribe.
+                const proporcion = resumenRecetaPreparado(p);
                 return (
                   <li key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-borde p-2.5">
                     <div className="min-w-0 flex-[1_1_10rem]">
                       <p className="break-words text-[15px] font-semibold text-texto">{p.nombre}</p>
+                      {proporcion && <p className="break-words text-xs text-texto-2">{proporcion}</p>}
                       <p className="text-xs text-texto-3">{textoHayCorto(p.stock, p.unidad)}</p>
                       {!conReceta && (
                         <p className="text-xs font-semibold text-warning-text">
@@ -191,6 +253,7 @@ export default function Preparar({
                           type="number"
                           aria-label={`Cuánto preparás de ${p.nombre}`}
                           aria-invalid={mal || undefined}
+                          aria-describedby={mal ? `preparar-mal-${p.id}` : undefined}
                           value={texto}
                           disabled={!conReceta}
                           onChange={(e) => setCantidades((c) => ({ ...c, [p.id]: e.target.value }))}
@@ -199,6 +262,12 @@ export default function Preparar({
                       </div>
                       <span className="min-w-[4.5rem] text-[13px] font-semibold text-texto-2">{enSuUnidadPlural(p.unidad)}</span>
                     </div>
+                    {/* En rojo y sin decir por qué no se entendía: ahora lo dice, debajo. */}
+                    {mal && (
+                      <p id={`preparar-mal-${p.id}`} className="basis-full text-right text-xs font-semibold text-danger-text">
+                        {CANTIDAD_MAL}
+                      </p>
+                    )}
                   </li>
                 );
               })}
@@ -223,10 +292,13 @@ export default function Preparar({
                     );
                   })}
                 </ul>
+                {/* Con números, uno por insumo que falte: se ve si es poco o si la receta está mal puesta. */}
                 {noAlcanzan.length > 0 && (
-                  <p className="rounded-lg border border-warning-borde bg-warning-suave px-3 py-2 text-[13px] text-warning-text">
-                    {textoNoAlcanza(noAlcanzan)}
-                  </p>
+                  <div className="space-y-1 rounded-lg border border-warning-borde bg-warning-suave px-3 py-2 text-[13px] text-warning-text">
+                    {noAlcanzan.map((f) => (
+                      <p key={f.insumoId}>{textoNoAlcanzaInsumo(f)}</p>
+                    ))}
+                  </div>
                 )}
               </section>
             )}
@@ -234,8 +306,11 @@ export default function Preparar({
             {veCostos && filas.length > 0 && (
               <div className="space-y-1">
                 <p className="text-sm font-semibold text-texto">{textoCuestaPreparar(plata.costo)}</p>
-                {sinCostoNombres.length > 0 && (
-                  <p className="text-[13px] text-warning-text">{textoCostoIncompleto(sinCostoNombres)}</p>
+                {sinCosto.insumos.length > 0 && (
+                  <p className="text-[13px] text-warning-text">{textoCostoIncompleto(sinCosto.insumos)}</p>
+                )}
+                {sinCosto.preparados.length > 0 && (
+                  <p className="text-[13px] text-warning-text">{textoPreparadoSinCosto(sinCosto.preparados)}</p>
                 )}
               </div>
             )}
@@ -248,6 +323,47 @@ export default function Preparar({
 
         <ErrorMsg>{error}</ErrorMsg>
       </div>
+
+      {/* Guardar con algo que no alcanza: se pregunta, con los números y la receta a revisar. Nunca se frena. */}
+      {confirmando && (
+        <Modal
+          abierto
+          titulo="No alcanza el stock"
+          ancho="max-w-md"
+          onClose={() => setConfirmando(false)}
+          acciones={
+            <>
+              <Boton variante="ghost" className="min-h-11" onClick={() => setConfirmando(false)}>
+                Revisar
+              </Boton>
+              <Boton icono="save" className="min-h-11" onClick={() => void guardar(true)} disabled={guardando}>
+                Guardar igual
+              </Boton>
+            </>
+          }
+        >
+          <div className="space-y-3">
+            {noAlcanzan.map((f) => (
+              <p key={f.insumoId} className="text-sm font-semibold text-texto">
+                {textoQuedaEnNegativo(f)}
+              </p>
+            ))}
+            {revisaLaReceta && <p className="text-[13px] text-texto-2">{revisaLaReceta}</p>}
+          </div>
+        </Modal>
+      )}
+
+      <Confirmar
+        abierto={saliendo}
+        titulo="Salir sin guardar"
+        texto="Tenés cantidades escritas que todavía no guardaste. Si salís ahora, se pierden."
+        etiquetaOk="Salir sin guardar"
+        onCancel={() => setSaliendo(false)}
+        onOk={() => {
+          setSaliendo(false);
+          onClose();
+        }}
+      />
     </Modal>
   );
 }

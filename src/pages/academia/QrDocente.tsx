@@ -1,0 +1,89 @@
+import { useState } from "react";
+import { Boton, Cargando, ErrorMsg } from "../../components/ui";
+import { apiAcademia } from "../../lib/academia/apiAcademia";
+import { fmtFechaHora } from "../../lib/format";
+import { reescalar } from "../../lib/qrPago";
+import { useApi } from "../../lib/useApi";
+
+/**
+ * El QR de la cuenta de un docente (3-dic): se sube en su ficha y aparece al
+ * pagarle con QR. Con `soloVer` (el diálogo de pago) no se cambia desde ahí
+ * salvo que todavía no tenga ninguno.
+ */
+export default function QrDocente({ personalId, nombre, soloVer = false }: { personalId: number; nombre: string; soloVer?: boolean }) {
+  const qr = useApi(() => apiAcademia.qrDocente(personalId), [personalId]);
+  const [ocupado, setOcupado] = useState(false);
+  const [error, setError] = useState("");
+
+  async function cambiar(tarea: () => Promise<void>) {
+    setError("");
+    setOcupado(true);
+    try {
+      await tarea();
+      qr.recargar();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo guardar el QR");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  const subir = (archivo: File | undefined) => {
+    if (!archivo) return;
+    void cambiar(async () => {
+      const imagen = await reescalar(archivo).catch(() => {
+        throw new Error("No se pudo leer la imagen. Subí una captura del QR solo (PNG o JPG).");
+      });
+      await apiAcademia.guardarQrDocente(personalId, imagen);
+    });
+  };
+
+  if (qr.error && !qr.datos) return <ErrorMsg onReintentar={qr.recargar}>{qr.error}</ErrorMsg>;
+  if (!qr.datos) return <Cargando texto="Cargando su QR…" />;
+  const { imagen, actualizadoEn, actualizadoPor } = qr.datos;
+
+  return (
+    <div className="space-y-2">
+      {imagen ? (
+        <>
+          <img src={imagen} alt={`QR de pago de ${nombre}`} className="mx-auto w-full max-w-[220px] rounded-xl border border-borde bg-white p-2" />
+          {actualizadoEn && (
+            <p className="text-center text-[12px] text-texto-3">
+              Subido {actualizadoPor ? `por ${actualizadoPor} ` : ""}el {fmtFechaHora(actualizadoEn)}
+            </p>
+          )}
+        </>
+      ) : (
+        <p className="text-center text-[13px] text-texto-3">{nombre} todavía no tiene un QR cargado.</p>
+      )}
+      {(!soloVer || !imagen) && (
+        <div className="flex flex-wrap justify-center gap-2">
+          {/* `relative`: sin esto el input `sr-only` estira la pantalla (ver FotosPedido). */}
+          <label
+            className={`relative inline-flex min-h-11 cursor-pointer items-center rounded-xl border border-borde bg-white px-4 text-sm font-semibold text-texto-2 focus-within:border-primary hover:bg-muted ${ocupado ? "pointer-events-none opacity-50" : ""}`}
+          >
+            {ocupado ? "Un momento…" : imagen ? "Cambiar QR" : "Subir su QR"}
+            <input
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              aria-label={`Subir el QR de ${nombre}`}
+              disabled={ocupado}
+              onChange={(e) => {
+                const archivo = e.target.files?.[0];
+                e.target.value = "";
+                subir(archivo);
+              }}
+            />
+          </label>
+          {imagen && (
+            <Boton variante="ghost" className="min-h-11" disabled={ocupado} onClick={() => void cambiar(async () => void (await apiAcademia.borrarQrDocente(personalId)))}>
+              Quitar
+            </Boton>
+          )}
+        </div>
+      )}
+      <ErrorMsg>{error}</ErrorMsg>
+    </div>
+  );
+}

@@ -164,11 +164,15 @@ beforeEach(() => {
   sesion.rubro = "RESTAURANTE";
   sesion.pos = undefined;
   sesion.permisos = ["ventas.vender"];
-  vi.stubGlobal("matchMedia", (q: string) => ({
-    matches: 1366 >= Number(/min-width:\s*(\d+)px/.exec(q)?.[1] ?? Infinity),
-    addEventListener: () => {},
-    removeEventListener: () => {},
-  }));
+  vi.stubGlobal("matchMedia", (q: string) => {
+    // «Desde» (`min-width`) y su contrario exacto (`not all and (min-width: …)`, el carrito como hoja).
+    const desde = 1366 >= Number(/min-width:\s*(\d+)px/.exec(q)?.[1] ?? Infinity);
+    return {
+      matches: q.startsWith("not all and ") ? !desde : desde,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+  });
   vi.mocked(api.productosPausados).mockResolvedValue({ sucursal: { id: 3, nombre: "Centro" }, pausados: [] });
   vi.mocked(api.guardarConfigPos).mockImplementation(async (c) => ({ ...sesion.pos, ...c }));
   vi.mocked(api.guardarMiConfigPos).mockImplementation(async (c) => ({

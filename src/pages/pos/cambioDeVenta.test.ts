@@ -134,6 +134,21 @@ describe("dónde se ofrece modificar", () => {
     });
     expect(motivoNoModificable(conToppings, 3)).toBe("Esta venta tiene toppings: anulala y cargala de nuevo.");
   });
+
+  it("con platos con receta: no, y dice lo mismo que el backend (2-dic)", () => {
+    const TEXTO = "Esta venta tiene platos con receta: anulala y cargala de nuevo.";
+    // Lo dice el servidor en el detalle de la venta.
+    expect(motivoNoModificable(venta({ conRecetas: true }), 3)).toBe(TEXTO);
+    // Un servidor anterior no manda `conRecetas`: alcanza con una línea armada.
+    const conArmadoTexto = venta();
+    conArmadoTexto.detalles![0].armadoTexto = "Pierna y contra";
+    expect(motivoNoModificable(conArmadoTexto, 3)).toBe(TEXTO);
+    const conArmado = venta();
+    conArmado.detalles![0].armado = { piezas: { pierna: 1, contra: 1 } };
+    expect(motivoNoModificable(conArmado, 3)).toBe(TEXTO);
+    // Sin nada de eso (o con `conRecetas: false`), se puede.
+    expect(motivoNoModificable(venta({ conRecetas: false }), 3)).toBeNull();
+  });
 });
 
 describe("el carrito con el que arranca el cambio", () => {

@@ -12,6 +12,7 @@ import { etiquetaParentesco, nombreAlumno, nombreDe } from "../../lib/academia/f
 import { TIPOS_FOTO, type Preinscripcion, type TipoFoto } from "../../lib/academia/tipos";
 import { useFiltroSede } from "../../lib/academia/useFiltroSede";
 import { usePalabras } from "../../lib/academia/usePalabras";
+import { usePideFotos } from "../../lib/academia/usePideFotos";
 import { abrirWhatsapp, rutaCobroInscripcion } from "../../lib/academia/vista";
 import { enlaceWhatsApp } from "../../lib/agenda/recordatorio";
 import { tiempoRelativo } from "../../lib/format";
@@ -38,7 +39,8 @@ export default function Preinscripciones() {
   const { negocio, usuario } = useAuth();
   const p = usePalabras();
   // L9: quien revisa fotos (el administrador, o la recepción si él se lo dio) las ve y las aprueba acá.
-  const veFotos = tienePermiso(usuario, "academia.fotos");
+  const pideFotos = usePideFotos();
+  const veFotos = tienePermiso(usuario, "academia.fotos") && pideFotos;
   // Los comprobantes de los pagos en línea, con su permiso (08-nov): la
   // recepción los revisa acá aunque no vea las fotos.
   const vePagos = revisaPagosEnLinea(usuario);
@@ -155,6 +157,7 @@ export default function Preinscripciones() {
                       s={s}
                       descartada={descartadas}
                       veFotos={veFotos}
+                      pideFotos={pideFotos}
                       onInscribir={() => setInscribiendo(s)}
                       onWhatsapp={() => whatsapp(s)}
                       onDescartar={() => setDescartando(s)}
@@ -220,6 +223,7 @@ function FilaInscripcion({
   s,
   descartada,
   veFotos,
+  pideFotos,
   onInscribir,
   onWhatsapp,
   onDescartar,
@@ -227,6 +231,8 @@ function FilaInscripcion({
   s: Preinscripcion;
   descartada: boolean;
   veFotos: boolean;
+  /** Con las fotos apagadas en Ajustes no se muestra nada de fotos. */
+  pideFotos: boolean;
   onInscribir: () => void;
   onWhatsapp: () => void;
   onDescartar: () => void;
@@ -265,7 +271,7 @@ function FilaInscripcion({
         </p>
         {s.turnoPreferido && <p className="text-[13px] text-texto-3">Prefiere: {s.turnoPreferido}</p>}
         {s.mensaje && <p className="text-[13px] italic text-texto-3">“{s.mensaje}”</p>}
-        {fotos != null && veFotos && fotos > 0 ? (
+        {!pideFotos ? null : fotos != null && veFotos && fotos > 0 ? (
           <RevisarFotosFila s={s} />
         ) : fotos != null && (
           <div className="flex flex-wrap items-center gap-2 pt-2">

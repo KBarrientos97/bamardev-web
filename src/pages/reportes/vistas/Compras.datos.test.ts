@@ -6,6 +6,7 @@ import {
   filasComprasMensual,
   cantidadConUnidad,
   etiquetaOrigen,
+  hojaComprasPorArticulo,
   parteDe,
   resumenDocumentos,
   usaInsumos,
@@ -65,6 +66,25 @@ describe("compras por artículo", () => {
   it("la parte de cada tipo no se calcula sin compras", () => {
     expect(parteDe(25, 100)).toBe(0.25);
     expect(parteDe(0, 0)).toBeNull();
+  });
+
+  it("la planilla: el costo unitario va a centavos, como en pantalla (3-dic)", () => {
+    const h = hojaComprasPorArticulo([
+      { nombre: "Arroz", tipo: "INSUMO", unidad: "Kilogramo", cantidad: 46, total: 290, costoUnitario: 6.304348 },
+      { nombre: "Soda", tipo: "PRODUCTO", unidad: "Unidad", cantidad: 6, total: 80, costoUnitario: 13.333333 },
+      { nombre: "Vasos", tipo: "INSUMO", unidad: "Unidad", cantidad: 1000, total: 35, costoUnitario: 0.035 },
+      articulo("Paceña", 1740.92),
+    ]);
+    const [titulos, ...filas] = h.filas;
+    expect(h.nombre).toBe("Por artículo");
+    expect(titulos).toEqual(["Artículo", "Tipo", "Cantidad", "Unidad", "Costo unitario (Bs)", "Total (Bs)"]);
+    expect(filas).toEqual([
+      // Uno de hoy, con centavos: igual que antes (1740,92 ÷ 2).
+      ["Paceña", "Producto", 2, "Caja", 870.46, 1740.92],
+      ["Arroz", "Insumo", 46, "Kilogramo", 6.3, 290],
+      ["Soda", "Producto", 6, "Unidad", 13.33, 80],
+      ["Vasos", "Insumo", 1000, "Unidad", 0.04, 35],
+    ]);
   });
 });
 

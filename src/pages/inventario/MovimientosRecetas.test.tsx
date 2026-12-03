@@ -346,7 +346,7 @@ describe("el detalle de un movimiento con una compra por bulto", () => {
 
   it("dice el bulto y lo pagado, y la plata es lo que se pagó", async () => {
     const detalle = await abrirDetalle();
-    expect(within(detalle).getByText(`2 Quintal · ${fmtMoney(580)}`)).toBeInTheDocument();
+    expect(within(detalle).getByText(`2 quintales · ${fmtMoney(580)}`)).toBeInTheDocument();
     const filaArroz = within(detalle).getByText("Arroz").closest("tr")!;
     expect(within(filaArroz).getByText(fmtMoney(580), { selector: "td" })).toBeInTheDocument();
     expect(within(filaArroz).queryByText(fmtMoney(579.6))).not.toBeInTheDocument();
@@ -522,5 +522,154 @@ describe("con «Preparaciones y producción» prendido (29-nov)", () => {
     // Un insumo de siempre sigue con su marca.
     fireEvent.change(buscador, { target: { value: "arroz" } });
     expect(within(screen.getByRole("listbox")).getByText("insumo")).toBeInTheDocument();
+  });
+});
+
+describe("un costo con seis decimales (CONTRATO-costo-6-decimales, 3-dic)", () => {
+  // Un paquete de 6 por Bs 80 cargado por total: el servidor guarda 13,333333.
+  const SODA = articulo(5, "Soda", { costo: 13.333333 });
+
+  beforeEach(() => {
+    vi.mocked(api.getArticulosMovimiento).mockResolvedValue([ARROZ, SAL, ACEITE, COCA, SODA]);
+  });
+
+  it("en una entrada nueva el último costo se precarga a centavos, y viaja así", async () => {
+    const { form, buscador } = await abrirNuevo();
+    agregar(buscador, "soda", "Soda");
+    const l = linea(form, "Soda");
+    expect(within(l).getByRole("textbox", { name: "Costo" })).toHaveValue("13.33");
+    expect(within(l).getByRole("textbox", { name: "Total pagado" })).toHaveValue("13.33");
+    fireEvent.click(within(form).getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(api.crearMovimiento).toHaveBeenCalled());
+    expect(vi.mocked(api.crearMovimiento).mock.calls[0][0].detalles).toEqual([{ productoId: 5, cantidad: 1, costo: 13.33 }]);
+  });
+
+  it("en una salida, el costo también va a centavos", async () => {
+    const { form, buscador } = await abrirNuevo();
+    fireEvent.change(within(form).getByRole("combobox", { name: "Tipo" }), { target: { value: "SALIDA" } });
+    agregar(buscador, "soda", "Soda");
+    expect(within(linea(form, "Soda")).getByRole("textbox", { name: "Costo" })).toHaveValue("13.33");
+  });
+
+  it("al editar la línea guardada con ese costo, el campo dice 13.33", async () => {
+    const pendiente = movimiento(8, {
+      estado: "PENDIENTE",
+      comprobante: "PEN-8",
+      detalles: [{ id: 81, productoId: 5, producto: "Soda", cantidad: 6, costo: 13.333333, descripcion: null }],
+    });
+    vi.mocked(api.getMovimientos).mockResolvedValue([pendiente]);
+    vi.mocked(api.getMovimiento).mockResolvedValue(pendiente);
+    montar();
+    fireEvent.click(await screen.findByText("PEN-8"));
+    const detalle = await screen.findByRole("dialog", { name: "Detalle del movimiento" });
+    fireEvent.click(await within(detalle).findByRole("button", { name: "Editar Soda" }));
+    const dialogo = screen.getByRole("dialog", { name: "Editar artículo" });
+    expect(within(dialogo).getByRole("textbox", { name: "Costo unitario" })).toHaveValue("13.33");
+  });
+});
+
+describe("el total que muestra el formulario es el que queda (4-dic)", () => {
+  // Un quintal de 46 kg pagado Bs 290: el servidor guarda 6,304348 el kilo.
+  const HARINA = articulo(6, "Harina", { esInsumo: true, unidad: "Kilogramo", costo: 6.304348, stock: 100 });
+  const PAQUETE = articulo(5, "Soda", { costo: 13.333333 });
+
+  beforeEach(() => {
+    vi.mocked(api.getArticulosMovimiento).mockResolvedValue([ARROZ, HARINA, PAQUETE, COCA]);
+  });
+
+  it("una salida de 46 kg con el costo precargado («6.3») dice Bs 290; y con «6,3» (coma) también", async () => {
+    const { form, buscador } = await abrirNuevo();
+    fireEvent.change(within(form).getByRole("combobox", { name: "Tipo" }), { target: { value: "SALIDA" } });
+    agregar(buscador, "harina", "Harina");
+    const l = linea(form, "Harina");
+    expect(within(l).getByRole("textbox", { name: "Costo" })).toHaveValue("6.3");
+    fireEvent.change(within(l).getByRole("textbox", { name: "Cantidad" }), { target: { value: "46" } });
+    expect(within(l).getByText(fmtMoney(290))).toBeInTheDocument();
+    fireEvent.change(within(l).getByRole("textbox", { name: "Costo" }), { target: { value: "6,3" } });
+    expect(within(l).getByText(fmtMoney(290))).toBeInTheDocument();
+    // Otro costo vale a centavos.
+    fireEvent.change(within(l).getByRole("textbox", { name: "Costo" }), { target: { value: "6.5" } });
+    expect(within(l).getByText(fmtMoney(299))).toBeInTheDocument();
+    // Lo que viaja es a centavos.
+    fireEvent.click(within(form).getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(api.crearMovimiento).toHaveBeenCalled());
+    expect(vi.mocked(api.crearMovimiento).mock.calls[0][0].detalles).toEqual([{ productoId: 6, cantidad: 46, costo: 6.5 }]);
+  });
+
+  it("una entrada por unidad: 13,333333 con «13.33» × 6 es Bs 80, y el pie suma lo mismo", async () => {
+    const { form, buscador } = await abrirNuevo();
+    agregar(buscador, "soda", "Soda");
+    const l = linea(form, "Soda");
+    fireEvent.change(within(l).getByRole("textbox", { name: "Cantidad" }), { target: { value: "6" } });
+    expect(within(l).getByRole("textbox", { name: "Total pagado" })).toHaveValue("80");
+    expect(within(form).getByText(fmtMoney(80))).toBeInTheDocument();
+  });
+});
+
+describe("editar una línea sin tocar la compra (4-dic)", () => {
+  const PENDIENTE = movimiento(7, {
+    estado: "PENDIENTE",
+    comprobante: "PEN-7",
+    detalles: [
+      {
+        id: 71,
+        productoId: 1,
+        producto: "Arroz",
+        cantidad: 92,
+        costo: 6.304348,
+        subtotal: 580,
+        descripcion: null,
+        presentacion: "Quintal",
+        cantidadPresentacion: 2,
+        totalPagado: 580,
+      },
+      { id: 72, productoId: 5, producto: "Soda", cantidad: 6, costo: 13.333333, descripcion: null },
+    ],
+  });
+
+  async function abrir(nombre: string) {
+    vi.mocked(api.getMovimientos).mockResolvedValue([PENDIENTE]);
+    vi.mocked(api.getMovimiento).mockResolvedValue(PENDIENTE);
+    vi.mocked(api.getArticulosMovimiento).mockResolvedValue([ARROZ, articulo(5, "Soda", { costo: 13.333333 })]);
+    montar();
+    fireEvent.click(await screen.findByText("PEN-7"));
+    const detalle = await screen.findByRole("dialog", { name: "Detalle del movimiento" });
+    fireEvent.click(await within(detalle).findByRole("button", { name: `Editar ${nombre}` }));
+    const dialogo = screen.getByRole("dialog", { name: "Editar artículo" });
+    await waitFor(() => expect(within(dialogo).getByRole("textbox", { name: "Cantidad" })).toBeInTheDocument());
+    return dialogo;
+  }
+
+  it("la del quintal pagado, guardada sin tocar nada, sólo manda el artículo y el detalle", async () => {
+    const dialogo = await abrir("Arroz");
+    fireEvent.change(within(dialogo).getByLabelText(/^Detalle/), { target: { value: "Bolsa rota" } });
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(api.actualizarDetalleMovimiento).toHaveBeenCalled());
+    expect(vi.mocked(api.actualizarDetalleMovimiento).mock.calls[0]).toEqual([71, { productoId: 1, descripcion: "Bolsa rota" }]);
+  });
+
+  it("la de una soda por costo, sin tocar nada, tampoco cambia el costo", async () => {
+    const dialogo = await abrir("Soda");
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(api.actualizarDetalleMovimiento).toHaveBeenCalled());
+    expect(vi.mocked(api.actualizarDetalleMovimiento).mock.calls[0]).toEqual([72, { productoId: 5, descripcion: "" }]);
+  });
+
+  it("teclear en el costo lo mismo que ya decía no cambia la compra", async () => {
+    const dialogo = await abrir("Soda");
+    const costo = within(dialogo).getByRole("textbox", { name: "Costo unitario" });
+    fireEvent.change(costo, { target: { value: "13.3" } });
+    fireEvent.change(costo, { target: { value: "13.33" } });
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(api.actualizarDetalleMovimiento).toHaveBeenCalled());
+    expect(vi.mocked(api.actualizarDetalleMovimiento).mock.calls[0]).toEqual([72, { productoId: 5, descripcion: "" }]);
+  });
+
+  it("si se cambia la cantidad, la compra sí viaja, con el costo completo de la línea a centavos", async () => {
+    const dialogo = await abrir("Soda");
+    fireEvent.change(within(dialogo).getByRole("textbox", { name: "Cantidad" }), { target: { value: "12" } });
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(api.actualizarDetalleMovimiento).toHaveBeenCalled());
+    expect(vi.mocked(api.actualizarDetalleMovimiento).mock.calls[0]).toEqual([72, { productoId: 5, cantidad: 12, costo: 13.33, descripcion: "" }]);
   });
 });

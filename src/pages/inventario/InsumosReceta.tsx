@@ -4,8 +4,9 @@ import { Icon } from "../../components/Icon";
 import { Badge, Boton, Campo, Confirmar, ErrorMsg, Input, Modal, Select } from "../../components/ui";
 import { api } from "../../lib/api";
 import { parsearMonto } from "../../lib/dinero";
-import { fmtCantidad, fmtFecha, fmtMoney } from "../../lib/format";
+import { fmtCantidad, fmtCosto, fmtFecha, fmtMoney } from "../../lib/format";
 import { enfocaSolo } from "../../lib/nutricion/foco";
+import { round2 } from "../../lib/recetas/calculo";
 import { sugeridosQueFaltan, type InsumoSugerido } from "../../lib/recetas/sugeridos";
 import {
   FORMAS_COMPRA,
@@ -24,6 +25,8 @@ import {
   type FormaCompra,
 } from "../../lib/recetas/unidades";
 import { DESCARTABLES_CON_RECETAS } from "../../lib/rubro";
+import { useAtrasConCambios } from "../../lib/useAtrasConCambios";
+import { useAvisoAlCerrar } from "../../lib/useAvisoAlCerrar";
 import type { Categoria, Insumo, InsumoInput, UnidadMedida } from "../../types";
 import { RUTA_REGISTRAR_COMPRA } from "./Movimientos";
 
@@ -108,7 +111,7 @@ export function TarjetaInsumoReceta({
             {/* Sin rinde no hay porción (ni hace falta: en las recetas va en gramos o unidades): se dice lo que cuesta su unidad. */}
             <p className="text-[11px] font-semibold uppercase text-texto-4">Cada {r.configurado ? r.porcion : r.cadaBase}</p>
             <p className={`text-sm font-bold ${costoDeCada != null ? "text-texto" : "text-texto-4"}`}>
-              {costoDeCada != null ? fmtMoney(costoDeCada) : "—"}
+              {costoDeCada != null ? fmtCosto(costoDeCada) : "—"}
             </p>
           </div>
         </div>
@@ -278,6 +281,18 @@ export function FormInsumoReceta({
     insumo ? (insumo.seCuenta ?? null) : plantilla ? plantilla.seCuenta : null,
   );
   const [polloEntero, setPolloEntero] = useState(insumo ? insumo.partes === "POLLO_8" : plantilla?.partes === "POLLO_8");
+  /**
+   * «Avisarme cuando queden menos de…» (2-dic): el `puntoReorden` de un insumo
+   * o el `minimo` de un preparado (la misma columna). Vacío = sin aviso: un
+   * alta arranca vacía y un 0 guardado se ve vacío.
+   */
+  const minimoGuardado = insumo && insumo.puntoReorden > 0 ? insumo.puntoReorden : 0;
+  const [minimo, setMinimo] = useState(minimoGuardado > 0 ? String(minimoGuardado) : "");
+  /**
+   * Sólo lo que se cuenta tiene stock que vigilar: con «Lo estimo» (o sin
+   * elegir todavía, que el backend deja en «lo estimo») el mínimo no se pide.
+   */
+  const vigilaStock = seCuenta === true;
   const [proveedor, setProveedor] = useState(insumo?.proveedor ?? "");
   // El input date sólo entiende yyyy-MM-dd.
   const [vencimiento, setVencimiento] = useState((insumo?.vencimiento ?? "").slice(0, 10));
@@ -286,6 +301,39 @@ export function FormInsumoReceta({
   /** Preguntando si se pasa a Producción (un insumo) o a Insumos (un preparado). */
   const [pasando, setPasando] = useState(false);
   const [moviendo, setMoviendo] = useState(false);
+  /** Cerrar con algo escrito: pregunta «Salir sin guardar» (2-dic). */
+  const [saliendo, setSaliendo] = useState(false);
+  /** Se tocó «Guardar» con «Sirvo» escrito y sin el nombre de la porción: se marca en rojo junto al campo. */
+  const [faltaPorcion, setFaltaPorcion] = useState(false);
+  // Lo que tiene escrito la ficha, para saber si cerrar pierde algo: se compara con como se abrió.
+  const huella = JSON.stringify([
+    nombre,
+    categoriaId,
+    compra,
+    contenido,
+    baseElegida,
+    unidadId,
+    rindeCantidad,
+    rindePorciones,
+    porcionNombre,
+    seCuenta,
+    polloEntero,
+    proveedor,
+    vencimiento,
+    minimo,
+  ]);
+  const [huellaAlAbrir] = useState(huella);
+  const cambiado = huella !== huellaAlAbrir;
+  const cerrar = () => {
+    // Con una pregunta abierta, Escape la cierra a ella y no a la ficha.
+    if (guardando || moviendo || pasando || saliendo) return;
+    if (cambiado) setSaliendo(true);
+    else onClose();
+  };
+  // El atrás del navegador (el gesto del teléfono) pregunta lo mismo (3-dic);
+  // cerrar o recargar la pestaña, el aviso del navegador.
+  useAtrasConCambios(cambiado && !guardando, cerrar);
+  useAvisoAlCerrar(cambiado);
 
   // ── Lo que se deriva de lo elegido ──
   const forma = formaCompra(compra);
@@ -301,6 +349,8 @@ export function FormInsumoReceta({
   const unidadFinal = unidadDelChip ?? (pideUnidad ? unidadAMano : null);
   const palabras = base ? PALABRAS_BASE[base] : null;
   const enUnidad = palabras?.plural ?? unidadFinal?.nombre.toLowerCase() ?? "su unidad";
+  /** La unidad que va al lado del mínimo; sin unidad elegida todavía, nada. */
+  const unidadDelMinimo = palabras?.plural ?? unidadFinal?.nombre.toLowerCase() ?? null;
   const cambiaUnidad =
     esEdicion && insumo.unidadMedidaId != null && unidadFinal != null && unidadFinal.id !== insumo.unidadMedidaId;
 
@@ -317,7 +367,10 @@ export function FormInsumoReceta({
 
   // El costo, de sólo lectura: el de la ficha, que sale de las compras.
   const costo = insumo && typeof insumo.costoCompra === "number" && insumo.costoCompra > 0 ? insumo.costoCompra : null;
-  const costoBulto = costo != null && forma && !forma.esLaBase && contenidoNum != null && contenidoNum > 0 ? costo * contenidoNum : null;
+  // El bulto es plata: sale del costo completo y se redondea al final (3-dic),
+  // 6,304348 × 46 = Bs 290,00, como el aviso de «Costos de platos» y la app.
+  const costoBulto =
+    costo != null && forma && !forma.esLaBase && contenidoNum != null && contenidoNum > 0 ? round2(costo * contenidoNum) : null;
   const costoPorcion = costo != null && rindeOk ? (costo * rc) / rp : null;
 
   function elegirCompra(f: FormaCompra) {
@@ -351,6 +404,32 @@ export function FormInsumoReceta({
     if (rc == null || !(rc > 0)) return setError("«Con cuánto» tiene que ser un número mayor a 0.");
     if (rindePorciones.trim() !== "" && (rp == null || !(rp > 0)))
       return setError("«Sirvo» tiene que ser un número mayor a 0.");
+    // «Sirvo 8» sin decir de qué quedaba «sin configurar» y el 8 no se veía en ningún lado (2-dic):
+    // con número, el nombre de la porción es obligatorio. Se marca en rojo junto al campo.
+    if (rp != null && rp > 0 && !nombrePorcion) {
+      setFaltaPorcion(true);
+      document.getElementById(`${ids}-porcion`)?.scrollIntoView?.({ block: "center" });
+      return;
+    }
+    // El mínimo, sólo de lo que se cuenta (lo que se estima no tiene stock que
+    // vigilar: no se manda uno nuevo y queda el que hubiera). Vacío es «sin
+    // aviso»; si no, de 0 a 100.000 (lo que acepta el backend), a 3 decimales.
+    const minimoEscrito = !vigilaStock || minimo.trim() === "" ? null : parsearMonto(minimo);
+    if (vigilaStock && minimo.trim() !== "" && (minimoEscrito == null || minimoEscrito < 0 || minimoEscrito > 100_000))
+      return setError("«Avisarme cuando queden menos de» tiene que ser un número de 0 a 100.000.");
+    const minimoFinal = minimoEscrito == null ? null : redondear3(minimoEscrito);
+    // Un preparado manda `minimo` sólo si cambió (aditivo: quien no lo toca deja lo que había).
+    const minimoDelPreparado: Pick<InsumoInput, "minimo" | "puntoReorden"> = !vigilaStock
+      ? insumo
+        ? {}
+        : { puntoReorden: 0 }
+      : insumo
+        ? (minimoFinal ?? 0) !== minimoGuardado
+          ? { minimo: minimoFinal }
+          : {}
+        : minimoFinal != null && minimoFinal > 0
+          ? { minimo: minimoFinal }
+          : { puntoReorden: 0 };
 
     const rinde: Pick<InsumoInput, "rindeCantidad" | "rindePorciones" | "porcionNombre" | "seCuenta" | "partes"> = {
       rindeCantidad: redondear3(rc),
@@ -362,12 +441,13 @@ export function FormInsumoReceta({
     const input: InsumoInput = preparado
       ? {
           // Un preparado: sin bulto, proveedor ni vencimiento (no se compra), y su
-          // costo sale de su receta. El punto de reorden, como en un insumo: un
-          // alta nace en 0 y una edición no lo toca.
+          // costo sale de su receta. El mínimo («Avisarme cuando queden menos
+          // de…»): un alta sin él nace en 0, como siempre; una edición lo manda
+          // sólo si cambió.
           nombre: nombre.trim(),
           unidadMedidaId: unidadFinal.id,
           categoriaId: Number(categoriaId),
-          ...(insumo ? {} : { puntoReorden: 0 }),
+          ...minimoDelPreparado,
           ...rinde,
           sePrepara: true,
         }
@@ -375,8 +455,9 @@ export function FormInsumoReceta({
           nombre: nombre.trim(),
           unidadMedidaId: unidadFinal.id,
           categoriaId: Number(categoriaId),
-          // Escondido, como en el restaurante de siempre: viaja con el que ya tenía, y un alta nace en 0.
-          puntoReorden: insumo?.puntoReorden ?? 0,
+          // «Avisarme cuando queden menos de…» (2-dic): lo escrito, o 0 (sin aviso); un alta sin él nace en 0.
+          // Lo que se estima viaja con el que ya tenía, como antes.
+          puntoReorden: vigilaStock ? (minimoFinal ?? 0) : (insumo?.puntoReorden ?? 0),
           proveedor: proveedor.trim(),
           ...(vencimiento ? { vencimiento } : {}),
           // Sin `costoCompra`: con recetas el costo entra sólo por las compras.
@@ -431,13 +512,13 @@ export function FormInsumoReceta({
               ? "Con lo típico ya puesto: cambialo si lo comprás distinto"
               : "Materia prima que se compra, no se vende"
       }
-      onClose={onClose}
+      onClose={cerrar}
       // Un formulario largo: un toque al costado no lo borra.
       cerrarAlClicAfuera={false}
       ancho="max-w-xl"
       acciones={
         <>
-          <Boton variante="ghost" onClick={onClose}>
+          <Boton variante="ghost" onClick={cerrar}>
             Cancelar
           </Boton>
           <Boton icono="save" onClick={guardar} disabled={guardando}>
@@ -583,7 +664,12 @@ export function FormInsumoReceta({
           ) : (
             rp != null &&
             rp > 0 &&
-            !nombrePorcion && <p className="text-[12px] text-texto-3">Elegí cómo se llama lo que servís.</p>
+            !nombrePorcion && (
+              // Después de tocar «Guardar», en rojo: sin el nombre no se guarda (2-dic).
+              <p role={faltaPorcion ? "alert" : undefined} className={faltaPorcion ? "text-[12px] font-semibold text-danger-text" : "text-[12px] text-texto-3"}>
+                Elegí cómo se llama lo que servís.
+              </p>
+            )
           )}
 
           {puedeSerPollo && (
@@ -612,19 +698,47 @@ export function FormInsumoReceta({
 
         <Bloque numero={4} titulo="Cómo lo controlás">
           <div className="grid gap-2 sm:grid-cols-2">
+            {/* Primero lo que pasa y después los ejemplos (3-dic): con «Lo estimo» no hay
+                aviso de mínimo ni «Para reponer». Ninguno de los dos frena una venta. Quien
+                quiere el aviso del arroz (su plato fuerte) lo pasa a «Lo cuento». */}
             <OpcionControl
               activa={seCuenta === true}
               titulo="Lo cuento"
-              texto="Pollos, bandejas, gaseosas: el sistema dice para cuántos platos alcanza."
+              texto="Te avisa cuando queda poco y dice para cuántos platos alcanza. Para lo importante: pollos, carnes, gaseosas, o el arroz si es tu plato fuerte."
               onClick={() => setSeCuenta(true)}
             />
             <OpcionControl
               activa={seCuenta === false}
               titulo="Lo estimo"
-              texto="Arroz, aceite, sal: calcula cuánto debería quedar."
+              texto="Sólo calcula cuánto debería quedar, sin avisos. Para lo que no vale la pena medir: sal, condimentos, aceite."
               onClick={() => setSeCuenta(false)}
             />
           </div>
+          {/* El mínimo (2-dic): con lo que queda en él o debajo, la lista marca «Reponer» y el tablero lo avisa.
+              Sólo con «Lo cuento»: lo que se estima no tiene stock que vigilar. */}
+          {vigilaStock && (
+            <div>
+              <label htmlFor={`${ids}-minimo`} className="mb-1.5 block text-[13px] font-semibold text-texto-2">
+                Avisarme cuando queden menos de
+              </label>
+              {/* El campo angosto y la unidad a su derecha, en el mismo renglón también a 360 px
+                  (3-dic: el `w-28` del campo perdía contra su `w-full` y «litros» caía abajo). */}
+              <div className="flex items-center gap-2">
+                <div className="w-28 shrink-0">
+                  <Input
+                    id={`${ids}-minimo`}
+                    type="number"
+                    inputMode="decimal"
+                    value={minimo}
+                    onChange={(e) => setMinimo(e.target.value)}
+                    className="text-right"
+                  />
+                </div>
+                {unidadDelMinimo && <span className="min-w-0 text-sm text-texto-2">{unidadDelMinimo}</span>}
+              </div>
+              <p className="mt-1 text-xs text-texto-4">Opcional: vacío, no avisa.</p>
+            </div>
+          )}
         </Bloque>
 
         {preparado ? (
@@ -636,8 +750,8 @@ export function FormInsumoReceta({
             </div>
             {costo != null ? (
               <dl className="mt-2.5 grid grid-cols-2 gap-2">
-                <Cifra etiqueta={`Cada ${palabras?.singular ?? insumo?.unidad?.nombre.toLowerCase() ?? "unidad"}`} valor={fmtMoney(costo)} />
-                {costoPorcion != null && <Cifra etiqueta={`Cada ${nombrePorcion || "porción"}`} valor={fmtMoney(costoPorcion)} />}
+                <Cifra etiqueta={`Cada ${palabras?.singular ?? insumo?.unidad?.nombre.toLowerCase() ?? "unidad"}`} valor={fmtCosto(costo)} />
+                {costoPorcion != null && <Cifra etiqueta={`Cada ${nombrePorcion || "porción"}`} valor={fmtCosto(costoPorcion)} />}
               </dl>
             ) : (
               <p className="mt-1.5 text-sm font-semibold text-texto-2">Todavía sin costo</p>
@@ -656,8 +770,8 @@ export function FormInsumoReceta({
               <>
                 <dl className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-3">
                   {costoBulto != null && forma && <Cifra etiqueta={elBulto(forma)} valor={fmtMoney(costoBulto)} />}
-                  <Cifra etiqueta={`Cada ${palabras?.singular ?? insumo?.unidad?.nombre.toLowerCase() ?? "unidad"}`} valor={fmtMoney(costo)} />
-                  {costoPorcion != null && <Cifra etiqueta={`Cada ${nombrePorcion || "porción"}`} valor={fmtMoney(costoPorcion)} />}
+                  <Cifra etiqueta={`Cada ${palabras?.singular ?? insumo?.unidad?.nombre.toLowerCase() ?? "unidad"}`} valor={fmtCosto(costo)} />
+                  {costoPorcion != null && <Cifra etiqueta={`Cada ${nombrePorcion || "porción"}`} valor={fmtCosto(costoPorcion)} />}
                 </dl>
                 <p className="mt-2 text-[12px] text-texto-3">
                   Es lo que pagaste en tu última compra. Se actualiza solo cada vez que registrás una entrada en Movimientos.
@@ -722,6 +836,17 @@ export function FormInsumoReceta({
             onOk={() => void pasar()}
           />
         )}
+        <Confirmar
+          abierto={saliendo}
+          titulo="Salir sin guardar"
+          texto="Tenés cambios en la ficha que todavía no guardaste. Si salís ahora, se pierden."
+          etiquetaOk="Salir sin guardar"
+          onCancel={() => setSaliendo(false)}
+          onOk={() => {
+            setSaliendo(false);
+            onClose();
+          }}
+        />
       </div>
     </Modal>
   );

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   aCentavos,
+  costoParaCampo,
   cubre,
   esCero,
   esPositivo,
@@ -51,6 +52,42 @@ describe("aCentavos", () => {
   it("redondea a dos decimales", () => {
     expect(aCentavos(66.72999999999999)).toBe(66.73);
     expect(aCentavos(0.1 + 0.2)).toBe(0.3);
+  });
+});
+
+describe("costoParaCampo: lo que se precarga en un campo «Costo» (3-dic)", () => {
+  it("un costo con seis decimales se ve como plata, a centavos", () => {
+    // Un paquete de 6 por Bs 80: el servidor guarda 13,333333.
+    expect(costoParaCampo(13.333333)).toBe("13.33");
+    expect(costoParaCampo(6.304348)).toBe("6.3");
+    expect(costoParaCampo(0.035)).toBe("0.04");
+    expect(costoParaCampo(0.694444)).toBe("0.69");
+  });
+
+  it("con los costos de hoy, el campo queda igual que siempre", () => {
+    expect(costoParaCampo(6.3)).toBe("6.3");
+    expect(costoParaCampo(25)).toBe("25");
+    expect(costoParaCampo(12.5)).toBe("12.5");
+    expect(costoParaCampo(14.81)).toBe("14.81");
+    expect(costoParaCampo(0)).toBe("0");
+  });
+
+  it("con dos decimales es el String(costo) de antes, centavo por centavo", () => {
+    // Del 0,00 al 2.000,00 de a un centavo, y montos grandes salteados (hasta un millón).
+    const centavos = [...Array.from({ length: 200_001 }, (_, i) => i), ...Array.from({ length: 5000 }, (_, i) => 200_001 + i * 19_997)];
+    const distintos = centavos.map((c) => c / 100).filter((x) => costoParaCampo(x) !== String(x));
+    expect(distintos).toEqual([]);
+  });
+
+  it("sin costo, vacío", () => {
+    expect(costoParaCampo(null)).toBe("");
+    expect(costoParaCampo(undefined)).toBe("");
+  });
+
+  it("redondea como el servidor cuando compara lo que llega con lo guardado: 1,005 es 1,01", () => {
+    // Con `aCentavos` daba 1: guardar sin tocar nada le cambiaba el costo a la ficha.
+    expect(aCentavos(1.005)).toBe(1);
+    expect(costoParaCampo(1.005)).toBe("1.01");
   });
 });
 

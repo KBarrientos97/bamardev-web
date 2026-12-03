@@ -15,7 +15,7 @@ import {
   Select,
 } from "../../components/ui";
 import { api } from "../../lib/api";
-import { fmtCantidad, fmtMoney, fmtNum } from "../../lib/format";
+import { fmtCantidad, fmtCosto, fmtMoney, fmtNum } from "../../lib/format";
 import { tieneFeature } from "../../lib/permisos";
 import { recetasActivas } from "../../lib/recetas/donde";
 import { esFarmacia, insumosSinStock, termino } from "../../lib/rubro";
@@ -435,7 +435,7 @@ function DetalleAlmacen({
                       {art.nombre}
                     </span>
                     <span className="text-xs text-texto-4">
-                      {fmtMoney(art.costo)} c/u
+                      {fmtCosto(art.costo)} c/u
                     </span>
                   </span>
                   <span className="shrink-0 text-right">

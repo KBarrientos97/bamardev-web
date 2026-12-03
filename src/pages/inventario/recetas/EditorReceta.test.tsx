@@ -1,8 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { costoCantidad, costoRenglon } from "../../../lib/recetas/calculo";
 import type { GrupoReceta, InsumoReceta, LineaRecetaPlato, RecetaPlato } from "../../../lib/recetas/tipos";
+import { historialDePrueba } from "../../../test/historial";
 
 /**
  * El editor de la receta del plato (CONTRATO-recetas-plato §3.4): lo que lleva
@@ -128,6 +129,7 @@ async function montar(receta: RecetaPlato, extra: { platos?: { id: number; nombr
         />
         <Route path="/inventario/movimientos" element={<Ubicacion />} />
         <Route path="/inventario/insumos" element={<Ubicacion />} />
+        <Route path="/inventario/produccion" element={<Ubicacion />} />
       </Routes>
     </MemoryRouter>,
   );
@@ -292,10 +294,12 @@ describe("EditorReceta", () => {
     });
   });
 
-  it("sin el ajuste de elegir la presa, el de 1 o 2 sale de la que haya", async () => {
+  it("sin el ajuste de preguntar la presa, el de 1 o 2 sale de la que haya y se marca desde el pedido si la piden", async () => {
     sesion.recetas = { activas: true, elegirPresa: false, puroDoble: true };
     await montar(RECETA);
-    expect(screen.getByText("No se pregunta al vender: sale de la presa que haya.")).toBeInTheDocument();
+    expect(
+      screen.getByText("No se pregunta al vender: sale de la presa que haya. Si el cliente pide una, el cajero la marca desde el pedido."),
+    ).toBeInTheDocument();
   });
 
   it("sin `costos.ver` no hay plata: ni «Cuánto te deja» ni costos en los renglones", async () => {
@@ -370,6 +374,26 @@ describe("EditorReceta", () => {
 
     fireEvent.click(within(dialogo).getByRole("button", { name: "Salir sin guardar" }));
     expect(await screen.findByText("ahora en /inventario/movimientos?nuevo=entrada")).toBeInTheDocument();
+  });
+
+  it("Cancelar, la X o Escape con cambios sin guardar preguntan; sin cambios cierran directo", async () => {
+    const { onClose } = await montar(RECETA);
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Más Aceite" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(within(screen.getByRole("dialog", { name: "Salir sin guardar" })).getByText(SALIR)).toBeInTheDocument();
+    // Escape cierra la pregunta, no el editor con la receta.
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Salir sin guardar" })).not.toBeInTheDocument();
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    // La X también pregunta; «Salir sin guardar» cierra.
+    fireEvent.click(within(screen.getByRole("dialog", { name: /^Receta · / })).getAllByRole("button", { name: "Cerrar" })[0]);
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Salir sin guardar" })).getByRole("button", { name: "Salir sin guardar" }));
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 
   it("un insumo dado de baja queda marcado y no deja guardar hasta sacarlo", async () => {
@@ -971,5 +995,69 @@ describe("EditorReceta · con preparados", () => {
       lineas: [...RECETA.lineas, deUnPreparado(LLAJUA, "FIJO", { porciones: null, cantidad: 0.05 })],
     });
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
+  });
+
+  it("«Costo incompleto» por un preparado no manda a comprarlo: a Producción; un insumo, como siempre (3-dic)", async () => {
+    vi.mocked(apiRecetas.insumos).mockResolvedValue([...INSUMOS, { ...LLAJUA, costoBase: null }, BROASTER]);
+    await montar({
+      ...RECETA,
+      lineas: [...RECETA.lineas, linea(6, "GUARNICION", 1), deUnPreparado(LLAJUA, "FIJO", { porciones: null, cantidad: 0.05 })],
+      sinCosto: ["Yuca", "Llajua"],
+    });
+    const region = cuanto();
+    expect(
+      within(region).getByText(
+        "Costo incompleto: Yuca todavía no tiene ninguna compra, así que no entra en la cuenta. Registrá su entrada en Movimientos y el costo se completa solo.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(region).getByText(
+        "Costo incompleto: Llajua todavía no tiene costo, porque sale de su receta: armala en Producción (y registrá la compra de lo que lleva).",
+      ),
+    ).toBeInTheDocument();
+    expect(within(region).getByRole("button", { name: "Registrar la compra" })).toBeInTheDocument();
+    fireEvent.click(within(region).getByRole("button", { name: "Ir a Producción" }));
+    expect(await screen.findByText("ahora en /inventario/produccion")).toBeInTheDocument();
+  });
+
+  it("si sólo le falta costo a un preparado, no se ofrece «Registrar la compra»", async () => {
+    vi.mocked(apiRecetas.insumos).mockResolvedValue([...INSUMOS, { ...LLAJUA, costoBase: null }, BROASTER]);
+    await montar({
+      ...RECETA,
+      lineas: [...RECETA.lineas, deUnPreparado(LLAJUA, "FIJO", { porciones: null, cantidad: 0.05 })],
+      sinCosto: ["Llajua"],
+    });
+    expect(within(cuanto()).queryByRole("button", { name: "Registrar la compra" })).not.toBeInTheDocument();
+    expect(within(cuanto()).getByRole("button", { name: "Ir a Producción" })).toBeInTheDocument();
+  });
+});
+
+// 3-dic: el atrás del navegador (el gesto del teléfono) se llevaba la receta con los cambios.
+describe("EditorReceta · el atrás del navegador", () => {
+  let h: ReturnType<typeof historialDePrueba>;
+  beforeEach(() => {
+    h = historialDePrueba(5);
+  });
+  afterEach(() => h.limpiar());
+
+  it("con cambios se queda y pregunta; «Salir sin guardar» cierra el editor sin repetir el viaje", async () => {
+    const { onClose } = await montar(RECETA);
+    fireEvent.click(screen.getByRole("button", { name: "Más Aceite" }));
+    h.viajar(4);
+    expect(h.go).toHaveBeenCalledWith(1);
+    h.viajar(5);
+    expect(h.router).not.toHaveBeenCalled();
+    expect(within(screen.getByRole("dialog", { name: "Salir sin guardar" })).getByText(SALIR)).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Salir sin guardar" })).getByRole("button", { name: "Salir sin guardar" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(h.go).toHaveBeenCalledTimes(1);
+  });
+
+  it("sin cambios el atrás hace lo de siempre", async () => {
+    const { onClose } = await montar(RECETA);
+    h.viajar(4);
+    expect(h.router).toHaveBeenCalledTimes(1);
+    expect(h.go).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

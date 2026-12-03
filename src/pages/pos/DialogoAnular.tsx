@@ -4,6 +4,7 @@ import { Boton, Campo, ErrorMsg, Input, Modal } from "../../components/ui";
 import { esVentaDeCuotas, textoAnularCuotas } from "../../lib/academia/cobroCuotas";
 import { api } from "../../lib/api";
 import { fmtMoney } from "../../lib/format";
+import { enfocaSolo } from "../../lib/nutricion/foco";
 import { devuelveAlAnular } from "../../lib/pasteleria/reglas";
 import { esBelleza, esPasteleria } from "../../lib/rubro";
 import { useAuth } from "../../store/AuthContext";
@@ -240,6 +241,7 @@ export function DialogoAnular({
             valor={motivo as MotivoAnulacion}
             opciones={motivos}
             onChange={setMotivo}
+            envolver
           />
           {motivo && (
             <Input
@@ -259,7 +261,8 @@ export function DialogoAnular({
               value={autorizador}
               onChange={(e) => setAutorizador(e.target.value)}
               autoComplete="off"
-              autoFocus
+              // Con el dedo no: el teclado taparía los motivos.
+              autoFocus={enfocaSolo()}
             />
           </Campo>
         )}
@@ -272,7 +275,7 @@ export function DialogoAnular({
             value={pin}
             onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
             autoComplete="off"
-            autoFocus={!pideUsuario}
+            autoFocus={!pideUsuario && enfocaSolo()}
             placeholder="4 dígitos"
             className="tracking-[0.3em]"
           />
