@@ -28,6 +28,7 @@ export default function PanelLateral({
   children,
   acciones,
   cerrarAlClicAfuera,
+  ancho = false,
 }: {
   abierto: boolean;
   titulo: string;
@@ -41,6 +42,8 @@ export default function PanelLateral({
    * toque afuera borraba lo tipeado (ver `Modal`). Se cierra con la X o Cancelar.
    */
   cerrarAlClicAfuera?: boolean;
+  /** 480 px en vez de 380: el centro de un grupo, con su lista de estudiantes. */
+  ancho?: boolean;
 }) {
   const celular = useConsultaMedia("(max-width: 767px)");
   // El `onClose` de quien lo usa suele ser una función en línea, nueva en cada
@@ -107,7 +110,7 @@ export default function PanelLateral({
       role="complementary"
       aria-label={titulo}
       tabIndex={-1}
-      className="fixed inset-y-0 right-0 z-30 flex w-[380px] flex-col border-l border-borde bg-white shadow-[-12px_0_32px_rgba(15,23,42,0.06)] focus:outline-none"
+      className={`fixed inset-y-0 right-0 z-30 flex ${ancho ? "w-[480px]" : "w-[380px]"} max-w-full flex-col border-l border-borde bg-white shadow-[-12px_0_32px_rgba(15,23,42,0.06)] focus:outline-none`}
     >
       <header className="flex items-start justify-between gap-3 border-b border-borde-soft px-6 pb-4 pt-6">
         <div className="min-w-0">

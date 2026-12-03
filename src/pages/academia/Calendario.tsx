@@ -1,27 +1,26 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Icon } from "../../components/Icon";
 import MenuMas, { type AccionMenu } from "../../components/MenuMas";
-import PanelLateral from "../../components/PanelLateral";
 import { AvisoOk, Boton, Cargando, ErrorMsg, Vacio, useAviso } from "../../components/ui";
 import { useConsultaMedia } from "../../lib/agenda/useEsCelular";
 import { apiAcademia } from "../../lib/academia/apiAcademia";
-import { mesCorto, mesDe, nombreMes, sumarMeses } from "../../lib/academia/calendario";
+import { mesCorto, mesDe, mesEnCurso, nombreMes, sumarMeses } from "../../lib/academia/calendario";
 import { avisoFotosPendientes, avisoInscripcionHecha } from "../../lib/academia/fotos";
-import { diasTexto, fechaCorta, nombreDe } from "../../lib/academia/formato";
-import type { Carrera, FilaCalendario, GrupoEnCalendario } from "../../lib/academia/tipos";
+import { diasTexto } from "../../lib/academia/formato";
+import type { FilaCalendario, GrupoEnCalendario } from "../../lib/academia/tipos";
 import { useFiltroSede } from "../../lib/academia/useFiltroSede";
 import { usePalabras } from "../../lib/academia/usePalabras";
 import { RUTA_COBRAR, RUTA_SEDES, rutaCobroInscripcion } from "../../lib/academia/vista";
-import { fmtMoney, isoDia } from "../../lib/format";
 import { cobraCuotas, tienePermiso } from "../../lib/permisos";
 import { useApi } from "../../lib/useApi";
 import { useAuth } from "../../store/AuthContext";
 import ClasesDeHoy from "./ClasesDeHoy";
 import Inscribir from "./Inscribir";
 import NuevoGrupo, { type HuecoCalendario } from "./NuevoGrupo";
+import PanelGrupoCalendario from "./PanelGrupoCalendario";
 import { avisarPrimerosPasos } from "../../lib/academia/primerosPasos";
-import { BotonFila, BotonIcono, Chip, ChipsFiltro, EncabezadoPagina, PaginaAcademia, ResumenPanel, SeccionPanel, Tarjeta } from "./piezas";
+import { BotonFila, BotonIcono, Chip, ChipsFiltro, EncabezadoPagina, PaginaAcademia, Tarjeta } from "./piezas";
 
 /**
  * La tarjetita de un grupo en el calendario (punto 8 del rediseño): blanca y
@@ -61,10 +60,19 @@ export default function Calendario() {
   const { usuario, puede, negocio, rubro } = useAuth();
   const celular = useConsultaMedia("(max-width: 767px)");
   const sede = useFiltroSede();
-  const hoy = mesDe(new Date());
-  const [desde, setDesde] = useState(hoy);
+  const ajustes = useApi(() => apiAcademia.ajustes(), []);
+  /** El mes de hoy: desde ahí se puede abrir un grupo nuevo. */
+  const esteMes = mesDe(new Date());
+  /**
+   * La columna en curso: con módulos que empiezan el 19, el 3 de diciembre se
+   * cursa el de noviembre, y el calendario arranca ahí para no esconderlo.
+   */
+  const hoy = mesEnCurso(ajustes.datos?.diaInicioModulo);
+  const [desdeElegido, setDesde] = useState<string | null>(null);
+  const desde = desdeElegido ?? hoy;
   const [cant, setCant] = useState(6);
-  const [mesCel, setMesCel] = useState(hoy);
+  const [mesCelElegido, setMesCel] = useState<string | null>(null);
+  const mesCel = mesCelElegido ?? hoy;
   const [curso, setCurso] = useState<number | null>(null);
   const [elegido, setElegido] = useState<Elegido | null>(null);
   const [hueco, setHueco] = useState<HuecoCalendario | null>(null);
@@ -91,7 +99,6 @@ export default function Calendario() {
     () => apiAcademia.calendario({ sede: sede.sucursalId, desde: pedirDesde, meses: pedirMeses }),
     [sede.sucursalId, pedirDesde, pedirMeses],
   );
-  const ajustes = useApi(() => apiAcademia.ajustes(), []);
   const carreras = useApi(() => apiAcademia.carreras(), []);
 
   // Con "Todas las sedes" las tarjetas se mezclan y ninguna diría de qué sede
@@ -194,7 +201,7 @@ export default function Calendario() {
   const hayGrilla = !!datos && datos.filas.length > 0;
 
   return (
-    <PaginaAcademia ancho="max-w-[1400px]" conBarraAbajo={celular && abre} className={elegido && !celular ? "md:!pr-[404px]" : ""}>
+    <PaginaAcademia ancho="max-w-[1400px]" conBarraAbajo={celular && abre} className={elegido && !celular ? "md:!pr-[504px]" : ""}>
       <EncabezadoPagina
         titulo="Calendario"
         bajada={
@@ -254,6 +261,7 @@ export default function Calendario() {
             filas={datos.filas}
             mes={mesCel}
             hoy={hoy}
+            desdeAbre={esteMes}
             pasa={pasa}
             sedeDe={sedeDe}
             abre={abre}
@@ -275,7 +283,7 @@ export default function Calendario() {
               />
               <div className="flex flex-wrap items-center gap-2">
                 {desde !== hoy && (
-                  <BotonFila icono="calendar" onClick={() => setDesde(hoy)}>
+                  <BotonFila icono="calendar" onClick={() => setDesde(null)}>
                     Volver a {nombreMes(hoy)}
                   </BotonFila>
                 )}
@@ -323,6 +331,7 @@ export default function Calendario() {
             meses={datos.meses}
             filas={datos.filas}
             hoy={hoy}
+            desdeAbre={esteMes}
             pasa={pasa}
             abre={abre}
             sedeDe={sedeDe}
@@ -342,17 +351,26 @@ export default function Calendario() {
       )}
 
       {elegido && (
-        <ResumenGrupo
-          elegido={elegido}
-          hoy={hoy}
+        <PanelGrupoCalendario
+          key={elegido.grupo.grupoId}
+          grupo={elegido.grupo}
+          inicio={elegido.inicio}
+          fin={elegido.fin}
+          mes={elegido.mes}
+          mesActual={hoy}
           carreras={carreras.datos ?? []}
           inscribe={inscribe}
+          cobra={cobra}
           onCerrar={() => setElegido(null)}
           onInscribir={() => {
-            // Se cierra el resumen: Inscribir es de pantalla completa y quedaba
+            // Se cierra el panel: Inscribir es de pantalla completa y quedaba
             // debajo de la hoja del celular.
             setInscribir({ id: elegido.grupo.grupoId, nombre: elegido.grupo.nombre });
             setElegido(null);
+          }}
+          onCambio={(texto) => {
+            setAviso(texto);
+            cal.recargar();
           }}
         />
       )}
@@ -486,6 +504,7 @@ function Grilla({
   meses,
   filas,
   hoy,
+  desdeAbre,
   pasa,
   sedeDe,
   abre,
@@ -496,6 +515,8 @@ function Grilla({
   meses: string[];
   filas: FilaCalendario[];
   hoy: string;
+  /** El primer mes en que todavía se puede abrir un grupo. */
+  desdeAbre: string;
   pasa: (g: GrupoEnCalendario) => boolean;
   sedeDe: (g: GrupoEnCalendario) => string | undefined;
   abre: boolean;
@@ -521,7 +542,7 @@ function Grilla({
               </span>
               <span className="text-xs text-texto-4">
                 {m.slice(0, 4)}
-                {m === hoy && " · mes actual"}
+                {m === hoy && " · en curso"}
               </span>
             </div>
           ))}
@@ -546,12 +567,13 @@ function Grilla({
               const todos = celda?.grupos ?? [];
               const visibles = todos.filter(pasa);
               const pasado = mes < hoy;
+              const abreAqui = abre && mes >= desdeAbre;
               return (
                 <div key={mes} role="cell" className={`space-y-2 border-l border-borde-soft p-2 ${fondoMes(mes)}`}>
                   {visibles.map((g) => (
                     <TarjetaGrupo key={g.grupoId} g={g} sede={sedeDe(g)} pasado={pasado} elegido={elegidoId === g.grupoId} onClick={() => onElegir(g, fila, mes)} />
                   ))}
-                  {todos.length === 0 && !pasado && abre && (
+                  {todos.length === 0 && abreAqui && (
                     <button
                       type="button"
                       title="Abrir grupo aquí"
@@ -591,7 +613,7 @@ function PestanasMes({ meses, valor, hoy, onChange }: { meses: string[]; valor: 
             className={`min-h-11 shrink-0 border-b-2 px-3 pb-2 pt-2 text-left ${sel ? "border-primary" : "border-transparent"}`}
           >
             <span className={`block text-sm capitalize ${sel ? "font-semibold text-texto" : "text-texto-3"}`}>{mesCorto(m)}</span>
-            <span className={`block text-[11px] ${m === hoy ? "font-semibold text-primary-700" : "text-texto-4"}`}>{m === hoy ? "actual" : m.slice(0, 4)}</span>
+            <span className={`block text-[11px] ${m === hoy ? "font-semibold text-primary-700" : "text-texto-4"}`}>{m === hoy ? "en curso" : m.slice(0, 4)}</span>
           </button>
         );
       })}
@@ -603,6 +625,7 @@ function VistaCelular({
   filas,
   mes,
   hoy,
+  desdeAbre,
   pasa,
   sedeDe,
   abre,
@@ -612,6 +635,7 @@ function VistaCelular({
   filas: FilaCalendario[];
   mes: string;
   hoy: string;
+  desdeAbre: string;
   pasa: (g: GrupoEnCalendario) => boolean;
   sedeDe: (g: GrupoEnCalendario) => string | undefined;
   abre: boolean;
@@ -659,7 +683,7 @@ function VistaCelular({
                   </span>
                 </button>
               ))}
-              {grupos.length === 0 && mes >= hoy && abre && (
+              {grupos.length === 0 && mes >= desdeAbre && abre && (
                 <button
                   type="button"
                   onClick={() => onHueco(fila)}
@@ -668,173 +692,11 @@ function VistaCelular({
                   <Icon name="plus" size={16} /> Libre · Abrir grupo aquí
                 </button>
               )}
-              {grupos.length === 0 && (mes < hoy || !abre) && <p className="text-sm text-texto-4">Libre</p>}
+              {grupos.length === 0 && (mes < desdeAbre || !abre) && <p className="text-sm text-texto-4">Libre</p>}
             </div>
           </section>
         );
       })}
     </div>
-  );
-}
-
-/**
- * El resumen del grupo (panel lateral o hoja inferior): cuántos hay, cuántos
- * pagaron el módulo de ese mes (el número que importa para el docente) y los
- * módulos con su docente. La acción principal es inscribir si el grupo todavía
- * está en el primer módulo; si no, ver el grupo.
- */
-function ResumenGrupo({
-  elegido,
-  hoy,
-  carreras,
-  inscribe,
-  onCerrar,
-  onInscribir,
-}: {
-  elegido: Elegido;
-  hoy: string;
-  carreras: Carrera[];
-  inscribe: boolean;
-  onCerrar: () => void;
-  onInscribir: () => void;
-}) {
-  const p = usePalabras();
-  const navigate = useNavigate();
-  const { grupo: g, inicio, fin, mes } = elegido;
-  const detalle = useApi(() => apiAcademia.grupo(g.grupoId), [g.grupoId]);
-  const d = detalle.datos;
-  const carrera = carreras.find((c) => c.id === g.carrera.id);
-  const completo = carrera?.planes.find((x) => x.activo && x.generado === "COMPLETO")?.total;
-  const hoyIso = isoDia(new Date());
-  const empezo = mes <= hoy;
-  const primerModulo = g.modulo.orden === 1;
-  const faltan = g.pagaronModulo != null ? g.inscritos - g.pagaronModulo : null;
-  const pct = g.cupo ? Math.min(100, Math.round((g.inscritos / g.cupo) * 100)) : 0;
-  const inscribirPrimero = inscribe && (primerModulo || !empezo);
-
-  const ver = (
-    <Link
-      to={`/academia/grupos/${g.grupoId}`}
-      className={`inline-flex min-h-11 flex-1 items-center justify-center rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors ${
-        inscribirPrimero ? "border border-borde bg-white text-texto-2 hover:bg-muted" : "bg-primary-boton text-white hover:bg-primary-boton-hover"
-      }`}
-    >
-      Ver grupo
-    </Link>
-  );
-
-  return (
-    <PanelLateral
-      abierto
-      titulo={`${g.carrera.nombre} · ${diasTexto(g.dias)} ${inicio}–${fin}`}
-      subtitulo={[d ? nombreDe(d.sede) : "", g.aula, g.cupo != null ? `cupo ${g.cupo}` : ""].filter(Boolean).join(" · ")}
-      onClose={onCerrar}
-      acciones={
-        <div className="flex w-full items-center gap-2">
-          {inscribirPrimero ? (
-            <>
-              <Boton className="min-h-11 flex-1" onClick={onInscribir}>
-                Inscribir {p.alumno}
-              </Boton>
-              {ver}
-            </>
-          ) : (
-            <>
-              {ver}
-              {inscribe && (
-                <Boton variante="ghost" className="min-h-11" onClick={onInscribir}>
-                  Inscribir
-                </Boton>
-              )}
-            </>
-          )}
-        </div>
-      }
-    >
-      <ResumenPanel className="mb-4 grid grid-cols-2 gap-4">
-        <div className="min-w-0">
-          <span className="block text-[11px] font-semibold uppercase tracking-wide text-texto-4">Inscritos</span>
-          <span className="mt-0.5 block text-xl font-bold tabular-nums text-texto">
-            {g.inscritos}
-            {g.cupo != null && <span className="text-sm font-normal text-texto-3"> de {g.cupo}</span>}
-          </span>
-          {g.cupo != null && (
-            <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-white">
-              <span className="block h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
-            </span>
-          )}
-        </div>
-        {g.pagaronModulo != null && (
-          <div className="min-w-0">
-            <span className="block text-[11px] font-semibold uppercase tracking-wide text-texto-4">
-              {empezo ? `Pagaron el M${g.modulo.orden}${mes === hoy ? " (actual)" : ""}` : `Pagaron el M${g.modulo.orden} por adelantado`}
-            </span>
-            <span className="mt-0.5 block text-xl font-bold tabular-nums text-texto">
-              {g.pagaronModulo}
-              <span className="text-sm font-normal text-texto-3"> de {g.inscritos}</span>
-            </span>
-            <span className={`text-xs ${faltan && empezo ? "font-semibold text-danger-text" : "text-texto-3"}`}>
-              {faltan === 0 ? "todos al día" : empezo ? `${faltan} sin pagar` : `${faltan} todavía no`}
-            </span>
-          </div>
-        )}
-      </ResumenPanel>
-
-      <SeccionPanel titulo={p.Materias}>
-        {!d ? (
-          <p className="text-sm text-texto-3">{detalle.error || "Cargando…"}</p>
-        ) : (
-          <ul className="divide-y divide-borde-soft">
-            {[...d.materiasGrupo]
-              .sort((x, y) => x.materia.orden - y.materia.orden)
-              .map((mg) => {
-                const enCurso = mg.desde <= hoyIso && hoyIso <= mg.hasta;
-                const terminado = mg.hasta < hoyIso;
-                return (
-                  <li key={mg.id} className="flex items-start gap-3 py-2.5">
-                    <span
-                      className={`flex h-7 w-8 shrink-0 items-center justify-center rounded-md text-xs font-bold ${
-                        enCurso ? "bg-primary-50 text-primary-700" : "bg-muted text-texto-4"
-                      }`}
-                    >
-                      M{mg.materia.orden}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className={`block truncate text-sm ${enCurso ? "font-semibold text-texto" : "text-texto-2"}`}>{mg.materia.nombre}</span>
-                      <span className="block truncate text-xs text-texto-3">{mg.docente ? `Prof. ${mg.docente.nombre}` : `${p.Docente} por elegir`}</span>
-                    </span>
-                    <span className="shrink-0 text-right">
-                      <span className="block text-xs capitalize text-texto-2">{nombreMes(mg.mesLiquidacion, hoy)}</span>
-                      {terminado ? (
-                        <Chip tono="gris">terminado</Chip>
-                      ) : enCurso ? (
-                        <Chip tono="marca">en curso</Chip>
-                      ) : (
-                        <span className="block text-xs text-texto-3">empieza el {fechaCorta(mg.desde)}</span>
-                      )}
-                    </span>
-                  </li>
-                );
-              })}
-          </ul>
-        )}
-      </SeccionPanel>
-
-      {carrera?.precioModulo != null && (
-        <SeccionPanel titulo="Precio">
-          <p className="text-sm text-texto-2">
-            <b className="tabular-nums text-texto">{fmtMoney(carrera.precioModulo)}</b> por {p.materia}
-            {completo != null && ` · pago completo ${fmtMoney(completo)}`}
-          </p>
-        </SeccionPanel>
-      )}
-
-      {/* Antes era un "⋯" al pie, que en el celular abría una segunda hoja
-          encima de ésta (26-oct). Editar el grupo es "Ver grupo", y exportar
-          todavía no existía: queda pasar lista, a la vista. */}
-      <BotonFila variante="ghost" icono="lista" onClick={() => navigate(`/academia/grupos/${g.grupoId}/lista`)}>
-        Pasar lista
-      </BotonFila>
-    </PanelLateral>
   );
 }

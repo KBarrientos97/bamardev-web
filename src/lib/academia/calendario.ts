@@ -211,3 +211,13 @@ export function cuandoEs(c: { horaInicio: string; horaFin: string }, ahora = new
   const falta = ini - min;
   return falta < 60 ? `en ${falta} min` : `a las ${c.horaInicio}`;
 }
+
+/**
+ * La columna del calendario que está EN CURSO. Cada columna es el mes en que
+ * empieza el módulo: con módulos que arrancan el 19, el 3 de diciembre todavía
+ * se cursa el que empezó en noviembre (3-dic: se marcaba diciembre como actual).
+ */
+export function mesEnCurso(diaInicioModulo: number | null | undefined, hoy = new Date()): string {
+  const mes = mesDe(hoy);
+  return diaInicioModulo != null && hoy.getDate() < diaInicioModulo ? sumarMeses(mes, -1) : mes;
+}

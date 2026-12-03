@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import MenuMas, { type AccionMenu } from "../../components/MenuMas";
 import { Paginacion } from "../../components/Paginacion";
@@ -609,12 +609,14 @@ function TablaAlumnos({
  * El panel del alumno (lateral en escritorio, hoja en el celular): su estado
  * de cuenta en esta inscripción y las acciones Cobrar · WhatsApp · Ficha.
  */
-function PanelAlumno({
+export function PanelAlumno({
   fila,
   sinMontos,
   cobra,
   onCerrar,
   onCobrar,
+  arriba,
+  ancho,
 }: {
   fila: AlumnoDelGrupo | null;
   sinMontos: boolean;
@@ -622,6 +624,9 @@ function PanelAlumno({
   /** Los módulos del grupo por orden: las cuotas dicen «M2 Degradados» (D6). */
   onCerrar: () => void;
   onCobrar: (a: AlumnoDelGrupo) => void;
+  /** Lo que va arriba del resumen: desde el calendario, «Volver al grupo» y las acciones. */
+  arriba?: ReactNode;
+  ancho?: boolean;
 }) {
   const navigate = useNavigate();
   const p = usePalabras();
@@ -675,6 +680,7 @@ function PanelAlumno({
   return (
     <PanelLateral
       abierto
+      ancho={ancho}
       titulo={nombreAlumno(fila.alumno)}
       subtitulo={subtitulo}
       onClose={onCerrar}
@@ -702,6 +708,7 @@ function PanelAlumno({
       }
     >
       <div className="space-y-4">
+        {arriba}
         {/* Lo que importa de un vistazo: cuánto debe (o si pagó el módulo, para
             el docente) y cómo viene de asistencia. */}
         <ResumenPanel className="grid grid-cols-2 gap-3">
@@ -788,7 +795,7 @@ const NUEVO_DOCENTE = "nuevo-docente";
  * docente de un módulo que ya empezó le pasa el pago del módulo entero al
  * nuevo; se avisa al lado, con el camino para un solo día («No vino»).
  */
-function EditarGrupo({
+export function EditarGrupo({
   g,
   onCerrar,
   onGuardado,
