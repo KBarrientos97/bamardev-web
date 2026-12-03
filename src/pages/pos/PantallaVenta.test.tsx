@@ -352,6 +352,16 @@ describe("POS-2: el combo tiene su propio stock, como en la app", () => {
     fireEvent.click(c.getByText("Sopa del día").closest("button")!);
     expect(carrito.agregar).toHaveBeenCalledWith(elaborado);
   });
+
+  it("«N disp.» nunca se parte, y si no entra al lado del ícono baja entera a su renglón, lejos del «⋯» (2-dic)", async () => {
+    // En la tarjeta angosta de 1024, 1280 y 1366 (con el menú y el carrito) se
+    // partía en «69» / «disp.» y se metía debajo del «⋯».
+    await montarRestaurante([combo()]);
+    const disp = card("Combo familiar").getByText("3 disp.");
+    expect(disp.className).toContain("whitespace-nowrap");
+    // La fila del ícono deja bajar lo que no entra (el renglón de abajo ya queda debajo del «⋯»).
+    expect(disp.parentElement!.className.split(" ")).toContain("flex-wrap");
+  });
 });
 
 describe("vender sin stock (Configuración › Inventario y stock, 09-nov)", () => {
@@ -460,5 +470,32 @@ describe("BUG-pos-venta-1: la nota escrita y sin confirmar no se pierde", () => 
     fireEvent.click(screen.getByRole("button", { name: /Cobrar/ }));
     expect(carrito.setNota).not.toHaveBeenCalled();
     expect(onCobrar).toHaveBeenCalled();
+  });
+
+  it("el campo no deja pasar del tope del servidor (2-dic: aceptaba 208 letras y rebotaba recién al cobrar)", async () => {
+    await escribirNota("");
+    expect((screen.getByRole("textbox", { name: "Nota de 1/4 Pollo" }) as HTMLInputElement).maxLength).toBe(200);
+  });
+});
+
+describe("la nota larga de una línea (2-dic)", () => {
+  it("en dos renglones, el ⚠ no se encoge y queda a la altura del primero", async () => {
+    const pollo = med({ id: 7, nombre: "1/4 Pollo", manejaLote: false });
+    await montarRestaurante([pollo], [linea(pollo, 1, "sin cebolla, extra ají, papas bien doradas y la salsa aparte")]);
+    const nota = screen.getByRole("button", { name: "sin cebolla, extra ají, papas bien doradas y la salsa aparte" });
+    expect(nota.className.split(" ")).toEqual(expect.arrayContaining(["items-start", "text-left"]));
+    expect(nota.querySelector("svg")!.getAttribute("class")).toContain("shrink-0");
+    // El texto, aparte del ícono: se parte en renglones sin aplastarlo.
+    expect(nota.querySelector("span")).toHaveTextContent("sin cebolla, extra ají, papas bien doradas y la salsa aparte");
+  });
+
+  it("una palabra larga sin espacios se parte en cualquier lado: la línea no se estira de costado (3-dic)", async () => {
+    const pollo = med({ id: 7, nombre: "1/4 Pollo", manejaLote: false });
+    const larga = "sincebollaextraajipapasbiendoradaslasalsaaparteyelrefrescobienfrio";
+    await montarRestaurante([pollo], [linea(pollo, 1, larga)]);
+    const nota = screen.getByRole("button", { name: larga });
+    // El botón nunca más ancho que la línea, y el texto con `overflow-wrap: anywhere`.
+    expect(nota).toHaveClass("max-w-full");
+    expect(nota.querySelector("span")).toHaveClass("min-w-0", "wrap-anywhere");
   });
 });

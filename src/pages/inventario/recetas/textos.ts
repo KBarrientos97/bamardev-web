@@ -1,5 +1,5 @@
-import { fmtCantidad, fmtMoney } from "../../../lib/format";
-import { estaConfigurado, round2 } from "../../../lib/recetas/calculo";
+import { fmtCantidad, fmtCosto, fmtMoney } from "../../../lib/format";
+import { estaConfigurado, round2, round6 } from "../../../lib/recetas/calculo";
 import {
   MAX_CANTIDAD_RENGLON,
   aBase,
@@ -67,16 +67,24 @@ export function conArticulo(nombre: string): string {
 
 /**
  * Por qué cambió el costo de los platos, por insumo: «Arroz: el quintal pasó de
- * Bs 276,00 a Bs 289,80.» El costo del insumo viaja por unidad base; si se
- * compra por bulto, se dice lo que cuesta el bulto, que es el número que el
- * dueño conoce. Si el costo es el mismo, lo que cambió fue el rinde.
+ * Bs 276,00 a Bs 290,00.» El costo del insumo viaja por unidad base, con hasta
+ * seis decimales (6 → 6,304348); si se compra por bulto, se dice lo que cuesta
+ * el bulto, que es el número que el dueño conoce, y sale del costo completo:
+ * 6,304348 × 46 = Bs 290,00 (a centavos, 6,30 × 46 daba 289,80). Si el costo es
+ * el mismo a seis decimales, lo que cambió fue el rinde: de 6,30 a 6,304348 ya
+ * es un cambio de costo, aunque no llegue a medio centavo (3-dic). Y si es otro
+ * costo pero a la vista da la misma plata (el kilo de 6,30 a 6,304348), se dice
+ * eso: «pasó de Bs 6,30 a Bs 6,30» no le dice nada a nadie.
  */
 export function textoCausa(c: CausaAviso): string {
-  if (Math.abs(c.costoAhora - c.costoAntes) < 0.005) return `${c.nombre}: cambió lo que rinde.`;
+  if (round6(c.costoAhora) === round6(c.costoAntes)) return `${c.nombre}: cambió lo que rinde.`;
   const conBulto = !!c.compraUnidad?.trim() && (c.compraContenido ?? 0) > 0;
   const que = conArticulo(conBulto ? c.compraUnidad! : nombreDeUnidad(c.unidad));
   const factor = conBulto ? c.compraContenido! : 1;
-  return `${c.nombre}: ${que} pasó de ${fmtMoney(round2(c.costoAntes * factor))} a ${fmtMoney(round2(c.costoAhora * factor))}.`;
+  const antes = fmtMoney(round2(c.costoAntes * factor));
+  const ahora = fmtMoney(round2(c.costoAhora * factor));
+  if (antes === ahora) return `${c.nombre}: ${que} cambió menos de un centavo.`;
+  return `${c.nombre}: ${que} pasó de ${antes} a ${ahora}.`;
 }
 
 /** «Subió el costo de 3 platos» (o «Bajó», o «Cambió» si hay de las dos). */
@@ -213,9 +221,12 @@ export function cuantoEsEnElPlato(porciones: number | null | undefined, i: Porci
 
 // ── Por porciones o en una cantidad exacta (29-nov) ─────────────────────────
 
-/** «Bs 6,30 el kilo», «Bs 12,00 el litro», «Bs 2,50 la unidad»: lo que cuesta la unidad base del insumo. */
+/**
+ * «Bs 6,30 el kilo», «Bs 12,00 el litro», «Bs 2,50 la unidad»: lo que cuesta la
+ * unidad base del insumo, a centavos aunque venga con seis decimales (`fmtCosto`).
+ */
 export function textoCostoBase(costoBase: number, unidad: string | null | undefined): string {
-  return `${fmtMoney(costoBase)} ${conArticulo(nombreDeUnidad(unidad))}`;
+  return `${fmtCosto(costoBase)} ${conArticulo(nombreDeUnidad(unidad))}`;
 }
 
 /**
@@ -328,6 +339,34 @@ export function textoParte(cantidad: number, costo: number | null, veCostos: boo
 /** La ayuda del «puro», una sola vez debajo de lo que se puede quitar: doble porción o la misma, según el ajuste. */
 export function ayudaPuro(puroDoble: boolean): string {
   return `«Pura papa»: va sólo la papa y descuenta ${puroDoble ? "doble porción" : "la misma porción"}.`;
+}
+
+/**
+ * Lo que no tiene costo en una receta, partido en lo que se compra y lo que se
+ * prepara (3-dic): un preparado no se compra, su costo sale de su receta, y
+ * mandarlo a «Registrar la compra» no lo arreglaba. Los nombres que no son de
+ * un preparado van como insumos.
+ */
+export function faltanCostoPorTipo(
+  nombres: readonly string[],
+  preparados: ReadonlySet<string>,
+): { insumos: string[]; preparados: string[] } {
+  return {
+    insumos: nombres.filter((n) => !preparados.has(n)),
+    preparados: nombres.filter((n) => preparados.has(n)),
+  };
+}
+
+/**
+ * Un preparado sin costo: «Costo incompleto: Pollo a la brasa todavía no tiene
+ * costo, porque sale de su receta: armala en Producción (y registrá la compra de
+ * lo que lleva).» Con dos o más, en plural.
+ */
+export function textoPreparadoSinCosto(nombres: readonly string[]): string {
+  const uno = nombres.length === 1;
+  return uno
+    ? `Costo incompleto: ${unir([...nombres])} todavía no tiene costo, porque sale de su receta: armala en Producción (y registrá la compra de lo que lleva).`
+    : `Costo incompleto: ${unir([...nombres])} todavía no tienen costo, porque sale de sus recetas: armalas en Producción (y registrá la compra de lo que llevan).`;
 }
 
 /** Debajo del nombre de un insumo que ya no se puede usar (dado de baja o sin su rinde completo). */

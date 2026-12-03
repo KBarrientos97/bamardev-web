@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
+import { useAtrasConCambios } from "../../lib/useAtrasConCambios";
+import { useAvisoAlCerrar } from "../../lib/useAvisoAlCerrar";
 import { contiene, normalizar } from "../../lib/texto";
 import { Icon } from "../../components/Icon";
 import HistorialCostos from "../../components/HistorialCostos";
@@ -23,9 +25,10 @@ import {
 } from "../../components/ui";
 import { api } from "../../lib/api";
 import { Nota } from "../reportes/ui";
-import { esPositivo, parsearMonto } from "../../lib/dinero";
-import { fmtCantidad, fmtMoney, fmtPct } from "../../lib/format";
+import { costoParaCampo, esPositivo, parsearMonto } from "../../lib/dinero";
+import { fmtCantidad, fmtCosto, fmtMoney, fmtPct } from "../../lib/format";
 import { iconoPorLlave } from "../../lib/iconosArticulo";
+import { enfocaSolo } from "../../lib/nutricion/foco";
 import SelectorIcono from "../../components/SelectorIcono";
 import { esBelleza, esFarmacia, esPasteleria, termino } from "../../lib/rubro";
 import { tablaDe, textoPorTamano } from "../../lib/pasteleria/catalogo";
@@ -880,7 +883,7 @@ function DetalleProducto({
             label="Precio de venta"
             valor={(esPasteleria(rubro) && textoPorTamano(p)) || fmtMoney(p.precio)}
           />
-          {veCosto && <Dato label={conReceta ? "Costo · de la receta" : "Costo"} valor={fmtMoney(p.costo)} />}
+          {veCosto && <Dato label={conReceta ? "Costo · de la receta" : "Costo"} valor={fmtCosto(p.costo)} />}
           {margen != null && <Dato label="Margen" valor={fmtPct(margen)} />}
           <Dato label="Categoría" valor={p.categoria?.nombre ?? "—"} />
           {muestraStock(p) && (
@@ -1299,7 +1302,9 @@ function FormProductoCuerpo({
     esEdicion && suc.modo === "asignado"
       ? "Es el precio con el que se vende en tu sucursal. Si lo cambiás, cambia el del catálogo en todas."
       : undefined;
-  const [costo, setCosto] = useState(String(producto?.costo ?? ""));
+  // A centavos: el servidor manda el costo con hasta seis decimales (3-dic) y en
+  // el campo se ve plata. Si vuelve igual a centavos, el servidor no pisa la ficha.
+  const [costo, setCosto] = useState(costoParaCampo(producto?.costo));
   const [stockMinimo, setStockMinimo] = useState(String(producto?.stockMinimo ?? ""));
   // Lo que la persona escribió en «Stock del combo»; null = no tocó el campo y se
   // muestra lo precargado (ver `precargaStock`).
@@ -1480,12 +1485,27 @@ function FormProductoCuerpo({
   // sola vez y sólo si el campo está vacío: si la persona la vuelve a vaciar a
   // propósito, no se le pone de nuevo. Al editar se respeta la guardada.
   const unidadSugerida = useRef(false);
+  /**
+   * Cómo estaba el formulario al abrirlo (una «huella» de lo que se carga):
+   * cerrar con algo distinto pregunta «Salir sin guardar», como los demás
+   * editores (3-dic). Null = se rehace en el próximo render.
+   */
+  const puntoDePartida = useRef<string | null>(null);
+  const huella = JSON.stringify([
+    nombre, descripcion, codBarra, tipo, conRecetaElegido, precio, costo, stockMinimo, stockEscrito,
+    localComboElegido, categoriaId, unidadId, habilitado, soloAgregado, icono, componentes, principios,
+    concentracion, formaFarmaceutica, laboratorio, registroSanitario, condicionVenta, manejaLote, controlado,
+  ]);
+  puntoDePartida.current ??= huella;
+  const [saliendo, setSaliendo] = useState(false);
   useEffect(() => {
     if (esEdicion || !conFicha || unidadId || unidadSugerida.current) return;
     const unidad = unidades.find((u) => normalizar(u.nombre).trim() === "unidad");
     if (!unidad) return;
     unidadSugerida.current = true;
     setUnidadId(String(unidad.id));
+    // La unidad puesta sola no es un cambio de quien carga: el punto de partida se rehace.
+    puntoDePartida.current = null;
   }, [esEdicion, conFicha, unidadId, unidades]);
   // Sin la capacidad el negocio no arma combos: el tipo ni se ofrece. Un
   // producto que YA es combo se sigue pudiendo editar (el dato existe y
@@ -1542,6 +1562,13 @@ function FormProductoCuerpo({
       if (!(esEdicion && leido === producto.precio)) precioNum = leido;
     }
     if (!unidadId) return setError("Elegí una unidad de medida.");
+    // El costo se valida como el precio: «abc» o «1.500,50» no viajan como NaN.
+    let costoNum = 0;
+    if (!conReceta && costo.trim()) {
+      const leido = parsearMonto(costo);
+      if (leido == null || leido < 0) return setError("El costo tiene que ser un número válido.");
+      costoNum = leido;
+    }
     // La cantidad del combo es obligatoria, al crear y al editar: es la única
     // puerta para cargarla (no pasa por Movimientos), y vacía no viajaba: el
     // combo quedaba en 0 y el POS no lo podía vender hasta volver a editarlo
@@ -1573,7 +1600,7 @@ function FormProductoCuerpo({
       tipoProducto: tipo,
       // Un plato «Con receta» no manda su costo: lo calcula la receta (y el
       // backend ignora el que llegue). Los demás, como siempre.
-      ...(conReceta ? {} : { costo: costo === "" ? 0 : Number(costo) }),
+      ...(conReceta ? {} : { costo: costoNum }),
       stockMinimo: stockMinimo === "" ? 0 : Number(stockMinimo),
       descripcion: descripcion.trim(),
       // Un código vacío se omite en vez de mandarse como "": el índice único
@@ -1668,6 +1695,17 @@ function FormProductoCuerpo({
   // aunque el formulario se cierre sin guardar (el costo del plato cambió).
   const cerrarFormulario = recetaGuardada ? onGuardado : onClose;
 
+  // Con algo cargado, cerrar (Cancelar, la X, Escape, el atrás) pregunta primero.
+  // Un alta que ya pasó al editor de la receta quedó guardada: ahí no hay qué perder.
+  const conCambios = huella !== puntoDePartida.current && armandoReceta?.tras !== "lista";
+  useAtrasConCambios(conCambios && !guardando, cerrar);
+  useAvisoAlCerrar(conCambios);
+  function cerrar() {
+    if (guardando || saliendo) return;
+    if (conCambios) return setSaliendo(true);
+    cerrarFormulario();
+  }
+
   if (armandoReceta) {
     const { platoId, tras } = armandoReceta;
     const volver = () => {
@@ -1693,6 +1731,7 @@ function FormProductoCuerpo({
   }
 
   return (
+    <>
     <Modal
       abierto
       titulo={`${esEdicion ? "Editar" : "Nuevo"} ${termino(rubro, "articulo", vocabulario)}`}
@@ -1706,7 +1745,7 @@ function FormProductoCuerpo({
             ? "Datos generales y ficha farmacéutica"
             : "Cargá los datos del producto"
       }
-      onClose={cerrarFormulario}
+      onClose={cerrar}
       /* Más ancho SÓLO en farmacia: acá el formulario son dos bloques con
          catorce campos, y a 512 px las columnas quedan tan angostas que
          "Registro sanitario" no entra en su propia etiqueta. El de los demás
@@ -1714,7 +1753,7 @@ function FormProductoCuerpo({
       ancho={conFicha ? "max-w-2xl" : undefined}
       acciones={
         <>
-          <Boton variante="ghost" onClick={cerrarFormulario}>
+          <Boton variante="ghost" onClick={cerrar}>
             Cancelar
           </Boton>
           <Boton icono="save" onClick={guardar} disabled={guardando}>
@@ -1740,7 +1779,8 @@ function FormProductoCuerpo({
               <Input
                 value={nombre}
                 onChange={(e) => setNombre(e.target.value)}
-                autoFocus
+                // Con el dedo no: el teclado taparía el formulario (como el de siempre, abajo).
+                autoFocus={enfocaSolo()}
                 maxLength={200}
               />
             </Campo>
@@ -1755,7 +1795,8 @@ function FormProductoCuerpo({
         ) : (
           <>
             <Campo label="Nombre">
-              <Input value={nombre} onChange={(e) => setNombre(e.target.value)} autoFocus />
+              {/* En la PC el foco va al nombre; con el dedo no (2-dic): subía el teclado y tapaba el formulario. */}
+              <Input value={nombre} onChange={(e) => setNombre(e.target.value)} autoFocus={enfocaSolo()} />
             </Campo>
 
             <Campo label="Descripción">
@@ -2314,5 +2355,17 @@ function FormProductoCuerpo({
         <ErrorMsg>{error}</ErrorMsg>
       </div>
     </Modal>
+    <Confirmar
+      abierto={saliendo}
+      titulo="Salir sin guardar"
+      texto="Cargaste datos que todavía no guardaste. Si salís ahora, se pierden."
+      etiquetaOk="Salir sin guardar"
+      onCancel={() => setSaliendo(false)}
+      onOk={() => {
+        setSaliendo(false);
+        cerrarFormulario();
+      }}
+    />
+    </>
   );
 }

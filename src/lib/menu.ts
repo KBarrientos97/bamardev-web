@@ -526,6 +526,10 @@ const ITEMS: (ItemNav & { bloque: Bloque })[] = [
       // Después de las cuentas por cobrar, igual que en el drawer de la app:
       // es plata del negocio, pero del libro del resultado y no de la caja.
       { a: "/gastos", label: "Gastos operativos", icono: "archive", seccion: "gastos" },
+      // Lo que entró, salió y quedó cada día, y las metas de ahorro (2-dic).
+      // Sólo en el restaurante y para quien además ve los costos (ver
+      // `dia_a_dia` en permisos.ts): el menú de los demás no se mueve.
+      { a: "/dia-a-dia", label: "Día a día", icono: "calendar", seccion: "dia_a_dia" },
     ],
   },
   // Reportes, suelto y de primer nivel (13-oct-2026): junta los de TODAS las

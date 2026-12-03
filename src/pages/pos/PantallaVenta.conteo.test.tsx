@@ -131,11 +131,15 @@ beforeEach(() => {
   sesion.pos = undefined;
   sesion.ancho = 1366;
   sesion.permisos = [];
-  vi.stubGlobal("matchMedia", (q: string) => ({
-    matches: sesion.ancho >= Number(/min-width:\s*(\d+)px/.exec(q)?.[1] ?? Infinity),
-    addEventListener: () => {},
-    removeEventListener: () => {},
-  }));
+  vi.stubGlobal("matchMedia", (q: string) => {
+    // «Desde» (`min-width`) y su contrario exacto (`not all and (min-width: …)`, el carrito como hoja).
+    const desde = sesion.ancho >= Number(/min-width:\s*(\d+)px/.exec(q)?.[1] ?? Infinity);
+    return {
+      matches: q.startsWith("not all and ") ? !desde : desde,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+  });
   vi.mocked(api.productosPausados).mockResolvedValue({ sucursal: { id: 3, nombre: "Centro" }, pausados: [] });
 });
 

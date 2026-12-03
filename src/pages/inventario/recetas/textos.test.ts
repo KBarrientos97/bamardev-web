@@ -6,6 +6,8 @@ import {
   cuantoEnPorciones,
   cuantoEsEnElPlato,
   esDePresas,
+  faltanCostoPorTipo,
+  textoPreparadoSinCosto,
   nombreDeUnidad,
   plural,
   porcionesDeLaCantidad,
@@ -70,6 +72,8 @@ describe("palabras", () => {
 });
 
 describe("el aviso de «Costos de platos»", () => {
+  // El quintal de Bs 276 y después el de Bs 290: el costo del kilo viaja con
+  // seis decimales (290 ÷ 46 = 6,304348, CONTRATO-costo-6-decimales §3).
   const ARROZ = {
     insumoId: 5,
     nombre: "Arroz",
@@ -77,11 +81,12 @@ describe("el aviso de «Costos de platos»", () => {
     compraContenido: 46,
     unidad: "Kilogramo",
     costoAntes: 6,
-    costoAhora: 6.3,
+    costoAhora: 6.304348,
   };
 
-  it("la causa se dice por bulto si se compra así", () => {
-    expect(textoCausa(ARROZ)).toBe("Arroz: el quintal pasó de Bs 276,00 a Bs 289,80.");
+  it("la causa se dice por bulto si se compra así, con lo que se pagó", () => {
+    // 46 × 6,304348 = 290,000008: el dueño lee los Bs 290 que pagó, no 289,80.
+    expect(textoCausa(ARROZ)).toBe("Arroz: el quintal pasó de Bs 276,00 a Bs 290,00.");
   });
 
   it("sin bulto, por la unidad base", () => {
@@ -92,6 +97,28 @@ describe("el aviso de «Costos de platos»", () => {
 
   it("si el costo del insumo es el mismo, lo que cambió fue el rinde", () => {
     expect(textoCausa({ ...ARROZ, costoAhora: 6 })).toBe("Arroz: cambió lo que rinde.");
+    expect(textoCausa({ ...ARROZ, costoAntes: 6.304348 })).toBe("Arroz: cambió lo que rinde.");
+    // El mismo costo con el ruido de la cuenta (290 ÷ 46 = 6,30434782…) sigue siendo el mismo.
+    expect(textoCausa({ ...ARROZ, costoAntes: 290 / 46 })).toBe("Arroz: cambió lo que rinde.");
+  });
+
+  it("«cambió lo que rinde» sólo con los costos iguales a seis decimales, no a medio centavo (3-dic)", () => {
+    // De 6,30 a 6,304348 no llega a medio centavo por kilo, pero es otro costo.
+    expect(textoCausa({ ...ARROZ, costoAntes: 6.3 })).toBe("Arroz: el quintal pasó de Bs 289,80 a Bs 290,00.");
+    expect(textoCausa({ ...ARROZ, compraUnidad: null, compraContenido: null, costoAntes: 6.3 })).not.toBe(
+      "Arroz: cambió lo que rinde.",
+    );
+  });
+
+  it("otro costo que a la vista da la misma plata no dice «pasó de Bs 6,30 a Bs 6,30»", () => {
+    // Por kilo, de 6,30 a 6,304348: los dos se leen Bs 6,30.
+    expect(textoCausa({ ...ARROZ, compraUnidad: null, compraContenido: null, costoAntes: 6.3 })).toBe(
+      "Arroz: el kilo cambió menos de un centavo.",
+    );
+    // Con bulto, lo mismo si el bulto tampoco llega a moverse un centavo.
+    expect(textoCausa({ ...ARROZ, costoAntes: 6.3043, costoAhora: 6.304348 })).toBe(
+      "Arroz: el quintal cambió menos de un centavo.",
+    );
   });
 
   it("subió, bajó o cambió, según los platos", () => {
@@ -247,6 +274,13 @@ describe("un renglón por cantidad exacta (29-nov)", () => {
     expect(textoCostoBase(12, "Bolsa")).toBe("Bs 12,00 la bolsa");
   });
 
+  it("con el costo de seis decimales (3-dic), a centavos", () => {
+    expect(textoCostoBase(6.304348, "Kilogramo")).toBe("Bs 6,30 el kilo");
+    // Un bidón de 20 L por Bs 290,50.
+    expect(textoCostoBase(290.5 / 20, "Litro")).toBe("Bs 14,53 el litro");
+    expect(textoCostoBase(0.035, "Unidad")).toBe("Bs 0,04 la unidad");
+  });
+
   it("cuántas porciones son, con hasta 2 decimales y si hubo que redondear", () => {
     expect(porcionesDeLaCantidad(0.25, ARROZ)).toEqual({ texto: "3 platos", aprox: false });
     expect(porcionesDeLaCantidad(0.15, ARROZ)).toEqual({ texto: "1,8 platos", aprox: false });
@@ -385,6 +419,25 @@ describe("lo que queda de un insumo", () => {
     expect(textoQueQueda({ ...BASE, stock: 0, porciones: 0 })).toBe("No debería quedar nada.");
     expect(textoQueQueda({ ...BASE, seCuenta: true, stock: -3, unidad: "Unidad", porciones: -24 })).toBe(
       "Faltan 3 unidades: se vendió más de lo que entró.",
+    );
+  });
+});
+
+describe("lo que no tiene costo: lo que se compra y lo que se prepara (3-dic)", () => {
+  it("parte los nombres en insumos y preparados, en su orden", () => {
+    expect(faltanCostoPorTipo(["Sal", "Llajua", "Yuca"], new Set(["Llajua"]))).toEqual({
+      insumos: ["Sal", "Yuca"],
+      preparados: ["Llajua"],
+    });
+    expect(faltanCostoPorTipo([], new Set())).toEqual({ insumos: [], preparados: [] });
+  });
+
+  it("un preparado no se compra: su costo sale de su receta", () => {
+    expect(textoPreparadoSinCosto(["Pollo a la brasa"])).toBe(
+      "Costo incompleto: Pollo a la brasa todavía no tiene costo, porque sale de su receta: armala en Producción (y registrá la compra de lo que lleva).",
+    );
+    expect(textoPreparadoSinCosto(["Llajua", "Pollo a la brasa"])).toBe(
+      "Costo incompleto: Llajua y Pollo a la brasa todavía no tienen costo, porque sale de sus recetas: armalas en Producción (y registrá la compra de lo que llevan).",
     );
   });
 });

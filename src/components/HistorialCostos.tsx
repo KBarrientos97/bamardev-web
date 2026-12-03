@@ -94,21 +94,23 @@ export default function HistorialCostos({
                     {c.variacion !== null && c.costoAnterior !== null && (
                       <div
                         className={`shrink-0 text-right text-xs font-bold ${
-                          c.variacion > 0
-                            ? "text-danger-text"
-                            : c.variacion < 0
-                              ? "text-primary-700"
-                              : "text-texto-3"
+                          Math.round(Math.abs(c.variacion) * 10) === 0
+                            ? "text-texto-3"
+                            : c.variacion > 0
+                              ? "text-danger-text"
+                              : "text-primary-700"
                         }`}
                       >
-                        <span className="flex items-center gap-1">
-                          <Icon
-                            name={c.variacion > 0 ? "arrowUp" : "arrowDown"}
-                            size={13}
-                          />
-                          {Math.abs(c.variacion).toFixed(1)}%
-                        </span>
-                        <span className="font-normal text-texto-4">
+                        {/* Al mismo costo (a un decimal) no hay flecha ni porcentaje. */}
+                        {Math.round(Math.abs(c.variacion) * 10) === 0 ? (
+                          <span className="block">sin cambio</span>
+                        ) : (
+                          <span className="flex items-center justify-end gap-1 whitespace-nowrap">
+                            <Icon name={c.variacion > 0 ? "arrowUp" : "arrowDown"} size={13} />
+                            {fmtCantidad(Math.abs(c.variacion), 1)} %
+                          </span>
+                        )}
+                        <span className="whitespace-nowrap font-normal text-texto-4">
                           antes {fmtMoney(c.costoAnterior)}
                         </span>
                       </div>

@@ -116,6 +116,32 @@ describe("las secciones del 18-nov", () => {
   });
 });
 
+/**
+ * 2-dic: el dueño elegía «Columnas por categoría» o «En la misma pantalla» y en
+ * el celular no veía cambio («el ajuste no funciona»). Desde ese día el
+ * celular los respeta, y lo que dice cada opción también.
+ */
+describe("lo que dicen la vista y el cobro del celular (2-dic)", () => {
+  it("columnas: una sola lista en el celular; en la misma pantalla: adentro del carrito en el celular y la tablet vertical", async () => {
+    await montar();
+    const columnas = screen.getByRole("radio", { name: /Columnas por categoría/ });
+    expect(
+      within(columnas).getByText(
+        "Una columna por categoría, en lista. Entra más a la vista. En el celular, una sola lista con las categorías una debajo de otra.",
+      ),
+    ).toBeInTheDocument();
+    const enLaVenta = screen.getByRole("radio", { name: /En la misma pantalla/ });
+    expect(
+      within(enLaVenta).getByText(
+        "El medio de pago, el efectivo y Confirmar quedan al lado de los productos. En el celular y la tablet vertical, adentro del carrito.",
+      ),
+    ).toBeInTheDocument();
+    // Lo de antes, que ya no es así, no se dice más.
+    expect(screen.queryByText(/tarjetas de siempre/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/se cobra como siempre/)).not.toBeInTheDocument();
+  });
+});
+
 describe("«Mi punto de venta»: el cajero cambia sólo lo suyo (18-nov)", () => {
   /** Lo que eligió el negocio. */
   const DEL_NEGOCIO = { vista: "TARJETAS", cobro: "APARTE", iconos: true, filtros: true, ordenCategorias: [] };
@@ -239,9 +265,10 @@ describe("«Notas rápidas del pedido» (1-dic)", () => {
     await montar();
     const titulos = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
     expect(titulos.indexOf("Notas rápidas del pedido")).toBe(titulos.indexOf("Qué se muestra") + 1);
+    // 2-dic: con comanda el recibo del cliente no lleva la nota; decía «en la comanda y en el recibo».
     expect(
       within(tarjeta()).getByText(
-        "Atajos para la nota de cada producto: en el punto de venta se tocan en vez de escribir («Extra ají»). Salen en la comanda y en el recibo como cualquier nota.",
+        "Atajos para la nota de cada producto: en el punto de venta se tocan en vez de escribir («Extra ají»). Salen con la nota del producto: en la comanda de cocina o, si no usás comanda, en el recibo.",
       ),
     ).toBeInTheDocument();
     expect(within(tarjeta()).getByText("Todavía no cargaste ninguna.")).toBeInTheDocument();
@@ -257,6 +284,25 @@ describe("«Notas rápidas del pedido» (1-dic)", () => {
     expect(within(tarjeta()).getByText("Sugeridas:")).toBeInTheDocument();
     expect(sugeridas().map((b) => b.textContent)).toEqual([...NOTAS_RAPIDAS_SUGERIDAS]);
     expect(api.guardarConfigPos).not.toHaveBeenCalled();
+  });
+
+  it("el campo dice cuántas letras lleva de las 30, y en el tope el contador se pone ámbar (2-dic: cortaba sin avisar)", async () => {
+    await montar();
+    const contador = () => within(tarjeta()).getByText(/^\d+\/30$/);
+    expect(contador()).toHaveTextContent("0/30");
+    expect(campo()).toHaveAttribute("aria-describedby", contador().id);
+    expect(contador().className).not.toContain("text-warning-text");
+    fireEvent.change(campo(), { target: { value: "Sin cebolla" } });
+    expect(contador()).toHaveTextContent("11/30");
+    expect(contador().className).not.toContain("text-warning-text");
+    fireEvent.change(campo(), { target: { value: "x".repeat(30) } });
+    expect(contador()).toHaveTextContent("30/30");
+    expect(contador().className).toContain("text-warning-text");
+    // Al agregarla, el campo y el contador vuelven a cero.
+    await act(async () => {
+      fireEvent.click(botonAgregar());
+    });
+    expect(contador()).toHaveTextContent("0/30");
   });
 
   it("escribir una y tocar «Agregar» guarda la lista entera, limpia; la pastilla sale con su «×» y la sesión se entera", async () => {

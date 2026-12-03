@@ -341,7 +341,8 @@ describe("la reserva pública (/r/…)", () => {
     localStorage.setItem(USER_KEY, JSON.stringify(ADMIN));
     localStorage.setItem(NEGOCIO_KEY, JSON.stringify(RESTAURANTE));
     await abrir("/r/bellavista");
-    expect(await screen.findByText("Salón Bella Vista")).toBeInTheDocument();
+    // La página se carga a pedido (`lazy`): en una PC lenta, el segundo que espera `findBy` de fábrica no alcanza.
+    expect(await screen.findByText("Salón Bella Vista", undefined, { timeout: 10_000 })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Iniciar sesión" })).toBeNull();
     expect(window.location.pathname).toBe("/r/bellavista");
     expect(api.licencia).not.toHaveBeenCalled();
@@ -358,7 +359,8 @@ describe("la página pública del negocio (/p/…)", () => {
     const red = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 404 }));
     window.history.replaceState(null, "", "/p/bellavista");
     render(<App />);
-    expect(await screen.findByText("Esta página no está disponible")).toBeInTheDocument();
+    // También se carga a pedido: mismo margen que la reserva pública.
+    expect(await screen.findByText("Esta página no está disponible", undefined, { timeout: 10_000 })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Iniciar sesión" })).toBeNull();
     expect(window.location.pathname).toBe("/p/bellavista");
     expect(api.licencia).not.toHaveBeenCalled();

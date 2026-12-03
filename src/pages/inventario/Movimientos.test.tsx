@@ -579,6 +579,22 @@ describe("Registrar compra: ?nuevo=entrada abre el formulario (28-oct)", () => {
     await screen.findByText("MOV-1");
     expect(screen.queryByRole("dialog", { name: "Nuevo movimiento" })).not.toBeInTheDocument();
   });
+
+  it("con `&fecha=` (desde «Día a día»): la entrada y la lista arrancan en ese día; la próxima con «Nuevo», en hoy", async () => {
+    montar("/inventario/movimientos?nuevo=entrada&fecha=2026-11-28");
+    const formulario = await screen.findByRole("dialog", { name: "Nuevo movimiento" });
+    expect(within(formulario).getByLabelText("Fecha")).toHaveValue("2026-11-28");
+    // La lista de atrás, en ese día: la compra recién cargada se ve al guardar.
+    await waitFor(() =>
+      expect(api.getMovimientos).toHaveBeenLastCalledWith(null, rangoParaApi({ desde: "2026-11-28", hasta: "2026-11-28" })),
+    );
+    await waitFor(() => expect(screen.getByTestId("ubicacion")).toHaveTextContent(/^\/inventario\/movimientos$/));
+
+    fireEvent.click(within(formulario).getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Nuevo" }));
+    const otro = screen.getByRole("dialog", { name: "Nuevo movimiento" });
+    expect(within(otro).getByLabelText("Fecha")).toHaveValue(isoDia(new Date()));
+  });
 });
 
 describe("Restaurante: el stock de un insumo no se muestra al agregarlo (28-oct)", () => {

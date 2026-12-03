@@ -17,8 +17,10 @@ import type { Arrastre } from "./useArrastreGrilla";
  * lista —nombre y precio—, para ver la comida a un lado, las bebidas al otro
  * y los extras al otro. Entra más a la vista que en tarjetas.
  *
- * Es para pantalla grande: en el celular `PantallaVenta` dibuja las tarjetas
- * de siempre aunque el ajuste diga columnas.
+ * En el celular (menos de 768 px) van las mismas categorías una debajo de la
+ * otra, en una sola lista (`unaColumna`, 2-dic), como la «Lista por categoría»
+ * de la app. Hasta ese día el celular dibujaba las tarjetas diga lo que diga el
+ * ajuste, y el dueño que lo había elegido creía que no andaba.
  *
  * Cada fila hace lo mismo que la tarjeta: tocarla agrega (con la pregunta del
  * pausado y la hoja de toppings, que decide quien la usa), en el carrito se
@@ -118,7 +120,15 @@ export default function VistaColumnas({
   onMenu,
   arrastre,
   arrastreCategorias,
+  unaColumna = false,
 }: {
+  /**
+   * El celular (menos de 768 px, 2-dic): las categorías una debajo de la otra
+   * en una sola columna, sin repartir filas aunque haya una sola categoría, y
+   * cada fila para el dedo (ver `FilaProducto`). Sin esto, las columnas que
+   * entren, como siempre.
+   */
+  unaColumna?: boolean;
   /** Lo que se ve (ya filtrado), en el orden del cajero (durante el arrastre, el orden en vuelo). */
   productos: Producto[];
   /** En el orden del dueño. */
@@ -161,15 +171,17 @@ export default function VistaColumnas({
   /** Las categorías del orden: sólo sus bloques se acomodan (no «Otros» ni las que no están en la lista). */
   const delOrden = useMemo(() => new Set(categorias.map((c) => String(c.id))), [categorias]);
   const [medir, ancho] = useAncho();
-  const columnas = columnasQueEntran(ancho, ANCHO_COLUMNA, SEPARACION);
+  // En el celular, una sola columna: entre 500 y 767 px entraban dos.
+  const columnas = unaColumna ? 1 : columnasQueEntran(ancho, ANCHO_COLUMNA, SEPARACION);
   /**
    * Una sola categoría a la vista (la elegida en los chips, una búsqueda que
    * cae en una sola, o un negocio con una): ocupa todo el ancho y sus filas se
    * reparten en columnas, en vez de una lista larga y finita al costado de
    * columnas vacías. Con varias, una columna por categoría: buscando «nutella»
-   * salían cinco bloques a todo el ancho con una fila cada uno (QA 16-nov).
+   * salían cinco bloques a todo el ancho con una fila cada uno (QA 16-nov). En
+   * el celular no: la lista es una sola, de arriba abajo.
    */
-  const repartir = bloques.length === 1;
+  const repartir = !unaColumna && bloques.length === 1;
   // El encabezado pesa más o menos lo que una fila.
   const pilas = useMemo(
     () => repartirEnColumnas(bloques, repartir ? 1 : columnas, (b) => b.productos.length + 1),
@@ -192,6 +204,7 @@ export default function VistaColumnas({
       onMenu={onMenu ? () => onMenu(p) : undefined}
       arrastre={arrastre?.props(p.id)}
       ignorarClic={arrastre?.ignorarClic ?? nunca}
+      telefono={unaColumna}
     />
   );
 
@@ -269,7 +282,18 @@ function FilaProducto({
   onMenu,
   arrastre,
   ignorarClic,
+  telefono = false,
 }: {
+  /**
+   * La lista del celular (2-dic), como el renglón de la app: más alta para el
+   * dedo, el ícono más grande, y a la derecha una columna con el precio arriba
+   * y la cantidad con su «−» debajo. Esa columna ya tiene el ancho de los dos y
+   * la fila ya tiene el alto de los dos: entrar al carrito no le cambia los
+   * renglones al nombre ni el alto a la fila. A 360 px la cantidad al lado del
+   * precio le dejaba al nombre 100 px, y un nombre largo no entraba en tres
+   * renglones. Sin esto, la fila de siempre.
+   */
+  telefono?: boolean;
   producto: Producto;
   cantidad: number;
   conIcono: boolean;
@@ -342,6 +366,43 @@ function FilaProducto({
     if (!sobre(cantidadRef.current, e)) arrastre?.onPointerDown(e);
   };
 
+  const cantidadConMenos = enCarrito && (
+    // La cantidad y el «−»: 36 px de alto, menos que la fila, así entrar
+    // al carrito no la agranda (en el celular, 32 debajo del precio). El borde
+    // es un anillo, que no ocupa lugar.
+    // Tocar el número es tocar la fila (suma); sólo el «−» tiene su toque.
+    <span
+      ref={cantidadRef}
+      className={`pointer-events-none relative flex ${telefono ? "h-8" : "h-9"} shrink-0 items-center rounded-full bg-white ring-1 ring-primary`}
+    >
+      <button
+        type="button"
+        onClick={() => {
+          if (!ignorarClic()) onQuitar();
+        }}
+        // Sin esto, apretar el «−» empezaría el arrastre de la fila.
+        onPointerDown={(e) => e.stopPropagation()}
+        aria-label={cantidad === 1 ? `Quitar ${p.nombre} del pedido` : `Uno menos de ${p.nombre}`}
+        // En la última unidad el «−» es tacho, como en la tarjeta.
+        className={`pointer-events-auto flex ${telefono ? "h-8 w-8" : "h-9 w-9"} items-center justify-center rounded-full ${
+          cantidad === 1 ? "text-[#DC2626] hover:bg-[#FEF2F2]" : "text-texto-2 hover:bg-muted"
+        }`}
+      >
+        <Icon name={cantidad === 1 ? "trash" : "minus"} size={15} />
+      </button>
+      <span className="min-w-5 pr-3 text-center text-sm font-bold tabular-nums text-texto">{fmtNum(cantidad)}</span>
+    </span>
+  );
+  const precio = (
+    <span
+      className={`pointer-events-none relative shrink-0 whitespace-nowrap text-[13px] font-extrabold tabular-nums text-primary-700${
+        telefono ? " leading-4" : ""
+      }`}
+    >
+      {fmtMoney(p.precio)}
+    </span>
+  );
+
   return (
     <li
       onPointerDown={arrastre ? alApretar : undefined}
@@ -365,7 +426,9 @@ function FilaProducto({
           Toda la fila es el botón que suma (la capa de abajo, a todo el ancho);
           el «−» y el «⋯» van encima, con su propio toque. Soltar una fila
           arrastrada no suma ni quita nada (`ignorarClic`). */}
-      <div className="relative flex min-h-11 items-center gap-2 py-1">
+      {/* En el celular, 58 px (en rem: 3,625 a 16 px), lo justo para el precio
+          y la cantidad uno debajo del otro (4 + 16 + 2 + 32 + 4). */}
+      <div className={`relative flex ${telefono ? "min-h-[3.625rem]" : "min-h-11"} items-center gap-2 py-1`}>
         <button
           type="button"
           onClick={() => {
@@ -377,10 +440,11 @@ function FilaProducto({
           // Levantada, sin el gris del mouse: taparía el contorno (FILA_LEVANTADA).
           className={`absolute inset-0 rounded-lg transition-colors${levantada ? "" : " enabled:hover:bg-muted/70"}`}
         />
-        {/* Chico, para no robarle ancho al nombre: es para reconocerlo de un vistazo. */}
+        {/* Chico, para no robarle ancho al nombre: es para reconocerlo de un
+            vistazo. En la fila del celular, que es más alta, un poco más grande. */}
         {conIcono && (
           <span className="pointer-events-none relative">
-            <IconoProducto nombre={p.nombre} icono={p.icono} categoria={p.categoria?.nombre} size={24} />
+            <IconoProducto nombre={p.nombre} icono={p.icono} categoria={p.categoria?.nombre} size={telefono ? 32 : 24} />
           </span>
         )}
         <span className="pointer-events-none relative min-w-0 flex-1">
@@ -413,35 +477,18 @@ function FilaProducto({
             </span>
           )}
         </span>
-        {enCarrito && (
-          // La cantidad y el «−»: 36 px de alto, menos que la fila, así entrar
-          // al carrito no la agranda. El borde es un anillo, que no ocupa lugar.
-          // Tocar el número es tocar la fila (suma); sólo el «−» tiene su toque.
-          <span
-            ref={cantidadRef}
-            className="pointer-events-none relative flex h-9 shrink-0 items-center rounded-full bg-white ring-1 ring-primary"
-          >
-            <button
-              type="button"
-              onClick={() => {
-                if (!ignorarClic()) onQuitar();
-              }}
-              // Sin esto, apretar el «−» empezaría el arrastre de la fila.
-              onPointerDown={(e) => e.stopPropagation()}
-              aria-label={cantidad === 1 ? `Quitar ${p.nombre} del pedido` : `Uno menos de ${p.nombre}`}
-              // En la última unidad el «−» es tacho, como en la tarjeta.
-              className={`pointer-events-auto flex h-9 w-9 items-center justify-center rounded-full ${
-                cantidad === 1 ? "text-[#DC2626] hover:bg-[#FEF2F2]" : "text-texto-2 hover:bg-muted"
-              }`}
-            >
-              <Icon name={cantidad === 1 ? "trash" : "minus"} size={15} />
-            </button>
-            <span className="min-w-5 pr-3 text-center text-sm font-bold tabular-nums text-texto">{fmtNum(cantidad)}</span>
+        {telefono ? (
+          // 72 px: entra «Bs 150,00» y entra la cantidad con su «−» (64).
+          <span className="pointer-events-none relative flex min-w-[4.5rem] shrink-0 flex-col items-end gap-0.5">
+            {precio}
+            {cantidadConMenos}
           </span>
+        ) : (
+          <>
+            {cantidadConMenos}
+            {precio}
+          </>
         )}
-        <span className="pointer-events-none relative shrink-0 whitespace-nowrap text-[13px] font-extrabold tabular-nums text-primary-700">
-          {fmtMoney(p.precio)}
-        </span>
         {onMenu && (
           <button
             type="button"
@@ -452,7 +499,8 @@ function FilaProducto({
             onPointerDown={(e) => e.stopPropagation()}
             aria-label={pausado ? `Reactivar ${p.nombre}` : `Pausar ${p.nombre}`}
             title={pausado ? "Reactivar" : "Pausar en esta sucursal"}
-            className="relative -ml-1 flex h-10 w-8 shrink-0 items-center justify-center rounded-lg text-texto-3 hover:bg-muted hover:text-texto"
+            // En el celular, más grande para el dedo.
+            className={`relative -ml-1 flex ${telefono ? "h-12 w-10" : "h-10 w-8"} shrink-0 items-center justify-center rounded-lg text-texto-3 hover:bg-muted hover:text-texto`}
           >
             <Icon name="more" size={18} />
           </button>
@@ -470,7 +518,11 @@ const TONOS_FILA = {
   calmo: "bg-primary-50 text-primary-700",
 } as const;
 
-/** «Agotado», «Pausado», «3 disp.»: el mismo tamaño que el de la tarjeta, sin mayúsculas forzadas. */
+/**
+ * «Agotado», «Pausado», «3 disp.»: el mismo tamaño que el de la tarjeta, sin
+ * mayúsculas forzadas. Nunca se parte en dos renglones («69» / «disp.»): si no
+ * entra, baja entera al renglón de abajo (la fila de estados se envuelve).
+ */
 function EstadoFila({
   tono,
   etiqueta,
@@ -486,7 +538,7 @@ function EstadoFila({
     <span
       title={etiqueta}
       aria-label={etiqueta}
-      className={`inline-flex items-center rounded-md px-1.5 py-px text-[11px] font-bold ${colores}`}
+      className={`inline-flex items-center whitespace-nowrap rounded-md px-1.5 py-px text-[11px] font-bold ${colores}`}
     >
       {children}
     </span>

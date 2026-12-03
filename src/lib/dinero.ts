@@ -1,3 +1,5 @@
+import { round2 } from "./recetas/calculo";
+
 /**
  * Cálculos de plata que se mandan al backend. Viven acá y no dentro de la
  * pantalla porque el resultado se guarda en la base: un centavo mal calculado
@@ -7,6 +9,24 @@
 /** Redondea a dos decimales, que es lo que el backend guarda. */
 export function aCentavos(n: number): number {
   return Math.round(n * 100) / 100;
+}
+
+/**
+ * Un costo guardado, como texto para precargarlo en un campo «Costo» que se
+ * puede editar (artículo, insumo, línea de un movimiento). Desde el 3-dic el
+ * servidor manda el costo UNITARIO con hasta seis decimales (un paquete de 6
+ * por Bs 80: 13,333333), y en el campo se ve plata: "13.33". Un costo con
+ * centavos queda como siempre ("6.3", "0") y sin costo, vacío.
+ *
+ * Con `round2` y no con `aCentavos`: es el mismo redondeo con el que el
+ * servidor compara lo que llega con lo guardado para no pisar la ficha
+ * (`costoAlEditar`). 1,005 es 1,01 en los dos; con `aCentavos` daba "1" y
+ * guardar sin tocar nada cambiaba el costo.
+ */
+export function costoParaCampo(costo: number | null | undefined): string {
+  if (costo == null) return "";
+  const n = Number(costo);
+  return Number.isFinite(n) ? String(round2(n)) : String(costo);
 }
 
 /**

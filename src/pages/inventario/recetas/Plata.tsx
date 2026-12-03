@@ -1,4 +1,4 @@
-import { fmtMoney } from "../../../lib/format";
+import { fmtCosto, fmtMoney } from "../../../lib/format";
 import { costoCantidad, costoRenglon } from "../../../lib/recetas/calculo";
 import { textoCostoBase } from "./textos";
 
@@ -33,7 +33,7 @@ export function Plata(
             )}
           </p>
           <p className="text-xs text-pretty text-texto-3">
-            {exacta ? textoCostoBase(unitario, props.unidad) : `${fmtMoney(unitario)} cada ${props.porcionNombre}`}
+            {exacta ? textoCostoBase(unitario, props.unidad) : `${fmtCosto(unitario)} cada ${props.porcionNombre}`}
           </p>
         </>
       ) : (

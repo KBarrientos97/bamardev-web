@@ -16,6 +16,7 @@ import {
 } from "../../lib/dinero";
 import { fmtMoney } from "../../lib/format";
 import { leerMonto, montoParaEditar } from "../../lib/montoTecleado";
+import { useCoincideMedia } from "../../lib/useCoincideMedia";
 import { useAuth } from "../../store/AuthContext";
 import type { FormaPago, PagoInput } from "../../types";
 import type { PropinaInput } from "../../lib/belleza/apiExtras";
@@ -186,6 +187,12 @@ export default function PantallaCobro({
 }) {
   // Apretado sólo dentro del carrito: como pantalla aparte siempre hay lugar.
   const apretado = incrustado && compacto;
+  /**
+   * Se maneja con el dedo (teléfono, tablet): ningún campo toma el foco solo,
+   * porque sube el teclado y tapa media pantalla (2-dic, la regla de Kevin del
+   * 26-nov). Con mouse, el efectivo listo para teclear, como siempre.
+   */
+  const conDedo = useCoincideMedia("(pointer: coarse)");
   const { incluye, negocio, usuario } = useAuth();
   const formaEfectivo = buscarForma(formasPago, "Efectivo");
   const formaQr = buscarForma(formasPago, "QR");
@@ -565,8 +572,9 @@ export default function PantallaCobro({
                   // Con encabezado (el cobro del instituto) tampoco: en el celular
                   // el teclado tapaba de quién es el cobro y cuánto se reparte.
                   // En el carrito tampoco: aparece con el primer producto, y el
-                  // foco es del buscador (en una tablet abría el teclado).
-                  autoFocus={extras.montoVale === 0 && !encabezado && !incrustado && !totalCambiante}
+                  // foco es del buscador (en una tablet abría el teclado). Y con
+                  // el dedo nunca: el teclado sube recién al tocar el campo.
+                  autoFocus={extras.montoVale === 0 && !encabezado && !incrustado && !totalCambiante && !conDedo}
                   className="text-lg font-bold"
                 />
               </Campo>

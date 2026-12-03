@@ -61,7 +61,22 @@ export function motivoNoModificable(venta: Venta, cajaAbiertaId: number | null |
   if (tienePreciosPropios(venta)) {
     return "Esta venta tiene productos con tamaño o precio libre: anulala y cargala de nuevo.";
   }
+  // Platos con receta: el servidor la rechaza (cambiar el plato sin sus
+  // insumos dejaría el stock de la cocina contradiciéndose con lo vendido).
+  // Hasta el 2-dic la web dejaba entrar: el carrito del cambio juntaba dos
+  // líneas del mismo plato, perdía el armado y una nota, pedía el PIN y recién
+  // ahí fallaba. Mismo texto que el servidor.
+  if (tienePlatosConReceta(venta)) return "Esta venta tiene platos con receta: anulala y cargala de nuevo.";
   return null;
+}
+
+/**
+ * ¿La venta lleva platos con receta? Lo dice el servidor (`conRecetas`, en el
+ * detalle de la venta); un backend anterior no lo manda, y entonces alcanza
+ * con que una línea traiga su armado.
+ */
+export function tienePlatosConReceta(venta: Venta): boolean {
+  return venta.conRecetas === true || (venta.detalles ?? []).some((d) => d.armado != null || !!d.armadoTexto);
 }
 
 /** Cuánto lleva la venta de cada producto y a qué precio lo vendió. */

@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { Boton, Cargando, ErrorMsg, Modal, Select, Vacio } from "../../../components/ui";
 import { api, qs, request } from "../../../lib/api";
 import { esPositivo } from "../../../lib/dinero";
-import { fmtFecha, fmtMoney, fmtNum } from "../../../lib/format";
+import { fmtCosto, fmtFecha, fmtMoney, fmtNum } from "../../../lib/format";
 import { tzOffsetMin } from "../../../lib/rangoApi";
 import { esFarmacia } from "../../../lib/rubro";
 import { usePalabras } from "../../../lib/academia/usePalabras";
@@ -20,6 +20,7 @@ import {
   armarComprasPorArticulo,
   filasComprasMensual,
   hojaComprasMensual,
+  hojaComprasPorArticulo,
   cantidadConUnidad,
   etiquetaOrigen,
   parteDe,
@@ -95,18 +96,7 @@ function DelPeriodo({ pestana }: { pestana: Exclude<Pestana, "mensual"> }) {
               { concepto: `Variación vs. ${comparacion.contra} (%)`, valor: d.comprasDeltaPct },
             ],
           ),
-          hoja<FilaCompra>(
-            "Por artículo",
-            [
-              ["Artículo", (f) => f.nombre],
-              ["Tipo", (f) => (f.tipo === "INSUMO" ? "Insumo" : "Producto")],
-              ["Cantidad", (f) => f.cantidad],
-              ["Unidad", (f) => f.unidad || null],
-              ["Costo unitario (Bs)", (f) => f.costoUnitario],
-              ["Total (Bs)", (f) => f.total],
-            ],
-            armarComprasPorArticulo(d.desglose),
-          ),
+          hojaComprasPorArticulo(d.desglose),
         ]
       : null,
   );
@@ -524,7 +514,7 @@ function DetalleCompra({ id, almacen, onCerrar }: { id: number; almacen: string;
                   <div className="min-w-0 flex-1">
                     <p className="text-[13.5px] font-semibold text-texto">{l.producto}</p>
                     <p className="text-[12px] text-texto-3">
-                      {l.esInsumo ? "Insumo" : "Producto"} · {cantidadConUnidad(l.cantidad, l.unidad)} × {fmtMoney(l.costo)}
+                      {l.esInsumo ? "Insumo" : "Producto"} · {cantidadConUnidad(l.cantidad, l.unidad)} × {fmtCosto(l.costo)}
                     </p>
                   </div>
                   <p className="shrink-0 text-[13.5px] font-bold tabular-nums text-texto">{fmtMoney(l.subtotal)}</p>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fmtMoney } from "../../../lib/format";
-import { armarInsumos, lineaInsumo, proporcionSobreVentas } from "./Insumos.datos";
+import { armarInsumos, hojaCompraPorInsumo, lineaInsumo, proporcionSobreVentas } from "./Insumos.datos";
 
 describe("insumos", () => {
   it("dice qué parte de lo vendido se fue en comprar insumos", () => {
@@ -29,5 +29,25 @@ describe("insumos", () => {
       ["Pollo", 1],
       ["Aceite", 0.25],
     ]);
+  });
+
+  it("la planilla: el costo unitario va a centavos, como en pantalla (3-dic)", () => {
+    const h = hojaCompraPorInsumo([
+      { nombre: "Aceite", unidad: "Litro", cantidad: 10, total: 150, costoUnitario: 15 },
+      { nombre: "Arroz", unidad: "Kilogramo", cantidad: 46, total: 290, costoUnitario: 6.304348 },
+      { nombre: "Huevo", unidad: "Unidad", cantidad: 360, total: 250, costoUnitario: 0.694444 },
+    ]);
+    const [titulos, ...filas] = h.filas;
+    expect(h.nombre).toBe("Compra por insumo");
+    expect(titulos).toEqual(["Insumo", "Cantidad", "Unidad", "Costo unitario (Bs)", "Total (Bs)"]);
+    // En el orden de la lista: de lo que más se gastó a lo que menos.
+    expect(filas).toEqual([
+      ["Arroz", 46, "Kilogramo", 6.3, 290],
+      ["Huevo", 360, "Unidad", 0.69, 250],
+      // Uno de hoy, con centavos: igual que antes.
+      ["Aceite", 10, "Litro", 15, 150],
+    ]);
+    // Y en pantalla, lo mismo: «Bs 6,30 c/u».
+    expect(lineaInsumo({ cantidad: 46, unidad: "Kilogramo", costoUnitario: 6.304348 })).toBe(`46 kilogramos · ${fmtMoney(6.3)} c/u`);
   });
 });

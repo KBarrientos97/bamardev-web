@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RecetaPlato } from "../../lib/recetas/tipos";
 import type { Producto } from "../../types";
 
@@ -245,6 +245,25 @@ describe("Artículos con las recetas apagadas: lo de siempre", () => {
     expect(screen.queryByRole("dialog", { name: /Receta del plato/ })).not.toBeInTheDocument();
     expect(apiRecetas.receta).not.toHaveBeenCalled();
   });
+
+  it("al editar, el costo se precarga a centavos: un 13,333333 se ve 13.33 y viaja así (3-dic)", async () => {
+    // Un paquete de 6 por Bs 80 cargado por total: el servidor guarda 13,333333.
+    vi.mocked(api.getProductos).mockResolvedValue([producto(1, "Gaseosa", { costo: 13.333333 }), SOPA, BROASTER]);
+    await montar();
+    await abrirEdicion("Gaseosa");
+    expect((screen.getByLabelText("Costo") as HTMLInputElement).value).toBe("13.33");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    });
+    // Llega igual a centavos: el servidor no pisa la ficha (CONTRATO-costo-6-decimales §4.2.6).
+    expect(api.actualizarProducto).toHaveBeenCalledWith(1, expect.objectContaining({ costo: 13.33 }));
+  });
+
+  it("con un costo de hoy, el campo queda como siempre", async () => {
+    await montar();
+    await abrirEdicion("Gaseosa");
+    expect((screen.getByLabelText("Costo") as HTMLInputElement).value).toBe("4");
+  });
 });
 
 describe("Artículos con las recetas prendidas", () => {
@@ -354,5 +373,89 @@ describe("Artículos con las recetas prendidas", () => {
     expect(vi.mocked(apiRecetas.guardar).mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(api.actualizarProducto).mock.invocationCallOrder[0],
     );
+  });
+});
+
+describe("Artículos › Nuevo y el foco (2-dic)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("con mouse, el nombre toma el foco al abrir (como siempre)", async () => {
+    await montar();
+    await nuevo();
+    expect(within(screen.getByRole("dialog", { name: "Nuevo artículo" })).getByRole("textbox", { name: "Nombre" })).toHaveFocus();
+  });
+
+  it("con el dedo, ningún campo toma el foco solo (el teclado no sube)", async () => {
+    // El teléfono o la tablet: pantalla sólo táctil, sin mouse.
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      matches: q === "(hover: none) and (pointer: coarse)",
+      media: q,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    await montar();
+    await nuevo();
+    const form = screen.getByRole("dialog", { name: "Nuevo artículo" });
+    expect(within(form).getByRole("textbox", { name: "Nombre" })).not.toHaveFocus();
+    expect(document.activeElement?.tagName).not.toBe("INPUT");
+  });
+});
+
+describe("Artículos › el costo se valida y cerrar con datos pregunta (4-dic)", () => {
+  it("un costo que no es válido frena el guardado con su mensaje y no viaja", async () => {
+    await montar();
+    await nuevo();
+    fireEvent.change(screen.getByLabelText("Nombre"), { target: { value: "Agua" } });
+    fireEvent.change(screen.getByLabelText("Precio de venta *"), { target: { value: "5" } });
+    fireEvent.change(screen.getByLabelText("Costo"), { target: { value: "-3" } });
+    fireEvent.change(screen.getByLabelText("Unidad de medida"), { target: { value: "1" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    });
+    expect(screen.getByText("El costo tiene que ser un número válido.")).toBeInTheDocument();
+    expect(api.crearProducto).not.toHaveBeenCalled();
+  });
+
+  it("sin costo, viaja 0 como siempre", async () => {
+    await montar();
+    await nuevo();
+    fireEvent.change(screen.getByLabelText("Nombre"), { target: { value: "Agua" } });
+    fireEvent.change(screen.getByLabelText("Precio de venta *"), { target: { value: "5" } });
+    fireEvent.change(screen.getByLabelText("Unidad de medida"), { target: { value: "1" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    });
+    expect(api.crearProducto).toHaveBeenCalledWith(expect.objectContaining({ costo: 0 }));
+  });
+
+  it("sin cambios, Cancelar cierra directo", async () => {
+    await montar();
+    await nuevo();
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Nuevo artículo" })).getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByRole("dialog", { name: "Nuevo artículo" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Salir sin guardar")).not.toBeInTheDocument();
+  });
+
+  it("con algo tecleado, Cancelar pregunta «Salir sin guardar»; seguir lo deja, salir lo cierra", async () => {
+    await montar();
+    await nuevo();
+    fireEvent.change(screen.getByLabelText("Nombre"), { target: { value: "Agua" } });
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Nuevo artículo" })).getByRole("button", { name: "Cancelar" }));
+    const pregunta = await screen.findByRole("dialog", { name: "Salir sin guardar" });
+    fireEvent.click(within(pregunta).getByRole("button", { name: "Cancelar" }));
+    expect(screen.getByRole("dialog", { name: "Nuevo artículo" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Nombre")).toHaveValue("Agua");
+
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Nuevo artículo" })).getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Salir sin guardar" })).getByRole("button", { name: "Salir sin guardar" }));
+    expect(screen.queryByRole("dialog", { name: "Nuevo artículo" })).not.toBeInTheDocument();
+  });
+
+  it("al editar, abrir y cerrar sin tocar nada no pregunta", async () => {
+    await montar();
+    await abrirEdicion("Gaseosa");
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Editar artículo" })).getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByText("Salir sin guardar")).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Editar artículo" })).not.toBeInTheDocument();
   });
 });

@@ -83,11 +83,15 @@ function conPos(pos: Record<string, unknown>) {
 
 /** El ancho de la pantalla y si se maneja con el dedo, para las media queries. */
 function pantalla({ ancho = 1366, dedo = false }: { ancho?: number; dedo?: boolean } = {}) {
-  vi.stubGlobal("matchMedia", (q: string) => ({
-    matches: q === "(pointer: coarse)" ? dedo : ancho >= Number(/min-width:\s*(\d+)px/.exec(q)?.[1] ?? Infinity),
-    addEventListener: () => {},
-    removeEventListener: () => {},
-  }));
+  vi.stubGlobal("matchMedia", (q: string) => {
+    // «Desde» (`min-width`) y su contrario exacto (`not all and (min-width: …)`, el carrito como hoja).
+    const desde = ancho >= Number(/min-width:\s*(\d+)px/.exec(q)?.[1] ?? Infinity);
+    return {
+      matches: q === "(pointer: coarse)" ? dedo : q.startsWith("not all and ") ? !desde : desde,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+  });
 }
 
 let carrito: Carrito;
@@ -477,5 +481,31 @@ describe("«N disp.» del plato, siempre que algo se cuente (CONTRATO-pos-rapido
     expect(carrito.lineas).toHaveLength(1);
     expect(within(fila("Brasa económico")).getByText("157 disp.")).toBeInTheDocument();
     expect(fila("Brasa económico").children).toHaveLength(1);
+  });
+});
+
+describe("la lista por categoría del celular (2-dic): la presa y «N disp.», como en la de la compu", () => {
+  it("el cuarto dice «Elegí la presa» y «120 disp.»; tocarlo abre su hoja y entra con su armado; la cantidad, debajo del precio", async () => {
+    pantalla({ ancho: 390, dedo: true });
+    conPos({ vista: "COLUMNAS" });
+    await montar();
+    const fila = (nombre: string) => screen.getByRole("button", { name: nombre }).closest("li")!;
+    // La lista y no las tarjetas, con la fila del celular.
+    expect(screen.queryByRole("heading", { name: "Broaster cuarto" })).not.toBeInTheDocument();
+    expect(fila("Broaster cuarto").firstElementChild!.className).toContain("min-h-[3.625rem]");
+    expect(within(fila("Broaster cuarto")).getByText("Elegí la presa")).toBeInTheDocument();
+    expect(within(fila("Broaster cuarto")).getByText("120 disp.").className).toContain("bg-primary-50");
+    expect(within(fila("Milanesa")).getByText("15 disp.").className).toContain("bg-warning-bg");
+
+    fireEvent.click(screen.getByRole("button", { name: "Broaster cuarto" }));
+    const hoja = screen.getByRole("dialog", { name: "Broaster cuarto" });
+    fireEvent.click(within(hoja).getByRole("button", { name: "Pierna (pierna y contra)" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(carrito.lineas).toHaveLength(1);
+    expect(carrito.lineas[0].armado).toEqual({ piezas: { pierna: 1, contra: 1 } });
+    // En el carrito: la cantidad con su «−» debajo del precio, y «N disp.» sigue (viene del catálogo).
+    const menos = within(fila("Broaster cuarto")).getByRole("button", { name: "Quitar Broaster cuarto del pedido" });
+    expect(menos.parentElement!.parentElement).toBe(within(fila("Broaster cuarto")).getByText("Bs 28,00", { exact: false }).parentElement);
+    expect(within(fila("Broaster cuarto")).getByText("120 disp.")).toBeInTheDocument();
   });
 });

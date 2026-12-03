@@ -106,12 +106,19 @@ const ANCHO_INSUMO = "sticky left-0 w-40 min-w-40 border-r border-r-borde sm:w-5
 const COLUMNA_INSUMO = `${ANCHO_INSUMO} z-[1]`;
 /**
  * Los nombres de los platos quedan fijos arriba mientras se baja por la planilla
- * (sin ellos, a la tercera fila ya no se sabe qué columna es cuál). Desde la
- * tablet la caja de la tabla tiene su propio alto y scrollea adentro; en el
- * teléfono no (quedaría una ventana de dos filas) y esto no hace nada. La
- * esquina va por encima de las dos: es fija para los dos lados.
+ * (sin ellos, a la tercera fila ya no se sabe qué columna es cuál). La caja de
+ * la tabla tiene su propio alto y scrollea adentro, también en el teléfono
+ * desde el 2-dic (ahí casi todo el alto de la hoja: no es una ventana de dos
+ * filas). La esquina va por encima de las dos: es fija para los dos lados.
  */
 const FIJO_ARRIBA = "sticky top-0 z-[2]";
+/**
+ * En el teléfono cada plato ocupa todo lo que queda al lado del insumo (el ancho
+ * de la caja menos los 10rem de esa columna) y al deslizar encastra justo ahí:
+ * a 360 px la segunda columna quedaba cortada en el borde. Desde 640 px, como
+ * siempre.
+ */
+const COLUMNA_PLATO_TELEFONO = "max-sm:w-[calc(100cqw-10rem)] max-sm:min-w-[calc(100cqw-10rem)] max-sm:snap-start";
 const ESQUINA = `${ANCHO_INSUMO} top-0 z-[3]`;
 
 export default function PlanillaRecetas({
@@ -347,7 +354,7 @@ export default function PlanillaRecetas({
             {/* La caja que se desliza de costado: ni el modal ni la página lo hacen. */}
             <div
               data-sin-arrastre
-              className="@container overflow-x-auto overscroll-x-contain scroll-pl-40 rounded-xl border border-borde sm:max-h-[max(20rem,calc(92dvh-19rem))] sm:overflow-y-auto sm:scroll-pl-56"
+              className="@container max-h-[max(18rem,calc(92dvh-17rem))] overflow-auto overscroll-x-contain scroll-pl-40 rounded-xl border border-borde max-sm:snap-x max-sm:snap-mandatory sm:max-h-[max(20rem,calc(92dvh-19rem))] sm:scroll-pl-56"
             >
               <table className="min-w-full border-separate border-spacing-0 text-[13px]">
                 <caption className="sr-only">Planilla de recetas</caption>
@@ -554,7 +561,7 @@ function ElegirPlatos({
 /** La columna de un plato: el nombre (se parte en renglones, no se corta), si tiene receta y, si no se pudo guardar, por qué. */
 function EncabezadoPlato({ receta: r, falla }: { receta: RecetaPlato; falla?: string }) {
   return (
-    <th scope="col" className={`${FIJO_ARRIBA} border-b border-b-borde bg-muted px-1.5 py-2.5 align-bottom font-normal`}>
+    <th scope="col" className={`${FIJO_ARRIBA} ${COLUMNA_PLATO_TELEFONO} border-b border-b-borde bg-muted px-1.5 py-2.5 align-bottom font-normal`}>
       <div className="mx-auto flex min-w-20 max-w-48 flex-col items-center gap-1 text-center">
         <span className="break-words text-[13px] font-semibold leading-snug text-texto">{r.nombre}</span>
         <span

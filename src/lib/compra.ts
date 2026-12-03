@@ -1,6 +1,7 @@
-import { aCentavos, parsearMonto } from "./dinero";
+import { aCentavos, costoParaCampo, parsearMonto } from "./dinero";
 import { round2 } from "./recetas/calculo";
-import { baseDeNombre, formaCompra, redondear3 } from "./recetas/unidades";
+import { fmtCantidad } from "./format";
+import { baseDeNombre, formaCompra, pluralPorcion, redondear3 } from "./recetas/unidades";
 import { normalizar } from "./texto";
 import type { DetalleMovimiento, DetalleMovimientoInput } from "../types";
 
@@ -17,8 +18,10 @@ import type { DetalleMovimiento, DetalleMovimientoInput } from "../types";
  * Quien sí sabe el costo por unidad lo sigue escribiendo como siempre: el costo
  * y el total son dos caras de la misma cuenta, y manda el último que se tecleó.
  *
- * Sin React ni red. El servidor hace la misma cuenta con el total pagado
- * (`round2(totalPagado / cantidad)`).
+ * Sin React ni red. Con el total pagado, el servidor hace la cuenta del costo
+ * de cada una con seis decimales (`round6(totalPagado / cantidad)`: 80 ÷ 6 =
+ * 13,333333, desde el 3-dic) y no mira el `costo` que llega. Acá ese costo es
+ * lo que se ve («Cada unidad: Bs 13,33»), así que se queda a centavos.
  */
 
 /** La unidad del artículo, tal cual: sin bulto. */
@@ -36,6 +39,28 @@ export interface CompraEnEdicion {
   /** Lo que se pagó por toda la línea. Manda cuando `precio` es "total". */
   total: string;
   precio: "unitario" | "total";
+  /**
+   * Los costos completos (hasta seis decimales) que el formulario tenía a la
+   * vista: la ficha en una línea nueva; la línea y la ficha al editarla. Sólo
+   * para la cuenta (`costoQueQueda`); no viajan.
+   */
+  vistos?: number[];
+}
+
+/**
+ * Espejo de `costoDeLineaDeCliente` del servidor: el costo con que va a quedar
+ * una línea «por costo». Lo tecleado vale a centavos; si a centavos es igual a
+ * uno de los costos que se tenían a la vista (en orden), queda ese, completo
+ * (46 × 6,304348 = Bs 290 aunque se vea «6.3»). Vacío = 0; lo que no es un
+ * número, o es negativo, = null.
+ */
+export function costoQueQueda(escrito: string, vistos: readonly number[] = []): number | null {
+  if (escrito.trim() === "") return 0;
+  const n = parsearMonto(escrito);
+  if (n == null || n < 0) return null;
+  const centavos = round2(n);
+  for (const v of vistos) if (Number.isFinite(v) && round2(v) === centavos) return v;
+  return centavos;
 }
 
 /** Cómo dice la ficha de un insumo que se compra («Quintal», 46). */
@@ -98,7 +123,8 @@ export function esDeFicha(forma: string, ficha: FichaDeCompra | undefined): bool
 /**
  * Cómo arranca una línea al elegir el artículo. Con ficha (un insumo que dice
  * cómo se compra) va en su bulto y con el total vacío: lo que se pagó esta vez
- * lo dice el papel. Sin ficha, como siempre: la unidad y su último costo.
+ * lo dice el papel. Sin ficha, como siempre: la unidad y su último costo, a
+ * centavos (`costoParaCampo`: un 13,333333 se ve "13.33").
  */
 export function compraInicial(cantidad: string, costo: number, ficha?: FichaDeCompra): CompraEnEdicion {
   const deFicha = bultoDeFicha(ficha);
@@ -106,19 +132,29 @@ export function compraInicial(cantidad: string, costo: number, ficha?: FichaDeCo
     cantidad,
     forma: deFicha ? deFicha.nombre : FORMA_BASE,
     trae: deFicha ? String(deFicha.contenido) : "",
-    costo: String(costo),
+    costo: costoParaCampo(costo),
     total: "",
     precio: ficha ? "total" : "unitario",
+    vistos: [costo],
   };
 }
 
 /**
  * Una línea ya guardada, para editarla. Con `ficha`, lo que se cargó por costo
  * se muestra por total: así, al pasar un «1 × 276» a «Quintal», los Bs 276
- * quedan y la cuenta se arregla sola.
+ * quedan y la cuenta se arregla sola. El campo del costo, a centavos; el total
+ * sale del costo completo (46 × 6,304348 = Bs 290).
  */
-export function compraGuardada(d: DetalleMovimiento, ficha?: FichaDeCompra): CompraEnEdicion {
-  const costo = String(d.costo);
+export function compraGuardada(
+  d: DetalleMovimiento,
+  ficha?: FichaDeCompra,
+  costoDelArticulo?: number | null,
+): CompraEnEdicion {
+  const costo = costoParaCampo(d.costo);
+  // El servidor mira primero el costo de la línea y después el de la ficha.
+  const vistos = [d.costo, costoDelArticulo]
+    .filter((v) => v != null && Number.isFinite(Number(v)))
+    .map(Number);
   const bultos = Number(d.cantidadPresentacion ?? 0);
   if (d.presentacion && bultos > 0 && d.totalPagado != null) {
     return {
@@ -128,17 +164,18 @@ export function compraGuardada(d: DetalleMovimiento, ficha?: FichaDeCompra): Com
       costo,
       total: String(d.totalPagado),
       precio: "total",
+      vistos,
     };
   }
   const cantidad = String(d.cantidad);
   if (d.totalPagado != null) {
-    return { cantidad, forma: FORMA_BASE, trae: "", costo, total: String(d.totalPagado), precio: "total" };
+    return { cantidad, forma: FORMA_BASE, trae: "", costo, total: String(d.totalPagado), precio: "total", vistos };
   }
   if (ficha) {
     const total = aCentavos(d.cantidad * d.costo);
-    if (total > 0) return { cantidad, forma: FORMA_BASE, trae: "", costo, total: String(total), precio: "total" };
+    if (total > 0) return { cantidad, forma: FORMA_BASE, trae: "", costo, total: String(total), precio: "total", vistos };
   }
-  return { cantidad, forma: FORMA_BASE, trae: "", costo, total: "", precio: "unitario" };
+  return { cantidad, forma: FORMA_BASE, trae: "", costo, total: "", precio: "unitario", vistos };
 }
 
 /**
@@ -182,12 +219,34 @@ export function cuentaDeCompraEnEdicion(c: CompraEnEdicion): CuentaDeLinea {
     const total = escrito != null && escrito > 0 ? aCentavos(escrito) : null;
     return { entra, total, unitario: total != null && entra != null && entra > 0 ? round2(total / entra) : null };
   }
-  const unitario = c.costo === "" ? 0 : parsearMonto(c.costo);
+  const unitario = costoQueQueda(c.costo, c.vistos);
+  return { entra, total: entra != null && unitario != null ? aCentavos(entra * unitario) : null, unitario };
+}
+
+/**
+ * Lo que muestran los campos «Costo» y «Total pagado» (`CamposCompra`): el que
+ * se tecleó, tal cual, y el otro, el de la cuenta.
+ */
+export function textosDeCompra(c: CompraEnEdicion): { costo: string; total: string } {
+  const cuenta = cuentaDeCompraEnEdicion(c);
   return {
-    entra,
-    total: entra != null && unitario != null && unitario >= 0 ? aCentavos(entra * unitario) : null,
-    unitario: unitario != null && unitario >= 0 ? unitario : null,
+    costo: c.precio === "unitario" ? c.costo : cuenta.unitario != null ? String(cuenta.unitario) : "",
+    total: c.precio === "total" ? c.total : cuenta.total ? String(cuenta.total) : "",
   };
+}
+
+/**
+ * ¿La compra de la línea está igual a como se abrió? Compara lo que SE VE
+ * (cantidad, «viene en», cuánto trae y los textos de costo y total), no el modo
+ * interno «por costo / por total»: teclear en el costo lo mismo que ya mostraba
+ * la cuenta no cambia nada.
+ */
+export function compraSinCambios(abierta: CompraEnEdicion, actual: CompraEnEdicion): boolean {
+  if (abierta.cantidad.trim() !== actual.cantidad.trim() || abierta.forma !== actual.forma) return false;
+  if (actual.forma !== FORMA_BASE && abierta.trae.trim() !== actual.trae.trim()) return false;
+  const a = textosDeCompra(abierta);
+  const b = textosDeCompra(actual);
+  return a.costo.trim() === b.costo.trim() && a.total.trim() === b.total.trim();
 }
 
 export type RenglonDeCompra = Pick<
@@ -209,9 +268,9 @@ export function renglonDeCompra(c: CompraEnEdicion, nombre: string): RenglonDeCo
     if (trae === null || trae <= 0) return `Escribí cuánto trae cada ${c.forma.toLowerCase()} de "${nombre}".`;
   }
   if (c.precio === "unitario" && enBase) {
-    const costo = c.costo === "" ? 0 : parsearMonto(c.costo);
-    if (costo === null || costo < 0) return `El costo de "${nombre}" tiene que ser un número válido.`;
-    return { cantidad, costo };
+    const costo = costoQueQueda(c.costo, c.vistos);
+    if (costo === null) return `El costo de "${nombre}" tiene que ser un número válido.`;
+    return { cantidad, costo: round2(costo) };
   }
   const { entra, total, unitario } = cuentaDeCompraEnEdicion({ ...c, precio: "total" });
   if (total === null) return `Escribí cuánto pagaste por "${nombre}".`;
@@ -222,4 +281,14 @@ export function renglonDeCompra(c: CompraEnEdicion, nombre: string): RenglonDeCo
     totalPagado: total,
     ...(enBase ? {} : { presentacion: c.forma, cantidadPresentacion: redondear3(cantidad) }),
   };
+}
+
+/**
+ * Cómo se lee el bulto de una línea: en minúscula, en singular con 1 y en plural
+ * si no («1 quintal», «2 quintales», «3 paquetes», «2 bidones»). Como la app.
+ */
+export function textoDelBulto(cantidad: number | null | undefined, nombre: string): string {
+  const bulto = nombre.trim().toLowerCase();
+  const n = Number(cantidad ?? 0);
+  return `${fmtCantidad(n)} ${Math.abs(n) === 1 ? bulto : pluralPorcion(bulto)}`;
 }

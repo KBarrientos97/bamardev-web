@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Chips, EncabezadoPagina, FilaFiltros } from "../../components/filtros";
 import { Icon } from "../../components/Icon";
 import { AvisoOk, Boton, Cargando, ErrorMsg, Select, Vacio, useAviso } from "../../components/ui";
-import { fmtCantidad, fmtFecha, fmtMoney, fmtPlata } from "../../lib/format";
+import { fmtCantidad, fmtFecha, fmtMoney, fmtPlata, sinCortarPlata } from "../../lib/format";
 import { tienePermiso } from "../../lib/permisos";
 import { apiRecetas } from "../../lib/recetas/api";
 import { anchoDelCosto, margenDe, ordenarPorLoQueDeja, promedioQueQueda, round2 } from "../../lib/recetas/calculo";
@@ -358,7 +358,7 @@ function AvisoDeCostos({
             <h2 className="text-[17px] font-bold text-texto">{tituloAviso(t.aviso.platos)}</h2>
             {t.aviso.causas.map((c) => (
               <p key={c.insumoId} className="mt-0.5 text-[13px] text-texto-2">
-                {textoCausa(c)}
+                {sinCortarPlata(textoCausa(c))}
               </p>
             ))}
           </div>
@@ -388,7 +388,7 @@ function FilaAviso({ plato: a, onAbrir }: { plato: AvisoPlato; onAbrir?: () => v
         Te costaba {fmtMoney(a.antes)} · ahora <strong className="text-texto">{fmtMoney(a.ahora)}</strong>
       </span>
       <span className="rounded-full bg-warning-bg px-2.5 py-0.5 text-xs font-bold text-warning-text">
-        {textoDiferencia(a.antes, a.ahora)}
+        {sinCortarPlata(textoDiferencia(a.antes, a.ahora))}
       </span>
       {a.precio != null && (
         <span className="flex-[1_1_150px] text-right text-[13px] text-texto-2">

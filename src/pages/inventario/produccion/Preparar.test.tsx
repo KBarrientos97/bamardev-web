@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LineaPreparado, ListaPreparados, Preparado, Produccion } from "../../../lib/recetas/tiposProduccion";
+import { avisaAlCerrar, historialDePrueba } from "../../../test/historial";
 import type { Almacen } from "../../../types";
 
 /**
@@ -130,7 +132,12 @@ async function montar() {
   const onClose = vi.fn();
   const onListo = vi.fn();
   const onArmar = vi.fn();
-  render(<Preparar onClose={onClose} onListo={onListo} onArmar={onArmar} />);
+  // Dentro de un router: el atrás del navegador con cantidades escritas pregunta (3-dic).
+  render(
+    <MemoryRouter>
+      <Preparar onClose={onClose} onListo={onListo} onArmar={onArmar} />
+    </MemoryRouter>,
+  );
   await screen.findByText("Pollo broaster");
   await act(async () => {});
   return { onClose, onListo, onArmar };
@@ -180,18 +187,77 @@ describe("¿Qué preparás hoy?", () => {
     expect(screen.getByText("Preparar esto te cuesta Bs 1.320,00.")).toBeInTheDocument();
   });
 
-  it("si algo no alcanza se avisa en ámbar y se puede guardar igual", async () => {
+  it("si algo no alcanza se avisa en ámbar con los números y se puede guardar igual", async () => {
     await montar();
     escribir("Pollo broaster", "40");
     escribir("Pollo brasa", "20");
     const vas = vasAUsar();
     expect(within(vas).getByText("hay 50 · faltan 10")).toBeInTheDocument();
+    // Desde el 2-dic, con números: uno por insumo que falte.
+    expect(within(vas).getByText("No alcanza: Pollo — vas a usar 60 unidades y hay 50 (faltan 10).")).toBeInTheDocument();
+    expect(guardar()).toBeEnabled();
+  });
+
+  it("guardar con algo que no alcanza pregunta: «Revisar» vuelve sin guardar, «Guardar igual» guarda", async () => {
+    const { onListo } = await montar();
+    escribir("Pollo broaster", "40");
+    escribir("Pollo brasa", "20");
+    fireEvent.click(guardar());
+    const pregunta = screen.getByRole("dialog", { name: "No alcanza el stock" });
+    expect(within(pregunta).getByText("Pollo: vas a usar 60 unidades y hay 50. Si guardás, queda en −10.")).toBeInTheDocument();
     expect(
-      within(vas).getByText(
-        "Según el sistema no te alcanza el stock de Pollo. Podés guardar igual: su stock queda en negativo hasta que registres la compra o un conteo.",
+      within(pregunta).getByText(
+        "Si el número te parece raro, revisá la receta: para 1 unidad de Pollo broaster pide 1 unidad de Pollo y para 1 unidad de Pollo brasa pide 1 unidad de Pollo.",
       ),
     ).toBeInTheDocument();
-    expect(guardar()).toBeEnabled();
+    expect(apiProduccion.producir).not.toHaveBeenCalled();
+
+    // «Revisar» (el de siempre, a la izquierda) vuelve con todo lo escrito.
+    const botones = within(pregunta).getAllByRole("button").filter((b) => b.textContent);
+    expect(botones.map((b) => b.textContent)).toEqual(["Revisar", "Guardar igual"]);
+    fireEvent.click(within(pregunta).getByRole("button", { name: "Revisar" }));
+    expect(screen.queryByRole("dialog", { name: "No alcanza el stock" })).not.toBeInTheDocument();
+    expect(campo("Pollo broaster").value).toBe("40");
+    expect(apiProduccion.producir).not.toHaveBeenCalled();
+
+    fireEvent.click(guardar());
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole("dialog", { name: "No alcanza el stock" })).getByRole("button", { name: "Guardar igual" }));
+    });
+    expect(apiProduccion.producir).toHaveBeenCalledTimes(1);
+    expect(onListo).toHaveBeenCalledWith(HECHA);
+  });
+
+  it("Escape en la pregunta la cierra a ella, no a «¿Qué preparás hoy?»", async () => {
+    const { onClose } = await montar();
+    escribir("Pollo broaster", "60");
+    fireEvent.click(guardar());
+    expect(screen.getByRole("dialog", { name: "No alcanza el stock" })).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "No alcanza el stock" })).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(campo("Pollo broaster").value).toBe("60");
+  });
+
+  it("cada fila dice la proporción de su receta, como la tarjeta de Producción", async () => {
+    await montar();
+    const fila = (nombre: string) => campo(nombre).closest("li")!;
+    expect(within(fila("Pollo broaster")).getByText("Para 1 unidad: 1 Pollo y 20 g de Sal")).toBeInTheDocument();
+    // Sin receta, no hay proporción: está «Falta su receta».
+    expect(within(fila("Llajua")).queryByText(/^Para /)).not.toBeInTheDocument();
+  });
+
+  it("un número que no vale dice por qué, debajo del campo", async () => {
+    await montar();
+    escribir("Pollo broaster", "0");
+    expect(campo("Pollo broaster")).toHaveAttribute("aria-invalid", "true");
+    expect(guardar()).toBeDisabled();
+    const motivo = within(campo("Pollo broaster").closest("li")!).getByText(
+      "Tiene que ser más de 0 y hasta 100.000, con 3 decimales como mucho.",
+    );
+    expect(campo("Pollo broaster")).toHaveAttribute("aria-describedby", motivo.id);
+    escribir("Pollo broaster", "3");
+    expect(screen.queryByText("Tiene que ser más de 0 y hasta 100.000, con 3 decimales como mucho.")).not.toBeInTheDocument();
   });
 
   it("Guardar manda sólo lo escrito, con la clave del envío y la nota; avisa lo que devolvió el backend", async () => {
@@ -317,5 +383,70 @@ describe("¿Qué preparás hoy? · con más de una sucursal", () => {
       fireEvent.click(guardar());
     });
     expect(apiProduccion.producir).toHaveBeenCalledWith(expect.not.objectContaining({ almacenId: expect.anything() }));
+  });
+});
+
+describe("¿Qué preparás hoy? · salir sin guardar y por qué no se puede guardar (3-dic)", () => {
+  it("con todo vacío, una línea dice por qué «Guardar» está apagado; con una cantidad que sirve, se va", async () => {
+    await montar();
+    expect(guardar()).toBeDisabled();
+    expect(screen.getByText("Escribí cuánto preparás de al menos uno.")).toBeInTheDocument();
+    escribir("Pollo broaster", "0");
+    expect(screen.getByText("Escribí cuánto preparás de al menos uno.")).toBeInTheDocument();
+    escribir("Pollo broaster", "5");
+    expect(screen.queryByText("Escribí cuánto preparás de al menos uno.")).not.toBeInTheDocument();
+    expect(guardar()).toBeEnabled();
+  });
+
+  it("sin nada escrito, Cancelar cierra directo; con una cantidad escrita, pregunta", async () => {
+    const { onClose } = await montar();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    escribir("Pollo broaster", "5");
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    const pregunta = screen.getByRole("dialog", { name: "Salir sin guardar" });
+    expect(within(pregunta).getByText("Tenés cantidades escritas que todavía no guardaste. Si salís ahora, se pierden.")).toBeInTheDocument();
+    // Escape cierra la pregunta, no la hoja con lo escrito.
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Salir sin guardar" })).not.toBeInTheDocument();
+    expect(campo("Pollo broaster").value).toBe("5");
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Salir sin guardar" })).getByRole("button", { name: "Salir sin guardar" }));
+    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(apiProduccion.producir).not.toHaveBeenCalled();
+  });
+
+  describe("el atrás del navegador", () => {
+    let h: ReturnType<typeof historialDePrueba>;
+    beforeEach(() => {
+      h = historialDePrueba(5);
+    });
+    afterEach(() => h.limpiar());
+
+    it("con cantidades escritas se queda y pregunta; «Salir sin guardar» cierra la hoja sin repetir el viaje", async () => {
+      const { onClose } = await montar();
+      escribir("Pollo broaster", "5");
+      h.viajar(4);
+      expect(h.go).toHaveBeenCalledWith(1);
+      h.viajar(5);
+      expect(h.router).not.toHaveBeenCalled();
+      fireEvent.click(within(screen.getByRole("dialog", { name: "Salir sin guardar" })).getByRole("button", { name: "Salir sin guardar" }));
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(h.go).toHaveBeenCalledTimes(1);
+    });
+
+    it("sin nada escrito el atrás hace lo de siempre, y cerrar la pestaña avisa sólo con algo escrito", async () => {
+      const { onClose } = await montar();
+      expect(avisaAlCerrar()).toBe(false);
+      h.viajar(4);
+      expect(h.router).toHaveBeenCalledTimes(1);
+      expect(onClose).not.toHaveBeenCalled();
+      escribir("Pollo broaster", "5");
+      expect(avisaAlCerrar()).toBe(true);
+    });
   });
 });

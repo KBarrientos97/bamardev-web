@@ -106,6 +106,8 @@ const CostosPlatos = lazy(() => import("./pages/inventario/CostosPlatos"));
 const Produccion = lazy(() => import("./pages/inventario/Produccion"));
 // «Mermas» del restaurante (29-nov): con las recetas prendidas. No es la de la farmacia.
 const MermasInventario = lazy(() => import("./pages/inventario/Mermas"));
+// Finanzas › «Día a día» y las metas de ahorro (2-dic): sólo en el restaurante.
+const DiaADia = lazy(() => import("./pages/finanzas/DiaADia"));
 const ConfigTickets = lazy(() => import("./pages/tickets/ConfigTickets"));
 // Reportes: veintipico de pantallas con sus gráficos; se bajan al entrar.
 const Reportes = lazy(() => import("./pages/reportes/Reportes"));
@@ -1044,6 +1046,18 @@ function Rutas() {
           element={
             <Protegida seccion="gastos">
               <GastosFijos />
+            </Protegida>
+          }
+        />
+        {/* El guard la cierra fuera del restaurante y a quien no gestiona los
+            gastos o no ve los costos (`dia_a_dia`). */}
+        <Route
+          path="/dia-a-dia"
+          element={
+            <Protegida seccion="dia_a_dia">
+              <Suspense fallback={null}>
+                <DiaADia />
+              </Suspense>
             </Protegida>
           }
         />

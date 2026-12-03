@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Icon } from "../../../components/Icon";
-import { Boton, Campo, ErrorMsg, Input, Modal, Select } from "../../../components/ui";
+import { Boton, Campo, Confirmar, ErrorMsg, Input, Modal, Select } from "../../../components/ui";
 import { apiMermas } from "../../../lib/mermas/api";
 import {
   MOTIVOS_MERMA,
@@ -15,6 +15,8 @@ import { nuevaClaveDeEnvio } from "../../../lib/recetas/apiProduccion";
 import { MAX_PORCIONES, type UnidadMedidaRenglon } from "../../../lib/recetas/medida";
 import { parsearMonto } from "../../../lib/dinero";
 import { useApi } from "../../../lib/useApi";
+import { useAtrasConCambios } from "../../../lib/useAtrasConCambios";
+import { useAvisoAlCerrar } from "../../../lib/useAvisoAlCerrar";
 import { useSucursales } from "../../../lib/useSucursales";
 import { useAuth } from "../../../store/AuthContext";
 import type { ArticuloMovimiento } from "../../../types";
@@ -131,6 +133,20 @@ export default function FormMerma({
     setUnidad(UNIDAD_INICIAL_MERMA);
   }
 
+  /** Cerrar con algo escrito: pregunta «Salir sin guardar» (2-dic). */
+  const [saliendo, setSaliendo] = useState(false);
+  const algoEscrito = productoId != null || valor.trim() !== "" || motivo != null || nota.trim() !== "";
+  const cerrar = () => {
+    // Con la pregunta abierta, Escape la cierra a ella y no a la merma.
+    if (guardando || saliendo) return;
+    if (algoEscrito) setSaliendo(true);
+    else onClose();
+  };
+  // El atrás del navegador (el gesto del teléfono) pregunta lo mismo (3-dic);
+  // cerrar o recargar la pestaña, el aviso del navegador.
+  useAtrasConCambios(algoEscrito && !guardando, cerrar);
+  useAvisoAlCerrar(algoEscrito);
+
   async function guardar() {
     if (enVuelo.current || !listo || !producto || !medida || !motivo || esperandoLocales) return;
     setError("");
@@ -157,16 +173,17 @@ export default function FormMerma({
   }
 
   return (
+    <>
     <Modal
       abierto
       titulo="Registrar merma"
       subtitulo="Lo que se echó a perder, se cayó o se comió el personal. Se descuenta del stock."
       ancho="max-w-xl"
       cerrarAlClicAfuera={false}
-      onClose={() => !guardando && onClose()}
+      onClose={cerrar}
       acciones={
         <>
-          <Boton variante="ghost" className="min-h-11" onClick={onClose} disabled={guardando}>
+          <Boton variante="ghost" className="min-h-11" onClick={cerrar} disabled={guardando}>
             Cancelar
           </Boton>
           <Boton
@@ -280,5 +297,17 @@ export default function FormMerma({
         <ErrorMsg>{error}</ErrorMsg>
       </div>
     </Modal>
+    <Confirmar
+      abierto={saliendo}
+      titulo="Salir sin guardar"
+      texto="Tenés una merma a medio cargar. Si salís ahora, se pierde lo que escribiste."
+      etiquetaOk="Salir sin guardar"
+      onCancel={() => setSaliendo(false)}
+      onOk={() => {
+        setSaliendo(false);
+        onClose();
+      }}
+    />
+    </>
   );
 }

@@ -205,6 +205,7 @@ export function Chips<T extends string>({
   opciones,
   onChange,
   envolver = false,
+  grande = false,
 }: {
   /**
    * Cómo se llama el grupo (Tipo, Estado…). Sólo se ve en la hoja de Filtros
@@ -220,6 +221,11 @@ export function Chips<T extends string>({
    * pedidos web perdía «Hoy» fuera de la pantalla en un celular de 360 px).
    */
   envolver?: boolean;
+  /**
+   * 44 px de alto, lo que pide un dedo (2-dic): «Día a día» y el tablero del
+   * restaurante, que se miran en el teléfono. Sin esto, los de siempre (34 px).
+   */
+  grande?: boolean;
 }) {
   const lugar = useContext(LugarChips);
   const fila = envolver ? "" : lugar === "fila" ? "max-md:contents" : lugar === "hoja" ? "" : FILA_DESLIZABLE;
@@ -234,7 +240,7 @@ export function Chips<T extends string>({
             valor === k
               ? "bg-primary-boton text-white"
               : "border border-borde bg-white text-texto-2 hover:bg-muted"
-          }`}
+          }${grande ? " min-h-11" : ""}`}
         >
           {label}
         </button>
