@@ -259,9 +259,12 @@ export function errorDeLasLineas(lineas: LineaEditable[], anticipado: number): s
 
 // ── WhatsApp ────────────────────────────────────────────────────────────────
 
-/** El enlace de `wa.me` con el mensaje que arma el servidor; sin número, se elige el contacto. */
-export function enlaceDeWhatsapp(w: NonNullable<PedidoEncargo["whatsapp"]>): string {
-  return `https://wa.me/${w.telefono ?? ""}?text=${encodeURIComponent(w.mensaje)}`;
+/**
+ * El chat de quien hizo el pedido, SIN texto escrito: lo que se manda es la
+ * imagen del comprobante (3-dic). Sin celular, WhatsApp y se elige el contacto.
+ */
+export function enlaceDeChat(w: NonNullable<PedidoEncargo["whatsapp"]>): string {
+  return w.telefono ? `https://wa.me/${w.telefono}` : "https://web.whatsapp.com/";
 }
 
 // ── Qué hacer con un rechazo ────────────────────────────────────────────────

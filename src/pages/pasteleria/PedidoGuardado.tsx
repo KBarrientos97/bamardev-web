@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
 import { Boton, ErrorMsg } from "../../components/ui";
-import { abrirWhatsapp } from "../../lib/academia/vista";
 import { apiPasteleria } from "../../lib/pasteleria/api";
 import type { FotoPorSubir } from "../../lib/pasteleria/enCurso";
 import { fechaLarga } from "../../lib/pasteleria/fechas";
-import { enlaceDeWhatsapp, mensajeDe } from "../../lib/pasteleria/reglas";
+import { mensajeDe } from "../../lib/pasteleria/reglas";
 import type { PedidoEncargo } from "../../lib/pasteleria/tipos";
 import ComprobantePedido from "./ComprobantePedido";
+import EnviarComprobante from "./EnviarComprobante";
+import HojaCocina from "./HojaCocina";
 import { Aviso } from "./piezas";
 
 /**
@@ -36,6 +37,9 @@ export default function PedidoGuardado({
   const [faltan, setFaltan] = useState(fotos.length);
   const [errorFotos, setErrorFotos] = useState("");
   const [subiendo, setSubiendo] = useState(false);
+  /** El pedido releído, ya con sus fotos: lo que se imprime para la cocina. */
+  const [cocina, setCocina] = useState<PedidoEncargo | null>(null);
+  const [errorCocina, setErrorCocina] = useState("");
   const pendientes = useRef(fotos);
   const enVuelo = useRef(false);
 
@@ -92,17 +96,27 @@ export default function PedidoGuardado({
               <p className="text-xs text-texto-4">Si salís de esta pantalla, podés agregarlas desde el detalle del pedido.</p>
             </div>
           )}
-          {pedido.whatsapp && (
-            <>
-              <p className="rounded-xl bg-muted px-3.5 py-2.5 text-left text-[13px] text-texto-2 wrap-anywhere">{pedido.whatsapp.mensaje}</p>
-              <Boton icono="whatsapp" className="w-full" onClick={() => abrirWhatsapp(enlaceDeWhatsapp(pedido.whatsapp!))}>
-                Enviar por WhatsApp
-              </Boton>
-            </>
-          )}
+          <EnviarComprobante pedido={pedido} negocio={negocio} etiqueta="Enviar por WhatsApp" className="w-full" />
           <Boton variante="ghost" icono="printer" className="w-full" onClick={() => window.print()}>
             Imprimir comprobante
           </Boton>
+          {fotos.length > 0 && faltan === 0 && (
+            <Boton
+              variante="ghost"
+              icono="camara"
+              className="w-full"
+              onClick={() => {
+                setErrorCocina("");
+                apiPasteleria
+                  .pedido(pedido.id)
+                  .then(setCocina)
+                  .catch((e) => setErrorCocina(mensajeDe(e, "No se pudieron leer las fotos.")));
+              }}
+            >
+              Imprimir para cocina
+            </Boton>
+          )}
+          <ErrorMsg>{errorCocina}</ErrorMsg>
           <div className="flex flex-wrap gap-2">
             {puedeVerPedidos && (
               <Boton variante="ghost" className="flex-1" onClick={onVerPedidos}>
@@ -116,6 +130,7 @@ export default function PedidoGuardado({
         </div>
         <ComprobantePedido pedido={pedido} negocio={negocio} />
       </div>
+      {cocina && <HojaCocina pedido={cocina} onCerrar={() => setCocina(null)} />}
     </div>
   );
 }

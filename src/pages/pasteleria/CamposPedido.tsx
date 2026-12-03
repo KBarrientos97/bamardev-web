@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { Campo, Input } from "../../components/ui";
 import { diaYNumero, fechaLarga, mesYAnio, tiraDeDias } from "../../lib/pasteleria/fechas";
 import { esOtraFecha, type BorradorPedido } from "../../lib/pasteleria/reglas";
@@ -14,18 +14,25 @@ export default function CamposPedido({
   onCambiar,
   hoy,
   primeraFecha,
+  children,
 }: {
   datos: BorradorPedido;
   onCambiar: (cambios: Partial<BorradorPedido>) => void;
   hoy: string;
   primeraFecha: string;
+  /** Lo que sigue al tema: las fotos al tomarlo, los productos al editarlo. */
+  children?: ReactNode;
 }) {
   const idFecha = useId();
   const dias = tiraDeDias(hoy, primeraFecha, datos.fecha || null);
   const urgente = esOtraFecha(datos.fecha, primeraFecha);
 
+  // En la compu, dos columnas: a la izquierda quién y cuándo, a la derecha qué
+  // lleva la torta. En una sola, como en el celular, había que scrollear mucho
+  // en una laptop (3-dic).
   return (
-    <div className="space-y-4">
+    <div className="grid items-start gap-4 lg:grid-cols-2 lg:gap-8">
+      <div className="min-w-0 space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <Campo label="Cliente">
           <Input
@@ -65,8 +72,9 @@ export default function CamposPedido({
           ))}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
+          {/* Sin días de anticipación la primera fecha es hoy: no hay nada que avisar. */}
           <span className="text-xs text-texto-3">
-            {primeraFecha && `Primera fecha posible: ${diaYNumero(primeraFecha)}`}
+            {primeraFecha > hoy && `Primera fecha posible: ${diaYNumero(primeraFecha)}`}
           </span>
           <label htmlFor={idFecha} className="flex items-center gap-2 text-[13px] font-semibold text-texto-2">
             Otra fecha
@@ -110,7 +118,9 @@ export default function CamposPedido({
           <Input value={datos.direccion} onChange={(e) => onCambiar({ direccion: e.target.value })} maxLength={200} />
         </Campo>
       )}
+      </div>
 
+      <div className="min-w-0 space-y-4">
       <Campo label="Nombre o dedicatoria en la torta">
         <Input
           value={datos.dedicatoria}
@@ -129,6 +139,8 @@ export default function CamposPedido({
           className="w-full rounded-xl border border-borde bg-white px-3.5 py-2.5 text-sm text-texto outline-none transition-colors placeholder:text-texto-4 focus:border-primary focus:ring-2 focus:ring-primary-100"
         />
       </Campo>
+      {children}
+      </div>
     </div>
   );
 }

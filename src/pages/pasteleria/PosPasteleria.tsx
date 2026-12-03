@@ -537,19 +537,20 @@ export default function PosPasteleria() {
             setPantalla("anticipo");
           }}
         >
-          <div className="min-h-0 flex-1 overflow-y-auto p-4">
-            <div className="mx-auto max-w-2xl space-y-4">
+          <div className="relative min-h-0 flex-1 overflow-y-auto p-4">
+            <div className="mx-auto max-w-2xl lg:max-w-5xl">
               <CamposPedido datos={enVenta.borrador} onCambiar={(c) => {
                 setError("");
                 enCurso.cambiarBorrador(c);
-              }} hoy={hoy} primeraFecha={primeraFecha} />
-              <FotosDelBorrador fotos={enVenta.fotos} onAgregar={enCurso.agregarFoto} onQuitar={enCurso.quitarFoto} />
+              }} hoy={hoy} primeraFecha={primeraFecha}>
+                <FotosDelBorrador fotos={enVenta.fotos} onAgregar={enCurso.agregarFoto} onQuitar={enCurso.quitarFoto} />
+              </CamposPedido>
             </div>
           </div>
-          <div className="border-t border-borde bg-white p-4">
-            <div className="mx-auto max-w-2xl space-y-2">
+          <div className="border-t border-borde bg-white p-4 lg:py-3">
+            <div className="mx-auto flex max-w-2xl flex-col gap-2 lg:max-w-5xl lg:items-end">
               <ErrorMsg>{error}</ErrorMsg>
-              <Boton type="submit" className="w-full py-3 text-base">
+              <Boton type="submit" className="w-full py-3 text-base lg:w-96">
                 {minimo > 0 ? `Continuar · anticipo mínimo ${fmtMoney(minimo)}` : "Continuar"}
               </Boton>
             </div>

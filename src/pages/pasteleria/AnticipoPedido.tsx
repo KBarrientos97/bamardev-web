@@ -64,6 +64,7 @@ export default function AnticipoPedido({
       titulo="Anticipo"
       total={cobra}
       totalCambiante
+      enColumnas
       formasPago={formasPago}
       enviando={enviando}
       error={error}

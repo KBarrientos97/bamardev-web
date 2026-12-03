@@ -96,6 +96,7 @@ export function EntregarPedido({
       subtitulo={`${pedido.clienteNombre} · ${pedido.descripcion}`}
       total={saldo}
       formasPago={formasPago}
+      enColumnas
       qrBanco
       enviando={enviando}
       error={error || (conectado ? "" : SIN_INTERNET)}
@@ -186,6 +187,7 @@ export function RegistrarPago({
       total={monto}
       totalCambiante
       sinMixto
+      enColumnas
       formasPago={formasPago}
       enviando={enviando}
       error={error || (conectado ? "" : SIN_INTERNET)}

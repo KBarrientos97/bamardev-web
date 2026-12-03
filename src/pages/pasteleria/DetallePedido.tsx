@@ -2,13 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { Boton, Cargando, ErrorMsg, Modal, AvisoOk } from "../../components/ui";
-import { abrirWhatsapp } from "../../lib/academia/vista";
 import { api } from "../../lib/api";
 import { fmtFechaHora, fmtMoney, fmtNum } from "../../lib/format";
 import { apiPasteleria } from "../../lib/pasteleria/api";
 import { cuando, diaDelPago } from "../../lib/pasteleria/fechas";
 import { permisosDePedidos } from "../../lib/pasteleria/permisos";
-import { acciones, codigoDe, enlaceDeWhatsapp, estaAbierto, mensajeDe } from "../../lib/pasteleria/reglas";
+import { acciones, codigoDe, estaAbierto, mensajeDe } from "../../lib/pasteleria/reglas";
 import type { PedidoEncargo } from "../../lib/pasteleria/tipos";
 import { Telefono } from "../../lib/telefono";
 import { useApi } from "../../lib/useApi";
@@ -19,7 +18,9 @@ import type { Venta } from "../../types";
 import PantallaRecibo from "../pos/PantallaRecibo";
 import { DialogoCancelar, EntregarPedido, RegistrarPago } from "./CobrosDePedido";
 import ComprobantePedido from "./ComprobantePedido";
+import EnviarComprobante from "./EnviarComprobante";
 import { FotosGuardadas } from "./FotosPedido";
+import HojaCocina from "./HojaCocina";
 import { Aviso, Cabecera, Estado } from "./piezas";
 
 type Paso = "detalle" | "entregar" | "pago";
@@ -40,6 +41,7 @@ export default function DetallePedido() {
   const [paso, setPaso] = useState<Paso>("detalle");
   const [cancelando, setCancelando] = useState(false);
   const [comprobante, setComprobante] = useState(false);
+  const [cocina, setCocina] = useState(false);
   const [recibo, setRecibo] = useState<{ venta: Venta; reimpresion: boolean } | null>(null);
   const [aviso, setAviso] = useState("");
   const [rechazo, setRechazo] = useState("");
@@ -215,11 +217,7 @@ export default function DetallePedido() {
                 </p>
                 {pedido.direccion && <p className="text-[13px] text-texto-2">Envío a: {pedido.direccion}</p>}
               </div>
-              {pedido.whatsapp && (
-                <Boton variante="soft" icono="whatsapp" onClick={() => abrirWhatsapp(enlaceDeWhatsapp(pedido.whatsapp!))}>
-                  WhatsApp
-                </Boton>
-              )}
+              <EnviarComprobante pedido={pedido} negocio={negocio?.nombre ?? ""} etiqueta="WhatsApp" variante="soft" />
             </section>
 
             <section aria-label="Lo pedido" className="card space-y-3 p-4">
@@ -311,6 +309,11 @@ export default function DetallePedido() {
               <Boton variante="ghost" icono="printer" className="w-full" onClick={() => setComprobante(true)}>
                 Comprobante del pedido
               </Boton>
+              {pedido.fotos.length > 0 && (
+                <Boton variante="ghost" icono="camara" className="w-full" onClick={() => setCocina(true)}>
+                  Imprimir para cocina
+                </Boton>
+              )}
               {a.cancelar && (
                 <Boton
                   variante="ghost"
@@ -348,6 +351,7 @@ export default function DetallePedido() {
           }}
         />
       )}
+      {cocina && <HojaCocina pedido={pedido} onCerrar={() => setCocina(false)} />}
       <Modal
         abierto={comprobante}
         titulo={`Comprobante ${pedido.codigo}`}

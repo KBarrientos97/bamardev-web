@@ -18,21 +18,26 @@ export default function ComprobantePedido({
 }: {
   pedido: PedidoEncargo;
   negocio: string;
-  /** Sin esto, se ve y es lo que se imprime. */
-  papel?: "vista" | "copia";
+  /**
+   * Sin esto, se ve y es lo que se imprime. «imagen»: el que se manda por
+   * WhatsApp, con la cabecera del color del negocio, como el de la app.
+   */
+  papel?: "vista" | "copia" | "imagen";
 }) {
+  const imagen = papel === "imagen";
   return (
     <article
-      id={papel === "vista" ? undefined : "area-impresion"}
+      id={papel === "vista" || imagen ? undefined : "area-impresion"}
       aria-label={`Comprobante del pedido ${p.codigo}`}
-      className={`card mx-auto w-full min-w-0 max-w-[320px] p-5 text-[13px] wrap-anywhere print:border-0 print:shadow-none${
+      // `text-left`: la copia que se manda cuelga de la tarjeta centrada del botón.
+      className={`card mx-auto w-full min-w-0 max-w-[320px] p-5 text-left text-[13px] wrap-anywhere print:border-0 print:shadow-none${
         papel === "copia" ? " hidden print:block" : ""
       }`}
     >
-      <header className="pb-2 text-center">
-        <h2 className="text-base font-bold text-texto">{negocio}</h2>
-        <p className="font-bold text-texto">Pedido {p.codigo}</p>
-        <p className="text-xs text-texto-3">{fmtFechaHora(p.creadoEn)}</p>
+      <header className={imagen ? "mb-2 rounded-xl bg-marca px-3 py-3 text-center text-white" : "pb-2 text-center"}>
+        <h2 className={`text-base font-bold ${imagen ? "" : "text-texto"}`}>{negocio}</h2>
+        <p className={`font-bold ${imagen ? "" : "text-texto"}`}>Pedido {p.codigo}</p>
+        <p className={`text-xs ${imagen ? "opacity-90" : "text-texto-3"}`}>{fmtFechaHora(p.creadoEn)}</p>
       </header>
       <dl className="space-y-0.5 border-t border-dashed border-borde py-2 text-xs">
         <Dato etiqueta="Cliente:" valor={p.clienteNombre} />

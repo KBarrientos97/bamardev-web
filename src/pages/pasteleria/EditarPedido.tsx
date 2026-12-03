@@ -194,8 +194,8 @@ function Formulario({
           void guardar();
         }}
       >
-        <div className="min-h-0 flex-1 overflow-y-auto p-4">
-          <div className="mx-auto max-w-2xl space-y-4">
+        <div className="relative min-h-0 flex-1 overflow-y-auto p-4">
+          <div className="mx-auto max-w-2xl space-y-4 lg:max-w-5xl">
             <Aviso>{aviso}</Aviso>
             <CamposPedido
               datos={datos}
@@ -205,7 +205,7 @@ function Formulario({
               }}
               hoy={ajustes.hoy}
               primeraFecha={ajustes.primeraFecha}
-            />
+            >
             <section aria-label="Productos" className="space-y-2">
               <h2 className="text-[13px] font-semibold text-texto-2">Productos</h2>
               <ul className="card divide-y divide-borde-soft wrap-anywhere">
@@ -245,15 +245,16 @@ function Formulario({
               </Boton>
             </section>
             <p className="text-xs text-texto-4">Las fotos se agregan y se quitan desde el detalle del pedido.</p>
+            </CamposPedido>
           </div>
         </div>
-        <div className="border-t border-borde bg-white p-4">
-          <div className="mx-auto max-w-2xl space-y-2">
+        <div className="border-t border-borde bg-white p-4 lg:py-3">
+          <div className="mx-auto flex max-w-2xl flex-col gap-2 lg:max-w-5xl lg:items-end">
             {total < pedido.anticipado && lineas.length > 0 && (
               <Aviso>Ya se cobraron {fmtMoney(pedido.anticipado)}: el total no puede ser menor.</Aviso>
             )}
             <ErrorMsg>{error}</ErrorMsg>
-            <Boton type="submit" className="w-full py-3 text-base" disabled={enviando}>
+            <Boton type="submit" className="w-full py-3 text-base lg:w-96" disabled={enviando}>
               {enviando ? "Guardando…" : `Guardar cambios · ${fmtMoney(total)}`}
             </Boton>
           </div>
