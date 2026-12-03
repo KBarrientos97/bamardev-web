@@ -24,6 +24,8 @@ import {
   type FormaCompra,
 } from "../../lib/recetas/unidades";
 import { DESCARTABLES_CON_RECETAS } from "../../lib/rubro";
+import { useAtrasConCambios } from "../../lib/useAtrasConCambios";
+import { useAvisoAlCerrar } from "../../lib/useAvisoAlCerrar";
 import type { Categoria, Insumo, InsumoInput, UnidadMedida } from "../../types";
 import { RUTA_REGISTRAR_COMPRA } from "./Movimientos";
 
@@ -327,6 +329,10 @@ export function FormInsumoReceta({
     if (cambiado) setSaliendo(true);
     else onClose();
   };
+  // El atrás del navegador (el gesto del teléfono) pregunta lo mismo (3-dic);
+  // cerrar o recargar la pestaña, el aviso del navegador.
+  useAtrasConCambios(cambiado && !guardando, cerrar);
+  useAvisoAlCerrar(cambiado);
 
   // ── Lo que se deriva de lo elegido ──
   const forma = formaCompra(compra);
@@ -688,16 +694,19 @@ export function FormInsumoReceta({
 
         <Bloque numero={4} titulo="Cómo lo controlás">
           <div className="grid gap-2 sm:grid-cols-2">
+            {/* Primero lo que pasa y después los ejemplos (3-dic): con «Lo estimo» no hay
+                aviso de mínimo ni «Para reponer». Ninguno de los dos frena una venta. Quien
+                quiere el aviso del arroz (su plato fuerte) lo pasa a «Lo cuento». */}
             <OpcionControl
               activa={seCuenta === true}
               titulo="Lo cuento"
-              texto="Pollos, bandejas, gaseosas: el sistema dice para cuántos platos alcanza."
+              texto="Te avisa cuando queda poco y dice para cuántos platos alcanza. Para lo importante: pollos, carnes, gaseosas, o el arroz si es tu plato fuerte."
               onClick={() => setSeCuenta(true)}
             />
             <OpcionControl
               activa={seCuenta === false}
               titulo="Lo estimo"
-              texto="Arroz, aceite, sal: calcula cuánto debería quedar."
+              texto="Sólo calcula cuánto debería quedar, sin avisos. Para lo que no vale la pena medir: sal, condimentos, aceite."
               onClick={() => setSeCuenta(false)}
             />
           </div>
@@ -708,16 +717,20 @@ export function FormInsumoReceta({
               <label htmlFor={`${ids}-minimo`} className="mb-1.5 block text-[13px] font-semibold text-texto-2">
                 Avisarme cuando queden menos de
               </label>
-              <div className="flex flex-wrap items-center gap-2">
-                <Input
-                  id={`${ids}-minimo`}
-                  type="number"
-                  inputMode="decimal"
-                  value={minimo}
-                  onChange={(e) => setMinimo(e.target.value)}
-                  className="w-28 text-right"
-                />
-                {unidadDelMinimo && <span className="text-sm text-texto-2">{unidadDelMinimo}</span>}
+              {/* El campo angosto y la unidad a su derecha, en el mismo renglón también a 360 px
+                  (3-dic: el `w-28` del campo perdía contra su `w-full` y «litros» caía abajo). */}
+              <div className="flex items-center gap-2">
+                <div className="w-28 shrink-0">
+                  <Input
+                    id={`${ids}-minimo`}
+                    type="number"
+                    inputMode="decimal"
+                    value={minimo}
+                    onChange={(e) => setMinimo(e.target.value)}
+                    className="text-right"
+                  />
+                </div>
+                {unidadDelMinimo && <span className="min-w-0 text-sm text-texto-2">{unidadDelMinimo}</span>}
               </div>
               <p className="mt-1 text-xs text-texto-4">Opcional: vacío, no avisa.</p>
             </div>

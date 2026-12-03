@@ -91,4 +91,28 @@ describe("lo que vuelve al anular", () => {
       }),
     ).toBe("¿Anular esta producción? Vuelven a tu stock 80 unidades de Pollo y se sacan 10 Pollo a la brasa.");
   });
+
+  it("el verbo concuerda con lo que se lee: una sola cosa de 1, en singular (3-dic)", () => {
+    const usado = (cantidad: number, nombre = "Pollo", unidad = "Unidad") => ({ insumoId: 5, nombre, unidad, cantidad });
+    const hecho = (cantidad: number, nombre = "Pollo a la brasa") => ({ preparadoId: 8, nombre, unidad: "Unidad", cantidad });
+    expect(preguntaAnularProduccion({ usados: [usado(1)], lineas: [hecho(1)] })).toBe(
+      "¿Anular esta producción? Vuelve a tu stock 1 unidad de Pollo y se saca 1 Pollo a la brasa.",
+    );
+    // Cada verbo con lo suyo: vuelve uno, se sacan varios (y al revés).
+    expect(preguntaAnularProduccion({ usados: [usado(1)], lineas: [hecho(8)] })).toBe(
+      "¿Anular esta producción? Vuelve a tu stock 1 unidad de Pollo y se sacan 8 Pollo a la brasa.",
+    );
+    expect(preguntaAnularProduccion({ usados: [usado(8)], lineas: [hecho(1)] })).toBe(
+      "¿Anular esta producción? Vuelven a tu stock 8 unidades de Pollo y se saca 1 Pollo a la brasa.",
+    );
+    // Dos cosas de 1 cada una ya son plural; un kilo, singular; 1,5 kg, plural.
+    expect(preguntaAnularProduccion({ usados: [usado(1), usado(1, "Sal", "Kilogramo")], lineas: [hecho(1)] })).toBe(
+      "¿Anular esta producción? Vuelven a tu stock 1 unidad de Pollo y 1 kg de Sal, y se saca 1 Pollo a la brasa.",
+    );
+    expect(preguntaAnularProduccion({ usados: [usado(1.5, "Sal", "Kilogramo")], lineas: [hecho(1)] })).toBe(
+      "¿Anular esta producción? Vuelven a tu stock 1,5 kg de Sal y se saca 1 Pollo a la brasa.",
+    );
+    // Sin nada que vuelva, «Se saca» arriba con mayúscula.
+    expect(preguntaAnularProduccion({ usados: [], lineas: [hecho(1)] })).toBe("¿Anular esta producción? Se saca 1 Pollo a la brasa.");
+  });
 });

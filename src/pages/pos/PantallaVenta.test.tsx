@@ -488,4 +488,14 @@ describe("la nota larga de una línea (2-dic)", () => {
     // El texto, aparte del ícono: se parte en renglones sin aplastarlo.
     expect(nota.querySelector("span")).toHaveTextContent("sin cebolla, extra ají, papas bien doradas y la salsa aparte");
   });
+
+  it("una palabra larga sin espacios se parte en cualquier lado: la línea no se estira de costado (3-dic)", async () => {
+    const pollo = med({ id: 7, nombre: "1/4 Pollo", manejaLote: false });
+    const larga = "sincebollaextraajipapasbiendoradaslasalsaaparteyelrefrescobienfrio";
+    await montarRestaurante([pollo], [linea(pollo, 1, larga)]);
+    const nota = screen.getByRole("button", { name: larga });
+    // El botón nunca más ancho que la línea, y el texto con `overflow-wrap: anywhere`.
+    expect(nota).toHaveClass("max-w-full");
+    expect(nota.querySelector("span")).toHaveClass("min-w-0", "wrap-anywhere");
+  });
 });

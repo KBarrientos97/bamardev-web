@@ -6,6 +6,8 @@ import {
   cuantoEnPorciones,
   cuantoEsEnElPlato,
   esDePresas,
+  faltanCostoPorTipo,
+  textoPreparadoSinCosto,
   nombreDeUnidad,
   plural,
   porcionesDeLaCantidad,
@@ -385,6 +387,25 @@ describe("lo que queda de un insumo", () => {
     expect(textoQueQueda({ ...BASE, stock: 0, porciones: 0 })).toBe("No debería quedar nada.");
     expect(textoQueQueda({ ...BASE, seCuenta: true, stock: -3, unidad: "Unidad", porciones: -24 })).toBe(
       "Faltan 3 unidades: se vendió más de lo que entró.",
+    );
+  });
+});
+
+describe("lo que no tiene costo: lo que se compra y lo que se prepara (3-dic)", () => {
+  it("parte los nombres en insumos y preparados, en su orden", () => {
+    expect(faltanCostoPorTipo(["Sal", "Llajua", "Yuca"], new Set(["Llajua"]))).toEqual({
+      insumos: ["Sal", "Yuca"],
+      preparados: ["Llajua"],
+    });
+    expect(faltanCostoPorTipo([], new Set())).toEqual({ insumos: [], preparados: [] });
+  });
+
+  it("un preparado no se compra: su costo sale de su receta", () => {
+    expect(textoPreparadoSinCosto(["Pollo a la brasa"])).toBe(
+      "Costo incompleto: Pollo a la brasa todavía no tiene costo, porque sale de su receta: armala en Producción (y registrá la compra de lo que lleva).",
+    );
+    expect(textoPreparadoSinCosto(["Llajua", "Pollo a la brasa"])).toBe(
+      "Costo incompleto: Llajua y Pollo a la brasa todavía no tienen costo, porque sale de sus recetas: armalas en Producción (y registrá la compra de lo que llevan).",
     );
   });
 });

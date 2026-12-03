@@ -22,6 +22,8 @@ import { fmtCantidad, fmtFecha, fmtFechaHora, fmtMoney, isoDia } from "../../lib
 import { rangoParaApi } from "../../lib/rangoApi";
 import { usePalabras } from "../../lib/academia/usePalabras";
 import { useApi } from "../../lib/useApi";
+import { useAtrasConCambios } from "../../lib/useAtrasConCambios";
+import { useAvisoAlCerrar } from "../../lib/useAvisoAlCerrar";
 import { useSucursales } from "../../lib/useSucursales";
 import { ofreceAprobarMovimiento } from "../../lib/permisos";
 import { recetasActivas } from "../../lib/recetas/donde";
@@ -1314,6 +1316,17 @@ function FormMovimientoCuerpo({
   const enVuelo = useRef(false);
   /** Un alta quedó sin respuesta: pudo haberse creado igual (ver `guardar`). */
   const quizasCreado = useRef(false);
+  /**
+   * Lo cargado que se perdería al salir. Si el alta quedó en duda (pudo
+   * haberse guardado), no cuenta: lo que corresponde es ir a mirar la lista.
+   */
+  const conCambios =
+    (lineas.length > 0 || comprobante.trim() !== "" || descripcion.trim() !== "") && !quizasCreado.current;
+  // El atrás del navegador (el gesto del teléfono) pregunta lo mismo que la X
+  // (3-dic: navegaba y se perdía la compra); cerrar o recargar la pestaña, el
+  // aviso del navegador.
+  useAtrasConCambios(conCambios && !guardando, cerrar);
+  useAvisoAlCerrar(conCambios);
 
   // El stock que muestra cada artículo es el del almacén elegido, así que la
   // lista se vuelve a pedir cuando cambia.
@@ -1518,10 +1531,8 @@ function FormMovimientoCuerpo({
   function cerrar() {
     if (enVuelo.current || saliendo) return;
     // Con algo cargado, primero «Salir sin guardar» (2-dic: se perdía una compra
-    // entera de un toque). Si el alta quedó en duda (pudo haberse guardado), no:
-    // lo que corresponde es ir a mirar la lista.
-    const conCambios = lineas.length > 0 || comprobante.trim() !== "" || descripcion.trim() !== "";
-    if (conCambios && !quizasCreado.current) {
+    // entera de un toque). Ver `conCambios`.
+    if (conCambios) {
       setSaliendo(true);
       return;
     }

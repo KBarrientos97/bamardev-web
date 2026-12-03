@@ -910,7 +910,8 @@ function DetalleVenta({
                             {d.consumo === "MESA" ? "Mesa" : "Llevar"}
                           </Badge>
                         )}
-                        {d.nota && <span className="text-xs italic text-texto-3">{d.nota}</span>}
+                        {/* Una palabra larga sin espacios se parte en cualquier lado (3-dic: se salía de la línea). */}
+                        {d.nota && <span className="min-w-0 wrap-anywhere text-xs italic text-texto-3">{d.nota}</span>}
                       </div>
                     )}
                   </div>

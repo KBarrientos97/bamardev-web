@@ -255,6 +255,23 @@ describe("el tablero del restaurante", () => {
     expect(await screen.findByText("ahora en /dia-a-dia?dia=2026-11-28")).toBeInTheDocument();
   });
 
+  it("abierto de un día para el otro: al volver a la pestaña, «Hoy» y los 7 días se vuelven a pedir (3-dic)", async () => {
+    await montar();
+    expect(apiDiaADia.dias).toHaveBeenCalledTimes(1);
+    const manana = "2026-12-03";
+    vi.mocked(apiDiaADia.dias).mockResolvedValue({
+      ...SEMANA,
+      hoy: manana,
+      dias: [...SEMANA.dias.slice(1), { fecha: manana, ventas: 300, cantidadVentas: 5, compras: 100, gastos: 0, salio: 100, queda: 200 }],
+    });
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(apiDiaADia.dias).toHaveBeenCalledTimes(2);
+    expect(apiMetas.listar).toHaveBeenCalledTimes(2);
+    expect(await within(region("Hoy")).findByText("Bs 300")).toBeInTheDocument();
+  });
+
   it("sin «Día a día» (sin costos o sin gastos) no hay «Hoy» ni «Últimos 7 días», y no se piden", async () => {
     sesion.secciones = ["produccion", "movimientos"];
     await montar();

@@ -161,6 +161,12 @@ describe("bamardev-restaurant: cada renglón dice mesa o llevar", () => {
     expect(screen.getByText("Llevar")).toBeInTheDocument();
     expect(screen.getByText("sin cebolla")).toBeInTheDocument();
   });
+
+  it("la nota se parte en cualquier lado: una palabra larga sin espacios no se sale de la línea (3-dic)", async () => {
+    sesion.rubro = "RESTAURANTE";
+    await abrirDetalle();
+    expect(screen.getByText("sin cebolla")).toHaveClass("min-w-0", "wrap-anywhere");
+  });
 });
 
 describe("farmacia: no hay mesas", () => {

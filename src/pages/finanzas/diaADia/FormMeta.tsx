@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import InputMonto from "../../../components/InputMonto";
-import { Boton, Campo, ErrorMsg, Input, Modal } from "../../../components/ui";
+import { Boton, Campo, Confirmar, ErrorMsg, Input, Modal } from "../../../components/ui";
 import { apiMetas } from "../../../lib/diaADia/api";
 import {
   BORRADOR_VACIO,
@@ -13,6 +13,8 @@ import {
 import type { MetaAhorro } from "../../../lib/diaADia/tipos";
 import { montoParaEditar } from "../../../lib/montoTecleado";
 import { enfocaSolo } from "../../../lib/nutricion/foco";
+import { useAtrasConCambios } from "../../../lib/useAtrasConCambios";
+import { useAvisoAlCerrar } from "../../../lib/useAvisoAlCerrar";
 
 /**
  * Un campo de plata con «Bs» delante. La etiqueta del campo es la pregunta
@@ -56,15 +58,31 @@ export function FormMeta({
   /** Se guardó: lo que devolvió el backend, y si era nueva. */
   onGuardada: (meta: MetaAhorro, nueva: boolean) => void;
 }) {
-  const [borrador, setBorrador] = useState<BorradorMeta>(() =>
+  const [inicial] = useState<BorradorMeta>(() =>
     meta
       ? { nombre: meta.nombre, monto: montoParaEditar(meta.monto), fecha: meta.fechaLimite ?? "", nota: meta.nota ?? "" }
       : BORRADOR_VACIO,
   );
+  const [borrador, setBorrador] = useState<BorradorMeta>(inicial);
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
   const enVuelo = useRef(false);
   const cambiar = (campo: keyof BorradorMeta) => (valor: string) => setBorrador((b) => ({ ...b, [campo]: valor }));
+
+  /**
+   * «Salir sin guardar» (3-dic): con algo escrito (o cambiado en una edición),
+   * la X, Cancelar, Escape y el atrás del navegador preguntan antes de
+   * perderlo. Una nueva vacía o una edición sin tocar cierran directo.
+   */
+  const [saliendo, setSaliendo] = useState(false);
+  const cambiado = (["nombre", "monto", "fecha", "nota"] as const).some((c) => borrador[c] !== inicial[c]);
+  const cerrar = () => {
+    if (guardando || saliendo) return;
+    if (cambiado) setSaliendo(true);
+    else onClose();
+  };
+  useAtrasConCambios(cambiado && !guardando, cerrar);
+  useAvisoAlCerrar(cambiado);
 
   async function guardar() {
     if (enVuelo.current) return;
@@ -95,15 +113,16 @@ export function FormMeta({
   }
 
   return (
+    <>
     <Modal
       abierto
       titulo={meta ? "Editar meta" : "Nueva meta"}
       ancho="max-w-md"
       cerrarAlClicAfuera={false}
-      onClose={() => !guardando && onClose()}
+      onClose={cerrar}
       acciones={
         <>
-          <Boton variante="ghost" className="min-h-11" onClick={onClose} disabled={guardando}>
+          <Boton variante="ghost" className="min-h-11" onClick={cerrar} disabled={guardando}>
             Cancelar
           </Boton>
           <Boton icono="save" className="min-h-11" onClick={() => void guardar()} disabled={guardando}>
@@ -134,5 +153,21 @@ export function FormMeta({
         <ErrorMsg>{error}</ErrorMsg>
       </div>
     </Modal>
+    <Confirmar
+      abierto={saliendo}
+      titulo="Salir sin guardar"
+      texto={
+        meta
+          ? "Tenés cambios en la meta que todavía no guardaste. Si salís ahora, se pierden."
+          : "Tenés una meta a medio cargar. Si salís ahora, se pierde lo que escribiste."
+      }
+      etiquetaOk="Salir sin guardar"
+      onCancel={() => setSaliendo(false)}
+      onOk={() => {
+        setSaliendo(false);
+        onClose();
+      }}
+    />
+    </>
   );
 }

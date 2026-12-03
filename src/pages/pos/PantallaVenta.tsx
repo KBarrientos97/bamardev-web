@@ -2175,12 +2175,15 @@ function FilaCarrito({
           (l.nota ? (
             // Una nota larga va en dos renglones: el ⚠ no se encoge (quedaba de
             // 8 × 11 en la hoja a 360 px) y va a la altura del primer renglón.
+            // Una palabra larga sin espacios también se parte (3-dic: estiraba la
+            // línea a 635 px con barra de costado): `wrap-anywhere` y el botón
+            // nunca más ancho que la línea.
             <button
               onClick={abrirNota}
-              className="flex items-start gap-1 rounded-lg bg-warning-bg px-2 py-1 text-left text-[11px] font-semibold text-warning-text"
+              className="flex max-w-full items-start gap-1 rounded-lg bg-warning-bg px-2 py-1 text-left text-[11px] font-semibold text-warning-text"
             >
               <Icon name="alert" size={11} className="mt-[3px] shrink-0" />
-              <span className="min-w-0 break-words">{l.nota}</span>
+              <span className="min-w-0 wrap-anywhere">{l.nota}</span>
             </button>
           ) : (
             <button

@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Preparado } from "../../lib/recetas/tiposProduccion";
+import { avisaAlCerrar, historialDePrueba } from "../../test/historial";
 import type { Almacen, Insumo, UnidadMedida } from "../../types";
 
 /**
@@ -132,6 +133,8 @@ function montarForm(props: { insumo: Insumo | null; preparado?: boolean }) {
 }
 
 const campoMinimo = (form: HTMLElement) => within(form).getByRole("textbox", { name: "Avisarme cuando queden menos de" });
+/** El renglón del campo y su unidad. */
+const filaDelMinimo = (form: HTMLElement) => campoMinimo(form).parentElement!.parentElement!;
 const sinCampoMinimo = (form: HTMLElement) =>
   expect(within(form).queryByRole("textbox", { name: "Avisarme cuando queden menos de" })).not.toBeInTheDocument();
 
@@ -148,7 +151,7 @@ describe("el mínimo en la ficha del insumo con recetas", () => {
     const minimo = campoMinimo(form);
     expect(minimo).toHaveValue("");
     expect(within(form).getByText("Opcional: vacío, no avisa.")).toBeInTheDocument();
-    expect(minimo.parentElement).toHaveTextContent("kilos");
+    expect(filaDelMinimo(form)).toHaveTextContent("kilos");
     fireEvent.change(minimo, { target: { value: "5,5" } });
     await act(async () => {
       fireEvent.click(within(form).getByRole("button", { name: "Guardar" }));
@@ -212,7 +215,10 @@ describe("el mínimo en la ficha del preparado", () => {
     fireEvent.click(within(within(form).getByRole("group", { name: "En qué lo medís" })).getByRole("button", { name: "Unidad" }));
     fireEvent.click(within(form).getByRole("button", { name: /^Lo cuento/ }));
     expect(campoMinimo(form)).toHaveValue("");
-    expect(campoMinimo(form).parentElement).toHaveTextContent("unidades");
+    expect(filaDelMinimo(form)).toHaveTextContent("unidades");
+    // En el teléfono también, el campo angosto y la unidad a su derecha (3-dic).
+    expect(campoMinimo(form).parentElement).toHaveClass("w-28", "shrink-0");
+    expect(filaDelMinimo(form)).not.toHaveClass("flex-wrap");
     fireEvent.change(campoMinimo(form), { target: { value: "2" } });
     await act(async () => {
       fireEvent.click(within(form).getByRole("button", { name: "Guardar" }));
@@ -399,5 +405,45 @@ describe("la ficha del insumo: salir sin guardar y la porción (2-dic)", () => {
       fireEvent.click(within(form).getByRole("button", { name: "Guardar" }));
     });
     expect(api.crearInsumo).toHaveBeenCalledWith(expect.objectContaining({ rindePorciones: 8, porcionNombre: "porción" }));
+  });
+
+  it("«Cómo lo controlás» dice primero lo que pasa y después para qué conviene, con ejemplos de una cocina (3-dic)", () => {
+    const { form } = abrir();
+    expect(within(form).getByRole("button", { name: /^Lo cuento/ })).toHaveTextContent(
+      "Te avisa cuando queda poco y dice para cuántos platos alcanza. Para lo importante: pollos, carnes, gaseosas, o el arroz si es tu plato fuerte.",
+    );
+    expect(within(form).getByRole("button", { name: /^Lo estimo/ })).toHaveTextContent(
+      "Sólo calcula cuánto debería quedar, sin avisos. Para lo que no vale la pena medir: sal, condimentos, aceite.",
+    );
+  });
+
+  // 3-dic: el atrás del navegador (el gesto del teléfono) se llevaba la ficha con lo escrito.
+  describe("el atrás del navegador", () => {
+    let h: ReturnType<typeof historialDePrueba>;
+    beforeEach(() => {
+      h = historialDePrueba(5);
+    });
+    afterEach(() => h.limpiar());
+
+    it("con algo escrito se queda y pregunta; «Salir sin guardar» cierra la ficha sin repetir el viaje", () => {
+      const { onClose, form } = abrir();
+      fireEvent.change(within(form).getByRole("textbox", { name: "Nombre" }), { target: { value: "Arroz" } });
+      h.viajar(4);
+      expect(h.go).toHaveBeenCalledWith(1);
+      h.viajar(5);
+      expect(h.router).not.toHaveBeenCalled();
+      fireEvent.click(within(screen.getByRole("dialog", { name: "Salir sin guardar" })).getByRole("button", { name: "Salir sin guardar" }));
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(h.go).toHaveBeenCalledTimes(1);
+    });
+
+    it("una edición sin tocar: el atrás hace lo de siempre, y cerrar la pestaña no avisa", () => {
+      const { onClose } = abrir(insumo(10, "Arroz", { seCuenta: true, puntoReorden: 7 }));
+      expect(avisaAlCerrar()).toBe(false);
+      h.viajar(4);
+      expect(h.router).toHaveBeenCalledTimes(1);
+      expect(h.go).not.toHaveBeenCalled();
+      expect(onClose).not.toHaveBeenCalled();
+    });
   });
 });

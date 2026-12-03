@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { avisaAlCerrar, historialDePrueba } from "../../test/historial";
 import type { Almacen, ArticuloMovimiento, Movimiento } from "../../types";
 
 /**
@@ -553,5 +554,60 @@ describe("Salir sin guardar y el error de una línea (2-dic)", () => {
     fireEvent.change(within(formulario).getByRole("textbox", { name: "Cantidad" }), { target: { value: "2" } });
     expect(within(formulario).queryByText('La cantidad de "Coca Cola 2L" tiene que ser mayor a cero.')).not.toBeInTheDocument();
     expect(api.crearMovimiento).not.toHaveBeenCalled();
+  });
+});
+
+// 3-dic: el atrás del navegador (el gesto del teléfono) navegaba y se perdía la compra cargada.
+describe("el atrás del navegador en el alta", () => {
+  let h: ReturnType<typeof historialDePrueba>;
+  beforeEach(() => {
+    h = historialDePrueba(5);
+  });
+  afterEach(() => h.limpiar());
+
+  it("con un artículo cargado se queda y pregunta; «Salir sin guardar» cierra el formulario y no repite el viaje", async () => {
+    const formulario = await abrirNuevo();
+    agregar(formulario, "coca", "Coca Cola 2L");
+    h.viajar(4);
+    expect(h.go).toHaveBeenCalledWith(1);
+    h.viajar(5);
+    expect(h.router).not.toHaveBeenCalled();
+    const pregunta = screen.getByRole("dialog", { name: "Salir sin guardar" });
+    fireEvent.click(within(pregunta).getByRole("button", { name: "Cancelar" }));
+    expect(screen.getByRole("dialog", { name: "Nuevo movimiento" })).toBeInTheDocument();
+    expect(within(formulario).getByText("Coca Cola 2L")).toBeInTheDocument();
+
+    // Otra vez atrás, y ahora sí sale: el formulario se cierra y queda en Movimientos.
+    h.viajar(4);
+    h.viajar(5);
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Salir sin guardar" })).getByRole("button", { name: "Salir sin guardar" }));
+    expect(screen.queryByRole("dialog", { name: "Nuevo movimiento" })).not.toBeInTheDocument();
+    expect(h.go).toHaveBeenCalledTimes(2);
+    expect(h.router).not.toHaveBeenCalled();
+  });
+
+  it("con la pregunta abierta, otro atrás no abre otra", async () => {
+    const formulario = await abrirNuevo();
+    agregar(formulario, "coca", "Coca Cola 2L");
+    h.viajar(4);
+    h.viajar(5);
+    h.viajar(4);
+    h.viajar(5);
+    expect(screen.getAllByRole("dialog", { name: "Salir sin guardar" })).toHaveLength(1);
+    expect(h.router).not.toHaveBeenCalled();
+  });
+
+  it("sin nada cargado el atrás hace lo de siempre", async () => {
+    await abrirNuevo();
+    h.viajar(4);
+    expect(h.router).toHaveBeenCalledTimes(1);
+    expect(h.go).not.toHaveBeenCalled();
+  });
+
+  it("cerrar o recargar la pestaña avisa sólo con algo cargado", async () => {
+    const formulario = await abrirNuevo();
+    expect(avisaAlCerrar()).toBe(false);
+    agregar(formulario, "coca", "Coca Cola 2L");
+    expect(avisaAlCerrar()).toBe(true);
   });
 });

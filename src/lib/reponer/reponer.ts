@@ -51,10 +51,29 @@ export function cantidadCorta(n: number): string {
   return corta === "0" && n > 0 ? fmtCantidad(n) : corta;
 }
 
-/** Lo que queda: «Sin stock», «Quedan 0,6 unidades (5 presas)», «Queda 1 kilo». */
-export function textoQueda(r: Pick<RenglonReponer, "stock" | "unidad" | "porciones" | "porcionNombre">): string {
+/**
+ * El número de lo que queda, sin contradecir el motivo (3-dic): bajo el mínimo,
+ * lo que se LEE también es menor que el mínimo. Con un decimal, 0,95 litros se
+ * leía «1 litro» al lado de «Mínimo 1 litro» (parecía justo en el mínimo): se
+ * suman decimales (2, y si hace falta 3) hasta que se lea menor. Lo demás,
+ * como `cantidadCorta`.
+ */
+export function cantidadQueQueda(r: Pick<RenglonReponer, "stock" | "motivo" | "minimo">): string {
+  const corta = cantidadCorta(r.stock);
+  if (r.motivo !== "BAJO_MINIMO" || !(r.stock < r.minimo)) return corta;
+  for (const decimales of [1, 2, 3]) {
+    const factor = 10 ** decimales;
+    if (Math.round(r.stock * factor) / factor < r.minimo) return decimales === 1 ? corta : fmtCantidad(r.stock, decimales);
+  }
+  return fmtCantidad(r.stock, 3);
+}
+
+/** Lo que queda: «Sin stock», «Quedan 0,6 unidades (5 presas)», «Queda 1 kilo», «Quedan 0,95 litros». */
+export function textoQueda(
+  r: Pick<RenglonReponer, "stock" | "unidad" | "porciones" | "porcionNombre" | "motivo" | "minimo">,
+): string {
   if (r.stock <= 0) return "Sin stock";
-  const cantidad = cantidadCorta(r.stock);
+  const cantidad = cantidadQueQueda(r);
   const uno = cantidad === "1";
   const porcion = r.porcionNombre?.trim();
   const porciones =

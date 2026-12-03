@@ -14,6 +14,7 @@ import {
   textoQueda,
   type AvisoReponer,
 } from "../../../lib/reponer/reponer";
+import { useAlVolver } from "../../../lib/useAlVolver";
 import { useApi } from "../../../lib/useApi";
 import { useAuth } from "../../../store/AuthContext";
 import { BarrasEntroSalio } from "../../finanzas/diaADia/BarrasEntroSalio";
@@ -50,6 +51,11 @@ function DiaADiaEnElTablero({ sucursalId, entre }: { sucursalId: number | null; 
   const dias = useApi(() => apiDiaADia.dias({ sucursalId }), [clave], { clave });
   // Lo que hay que guardar por día es del negocio entero: no depende de la sucursal.
   const metas = useApi(() => apiMetas.listar(), []);
+  // Abierto de un día para el otro (3-dic): al volver a la pestaña, «Hoy» y los 7 días se vuelven a pedir.
+  useAlVolver(() => {
+    dias.recargar();
+    metas.recargar();
+  });
   const datos = dias.datos;
   const hoy = datos ? (datos.dias.find((d) => d.fecha === datos.hoy) ?? datos.dias[datos.dias.length - 1]) : null;
   const necesita = metas.datos?.necesitaPorDia ?? 0;

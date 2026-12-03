@@ -14,6 +14,7 @@ import {
 } from "../../lib/diaADia/diaADia";
 import type { ListaDiaADia } from "../../lib/diaADia/tipos";
 import { enfocaSolo } from "../../lib/nutricion/foco";
+import { useAlVolver } from "../../lib/useAlVolver";
 import { useApi } from "../../lib/useApi";
 import { useSucursales } from "../../lib/useSucursales";
 import { useAuth } from "../../store/AuthContext";
@@ -74,9 +75,6 @@ export default function DiaADia() {
   const metas = useApi(() => apiMetas.listar(), []);
   // Null hasta la primera respuesta.
   const hoy = hoyDelNegocio(hoySabido, porDia.datos?.hoy, metas.datos?.hoy);
-  useEffect(() => {
-    if (hoy != null && hoy !== hoySabido) setHoySabido(hoy);
-  }, [hoy, hoySabido]);
 
   // null = hoy. Desde el tablero se llega con un día (`?dia=`).
   const enLaDireccion = params.get(PARAM_DIA);
@@ -84,6 +82,23 @@ export default function DiaADia() {
   const claveDetalle = `${dia ?? "hoy"}:${sucursalId ?? ""}`;
   const detalle = useApi(() => apiDiaADia.detalle({ fecha: dia, sucursalId }), [claveDetalle], { clave: claveDetalle });
   const elDetalle = detalle.datos;
+
+  // Se guarda el último hoy del backend. Si cambia con la pantalla abierta
+  // (pasó la medianoche del negocio, 3-dic), lo que se ve es del día viejo: si
+  // se miraba hoy, la pantalla sigue al hoy nuevo, y se vuelve a pedir lo que
+  // todavía no lo sabe (el detalle de hoy, los días y las metas). Con otro
+  // período que «7 días», los días se piden solos: su rango depende de hoy.
+  useEffect(() => {
+    if (hoy == null || hoy === hoySabido) return;
+    setHoySabido(hoy);
+    if (hoySabido == null) return;
+    if (enLaDireccion == null && detalle.datos?.fecha !== hoy) detalle.recargar();
+    if (periodo === "SEMANA" && porDia.datos?.hoy !== hoy) porDia.recargar();
+    if (metas.datos?.hoy !== hoy) metas.recargar();
+  }, [hoy, hoySabido, enLaDireccion, periodo, detalle, porDia, metas]);
+
+  // Al volver a la pestaña (o a la ventana) se vuelven a pedir los días, y con ellos el hoy del backend.
+  useAlVolver(() => porDia.recargar());
   // Lo que quedó hoy en el negocio entero, para «Guardé plata» (con un local elegido no es eso).
   const hoyQueda =
     sucursalId == null && hoy != null ? (porDia.datos?.dias.find((d) => d.fecha === hoy)?.queda ?? null) : null;
@@ -104,6 +119,14 @@ export default function DiaADia() {
 
   /** Mirar otro día (null = hoy): cambia la dirección, sin sumar una entrada al historial. */
   function irAlDia(nuevo: string | null) {
+    const aHoy = nuevo == null || (hoy != null && nuevo >= hoy);
+    // «Hoy» siempre vuelve a pedir, aunque ya se esté en hoy (3-dic): de un día
+    // para el otro el hoy del backend pudo cambiar y la flecha de adelante seguía apagada.
+    if (aHoy) porDia.recargar();
+    if (aHoy && enLaDireccion == null) {
+      detalle.recargar();
+      return;
+    }
     setParams(
       (p) => {
         const sigue = new URLSearchParams(p);

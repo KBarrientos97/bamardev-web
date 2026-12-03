@@ -330,6 +330,34 @@ export function ayudaPuro(puroDoble: boolean): string {
   return `«Pura papa»: va sólo la papa y descuenta ${puroDoble ? "doble porción" : "la misma porción"}.`;
 }
 
+/**
+ * Lo que no tiene costo en una receta, partido en lo que se compra y lo que se
+ * prepara (3-dic): un preparado no se compra, su costo sale de su receta, y
+ * mandarlo a «Registrar la compra» no lo arreglaba. Los nombres que no son de
+ * un preparado van como insumos.
+ */
+export function faltanCostoPorTipo(
+  nombres: readonly string[],
+  preparados: ReadonlySet<string>,
+): { insumos: string[]; preparados: string[] } {
+  return {
+    insumos: nombres.filter((n) => !preparados.has(n)),
+    preparados: nombres.filter((n) => preparados.has(n)),
+  };
+}
+
+/**
+ * Un preparado sin costo: «Costo incompleto: Pollo a la brasa todavía no tiene
+ * costo, porque sale de su receta: armala en Producción (y registrá la compra de
+ * lo que lleva).» Con dos o más, en plural.
+ */
+export function textoPreparadoSinCosto(nombres: readonly string[]): string {
+  const uno = nombres.length === 1;
+  return uno
+    ? `Costo incompleto: ${unir([...nombres])} todavía no tiene costo, porque sale de su receta: armala en Producción (y registrá la compra de lo que lleva).`
+    : `Costo incompleto: ${unir([...nombres])} todavía no tienen costo, porque sale de sus recetas: armalas en Producción (y registrá la compra de lo que llevan).`;
+}
+
 /** Debajo del nombre de un insumo que ya no se puede usar (dado de baja o sin su rinde completo). */
 export const SACALO = "Ya no está entre tus insumos listos para recetas: sacalo para guardar.";
 

@@ -1,11 +1,13 @@
 import { useRef, useState } from "react";
-import { Boton, Campo, ErrorMsg, Input, Modal } from "../../../components/ui";
+import { Boton, Campo, Confirmar, ErrorMsg, Input, Modal } from "../../../components/ui";
 import { apiMetas } from "../../../lib/diaADia/api";
 import { MAX_NOTA_META, validarAporte, type BorradorAporte } from "../../../lib/diaADia/diaADia";
 import type { MetaAhorro } from "../../../lib/diaADia/tipos";
 import { fmtPlata } from "../../../lib/format";
 import { enfocaSolo } from "../../../lib/nutricion/foco";
 import { nuevaClaveDeEnvio } from "../../../lib/recetas/apiProduccion";
+import { useAtrasConCambios } from "../../../lib/useAtrasConCambios";
+import { useAvisoAlCerrar } from "../../../lib/useAvisoAlCerrar";
 import { CampoBs } from "./FormMeta";
 
 /**
@@ -32,12 +34,28 @@ export function FormAporte({
   /** Se anotó: la meta como quedó y lo que se anotó. */
   onGuardado: (meta: MetaAhorro, monto: number) => void;
 }) {
-  const [borrador, setBorrador] = useState<BorradorAporte>({ monto: "", fecha: hoy, nota: "" });
+  const [inicial] = useState<BorradorAporte>({ monto: "", fecha: hoy, nota: "" });
+  const [borrador, setBorrador] = useState<BorradorAporte>(inicial);
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
   const enVuelo = useRef(false);
   const [clave] = useState(nuevaClaveDeEnvio);
   const cambiar = (campo: keyof BorradorAporte) => (valor: string) => setBorrador((b) => ({ ...b, [campo]: valor }));
+
+  /**
+   * «Salir sin guardar» (3-dic): con algo escrito (o el día cambiado), la X,
+   * Cancelar, Escape y el atrás del navegador preguntan antes de perderlo.
+   * Sin tocar nada, cierra directo.
+   */
+  const [saliendo, setSaliendo] = useState(false);
+  const cambiado = (["monto", "fecha", "nota"] as const).some((c) => borrador[c] !== inicial[c]);
+  const cerrar = () => {
+    if (guardando || saliendo) return;
+    if (cambiado) setSaliendo(true);
+    else onClose();
+  };
+  useAtrasConCambios(cambiado && !guardando, cerrar);
+  useAvisoAlCerrar(cambiado);
 
   async function guardar() {
     if (enVuelo.current) return;
@@ -62,16 +80,17 @@ export function FormAporte({
   }
 
   return (
+    <>
     <Modal
       abierto
       titulo="Guardé plata"
       subtitulo={meta.nombre}
       ancho="max-w-md"
       cerrarAlClicAfuera={false}
-      onClose={() => !guardando && onClose()}
+      onClose={cerrar}
       acciones={
         <>
-          <Boton variante="ghost" className="min-h-11" onClick={onClose} disabled={guardando}>
+          <Boton variante="ghost" className="min-h-11" onClick={cerrar} disabled={guardando}>
             Cancelar
           </Boton>
           <Boton icono="save" className="min-h-11" onClick={() => void guardar()} disabled={guardando}>
@@ -99,5 +118,17 @@ export function FormAporte({
         <p className="text-xs text-texto-3">Es una libreta: no mueve la caja.</p>
       </div>
     </Modal>
+    <Confirmar
+      abierto={saliendo}
+      titulo="Salir sin guardar"
+      texto="Todavía no anotaste lo que guardaste. Si salís ahora, se pierde lo que escribiste."
+      etiquetaOk="Salir sin guardar"
+      onCancel={() => setSaliendo(false)}
+      onOk={() => {
+        setSaliendo(false);
+        onClose();
+      }}
+    />
+    </>
   );
 }

@@ -15,6 +15,8 @@ import { nuevaClaveDeEnvio } from "../../../lib/recetas/apiProduccion";
 import { MAX_PORCIONES, type UnidadMedidaRenglon } from "../../../lib/recetas/medida";
 import { parsearMonto } from "../../../lib/dinero";
 import { useApi } from "../../../lib/useApi";
+import { useAtrasConCambios } from "../../../lib/useAtrasConCambios";
+import { useAvisoAlCerrar } from "../../../lib/useAvisoAlCerrar";
 import { useSucursales } from "../../../lib/useSucursales";
 import { useAuth } from "../../../store/AuthContext";
 import type { ArticuloMovimiento } from "../../../types";
@@ -140,6 +142,10 @@ export default function FormMerma({
     if (algoEscrito) setSaliendo(true);
     else onClose();
   };
+  // El atrás del navegador (el gesto del teléfono) pregunta lo mismo (3-dic);
+  // cerrar o recargar la pestaña, el aviso del navegador.
+  useAtrasConCambios(algoEscrito && !guardando, cerrar);
+  useAvisoAlCerrar(algoEscrito);
 
   async function guardar() {
     if (enVuelo.current || !listo || !producto || !medida || !motivo || esperandoLocales) return;

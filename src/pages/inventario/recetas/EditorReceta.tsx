@@ -28,6 +28,8 @@ import type {
   RecetaPlato,
 } from "../../../lib/recetas/tipos";
 import { useApi } from "../../../lib/useApi";
+import { useAtrasConCambios } from "../../../lib/useAtrasConCambios";
+import { useAvisoAlCerrar } from "../../../lib/useAvisoAlCerrar";
 import { useAuth } from "../../../store/AuthContext";
 import type { PartesInsumo } from "../../../types";
 import { RUTA_REGISTRAR_COMPRA } from "../Movimientos";
@@ -41,6 +43,7 @@ import {
   cuantoEnPorciones,
   cuantoEsEnElPlato,
   esDePresas,
+  faltanCostoPorTipo,
   queEsLaPorcion,
   textoAlcanza,
   textoCantidadEnResumen,
@@ -49,6 +52,7 @@ import {
   textoFueraDeLosInsumos,
   textoParte,
   textoPoneCuanto,
+  textoPreparadoSinCosto,
   textoPresas,
   unir,
 } from "./textos";
@@ -128,6 +132,8 @@ const CANTIDADES_PRESA = [1, 2, 4, 8];
 const ORDEN: GrupoReceta[] = ["FIJO", "GUARNICION", "PRESA"];
 /** «Cargar un insumo nuevo» lleva a la lista de Insumos. */
 const RUTA_INSUMOS = "/inventario/insumos";
+/** «Ir a Producción»: un preparado sin costo se arregla armando su receta. */
+const RUTA_PRODUCCION = "/inventario/produccion";
 
 // La lectura de las porciones y de las cantidades, los topes del backend y el
 // selector «Agregar…» son los mismos de la «Planilla de recetas»: viven en
@@ -432,6 +438,11 @@ export default function EditorReceta({
     if (cambiado) setCerrandoConCambios(true);
     else onClose();
   };
+  // El atrás del navegador (el gesto del teléfono) pregunta lo mismo (3-dic);
+  // con otra pregunta abierta no abre una encima. Cerrar o recargar la pestaña,
+  // el aviso del navegador.
+  useAtrasConCambios(cambiado && !guardando, cerrar);
+  useAvisoAlCerrar(cambiado);
   /** Ir a otra pantalla (registrar la compra, cargar un insumo): con cambios sin guardar, primero pregunta. */
   const irA = (ruta: string) => (cambiado ? setSaliendoA(ruta) : navigate(ruta));
 
@@ -492,8 +503,12 @@ export default function EditorReceta({
                   costo={costo}
                   deja={deja}
                   rango={rango}
-                  faltanCosto={faltanCosto}
+                  faltanCosto={faltanCostoPorTipo(
+                    faltanCosto,
+                    new Set(vistas.filter((v) => v.sePrepara).map((v) => v.nombre)),
+                  )}
                   onRegistrarCompra={() => irA(RUTA_REGISTRAR_COMPRA)}
+                  onIrAProduccion={() => irA(RUTA_PRODUCCION)}
                 />
               )}
               {vistas.length > 0 && <Alcanza receta={guardada} cambiado={cambiado} />}
@@ -1175,14 +1190,17 @@ function CuantoTeDeja({
   rango,
   faltanCosto,
   onRegistrarCompra,
+  onIrAProduccion,
 }: {
   precio: number | null;
   costo: number;
   /** `loQueDeja(precio, costo)`: la misma cuenta que usa el pie del resumen. */
   deja: ReturnType<typeof loQueDeja>;
   rango: { minimo: number; maximo: number };
-  faltanCosto: string[];
+  /** Lo que no tiene costo: los insumos se compran; los preparados, se arman en Producción. */
+  faltanCosto: { insumos: string[]; preparados: string[] };
   onRegistrarCompra: () => void;
+  onIrAProduccion: () => void;
 }) {
   const ancho = anchoDelCosto(precio, costo);
   const frase =
@@ -1225,15 +1243,24 @@ function CuantoTeDeja({
           {fmtMoney(rango.maximo)}. El costo de arriba es con la guarnición completa.
         </p>
       )}
-      {faltanCosto.length > 0 && (
+      {faltanCosto.insumos.length > 0 && (
         <div className="space-y-2 rounded-xl border border-warning-borde bg-warning-suave px-3 py-2.5 text-[13px] text-warning-text">
           <p>
-            Costo incompleto: {unir(faltanCosto)} {faltanCosto.length === 1 ? "todavía no tiene" : "todavía no tienen"}{" "}
-            ninguna compra, así que no entra en la cuenta. Registrá su entrada en Movimientos y el costo se completa
-            solo.
+            Costo incompleto: {unir(faltanCosto.insumos)}{" "}
+            {faltanCosto.insumos.length === 1 ? "todavía no tiene" : "todavía no tienen"} ninguna compra, así que no
+            entra en la cuenta. Registrá su entrada en Movimientos y el costo se completa solo.
           </p>
           <Boton variante="ghost" className="min-h-11" onClick={onRegistrarCompra}>
             Registrar la compra
+          </Boton>
+        </div>
+      )}
+      {/* Un preparado no se compra (3-dic): su costo sale de su receta, que se arma en Producción. */}
+      {faltanCosto.preparados.length > 0 && (
+        <div className="space-y-2 rounded-xl border border-warning-borde bg-warning-suave px-3 py-2.5 text-[13px] text-warning-text">
+          <p>{textoPreparadoSinCosto(faltanCosto.preparados)}</p>
+          <Boton variante="ghost" className="min-h-11" onClick={onIrAProduccion}>
+            Ir a Producción
           </Boton>
         </div>
       )}

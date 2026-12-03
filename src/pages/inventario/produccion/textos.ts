@@ -258,16 +258,27 @@ export function textoRevisaLaReceta(pide: readonly LoQuePide[]): string | null {
   return `Si el número te parece raro, revisá la receta: ${unir(partes)}.`;
 }
 
+/** Una sola cosa que se lee «1 …» («1 unidad de Pollo», «1 kg de Sal», «1 Pollo a la brasa»): el verbo va en singular. */
+function esUnaSola(partes: readonly string[]): boolean {
+  return partes.length === 1 && /^1\s/.test(partes[0]);
+}
+
 /**
  * La pregunta antes de anular lo que se preparó, con lo que vuelve y lo que se
  * saca: «¿Anular esta producción? Vuelven a tu stock 80 unidades de Pollo y se
- * sacan 10 Pollo a la brasa.»
+ * sacan 10 Pollo a la brasa.» El verbo concuerda con lo que se lee (3-dic): una
+ * sola cosa de 1, «Vuelve a tu stock 1 unidad de Pollo y se saca 1 Pollo a la
+ * brasa»; varias, o más de 1, en plural.
  */
 export function preguntaAnularProduccion(h: Pick<Produccion, "usados" | "lineas">): string {
   const vuelven = h.usados.map((u) => `${cantidadUsada(u.cantidad, u.unidad)} de ${u.nombre}`);
   const salen = h.lineas.map((l) => textoCantidadDe(l.cantidad, l.nombre, l.unidad));
-  if (!vuelven.length) return salen.length ? `¿Anular esta producción? Se sacan ${unir(salen)}.` : "¿Anular esta producción?";
-  if (!salen.length) return `¿Anular esta producción? Vuelven a tu stock ${unir(vuelven)}.`;
+  const vuelve = esUnaSola(vuelven) ? "Vuelve" : "Vuelven";
+  const seSaca = esUnaSola(salen) ? "se saca" : "se sacan";
+  if (!vuelven.length) {
+    return salen.length ? `¿Anular esta producción? ${seSaca.charAt(0).toUpperCase()}${seSaca.slice(1)} ${unir(salen)}.` : "¿Anular esta producción?";
+  }
+  if (!salen.length) return `¿Anular esta producción? ${vuelve} a tu stock ${unir(vuelven)}.`;
   // Con dos o más cosas que vuelven, la coma separa las dos listas («… y 1 kg de Sal, y se sacan …»).
-  return `¿Anular esta producción? Vuelven a tu stock ${unir(vuelven)}${vuelven.length > 1 ? "," : ""} y se sacan ${unir(salen)}.`;
+  return `¿Anular esta producción? ${vuelve} a tu stock ${unir(vuelven)}${vuelven.length > 1 ? "," : ""} y ${seSaca} ${unir(salen)}.`;
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Boton, Campo, Cargando, ErrorMsg, Input, Modal, Select } from "../../../components/ui";
+import { Boton, Campo, Cargando, Confirmar, ErrorMsg, Input, Modal, Select } from "../../../components/ui";
 import { tienePermiso } from "../../../lib/permisos";
 import { apiProduccion, nuevaClaveDeEnvio } from "../../../lib/recetas/apiProduccion";
 import { baseDeRenglon, round3 } from "../../../lib/recetas/calculo";
@@ -9,9 +9,12 @@ import type { APreparar } from "../../../lib/recetas/produccion";
 import type { Preparado, Produccion } from "../../../lib/recetas/tiposProduccion";
 import { PALABRAS_BASE, baseDeNombre, pluralPorcion } from "../../../lib/recetas/unidades";
 import { useApi } from "../../../lib/useApi";
+import { useAtrasConCambios } from "../../../lib/useAtrasConCambios";
+import { useAvisoAlCerrar } from "../../../lib/useAvisoAlCerrar";
 import { useSucursales } from "../../../lib/useSucursales";
 import { useAuth } from "../../../store/AuthContext";
 import { almacenInicial } from "../almacenInicial";
+import { faltanCostoPorTipo, textoPreparadoSinCosto } from "../recetas/textos";
 import {
   resumenRecetaPreparado,
   textoCostoIncompleto,
@@ -96,6 +99,11 @@ export default function Preparar({
   const noAlcanzan = filas.filter((f) => f.quedan != null && f.quedan < 0);
   const plata = costoDePreparacion(consumosDePreparacion(lineas));
   const sinCostoNombres = plata.sinCosto.map((id) => filas.find((f) => f.insumoId === id)?.nombre ?? `Insumo ${id}`);
+  // Lo que se compra y lo que se prepara (un preparado que va en otra receta), cada uno con lo suyo (3-dic).
+  const nombresDePreparados = new Set(
+    plata.sinCosto.flatMap((id, k) => (preparados.some((p) => p.id === id) ? [sinCostoNombres[k]] : [])),
+  );
+  const sinCosto = faltanCostoPorTipo(sinCostoNombres, nombresDePreparados);
   /** Guardar con algo que no alcanza pregunta antes (es un aviso: se puede guardar igual). */
   const [confirmando, setConfirmando] = useState(false);
   // Por si el número sale de una receta mal puesta: lo que pide cada receta de
@@ -115,6 +123,24 @@ export default function Preparar({
 
   // La organización con varios locales espera la lista: sin ella no se sabe en cuál se prepara.
   const esperandoLocales = suc.cargandoLocales || (suc.elegirSucursal && !almacenId);
+  // «Guardar» apagado sin decir por qué (3-dic): mientras no haya ninguna cantidad que sirva, se dice.
+  const faltaCantidad = lista.datos != null && !lineas.length && preparados.some(tieneReceta);
+
+  /**
+   * Salir con cantidades (o la nota) escritas: X, Cancelar, Escape y el atrás
+   * del navegador preguntan «Salir sin guardar» (3-dic: el atrás se las
+   * llevaba). Sin nada escrito, cierra.
+   */
+  const [saliendo, setSaliendo] = useState(false);
+  const algoEscrito = Object.values(cantidades).some((t) => t.trim() !== "") || nota.trim() !== "";
+  const cerrar = () => {
+    // Con una pregunta abierta, Escape la cierra a ella y no a esta hoja.
+    if (guardando || confirmando || saliendo) return;
+    if (algoEscrito) setSaliendo(true);
+    else onClose();
+  };
+  useAtrasConCambios(algoEscrito && !guardando, cerrar);
+  useAvisoAlCerrar(algoEscrito);
 
   /** `confirmado`: ya se dijo «Guardar igual» a lo que no alcanza. */
   async function guardar(confirmado = false) {
@@ -156,11 +182,13 @@ export default function Preparar({
       subtitulo="Escribí cuánto dejás listo. Al guardar se descuentan los insumos y se suma lo preparado."
       ancho="max-w-2xl"
       cerrarAlClicAfuera={false}
-      // Con la pregunta abierta, Escape la cierra a ella: no a esta hoja con todo lo escrito.
-      onClose={() => !guardando && !confirmando && onClose()}
+      onClose={cerrar}
       acciones={
         <>
-          <Boton variante="ghost" className="min-h-11" onClick={onClose} disabled={guardando}>
+          {faltaCantidad && (
+            <p className="basis-full text-right text-[13px] text-texto-3">Escribí cuánto preparás de al menos uno.</p>
+          )}
+          <Boton variante="ghost" className="min-h-11" onClick={cerrar} disabled={guardando}>
             Cancelar
           </Boton>
           <Boton
@@ -278,8 +306,11 @@ export default function Preparar({
             {veCostos && filas.length > 0 && (
               <div className="space-y-1">
                 <p className="text-sm font-semibold text-texto">{textoCuestaPreparar(plata.costo)}</p>
-                {sinCostoNombres.length > 0 && (
-                  <p className="text-[13px] text-warning-text">{textoCostoIncompleto(sinCostoNombres)}</p>
+                {sinCosto.insumos.length > 0 && (
+                  <p className="text-[13px] text-warning-text">{textoCostoIncompleto(sinCosto.insumos)}</p>
+                )}
+                {sinCosto.preparados.length > 0 && (
+                  <p className="text-[13px] text-warning-text">{textoPreparadoSinCosto(sinCosto.preparados)}</p>
                 )}
               </div>
             )}
@@ -321,6 +352,18 @@ export default function Preparar({
           </div>
         </Modal>
       )}
+
+      <Confirmar
+        abierto={saliendo}
+        titulo="Salir sin guardar"
+        texto="Tenés cantidades escritas que todavía no guardaste. Si salís ahora, se pierden."
+        etiquetaOk="Salir sin guardar"
+        onCancel={() => setSaliendo(false)}
+        onOk={() => {
+          setSaliendo(false);
+          onClose();
+        }}
+      />
     </Modal>
   );
 }

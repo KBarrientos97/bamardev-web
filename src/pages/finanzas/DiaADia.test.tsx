@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { Link, MemoryRouter, useLocation, useNavigationType } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DetalleDelDia, DiaDelNegocio, ListaDiaADia, ListaMetas, MetaAhorro } from "../../lib/diaADia/tipos";
+import { avisaAlCerrar, historialDePrueba } from "../../test/historial";
 import type { Almacen, CategoriaGasto } from "../../types";
 
 /**
@@ -725,5 +726,153 @@ describe("Día a día · metas de ahorro", () => {
       fireEvent.click(within(pregunta).getByRole("button", { name: "Quitar" }));
     });
     expect(apiMetas.quitarAporte).toHaveBeenCalledWith(1, 5);
+  });
+});
+
+describe("Día a día · abierto de un día para el otro (3-dic)", () => {
+  const MANANA = "2026-12-03";
+  const DIAS_NUEVOS: ListaDiaADia = { ...SEMANA, hoy: MANANA, dias: [...SEMANA.dias.slice(1), dia(MANANA, 300, 100)] };
+
+  it("al volver a la pestaña se piden los días; con el hoy nuevo, la pantalla sigue a hoy y vuelve a pedir el detalle y las metas", async () => {
+    await montar();
+    expect(within(elDia()).getByText("mié 2 dic")).toBeInTheDocument();
+    const detalles = vi.mocked(apiDiaADia.detalle).mock.calls.length;
+    // Pasó la medianoche del negocio con la pestaña escondida.
+    vi.setSystemTime(new Date(2026, 11, 3, 0, 0, 45));
+    vi.mocked(apiDiaADia.dias).mockResolvedValue(DIAS_NUEVOS);
+    vi.mocked(apiMetas.listar).mockResolvedValue({ ...METAS, hoy: MANANA });
+    vi.mocked(apiDiaADia.detalle).mockImplementation(async (f = {}) =>
+      f.fecha ? vacio(f.fecha) : { ...vacio(MANANA), ventas: 300, cantidadVentas: 5, compras: 100, salio: 100, queda: 200 },
+    );
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(apiDiaADia.dias).toHaveBeenLastCalledWith({ sucursalId: null });
+    await waitFor(() => expect(within(elDia()).getByText("jue 3 dic")).toBeInTheDocument());
+    expect(within(elDia()).getByRole("button", { name: "Hoy" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(elDia()).getByRole("button", { name: "Día siguiente" })).toBeDisabled();
+    await waitFor(() => expect(cifra("Entró")).toHaveTextContent("Bs 300"));
+    expect(vi.mocked(apiDiaADia.detalle).mock.calls.length).toBe(detalles + 1);
+    expect(apiDiaADia.detalle).toHaveBeenLastCalledWith({ fecha: null, sucursalId: null });
+    expect(apiMetas.listar).toHaveBeenCalledTimes(2);
+  });
+
+  it("mirando un día pasado, el hoy nuevo no lo cambia", async () => {
+    await montar("/dia-a-dia?dia=2026-11-28");
+    vi.setSystemTime(new Date(2026, 11, 3, 0, 0, 45));
+    vi.mocked(apiDiaADia.dias).mockResolvedValue(DIAS_NUEVOS);
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    await waitFor(() => expect(apiDiaADia.dias).toHaveBeenLastCalledWith({ sucursalId: null }));
+    await waitFor(() => expect(within(elDia()).getByText("sáb 28 nov")).toBeInTheDocument());
+    expect(within(elDia()).getByRole("button", { name: "Día siguiente" })).toBeEnabled();
+    expect(apiDiaADia.detalle).toHaveBeenLastCalledWith({ fecha: "2026-11-28", sucursalId: null });
+  });
+
+  it("tocar «Hoy» vuelve a pedir aunque ya se esté en hoy", async () => {
+    await montar();
+    const dias = vi.mocked(apiDiaADia.dias).mock.calls.length;
+    const detalles = vi.mocked(apiDiaADia.detalle).mock.calls.length;
+    await act(async () => {
+      fireEvent.click(within(elDia()).getByRole("button", { name: "Hoy" }));
+    });
+    expect(vi.mocked(apiDiaADia.dias).mock.calls.length).toBe(dias + 1);
+    expect(vi.mocked(apiDiaADia.detalle).mock.calls.length).toBe(detalles + 1);
+    expect(apiDiaADia.detalle).toHaveBeenLastCalledWith({ fecha: null, sucursalId: null });
+  });
+});
+
+describe("Día a día · salir sin guardar en las metas y en el gasto (3-dic)", () => {
+  const sigue = () => screen.queryByRole("dialog", { name: "Salir sin guardar" });
+
+  it("«Nueva meta» vacía cierra directo; con algo escrito pregunta, y Escape cierra sólo la pregunta", async () => {
+    await montar();
+    fireEvent.click(within(metas()).getByRole("button", { name: "Nueva meta" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Nueva meta" })).getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByRole("dialog", { name: "Nueva meta" })).not.toBeInTheDocument();
+    expect(sigue()).not.toBeInTheDocument();
+
+    fireEvent.click(within(metas()).getByRole("button", { name: "Nueva meta" }));
+    const form = screen.getByRole("dialog", { name: "Nueva meta" });
+    fireEvent.change(within(form).getByRole("textbox", { name: "¿Para qué es?" }), { target: { value: "Horno" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Cancelar" }));
+    expect(within(sigue()!).getByText("Tenés una meta a medio cargar. Si salís ahora, se pierde lo que escribiste.")).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(sigue()).not.toBeInTheDocument();
+    expect(within(form).getByRole("textbox", { name: "¿Para qué es?" })).toHaveValue("Horno");
+
+    fireEvent.click(within(form).getAllByRole("button", { name: "Cerrar" })[0]);
+    fireEvent.click(within(sigue()!).getByRole("button", { name: "Salir sin guardar" }));
+    expect(screen.queryByRole("dialog", { name: "Nueva meta" })).not.toBeInTheDocument();
+    expect(apiMetas.crear).not.toHaveBeenCalled();
+  });
+
+  it("«Editar meta» sin tocar cierra directo; con un cambio pregunta", async () => {
+    await montar();
+    fireEvent.click(within(tarjeta("Freidora")).getByRole("button", { name: "Editar la meta Freidora" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Editar meta" })).getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByRole("dialog", { name: "Editar meta" })).not.toBeInTheDocument();
+
+    fireEvent.click(within(tarjeta("Freidora")).getByRole("button", { name: "Editar la meta Freidora" }));
+    const form = screen.getByRole("dialog", { name: "Editar meta" });
+    fireEvent.change(within(form).getByRole("textbox", { name: "Nota (opcional)" }), { target: { value: "La grande" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Cancelar" }));
+    expect(within(sigue()!).getByText("Tenés cambios en la meta que todavía no guardaste. Si salís ahora, se pierden.")).toBeInTheDocument();
+  });
+
+  it("«Guardé plata» sin tocar cierra directo; con lo escrito pregunta", async () => {
+    await montar();
+    fireEvent.click(within(tarjeta("Cocina nueva")).getByRole("button", { name: "Guardé plata" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Guardé plata" })).getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByRole("dialog", { name: "Guardé plata" })).not.toBeInTheDocument();
+
+    fireEvent.click(within(tarjeta("Cocina nueva")).getByRole("button", { name: "Guardé plata" }));
+    const form = screen.getByRole("dialog", { name: "Guardé plata" });
+    fireEvent.change(within(form).getByRole("textbox", { name: "¿Cuánto guardaste?" }), { target: { value: "300" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Cancelar" }));
+    expect(within(sigue()!).getByText("Todavía no anotaste lo que guardaste. Si salís ahora, se pierde lo que escribiste.")).toBeInTheDocument();
+    fireEvent.click(within(sigue()!).getByRole("button", { name: "Salir sin guardar" }));
+    expect(screen.queryByRole("dialog", { name: "Guardé plata" })).not.toBeInTheDocument();
+    expect(apiMetas.aportar).not.toHaveBeenCalled();
+  });
+
+  it("«Anotar un gasto» vacío cierra directo; con algo escrito pregunta", async () => {
+    await montar();
+    fireEvent.click(within(enQueSeFue()).getByRole("button", { name: "Anotar un gasto" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Nuevo gasto" })).getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByRole("dialog", { name: "Nuevo gasto" })).not.toBeInTheDocument();
+
+    fireEvent.click(within(enQueSeFue()).getByRole("button", { name: "Anotar un gasto" }));
+    const form = screen.getByRole("dialog", { name: "Nuevo gasto" });
+    fireEvent.change(within(form).getByRole("textbox", { name: "Concepto" }), { target: { value: "Garrafa" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Cancelar" }));
+    expect(within(sigue()!).getByText("Tenés un gasto a medio cargar. Si salís ahora, se pierde lo que escribiste.")).toBeInTheDocument();
+  });
+
+  describe("el atrás del navegador", () => {
+    let h: ReturnType<typeof historialDePrueba>;
+    beforeEach(() => {
+      h = historialDePrueba(5);
+    });
+    afterEach(() => h.limpiar());
+
+    it("con una meta a medio cargar se queda y pregunta; sin nada escrito hace lo de siempre", async () => {
+      await montar();
+      fireEvent.click(within(metas()).getByRole("button", { name: "Nueva meta" }));
+      h.viajar(4);
+      expect(h.router).toHaveBeenCalledTimes(1);
+      expect(h.go).not.toHaveBeenCalled();
+
+      const form = screen.getByRole("dialog", { name: "Nueva meta" });
+      fireEvent.change(within(form).getByRole("textbox", { name: "¿Para qué es?" }), { target: { value: "Horno" } });
+      h.viajar(4);
+      expect(h.go).toHaveBeenCalledWith(1);
+      h.viajar(5);
+      expect(h.router).toHaveBeenCalledTimes(1);
+      fireEvent.click(within(sigue()!).getByRole("button", { name: "Salir sin guardar" }));
+      expect(screen.queryByRole("dialog", { name: "Nueva meta" })).not.toBeInTheDocument();
+      expect(avisaAlCerrar()).toBe(false);
+    });
   });
 });

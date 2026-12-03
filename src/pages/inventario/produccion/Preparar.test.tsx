@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LineaPreparado, ListaPreparados, Preparado, Produccion } from "../../../lib/recetas/tiposProduccion";
+import { avisaAlCerrar, historialDePrueba } from "../../../test/historial";
 import type { Almacen } from "../../../types";
 
 /**
@@ -130,7 +132,12 @@ async function montar() {
   const onClose = vi.fn();
   const onListo = vi.fn();
   const onArmar = vi.fn();
-  render(<Preparar onClose={onClose} onListo={onListo} onArmar={onArmar} />);
+  // Dentro de un router: el atrás del navegador con cantidades escritas pregunta (3-dic).
+  render(
+    <MemoryRouter>
+      <Preparar onClose={onClose} onListo={onListo} onArmar={onArmar} />
+    </MemoryRouter>,
+  );
   await screen.findByText("Pollo broaster");
   await act(async () => {});
   return { onClose, onListo, onArmar };
@@ -376,5 +383,70 @@ describe("¿Qué preparás hoy? · con más de una sucursal", () => {
       fireEvent.click(guardar());
     });
     expect(apiProduccion.producir).toHaveBeenCalledWith(expect.not.objectContaining({ almacenId: expect.anything() }));
+  });
+});
+
+describe("¿Qué preparás hoy? · salir sin guardar y por qué no se puede guardar (3-dic)", () => {
+  it("con todo vacío, una línea dice por qué «Guardar» está apagado; con una cantidad que sirve, se va", async () => {
+    await montar();
+    expect(guardar()).toBeDisabled();
+    expect(screen.getByText("Escribí cuánto preparás de al menos uno.")).toBeInTheDocument();
+    escribir("Pollo broaster", "0");
+    expect(screen.getByText("Escribí cuánto preparás de al menos uno.")).toBeInTheDocument();
+    escribir("Pollo broaster", "5");
+    expect(screen.queryByText("Escribí cuánto preparás de al menos uno.")).not.toBeInTheDocument();
+    expect(guardar()).toBeEnabled();
+  });
+
+  it("sin nada escrito, Cancelar cierra directo; con una cantidad escrita, pregunta", async () => {
+    const { onClose } = await montar();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    escribir("Pollo broaster", "5");
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    const pregunta = screen.getByRole("dialog", { name: "Salir sin guardar" });
+    expect(within(pregunta).getByText("Tenés cantidades escritas que todavía no guardaste. Si salís ahora, se pierden.")).toBeInTheDocument();
+    // Escape cierra la pregunta, no la hoja con lo escrito.
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Salir sin guardar" })).not.toBeInTheDocument();
+    expect(campo("Pollo broaster").value).toBe("5");
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Salir sin guardar" })).getByRole("button", { name: "Salir sin guardar" }));
+    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(apiProduccion.producir).not.toHaveBeenCalled();
+  });
+
+  describe("el atrás del navegador", () => {
+    let h: ReturnType<typeof historialDePrueba>;
+    beforeEach(() => {
+      h = historialDePrueba(5);
+    });
+    afterEach(() => h.limpiar());
+
+    it("con cantidades escritas se queda y pregunta; «Salir sin guardar» cierra la hoja sin repetir el viaje", async () => {
+      const { onClose } = await montar();
+      escribir("Pollo broaster", "5");
+      h.viajar(4);
+      expect(h.go).toHaveBeenCalledWith(1);
+      h.viajar(5);
+      expect(h.router).not.toHaveBeenCalled();
+      fireEvent.click(within(screen.getByRole("dialog", { name: "Salir sin guardar" })).getByRole("button", { name: "Salir sin guardar" }));
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(h.go).toHaveBeenCalledTimes(1);
+    });
+
+    it("sin nada escrito el atrás hace lo de siempre, y cerrar la pestaña avisa sólo con algo escrito", async () => {
+      const { onClose } = await montar();
+      expect(avisaAlCerrar()).toBe(false);
+      h.viajar(4);
+      expect(h.router).toHaveBeenCalledTimes(1);
+      expect(onClose).not.toHaveBeenCalled();
+      escribir("Pollo broaster", "5");
+      expect(avisaAlCerrar()).toBe(true);
+    });
   });
 });

@@ -53,6 +53,22 @@ describe("«Para reponer»", () => {
     expect(textoQueda(renglon(3, "Sal", { unidad: "Bolsa", stock: 2.5 }))).toBe("Quedan 2,5 bolsas");
   });
 
+  it("bajo el mínimo, el número que se lee nunca dice lo mismo que el mínimo: se suman decimales (3-dic)", () => {
+    const bajo = (unidad: string, stock: number, minimo: number) =>
+      [textoQueda(renglon(1, "X", { unidad, stock, minimo, motivo: "BAJO_MINIMO" })), textoPorque(renglon(1, "X", { unidad, minimo, motivo: "BAJO_MINIMO" }))].join(" · ");
+    // Con un decimal se leía «Queda 1 litro · Mínimo 1 litro».
+    expect(bajo("Litro", 0.95, 1)).toBe("Quedan 0,95 litros · Mínimo 1 litro");
+    expect(bajo("Kilogramo", 4.96, 5)).toBe("Quedan 4,96 kilos · Mínimo 5 kilos");
+    expect(bajo("Kilogramo", 4.999, 5)).toBe("Quedan 4,999 kilos · Mínimo 5 kilos");
+    // Lo que ya se lee menor sigue con un decimal.
+    expect(bajo("Litro", 0.6, 1)).toBe("Quedan 0,6 litros · Mínimo 1 litro");
+    expect(bajo("Kilogramo", 4.46, 4.5)).toBe("Quedan 4,46 kilos · Mínimo 4,5 kilos");
+    // Justo en el mínimo (el backend avisa con «igual o menos») se lee igual: no es contradicción.
+    expect(bajo("Litro", 1, 1)).toBe("Queda 1 litro · Mínimo 1 litro");
+    // Sin el mínimo de por medio, un decimal como siempre.
+    expect(textoQueda(renglon(2, "Arroz", { unidad: "Kilogramo", stock: 0.95, consumoDiario: 4, motivo: "SE_ACABA" }))).toBe("Queda 1 kilo");
+  });
+
   it("por qué: «No llega a mañana», «Mínimo 5 unidades»; sin stock no hace falta decir más", () => {
     expect(textoPorque(renglon(2, "Arroz", { motivo: "SE_ACABA" }))).toBe("No llega a mañana");
     expect(textoPorque(renglon(1, "Pollo", { motivo: "BAJO_MINIMO", minimo: 5 }))).toBe("Mínimo 5 unidades");

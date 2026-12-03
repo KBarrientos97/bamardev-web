@@ -30,6 +30,8 @@ import type { InsumoReceta } from "../../../lib/recetas/tipos";
 import type { LineaPreparado, Preparado } from "../../../lib/recetas/tiposProduccion";
 import { PALABRAS_BASE, baseDeNombre, pluralPorcion } from "../../../lib/recetas/unidades";
 import { useApi } from "../../../lib/useApi";
+import { useAtrasConCambios } from "../../../lib/useAtrasConCambios";
+import { useAvisoAlCerrar } from "../../../lib/useAvisoAlCerrar";
 import { useAuth } from "../../../store/AuthContext";
 import { Agregar } from "../recetas/Agregar";
 import { Medida } from "../recetas/Medida";
@@ -38,10 +40,12 @@ import {
   SACALO,
   cuantoEnPorciones,
   cuantoEsEnElPlato,
+  faltanCostoPorTipo,
   queEsLaPorcion,
   textoCantidadMal,
   textoFueraDeLosInsumos,
   textoPoneCuanto,
+  textoPreparadoSinCosto,
 } from "../recetas/textos";
 import { textoCostoIncompleto, textoEntraDeMas, textoParaHacer } from "./textos";
 
@@ -230,6 +234,7 @@ export default function EditorPreparado({
   const cadaPorcion =
     cadaUnidad != null && estaConfigurado(preparado) ? costoPorcion({ ...preparado, costo: cadaUnidad }) : null;
   const faltanCosto = [...new Set(vistas.filter((_, k) => renglonSinCosto(cuentas[k])).map((v) => v.nombre))];
+  const faltan = faltanCostoPorTipo(faltanCosto, new Set(vistas.filter((v) => v.sePrepara).map((v) => v.nombre)));
 
   // Lo que se puede sumar: los insumos vigentes que no están, menos él mismo y
   // los preparados que ya lo llevan (se llevarían uno al otro).
@@ -256,6 +261,10 @@ export default function EditorPreparado({
     if (guardando || saliendo) return;
     sinPerder(onClose);
   };
+  // El atrás del navegador (el gesto del teléfono) pregunta lo mismo (3-dic);
+  // cerrar o recargar la pestaña, el aviso del navegador.
+  useAtrasConCambios(cambiado && !guardando, cerrar);
+  useAvisoAlCerrar(cambiado);
 
   /** Lo que impide guardar la receta tal como está, o null. */
   function problema(): string | null {
@@ -421,9 +430,15 @@ export default function EditorPreparado({
                   <Cifra etiqueta={`Cada ${preparado.porcionNombre!.trim()}`} valor={fmtMoney(cadaPorcion)} />
                 )}
               </dl>
-              {faltanCosto.length > 0 && (
+              {/* Lo que se compra y lo que se prepara, cada uno con lo suyo (3-dic: un preparado no se compra). */}
+              {faltan.insumos.length > 0 && (
                 <p className="rounded-xl border border-warning-borde bg-warning-suave px-3 py-2.5 text-[13px] text-warning-text">
-                  {textoCostoIncompleto(faltanCosto)}
+                  {textoCostoIncompleto(faltan.insumos)}
+                </p>
+              )}
+              {faltan.preparados.length > 0 && (
+                <p className="rounded-xl border border-warning-borde bg-warning-suave px-3 py-2.5 text-[13px] text-warning-text">
+                  {textoPreparadoSinCosto(faltan.preparados)}
                 </p>
               )}
             </section>
