@@ -1,0 +1,402 @@
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import PanelLateral from "../../components/PanelLateral";
+import { Boton, Cargando, Confirmar, ErrorMsg } from "../../components/ui";
+import { apiAcademia, CODIGOS_ACADEMIA } from "../../lib/academia/apiAcademia";
+import { nombreMes } from "../../lib/academia/calendario";
+import { mensajeDelBackend } from "../../lib/academia/errores";
+import { diasTexto, fechaCorta, nombreAlumno, nombreDe } from "../../lib/academia/formato";
+import type { AlumnoDelGrupo, Carrera, FiltroAlumnosGrupo, GrupoEnCalendario } from "../../lib/academia/tipos";
+import { usePalabras } from "../../lib/academia/usePalabras";
+import { MOTIVOS_RETIRO, rutaCobroInscripcion, textoFormaPago } from "../../lib/academia/vista";
+import { ApiError } from "../../lib/api";
+import { fmtMoney, isoDia } from "../../lib/format";
+import { usePaginado } from "../../lib/paginado";
+import { Paginacion } from "../../components/Paginacion";
+import { tienePermiso } from "../../lib/permisos";
+import { useApi } from "../../lib/useApi";
+import { useAuth } from "../../store/AuthContext";
+import PedirMotivo from "../agenda/PedirMotivo";
+import { CambiarGrupo } from "./FichaAlumno";
+import { EditarGrupo, PanelAlumno } from "./Grupo";
+import { BotonFila, Chip, ChipsFiltro, FiltrosConteo, PuntosPago, ResumenPanel, SeccionPanel } from "./piezas";
+
+/**
+ * El centro de un grupo, abierto desde el calendario (3-dic): editar, pasar
+ * lista, inscribir y, por estudiante, cobrar, ver su ficha, cambiarlo de grupo
+ * o retirarlo. Antes editar eran cuatro pasos (tarjeta → Ver grupo → ⋯ →
+ * Editar). El estudiante se abre en el mismo panel, con «volver».
+ *
+ * Los diálogos reemplazan al panel mientras están abiertos: en el celular el
+ * panel es una hoja y nunca se apilan dos.
+ */
+export default function PanelGrupoCalendario({
+  grupo: g,
+  inicio,
+  fin,
+  mes,
+  mesActual,
+  carreras,
+  inscribe,
+  cobra,
+  onCerrar,
+  onInscribir,
+  onCambio,
+}: {
+  grupo: GrupoEnCalendario;
+  inicio: string;
+  fin: string;
+  /** La columna de la tarjeta: de qué módulo se habla. */
+  mes: string;
+  /** La columna que está en curso. */
+  mesActual: string;
+  carreras: Carrera[];
+  inscribe: boolean;
+  cobra: boolean;
+  onCerrar: () => void;
+  onInscribir: () => void;
+  /** Algo cambió (edición, retiro, cambio de grupo): el calendario se vuelve a pedir. */
+  onCambio: (aviso: string) => void;
+}) {
+  const p = usePalabras();
+  const navigate = useNavigate();
+  const { usuario } = useAuth();
+  const arma = tienePermiso(usuario, "academia.grupos");
+  const detalle = useApi(() => apiAcademia.grupo(g.grupoId), [g.grupoId]);
+  const d = detalle.datos;
+  const [filtro, setFiltro] = useState<FiltroAlumnosGrupo>("todos");
+  const [pestana, setPestana] = useState<"alumnos" | "modulos">("alumnos");
+  const lista = usePaginado((pg) => apiAcademia.alumnosDelGrupo(g.grupoId, filtro, pg), [g.grupoId, filtro]);
+  const conteos = useApi(
+    () =>
+      Promise.all(
+        (["todos", "deben", "retirados"] as const).map((f) =>
+          apiAcademia
+            .alumnosDelGrupo(g.grupoId, f, { page: 1, pageSize: 1 })
+            .then((r) => [f, r.total] as const)
+            .catch(() => [f, null] as const),
+        ),
+      ).then((pares) => Object.fromEntries(pares) as Record<FiltroAlumnosGrupo, number | null>),
+    [g.grupoId],
+  );
+  const [alumno, setAlumno] = useState<AlumnoDelGrupo | null>(null);
+  const [editando, setEditando] = useState(false);
+  const [moviendo, setMoviendo] = useState<AlumnoDelGrupo | null>(null);
+  const [retirando, setRetirando] = useState<AlumnoDelGrupo | null>(null);
+  const [lleno, setLleno] = useState<{ texto: string; seguir: () => void } | null>(null);
+  const [error, setError] = useState("");
+
+  const carrera = carreras.find((c) => c.id === g.carrera.id);
+  const completo = carrera?.planes.find((x) => x.activo && x.generado === "COMPLETO")?.total;
+  const empezo = mes <= mesActual;
+  const delModulo = d?.resumenCobro?.porMateria?.find((m) => m.materiaOrden === g.modulo.orden) ?? null;
+  const pagaron = delModulo?.pagaron ?? g.pagaronModulo;
+  const inscritos = d?.inscritos ?? g.inscritos;
+  const cupo = d ? d.cupo : g.cupo;
+  const nombreGrupo = d?.nombre ?? g.nombre;
+  const horario = d ? `${diasTexto(d.dias)} ${d.horaInicio}–${d.horaFin}` : `${diasTexto(g.dias)} ${inicio}–${fin}`;
+  const titulo = `${g.carrera.nombre} · ${horario}`;
+  const cerrado = !!d && (d.estado === "TERMINADO" || !!d.cancelado);
+
+  function recargar(aviso: string) {
+    setAlumno(null);
+    detalle.recargar();
+    lista.recargar();
+    conteos.recargar();
+    onCambio(aviso);
+  }
+
+  async function mover(a: AlumnoDelGrupo, grupoId: number, sobreCupo = false) {
+    setError("");
+    try {
+      await apiAcademia.cambiarGrupo(a.inscripcionId, grupoId, sobreCupo);
+      recargar(`${nombreAlumno(a.alumno)} pasó a otro grupo.`);
+    } catch (e) {
+      if (e instanceof ApiError && e.codigo === CODIGOS_ACADEMIA.GRUPO_LLENO) {
+        setLleno({
+          texto: `El grupo tiene ${Number(e.detalle.inscritos ?? 0)} inscritos y el cupo es de ${Number(e.detalle.cupo ?? 0)}. ¿Lo pasás igual?`,
+          seguir: () => void mover(a, grupoId, true),
+        });
+      } else setError(mensajeDelBackend(e, "No se pudo cambiar de grupo"));
+    }
+  }
+
+  async function retirar(a: AlumnoDelGrupo, motivo: string) {
+    setError("");
+    try {
+      await apiAcademia.retirar(a.inscripcionId, motivo);
+      recargar(`${nombreAlumno(a.alumno)} quedó retirado del grupo.`);
+    } catch (e) {
+      setError(mensajeDelBackend(e, "No se pudo retirar"));
+    }
+  }
+
+  if (editando && d) {
+    return (
+      <EditarGrupo
+        g={d}
+        onCerrar={() => setEditando(false)}
+        onGuardado={(nuevo) => {
+          setEditando(false);
+          detalle.setDatos(nuevo);
+          onCambio(["Grupo guardado.", ...(nuevo.avisos ?? [])].join(" "));
+        }}
+      />
+    );
+  }
+  if (moviendo) {
+    return (
+      <CambiarGrupo
+        inscripcion={{ grupo: { id: g.grupoId, nombre: nombreGrupo } }}
+        onCerrar={() => setMoviendo(null)}
+        onCambiar={(grupoId) => {
+          const a = moviendo;
+          setMoviendo(null);
+          void mover(a, grupoId);
+        }}
+      />
+    );
+  }
+  if (retirando) {
+    return (
+      <PedirMotivo
+        titulo={`Retirar a ${retirando.alumno.nombres}`}
+        texto="Las cuotas futuras se anulan; las vencidas quedan."
+        motivos={MOTIVOS_RETIRO}
+        etiquetaOk="Retirar"
+        peligroso
+        faltaMotivo="Elegí el motivo: queda anotado en la ficha."
+        onCancelar={() => setRetirando(null)}
+        onConfirmar={async (motivo) => {
+          const a = retirando;
+          setRetirando(null);
+          await retirar(a, motivo);
+        }}
+      />
+    );
+  }
+  if (lleno) {
+    return (
+      <Confirmar
+        abierto
+        titulo="El grupo está lleno"
+        texto={lleno.texto}
+        etiquetaOk="Pasarlo igual"
+        onCancel={() => setLleno(null)}
+        onOk={() => {
+          const seguir = lleno.seguir;
+          setLleno(null);
+          seguir();
+        }}
+      />
+    );
+  }
+
+  if (alumno) {
+    const vivo = alumno.estado !== "RETIRADA";
+    return (
+      <PanelAlumno
+        ancho
+        fila={alumno}
+        sinMontos={false}
+        cobra={cobra}
+        onCerrar={() => setAlumno(null)}
+        onCobrar={(a) => navigate(rutaCobroInscripcion(a.inscripcionId, d?.sede))}
+        arriba={
+          <div className="flex flex-wrap gap-2">
+            <BotonFila variante="ghost" icono="chevronLeft" onClick={() => setAlumno(null)}>
+              Volver al grupo
+            </BotonFila>
+            {inscribe && vivo && (
+              <>
+                <BotonFila variante="ghost" icono="swap" onClick={() => setMoviendo(alumno)}>
+                  Cambiar de grupo
+                </BotonFila>
+                <BotonFila variante="ghost" icono="close" className="text-danger-text" onClick={() => setRetirando(alumno)}>
+                  Retirar
+                </BotonFila>
+              </>
+            )}
+          </div>
+        }
+      />
+    );
+  }
+
+  const subtitulo = [d ? nombreDe(d.sede) : "", d ? d.aula : g.aula, g.docente ? `Prof. ${g.docente.nombre}` : null].filter(Boolean).join(" · ");
+
+  return (
+    <PanelLateral
+      abierto
+      ancho
+      titulo={titulo}
+      subtitulo={subtitulo}
+      onClose={onCerrar}
+      acciones={
+        inscribe && !cerrado ? (
+          <Boton className="min-h-11 w-full" icono="plus" onClick={onInscribir}>
+            Inscribir {p.alumno}
+          </Boton>
+        ) : undefined
+      }
+    >
+      <div className="space-y-4">
+        <div className="flex flex-wrap gap-1.5">
+          {arma && (
+            <BotonFila variante="soft" icono="edit" disabled={!d} onClick={() => setEditando(true)}>
+              Editar grupo
+            </BotonFila>
+          )}
+          <BotonFila variante="ghost" icono="lista" a={`/academia/grupos/${g.grupoId}/lista`}>
+            Pasar lista
+          </BotonFila>
+          <BotonFila variante="ghost" icono="fileText" a={`/academia/grupos/${g.grupoId}/notas`}>
+            Notas
+          </BotonFila>
+          <BotonFila variante="ghost" a={`/academia/grupos/${g.grupoId}`}>
+            Ver grupo
+          </BotonFila>
+        </div>
+
+        <ResumenPanel className="grid grid-cols-3 gap-3">
+          <Dato etiqueta="Inscritos" valor={String(inscritos)} pie={cupo != null ? `de ${cupo}` : "sin tope"} />
+          <Dato
+            etiqueta={`Pagaron M${g.modulo.orden}`}
+            valor={pagaron != null ? `${pagaron} de ${inscritos}` : "—"}
+            pie={mes === mesActual ? "en curso" : empezo ? "terminado" : "por adelantado"}
+          />
+          <Dato
+            etiqueta="Deben"
+            valor={d ? String(d.deben) : "—"}
+            pie={d?.deben && d.montoDebe != null ? fmtMoney(d.montoDebe) : "nadie debe"}
+            urgente={!!d?.deben}
+          />
+        </ResumenPanel>
+
+        <ErrorMsg>{error}</ErrorMsg>
+
+        <ChipsFiltro
+          etiqueta="Qué ver del grupo"
+          valor={pestana}
+          onChange={(v) => setPestana(v as "alumnos" | "modulos")}
+          opciones={[
+            { clave: "alumnos", label: p.Alumnos },
+            { clave: "modulos", label: p.Materias },
+          ]}
+        />
+
+        {pestana === "modulos" ? (
+          <>
+            {!d ? (
+              <p className="text-sm text-texto-3">{detalle.error || "Cargando…"}</p>
+            ) : (
+              <Modulos d={d} mesActual={mesActual} />
+            )}
+            {carrera?.precioModulo != null && (
+              <SeccionPanel titulo="Precio">
+                <p className="text-sm text-texto-2">
+                  <b className="tabular-nums text-texto">{fmtMoney(carrera.precioModulo)}</b> por {p.materia}
+                  {completo != null && ` · pago completo ${fmtMoney(completo)}`}
+                </p>
+              </SeccionPanel>
+            )}
+          </>
+        ) : (
+          <div className="space-y-2">
+            <FiltrosConteo<FiltroAlumnosGrupo>
+              etiqueta={`Filtrar ${p.alumnos}`}
+              valor={filtro}
+              onChange={setFiltro}
+              opciones={[
+                { clave: "todos", label: "Todos", n: conteos.datos?.todos ?? null },
+                { clave: "deben", label: "Deben", n: conteos.datos?.deben ?? null, urgente: true },
+                { clave: "retirados", label: "Retirados", n: conteos.datos?.retirados ?? null },
+              ]}
+            />
+            {lista.error && !lista.items.length ? (
+              <ErrorMsg onReintentar={lista.recargar}>{lista.error}</ErrorMsg>
+            ) : lista.cargando && !lista.items.length ? (
+              <Cargando />
+            ) : lista.items.length === 0 ? (
+              <p className="text-sm text-texto-3">
+                {filtro === "todos" ? `Todavía no hay ${p.alumnos} en este grupo.` : `Ningún ${p.alumno} en esta lista.`}
+              </p>
+            ) : (
+              <ul aria-label={`${p.Alumnos} del grupo`} className="divide-y divide-borde-soft rounded-xl border border-borde-soft">
+                {lista.items.map((a) => {
+                  const retirado = a.estado === "RETIRADA";
+                  const debe = a.saldo ?? 0;
+                  return (
+                    <li key={a.inscripcionId} className={`flex items-center gap-3 px-3 py-2.5 ${retirado ? "opacity-60" : ""}`}>
+                      <button type="button" onClick={() => setAlumno(a)} aria-label={`Ver a ${nombreAlumno(a.alumno)}`} className="min-w-0 flex-1 text-left">
+                        <span className="block truncate text-sm font-semibold text-texto hover:text-primary-700">{nombreAlumno(a.alumno)}</span>
+                        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-texto-3">
+                          <PuntosPago pagos={a.pagos} />
+                          <span className="truncate">{textoFormaPago(a.formaPago, a.plan?.nombre)}</span>
+                          {retirado && <Chip tono="gris">retirado</Chip>}
+                        </span>
+                      </button>
+                      <span className={`shrink-0 text-right text-[13px] font-semibold tabular-nums ${debe > 0 && a.vencido ? "text-danger-text" : "text-texto-3"}`}>
+                        {debe > 0 ? fmtMoney(debe) : "Al día"}
+                      </span>
+                      {cobra && debe > 0 && !retirado && (
+                        <BotonFila icono="dollar" aria-label={`Cobrar a ${nombreAlumno(a.alumno)}`} onClick={() => navigate(rutaCobroInscripcion(a.inscripcionId, d?.sede))}>
+                          Cobrar
+                        </BotonFila>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <Paginacion {...lista.paginacion} />
+            <p className="text-[12px] text-texto-4">Tocá un nombre para ver su ficha, cambiarlo de grupo o retirarlo.</p>
+          </div>
+        )}
+      </div>
+    </PanelLateral>
+  );
+}
+
+function Dato({ etiqueta, valor, pie, urgente }: { etiqueta: string; valor: string; pie: string; urgente?: boolean }) {
+  return (
+    <div className="min-w-0">
+      <span className="block truncate text-[11px] font-semibold uppercase tracking-wide text-texto-4">{etiqueta}</span>
+      <span className={`mt-0.5 block text-lg font-bold tabular-nums ${urgente ? "text-danger-text" : "text-texto"}`}>{valor}</span>
+      <span className="block truncate text-[12px] text-texto-3">{pie}</span>
+    </div>
+  );
+}
+
+/** Los módulos del grupo con su docente; «en curso» por las fechas de cada uno. */
+function Modulos({ d, mesActual }: { d: NonNullable<Awaited<ReturnType<typeof apiAcademia.grupo>>>; mesActual: string }) {
+  const hoy = isoDia(new Date());
+  const p = usePalabras();
+  return (
+    <ul className="divide-y divide-borde-soft">
+      {[...d.materiasGrupo]
+        .sort((x, y) => x.materia.orden - y.materia.orden)
+        .map((mg) => {
+          const enCurso = mg.desde <= hoy && hoy <= mg.hasta;
+          const terminado = mg.hasta < hoy;
+          return (
+            <li key={mg.id} className="flex items-start gap-3 py-2.5">
+              <span className={`flex h-7 w-8 shrink-0 items-center justify-center rounded-md text-xs font-bold ${enCurso ? "bg-primary-50 text-primary-700" : "bg-muted text-texto-4"}`}>
+                M{mg.materia.orden}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className={`block truncate text-sm ${enCurso ? "font-semibold text-texto" : "text-texto-2"}`}>{mg.materia.nombre}</span>
+                <span className="block truncate text-xs text-texto-3">
+                  {mg.docente ? `Prof. ${mg.docente.nombre}` : `${p.Docente} por elegir`} · {fechaCorta(mg.desde)} al {fechaCorta(mg.hasta)}
+                </span>
+              </span>
+              <span className="shrink-0 text-right">
+                <span className="block text-xs capitalize text-texto-2">{nombreMes(mg.mesLiquidacion, mesActual)}</span>
+                {terminado ? <Chip tono="gris">terminado</Chip> : enCurso ? <Chip tono="marca">en curso</Chip> : null}
+              </span>
+            </li>
+          );
+        })}
+    </ul>
+  );
+}

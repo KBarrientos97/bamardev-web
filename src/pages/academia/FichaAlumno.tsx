@@ -26,6 +26,7 @@ import { veMontosAcademia } from "../../lib/permisosAcademia";
 import { useApi } from "../../lib/useApi";
 import { useAuth } from "../../store/AuthContext";
 import PedirMotivo from "../agenda/PedirMotivo";
+import { MOTIVOS_RETIRO } from "../../lib/academia/vista";
 import FotosAlumno from "./FotosAlumno";
 import {
   BotonFila,
@@ -41,7 +42,6 @@ import {
   type TonoChip,
 } from "./piezas";
 
-const MOTIVOS_RETIRO = ["Horario", "Económico", "Cambio de ciudad", "No le gustó el curso", "Otro"] as const;
 
 /** Las vivas primero (activa o en observación); después las demás, de la más nueva. */
 function inscripcionActual(a: AlumnoDetalle): InscripcionDetalle | null {
@@ -590,12 +590,12 @@ function Historial({ alumno }: { alumno: AlumnoDetalle }) {
   );
 }
 
-function CambiarGrupo({
+export function CambiarGrupo({
   inscripcion,
   onCerrar,
   onCambiar,
 }: {
-  inscripcion: InscripcionDetalle;
+  inscripcion: { grupo: { id: number; nombre: string } };
   onCerrar: () => void;
   onCambiar: (grupoId: number) => void;
 }) {
