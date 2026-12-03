@@ -5,7 +5,7 @@ import { fmtNum } from "../../../lib/format";
 import { useApi } from "../../../lib/useApi";
 import { useAuth } from "../../../store/AuthContext";
 import { apiReportes } from "../api";
-import { hoja, useExportar, useReporte } from "../contexto";
+import { useExportar, useReporte } from "../contexto";
 import { Cargador, Chip, FilaLista, KpiR, Nota } from "../ui";
 import { ListaRecortada } from "./ListaRecortada";
 import {
@@ -13,14 +13,12 @@ import {
   DIAS_HISTORIA,
   detalleStock,
   estadoStock,
+  hojaStockCritico,
   lineaStock,
   plazo,
   resumenStock,
   textoCobertura,
-  utilDe,
-  type ItemStock,
 } from "./StockCritico.datos";
-import { conMayuscula, palabraProductos } from "./vocabularioProductos";
 
 /**
  * Stock crítico: lo que hay que reponer, con cuánto pedir.
@@ -42,26 +40,7 @@ export default function StockCritico() {
 
   useExportar(
     "stock-critico",
-    d?.items.length
-      ? () => [
-          hoja<ItemStock>(
-            "Stock crítico",
-            [
-              [conMayuscula(palabraProductos(rubro, false)), (i) => i.nombre],
-              ["Categoría", (i) => i.categoria],
-              ["Estado", (i) => estadoStock(i).texto],
-              ["Quedan", (i) => utilDe(i)],
-              ["Vencido", (i) => i.vencido],
-              [`Vendido en ${d.dias} días`, (i) => i.vendidas],
-              ["Alcanza (días)", (i) => i.alcanzaDias],
-              ["Pedir", (i) => i.sugerido],
-              ["Costo unitario (Bs)", (i) => i.costo],
-              ["Subtotal (Bs)", (i) => i.subtotal],
-            ],
-            d.items,
-          ),
-        ]
-      : null,
+    d?.items.length ? () => [hojaStockCritico(d.items, d.dias, rubro)] : null,
   );
 
   return (

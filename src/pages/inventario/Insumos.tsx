@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { contiene } from "../../lib/texto";
 import HistorialCostos from "../../components/HistorialCostos";
-import { parsearMonto } from "../../lib/dinero";
+import { costoParaCampo, parsearMonto } from "../../lib/dinero";
 import { Icon } from "../../components/Icon";
 import { Buscador, Chips, EncabezadoPagina, FilaFiltros } from "../../components/filtros";
 import {
@@ -18,7 +18,7 @@ import {
   Vacio,
 } from "../../components/ui";
 import { api } from "../../lib/api";
-import { fmtCantidad, fmtFecha, fmtMoney } from "../../lib/format";
+import { fmtCantidad, fmtCosto, fmtFecha, fmtMoney } from "../../lib/format";
 import { finDeMes, hoyIso, inicioDeMes } from "../../lib/gastos";
 import { produccionPrendida, recetasActivas } from "../../lib/recetas/donde";
 import type { InsumoSugerido } from "../../lib/recetas/sugeridos";
@@ -466,7 +466,7 @@ function TarjetaInsumo({
           )}
           <div>
             <p className="text-[11px] font-semibold uppercase text-texto-4">Costo</p>
-            <p className="text-sm font-bold text-texto">{fmtMoney(i.costoCompra)}</p>
+            <p className="text-sm font-bold text-texto">{fmtCosto(i.costoCompra)}</p>
           </div>
         </div>
 
@@ -587,7 +587,7 @@ function DetalleInsumo({
           {!sinStock && <Dato label="Stock actual" valor={`${fmtCantidad(i.stock)} ${unidad}`} />}
           {/* Con la unidad, como el stock de al lado: un "10" suelto no dice si son kilos o bolsas. */}
           {!sinStock && !recetas && <Dato label="Punto de reorden" valor={`${fmtCantidad(i.puntoReorden)} ${unidad}`} />}
-          <Dato label="Costo de compra" valor={fmtMoney(i.costoCompra)} />
+          <Dato label="Costo de compra" valor={fmtCosto(i.costoCompra)} />
           {!sinStock && <Dato label="Valor en stock" valor={fmtMoney(i.stock * i.costoCompra)} />}
           <Dato label="Categoría" valor={i.categoria?.nombre ?? "—"} />
           <Dato label="Unidad" valor={i.unidad?.nombre ?? "—"} />
@@ -673,10 +673,10 @@ function ParaLasRecetas({ insumo: i }: { insumo: Insumo }) {
         {r.configurado ? (
           <Dato
             label={`Cada ${r.porcion}`}
-            valor={r.costoPorcion != null ? fmtMoney(r.costoPorcion) : r.sinCosto ? "Todavía sin costo" : "—"}
+            valor={r.costoPorcion != null ? fmtCosto(r.costoPorcion) : r.sinCosto ? "Todavía sin costo" : "—"}
           />
         ) : (
-          <Dato label={`Cada ${r.cadaBase}`} valor={r.costoBase != null ? fmtMoney(r.costoBase) : "Todavía sin costo"} />
+          <Dato label={`Cada ${r.cadaBase}`} valor={r.costoBase != null ? fmtCosto(r.costoBase) : "Todavía sin costo"} />
         )}
         {i.enRecetas != null && (
           <Dato
@@ -793,7 +793,8 @@ function FormInsumoCuerpo({
   const esEdicion = !!insumo;
   const [nombre, setNombre] = useState(insumo?.nombre ?? "");
   const [unidadId, setUnidadId] = useState(String(insumo?.unidadMedidaId ?? ""));
-  const [costoCompra, setCostoCompra] = useState(String(insumo?.costoCompra ?? ""));
+  // A centavos, como el costo del artículo (ver `costoParaCampo`).
+  const [costoCompra, setCostoCompra] = useState(costoParaCampo(insumo?.costoCompra));
   const [categoriaId, setCategoriaId] = useState(String(insumo?.categoriaId ?? ""));
   // En el restaurante el campo no se muestra (avisaría de un stock que no baja
   // nunca), pero el valor viaja igual: al editar se guarda el que ya tenía, y

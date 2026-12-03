@@ -10,7 +10,7 @@ import { apiReportes, fraccion } from "../api";
 import { hoja, useExportar, useReporte } from "../contexto";
 import { pct, plural } from "../formato";
 import { Cargador, Delta, FilaLista, Nota, Tarjeta } from "../ui";
-import { armarInsumos, lineaInsumo, proporcionSobreVentas, type CompraInsumo } from "./Insumos.datos";
+import { armarInsumos, hojaCompraPorInsumo, lineaInsumo, proporcionSobreVentas } from "./Insumos.datos";
 
 /**
  * Insumos: lo que se gastó en comprar materia prima, y cuánto es de lo
@@ -41,17 +41,7 @@ export default function Insumos() {
       ? () => {
           const proporcion = proporcionSobreVentas(d.invertido, d.ingresos);
           return [
-            hoja<CompraInsumo>(
-              "Compra por insumo",
-              [
-                ["Insumo", (c) => c.nombre],
-                ["Cantidad", (c) => c.cantidad],
-                ["Unidad", (c) => c.unidad || null],
-                ["Costo unitario (Bs)", (c) => c.costoUnitario],
-                ["Total (Bs)", (c) => c.total],
-              ],
-              armarInsumos(d.compras),
-            ),
+            hojaCompraPorInsumo(d.compras),
             // Sin la fila de "ganancia": la pantalla no la muestra porque no lo
             // es, y la planilla no puede decir otra cosa.
             hoja<{ concepto: string; valor: number | null }>(

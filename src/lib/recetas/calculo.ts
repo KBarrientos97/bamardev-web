@@ -42,6 +42,27 @@ export function round2(n: number): number {
 }
 
 /**
+ * A seis decimales, medio hacia arriba: un costo UNITARIO (por kilo, litro o
+ * unidad) que sale de una cuenta, como lo guarda el servidor
+ * (CONTRATO-costo-6-decimales §2, 3-dic). 290 ÷ 46 = 6,3043478… → 6,304348.
+ * Hasta el 3-dic ese costo iba a centavos (6,30) y el quintal pagado Bs 290
+ * volvía como 6,30 × 46 = 289,80; con seis decimales vuelve como 290,00. Lo que
+ * se MUESTRA sigue siendo plata a centavos (`fmtMoney`): nadie ve «6,304348».
+ *
+ * Hermana de `round2`, con el mismo cuidado del binario: el texto con doce
+ * decimales (seis más que los que quedan) y la coma corrida con el exponente.
+ * Así 4,0000005 (en binario 4,00000049999…) da 4,000001 y no 4, como daba
+ * `Math.round(n * 1e6) / 1e6`. Es la MISMA cuenta que `round6` del backend
+ * (`src/recetas-plato/receta.ts`); lo único distinto, como en `round2`: lo que
+ * no es un número, acá es 0 (es pantalla).
+ */
+export function round6(n: number): number {
+  if (!Number.isFinite(n)) return 0;
+  const r = Number(`${Math.round(Number(`${Math.abs(n).toFixed(12)}e6`))}e-6`);
+  return n < 0 && r !== 0 ? -r : r;
+}
+
+/**
  * A tres decimales (lo que se guarda de una cantidad de stock), medio hacia
  * arriba, con el mismo cuidado del binario que `round2`: 0,1665 da 0,167 (con
  * `Math.round(n * 1000) / 1000` daba 0,166). Es `round3` del backend
@@ -174,12 +195,17 @@ export function costoPlato(renglones: ParaCosto[]): number {
 /**
  * Lo que cuesta un preparado por su unidad base (CONTRATO-produccion-mermas
  * §3.2): su receta entera (la suma de los renglones ya redondeados, como un
- * plato) dividida por lo que sale con ella, a centavos. 792 ÷ 30 = 26,40. Null
- * sin lo que sale (todavía no tiene receta). Es `costoDePreparado` del backend.
+ * plato) dividida por lo que sale con ella. 792 ÷ 30 = 26,40. Null sin lo que
+ * sale (todavía no tiene receta). Es `costoDePreparado` del backend.
+ *
+ * Es un costo unitario: a seis decimales (`round6`, 3-dic). Una receta de Bs
+ * 10,00 de la que salen 300 da 0,033333, y un plato que lleva 6 cuesta
+ * 0,199998 → Bs 0,20 (a centavos daba 0,03 y el plato, Bs 0,18). Lo que se
+ * muestra («Cada kilo») sigue a centavos.
  */
 export function costoDePreparado(renglones: ParaCosto[], rinde: number | null | undefined): number | null {
   if (rinde == null || !(rinde > 0)) return null;
-  return round2(costoPlato(renglones) / rinde);
+  return round6(costoPlato(renglones) / rinde);
 }
 
 /**

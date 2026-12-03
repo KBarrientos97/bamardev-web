@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Icon } from "../../../components/Icon";
 import { Boton, Confirmar, ErrorMsg, Input, Modal } from "../../../components/ui";
 import { parsearMonto } from "../../../lib/dinero";
-import { fmtMoney } from "../../../lib/format";
+import { fmtCosto, fmtMoney } from "../../../lib/format";
 import { tienePermiso } from "../../../lib/permisos";
 import { apiRecetas } from "../../../lib/recetas/api";
 import { apiProduccion } from "../../../lib/recetas/apiProduccion";
@@ -425,9 +425,10 @@ export default function EditorPreparado({
               <h3 className="text-[12px] font-bold uppercase tracking-wide text-texto-3">Cuánto te sale</h3>
               <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(9rem,100%),1fr))] gap-2.5">
                 <Cifra etiqueta="La receta entera" valor={fmtMoney(costoReceta)} />
-                {cadaUnidad != null && <Cifra etiqueta={`Cada ${unaDeLoQueSale(preparado.unidad)}`} valor={fmtMoney(cadaUnidad)} />}
+                {/* Lo de cada una sale con seis decimales (`costoDePreparado`): se lee a centavos. */}
+                {cadaUnidad != null && <Cifra etiqueta={`Cada ${unaDeLoQueSale(preparado.unidad)}`} valor={fmtCosto(cadaUnidad)} />}
                 {cadaPorcion != null && (
-                  <Cifra etiqueta={`Cada ${preparado.porcionNombre!.trim()}`} valor={fmtMoney(cadaPorcion)} />
+                  <Cifra etiqueta={`Cada ${preparado.porcionNombre!.trim()}`} valor={fmtCosto(cadaPorcion)} />
                 )}
               </dl>
               {/* Lo que se compra y lo que se prepara, cada uno con lo suyo (3-dic: un preparado no se compra). */}

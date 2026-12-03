@@ -1,6 +1,7 @@
 import { esPositivo } from "../../../lib/dinero";
 import { fmtCantidad, fmtMoney } from "../../../lib/format";
 import { tieneFeature } from "../../../lib/permisos";
+import { round2 } from "../../../lib/recetas/calculo";
 import { esBelleza, esFarmacia } from "../../../lib/rubro";
 import type { HojaNueva } from "../../../lib/planilla";
 import type { EstadoMesCompras, Feature, OrigenCompra, ReporteComprasGeneral, ReporteComprasMensual } from "../../../types";
@@ -27,6 +28,27 @@ export function armarComprasPorArticulo(desglose: ArticuloComprado[]): FilaCompr
   const filas = [...desglose].sort((a, b) => b.total - a.total);
   const tope = filas.length ? Math.max(0, filas[0].total) : 0;
   return filas.map((f) => ({ ...f, fraccion: esPositivo(tope) ? Math.max(0, f.total) / tope : 0 }));
+}
+
+/**
+ * La hoja «Por artículo» de la planilla. El costo unitario va a centavos, como
+ * toda la plata que se ve. Hoy el servidor ya lo manda así, pero desde el 3-dic
+ * un costo unitario puede tener seis decimales (6,304348) y la planilla escribe
+ * el número tal cual: se asegura acá.
+ */
+export function hojaComprasPorArticulo(desglose: ArticuloComprado[]): HojaNueva {
+  return hoja<FilaCompra>(
+    "Por artículo",
+    [
+      ["Artículo", (f) => f.nombre],
+      ["Tipo", (f) => (f.tipo === "INSUMO" ? "Insumo" : "Producto")],
+      ["Cantidad", (f) => f.cantidad],
+      ["Unidad", (f) => f.unidad || null],
+      ["Costo unitario (Bs)", (f) => round2(f.costoUnitario)],
+      ["Total (Bs)", (f) => f.total],
+    ],
+    armarComprasPorArticulo(desglose),
+  );
 }
 
 /**

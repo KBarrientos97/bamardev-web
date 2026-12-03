@@ -3,11 +3,15 @@ import {
   FORMA_BASE,
   compraGuardada,
   compraInicial,
+  compraSinCambios,
+  costoQueQueda,
   cuentaDeCompraEnEdicion,
   elegirForma,
   esDeFicha,
   formasDeLinea,
   renglonDeCompra,
+  textoDelBulto,
+  textosDeCompra,
   type CompraEnEdicion,
 } from "./compra";
 import type { DetalleMovimiento } from "../types";
@@ -101,6 +105,16 @@ describe("al elegir el artículo y al cambiar «Viene en»", () => {
     expect(compraInicial("1", 9)).toMatchObject({ forma: FORMA_BASE, costo: "9", precio: "unitario" });
   });
 
+  it("el último costo se precarga a centavos: un 13,333333 se ve 13.33 (3-dic)", () => {
+    expect(compraInicial("1", 13.333333).costo).toBe("13.33");
+    expect(compraInicial("1", 6.304348).costo).toBe("6.3");
+    // Con los costos de hoy, igual que siempre.
+    expect(compraInicial("1", 6.3).costo).toBe("6.3");
+    expect(compraInicial("1", 0).costo).toBe("0");
+    // Y viaja lo que se ve: el servidor lo guarda a centavos igual.
+    expect(renglonDeCompra(compraInicial("6", 13.333333), "Soda")).toEqual({ cantidad: 6, costo: 13.33 });
+  });
+
   it("el último costo no se vuelve el total de un paquete", () => {
     const paquete = formasDeLinea("Unidad").find((f) => f.valor === "Paquete")!;
     expect(elegirForma(compra({ costo: "13" }), paquete)).toMatchObject({ forma: "Paquete", total: "", precio: "total" });
@@ -152,5 +166,120 @@ describe("editar una línea guardada", () => {
 
   it("la de un producto sigue por costo", () => {
     expect(compraGuardada(guardada({ cantidad: 3, costo: 9 }))).toMatchObject({ costo: "9", precio: "unitario" });
+  });
+
+  it("un costo con seis decimales se ve a centavos; el total de un insumo con ficha sale del costo completo (3-dic)", () => {
+    expect(compraGuardada(guardada({ cantidad: 6, costo: 13.333333 }))).toMatchObject({ costo: "13.33", precio: "unitario" });
+    // 46 × 6,304348 = 290,000008 → Bs 290 (con el 6,30 del campo daría 289,80).
+    expect(compraGuardada(guardada({ cantidad: 46, costo: 6.304348 }), QUINTAL)).toMatchObject({
+      costo: "6.3",
+      total: "290",
+      precio: "total",
+    });
+  });
+});
+
+describe("lo que se ve de cada una sigue a centavos (3-dic)", () => {
+  it("un quintal por Bs 290: cada kilo Bs 6,30; una caja de 1000 por Bs 35: cada una Bs 0,04", () => {
+    expect(cuentaDeCompraEnEdicion(compra({ forma: "Quintal", trae: "46", total: "290", precio: "total" }))).toEqual({
+      entra: 46,
+      total: 290,
+      unitario: 6.3,
+    });
+    expect(cuentaDeCompraEnEdicion(compra({ forma: "Caja", trae: "1000", total: "35", precio: "total" }))).toEqual({
+      entra: 1000,
+      total: 35,
+      unitario: 0.04,
+    });
+  });
+});
+
+describe("el costo con que queda una línea por costo (4-dic, espejo del servidor)", () => {
+  const ficha = 6.304348;
+  const total = (c: Partial<CompraEnEdicion>, cantidad = "46") =>
+    cuentaDeCompraEnEdicion(compra({ cantidad, ...c })).total;
+
+  it("lo tecleado a centavos igual a lo que se tenía a la vista queda con el costo completo", () => {
+    for (const costo of ["6.3", "6,3", "6.30", "6.304"]) {
+      expect(costoQueQueda(costo, [ficha])).toBe(ficha);
+      expect(total({ costo, vistos: [ficha] })).toBe(290);
+    }
+  });
+
+  it("otro costo vale a centavos", () => {
+    expect(total({ costo: "6.5", vistos: [ficha] })).toBe(299);
+    expect(total({ costo: "0,125", vistos: [] }, "100")).toBe(13);
+    expect(costoQueQueda("0.125", [])).toBe(0.13);
+  });
+
+  it("13,333333 y «13.33» × 6 = Bs 80; 7,50 × 3 = Bs 22,50 de siempre", () => {
+    expect(total({ costo: "13.33", vistos: [13.333333] }, "6")).toBe(80);
+    expect(total({ costo: "7.5", vistos: [7.5] }, "3")).toBe(22.5);
+  });
+
+  it("vacío es 0; lo que no es un número o es negativo, nada", () => {
+    expect(costoQueQueda("", [ficha])).toBe(0);
+    expect(costoQueQueda("abc", [ficha])).toBeNull();
+    expect(costoQueQueda("-1", [ficha])).toBeNull();
+    expect(total({ costo: "abc" })).toBeNull();
+  });
+
+  it("se mira primero el costo de la línea y después el de la ficha, como el servidor", () => {
+    expect(costoQueQueda("6.3", [6.301, 6.304348])).toBe(6.301);
+    expect(costoQueQueda("6.3", [6.304348, 6.301])).toBe(6.304348);
+  });
+
+  it("la línea nueva ve el costo de la ficha; la guardada, el suyo y el de la ficha", () => {
+    expect(compraInicial("1", ficha).vistos).toEqual([ficha]);
+    expect(compraGuardada(guardada({ costo: 7 })).vistos).toEqual([7]);
+    expect(compraGuardada(guardada({ costo: 7 }), undefined, ficha).vistos).toEqual([7, ficha]);
+    // al editar: línea 7 y ficha 6,304348 con «6.3» cuenta con 6,304348
+    const c = { ...compraGuardada(guardada({ cantidad: 46, costo: 7 }), undefined, ficha), costo: "6.3" };
+    expect(cuentaDeCompraEnEdicion(c).total).toBe(290);
+  });
+
+  it("renglonDeCompra manda el costo a centavos", () => {
+    expect(renglonDeCompra(compra({ cantidad: "46", costo: "6.3", vistos: [ficha] }), "Arroz")).toEqual({
+      cantidad: 46,
+      costo: 6.3,
+    });
+    expect(renglonDeCompra(compra({ costo: "abc" }), "Arroz")).toBe('El costo de "Arroz" tiene que ser un número válido.');
+  });
+});
+
+describe("la compra de una línea editada, sin cambios", () => {
+  const abierta = compraGuardada(
+    guardada({ cantidad: 92, costo: 6.304348, presentacion: "Quintal", cantidadPresentacion: 2, totalPagado: 580 }),
+  );
+
+  it("igual a como se abrió: sin cambios", () => {
+    expect(compraSinCambios(abierta, { ...abierta })).toBe(true);
+  });
+
+  it("cambia la cantidad, lo que trae, el bulto o el total: con cambios", () => {
+    expect(compraSinCambios(abierta, { ...abierta, cantidad: "3" })).toBe(false);
+    expect(compraSinCambios(abierta, { ...abierta, trae: "50" })).toBe(false);
+    expect(compraSinCambios(abierta, { ...abierta, forma: "Arroba" })).toBe(false);
+    expect(compraSinCambios(abierta, { ...abierta, total: "600" })).toBe(false);
+  });
+
+  it("teclear en el costo lo mismo que ya mostraba la cuenta no cambia nada", () => {
+    const visto = textosDeCompra(abierta);
+    expect(compraSinCambios(abierta, { ...abierta, costo: visto.costo, precio: "unitario" })).toBe(true);
+    // en base, con el costo y el total que ya se veían, sí es lo mismo
+    const base = compraGuardada(guardada({ cantidad: 6, costo: 13.333333 }));
+    const v = textosDeCompra(base);
+    expect(compraSinCambios(base, { ...base, costo: v.costo, precio: "unitario" })).toBe(true);
+  });
+});
+
+describe("«2 quintales»: el bulto como lo dice la app", () => {
+  it("singular con 1 y plural si no, en minúscula", () => {
+    expect(textoDelBulto(1, "Quintal")).toBe("1 quintal");
+    expect(textoDelBulto(2, "Quintal")).toBe("2 quintales");
+    expect(textoDelBulto(3, "Paquete")).toBe("3 paquetes");
+    expect(textoDelBulto(2, "Caja")).toBe("2 cajas");
+    expect(textoDelBulto(2, "Bidón")).toBe("2 bidones");
+    expect(textoDelBulto(0.5, "Quintal")).toBe("0,5 quintales");
   });
 });

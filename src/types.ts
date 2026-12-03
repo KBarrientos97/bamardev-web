@@ -1222,8 +1222,9 @@ export interface DetalleMovimientoInput {
    * Compra por bulto (recetas del plato, 27-nov; desde el 30-nov de cualquier
    * artículo): «2» «Quintal» y lo que se pagó por todo. `cantidad` va igual en
    * la unidad del artículo (92 kg). Con `totalPagado` el servidor calcula el
-   * `costo` de la línea (total ÷ cantidad) e ignora el que llegue. En la
-   * edición de un renglón, `null` borra el campo.
+   * `costo` de la línea (total ÷ cantidad, con hasta seis decimales desde el
+   * 3-dic: 580 ÷ 92 = 6,304348) e ignora el que llegue. En la edición de un
+   * renglón, `null` borra el campo.
    */
   presentacion?: string | null;
   cantidadPresentacion?: number | null;

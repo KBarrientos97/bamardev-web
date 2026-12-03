@@ -1,7 +1,7 @@
-import { fmtCantidad, fmtMoney, fmtNum } from "../format";
+import { fmtCantidad, fmtCosto, fmtNum } from "../format";
 import { normalizar } from "../texto";
 import type { Insumo, PartesInsumo, UnidadMedida } from "../../types";
-import { costoPorcion, estaConfigurado, porcionesEnStock, round2 } from "./calculo";
+import { costoPorcion, estaConfigurado, porcionesEnStock, round6 } from "./calculo";
 
 /**
  * Cómo se compra un insumo y para cuánto alcanza (recetas del plato, 27-nov).
@@ -235,7 +235,11 @@ export function redondear3(n: number): number {
 export interface CuentaCompra {
   /** Lo que entra, en la unidad del insumo (2 quintales → 92 kg). Null si la cantidad no es un número mayor a 0. */
   cantidadBase: number | null;
-  /** Cada kilo: el total ÷ lo que entra, a centavos (lo mismo que calcula el servidor). Null sin total. */
+  /**
+   * Cada kilo: el total ÷ lo que entra, con seis decimales (580 ÷ 92 =
+   * 6,304348), lo mismo que guarda el servidor (3-dic). Es para las cuentas: lo
+   * que se muestra va a centavos. Null sin total.
+   */
   costoUnitario: number | null;
   /** Para cuántas porciones alcanza lo que entra. Null sin rinde. */
   porciones: number | null;
@@ -261,7 +265,7 @@ export function cuentaCompra(p: {
     return { cantidadBase: null, costoUnitario: null, porciones: null, costoPorcion: null };
   }
   const rinde = { rindeCantidad: p.rindeCantidad, rindePorciones: p.rindePorciones, porcionNombre: p.porcionNombre ?? "porción" };
-  const costoUnitario = p.total != null && p.total > 0 ? round2(p.total / cantidadBase) : null;
+  const costoUnitario = p.total != null && p.total > 0 ? round6(p.total / cantidadBase) : null;
   return {
     cantidadBase,
     costoUnitario,
@@ -297,6 +301,6 @@ export function textoCompraQueEntra(
           : `, ${unosUnas(nombre)} ${fmtNum(n)} ${pluralPorcion(nombre)}`;
   }
   texto += ".";
-  if (c.costoPorcion != null && nombre) texto += ` Cada ${nombre} te sale ${fmtMoney(c.costoPorcion)}.`;
+  if (c.costoPorcion != null && nombre) texto += ` Cada ${nombre} te sale ${fmtCosto(c.costoPorcion)}.`;
   return texto;
 }

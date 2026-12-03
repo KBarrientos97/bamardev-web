@@ -4,8 +4,9 @@ import { Icon } from "../../components/Icon";
 import { Badge, Boton, Campo, Confirmar, ErrorMsg, Input, Modal, Select } from "../../components/ui";
 import { api } from "../../lib/api";
 import { parsearMonto } from "../../lib/dinero";
-import { fmtCantidad, fmtFecha, fmtMoney } from "../../lib/format";
+import { fmtCantidad, fmtCosto, fmtFecha, fmtMoney } from "../../lib/format";
 import { enfocaSolo } from "../../lib/nutricion/foco";
+import { round2 } from "../../lib/recetas/calculo";
 import { sugeridosQueFaltan, type InsumoSugerido } from "../../lib/recetas/sugeridos";
 import {
   FORMAS_COMPRA,
@@ -110,7 +111,7 @@ export function TarjetaInsumoReceta({
             {/* Sin rinde no hay porción (ni hace falta: en las recetas va en gramos o unidades): se dice lo que cuesta su unidad. */}
             <p className="text-[11px] font-semibold uppercase text-texto-4">Cada {r.configurado ? r.porcion : r.cadaBase}</p>
             <p className={`text-sm font-bold ${costoDeCada != null ? "text-texto" : "text-texto-4"}`}>
-              {costoDeCada != null ? fmtMoney(costoDeCada) : "—"}
+              {costoDeCada != null ? fmtCosto(costoDeCada) : "—"}
             </p>
           </div>
         </div>
@@ -366,7 +367,10 @@ export function FormInsumoReceta({
 
   // El costo, de sólo lectura: el de la ficha, que sale de las compras.
   const costo = insumo && typeof insumo.costoCompra === "number" && insumo.costoCompra > 0 ? insumo.costoCompra : null;
-  const costoBulto = costo != null && forma && !forma.esLaBase && contenidoNum != null && contenidoNum > 0 ? costo * contenidoNum : null;
+  // El bulto es plata: sale del costo completo y se redondea al final (3-dic),
+  // 6,304348 × 46 = Bs 290,00, como el aviso de «Costos de platos» y la app.
+  const costoBulto =
+    costo != null && forma && !forma.esLaBase && contenidoNum != null && contenidoNum > 0 ? round2(costo * contenidoNum) : null;
   const costoPorcion = costo != null && rindeOk ? (costo * rc) / rp : null;
 
   function elegirCompra(f: FormaCompra) {
@@ -746,8 +750,8 @@ export function FormInsumoReceta({
             </div>
             {costo != null ? (
               <dl className="mt-2.5 grid grid-cols-2 gap-2">
-                <Cifra etiqueta={`Cada ${palabras?.singular ?? insumo?.unidad?.nombre.toLowerCase() ?? "unidad"}`} valor={fmtMoney(costo)} />
-                {costoPorcion != null && <Cifra etiqueta={`Cada ${nombrePorcion || "porción"}`} valor={fmtMoney(costoPorcion)} />}
+                <Cifra etiqueta={`Cada ${palabras?.singular ?? insumo?.unidad?.nombre.toLowerCase() ?? "unidad"}`} valor={fmtCosto(costo)} />
+                {costoPorcion != null && <Cifra etiqueta={`Cada ${nombrePorcion || "porción"}`} valor={fmtCosto(costoPorcion)} />}
               </dl>
             ) : (
               <p className="mt-1.5 text-sm font-semibold text-texto-2">Todavía sin costo</p>
@@ -766,8 +770,8 @@ export function FormInsumoReceta({
               <>
                 <dl className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-3">
                   {costoBulto != null && forma && <Cifra etiqueta={elBulto(forma)} valor={fmtMoney(costoBulto)} />}
-                  <Cifra etiqueta={`Cada ${palabras?.singular ?? insumo?.unidad?.nombre.toLowerCase() ?? "unidad"}`} valor={fmtMoney(costo)} />
-                  {costoPorcion != null && <Cifra etiqueta={`Cada ${nombrePorcion || "porción"}`} valor={fmtMoney(costoPorcion)} />}
+                  <Cifra etiqueta={`Cada ${palabras?.singular ?? insumo?.unidad?.nombre.toLowerCase() ?? "unidad"}`} valor={fmtCosto(costo)} />
+                  {costoPorcion != null && <Cifra etiqueta={`Cada ${nombrePorcion || "porción"}`} valor={fmtCosto(costoPorcion)} />}
                 </dl>
                 <p className="mt-2 text-[12px] text-texto-3">
                   Es lo que pagaste en tu última compra. Se actualiza solo cada vez que registrás una entrada en Movimientos.

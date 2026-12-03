@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { parsearMonto } from "../../lib/dinero";
+import { aCentavos, parsearMonto } from "../../lib/dinero";
 import { contiene } from "../../lib/texto";
 import { Icon } from "../../components/Icon";
 import { Buscador, Chips, EncabezadoPagina, FilaFiltros } from "../../components/filtros";
@@ -18,7 +18,8 @@ import {
 } from "../../components/ui";
 import { api } from "../../lib/api";
 import { esDia } from "../../lib/diaADia/diaADia";
-import { fmtCantidad, fmtFecha, fmtFechaHora, fmtMoney, isoDia } from "../../lib/format";
+import { fmtCantidad, fmtCosto, fmtFecha, fmtFechaHora, fmtMoney, isoDia, sinCortarPlata } from "../../lib/format";
+import { round2 } from "../../lib/recetas/calculo";
 import { rangoParaApi } from "../../lib/rangoApi";
 import { usePalabras } from "../../lib/academia/usePalabras";
 import { useApi } from "../../lib/useApi";
@@ -32,8 +33,11 @@ import {
   FORMA_BASE,
   compraGuardada,
   compraInicial,
+  compraSinCambios,
+  costoQueQueda,
   cuentaDeCompraEnEdicion,
   renglonDeCompra,
+  textoDelBulto,
   type CompraEnEdicion,
   type FichaDeCompra,
   type RenglonDeCompra,
@@ -690,10 +694,11 @@ function DetalleMovimiento({
                 <Dato label="Almacén" valor={m.almacen?.nombre ?? "—"} />
               )}
               <Dato label="Origen" valor={m.origen ?? "—"} />
-              <Dato label="Fecha" valor={fmtFecha(m.fecha)} />
+              <Dato label="Fecha" valor={fmtFecha(m.fecha)} sinCortar />
               <Dato
                 label="Aprobado"
                 valor={m.fechaAprobacion ? fmtFechaHora(m.fechaAprobacion) : "—"}
+                sinCortar
               />
             </dl>
 
@@ -733,8 +738,10 @@ function DetalleMovimiento({
                             {/* La compra por bulto (recetas del plato): como dice el papel. */}
                             {d.presentacion && (
                               <span className="block text-xs text-texto-3">
-                                {fmtCantidad(d.cantidadPresentacion ?? 0)} {d.presentacion}
-                                {d.totalPagado != null ? ` · ${fmtMoney(d.totalPagado)}` : ""}
+                                {sinCortarPlata(
+                                  textoDelBulto(d.cantidadPresentacion, d.presentacion) +
+                                    (d.totalPagado != null ? ` · ${fmtMoney(d.totalPagado)}` : ""),
+                                )}
                               </span>
                             )}
                           </td>
@@ -743,10 +750,10 @@ function DetalleMovimiento({
                                 del insumo: 0,125 kg salía "0,13". */}
                             {fmtCantidad(d.cantidad)}
                           </td>
-                          <td className="px-3.5 py-2.5 text-right text-texto">
-                            {fmtMoney(d.costo)}
+                          <td className="whitespace-nowrap px-3.5 py-2.5 text-right text-texto">
+                            {fmtCosto(d.costo)}
                           </td>
-                          <td className="px-3.5 py-2.5 text-right font-bold text-texto">
+                          <td className="whitespace-nowrap px-3.5 py-2.5 text-right font-bold text-texto">
                             {fmtMoney(plataDeLinea(d))}
                           </td>
                           {/* Editar y borrar sólo mientras está pendiente:
@@ -782,7 +789,7 @@ function DetalleMovimiento({
                         <td colSpan={3} className="px-3.5 py-2.5 font-semibold text-texto-2">
                           Total
                         </td>
-                        <td className="px-3.5 py-2.5 text-right text-sm font-bold text-texto">
+                        <td className="whitespace-nowrap px-3.5 py-2.5 text-right text-sm font-bold text-texto">
                           {fmtMoney(total)}
                         </td>
                         {editable && <td />}
@@ -958,14 +965,20 @@ function FormLineaMovimiento({
    * salga bien aunque la lista de artículos llegue con la ventana ya abierta.
    */
   const [tecleado, setTecleado] = useState<CompraEnEdicion | null>(null);
-  const compra =
-    tecleado ??
-    (linea
-      ? compraGuardada(linea, esCompra ? ficha : undefined)
-      : // Antes de elegir el artículo los dos campos van vacíos.
-        { ...compraInicial("", 0), costo: "" });
+  // Los costos completos que el formulario tiene a la vista (la línea y la ficha
+  // del artículo): el servidor compara con ellos, y la cuenta también.
+  const derivada: CompraEnEdicion = linea
+    ? compraGuardada(linea, esCompra ? ficha : undefined, elegido?.costo)
+    : // Antes de elegir el artículo los dos campos van vacíos.
+      { ...compraInicial("", 0), costo: "" };
+  const compra = tecleado ? (linea ? { ...tecleado, vistos: derivada.vistos } : tecleado) : derivada;
   const { cantidad, costo } = compra;
-  const editar = (cambio: Partial<CompraEnEdicion>) => setTecleado({ ...compra, ...cambio });
+  /** La compra de la línea como se abrió: se guarda al primer cambio. */
+  const abierta = useRef<CompraEnEdicion | null>(null);
+  const editar = (cambio: Partial<CompraEnEdicion>) => {
+    if (linea && !abierta.current) abierta.current = compra;
+    setTecleado({ ...compra, ...cambio });
+  };
   // Restaurante: el stock de un insumo es la suma de todas sus compras (vender
   // un plato no lo descuenta), así que no se muestra ni como "en stock" ni
   // como "Disponible" (ver `insumosSinStock`). El tope de la salida se sigue
@@ -1001,8 +1014,8 @@ function FormLineaMovimiento({
     if (cant === null || cant <= 0) return setError("La cantidad tiene que ser mayor a 0.");
     // Por total, el costo lo da la cuenta: lo que haya quedado en el campo no se mira.
     const porCosto = !esCompra || (compra.precio === "unitario" && compra.forma === FORMA_BASE);
-    const cst = costo === "" ? 0 : parsearMonto(costo);
-    if (porCosto && (cst === null || cst < 0)) return setError("El costo no puede ser negativo.");
+    const cst = costoQueQueda(costo, compra.vistos);
+    if (porCosto && cst === null) return setError("El costo tiene que ser un número válido, no negativo.");
 
     // El artículo puede haber quedado fuera de la lista (deshabilitado o dado
     // de baja): ahí no se bloquea, decide el backend.
@@ -1014,12 +1027,20 @@ function FormLineaMovimiento({
       );
     }
 
-    let valores: RenglonDeCompra = { cantidad: cant, costo: cst ?? 0 };
+    let valores: RenglonDeCompra = { cantidad: cant, costo: round2(cst ?? 0) };
     if (esCompra) {
       const renglon = renglonDeCompra(compra, elegido?.nombre ?? linea?.producto ?? "el artículo");
       if (typeof renglon === "string") return setError(renglon);
       valores = renglon;
     }
+
+    // Editar sin tocar la compra (lo que se VE igual a cuando se abrió) y sin
+    // cambiar de artículo no la manda: ni cantidad, ni costo, ni lo pagado, ni
+    // el bulto (ni los `null`).
+    const sinCambios =
+      !!linea &&
+      Number(productoId) === linea.productoId &&
+      (tecleado == null || (abierta.current != null && compraSinCambios(abierta.current, compra)));
 
     setGuardando(true);
     try {
@@ -1028,7 +1049,12 @@ function FormLineaMovimiento({
         ...valores,
         descripcion: descripcion.trim(),
       };
-      if (linea) {
+      if (linea && sinCambios) {
+        await api.actualizarDetalleMovimiento(linea.id, {
+          productoId: Number(productoId),
+          descripcion: descripcion.trim(),
+        });
+      } else if (linea) {
         await api.actualizarDetalleMovimiento(linea.id, {
           ...input,
           // Lo que la línea tenía de la compra y ya no corresponde se borra:
@@ -1165,13 +1191,17 @@ function FormLineaMovimiento({
   );
 }
 
-function Dato({ label, valor }: { label: string; valor: string }) {
+function Dato({ label, valor, sinCortar }: { label: string; valor: string; sinCortar?: boolean }) {
   return (
     <div className="rounded-xl bg-muted p-3">
       <dt className="text-[11px] font-semibold uppercase tracking-wide text-texto-4">
         {label}
       </dt>
-      <dd className="mt-0.5 text-sm font-bold text-texto">{valor}</dd>
+      {/* Una hora («12:49 p. m.») no se parte en «p.» y «m.»: el espacio de no
+          corte sólo ahí, para que la fecha larga sí pueda bajar de renglón. */}
+      <dd className="mt-0.5 text-sm font-bold text-texto">
+        {sinCortar ? valor.replace(/\b([ap]\.) (m\.)/gi, "$1\u00A0$2") : valor}
+      </dd>
     </div>
   );
 }
@@ -1242,9 +1272,10 @@ function FormMovimiento({
  * con una letra en el campo, el subtotal y el total decían "Bs NaN" (QA
  * 29-oct). Guardar lo sigue frenando con su mensaje.
  */
-function subtotalDe(l: { cantidad: string; costo: string }): number {
-  const n = Number(l.cantidad) * Number(l.costo);
-  return Number.isFinite(n) ? n : 0;
+function subtotalDe(l: { cantidad: string; costo: string; vistos?: number[] }): number {
+  const cantidad = parsearMonto(String(l.cantidad));
+  const costo = costoQueQueda(String(l.costo), l.vistos);
+  return cantidad != null && costo != null ? aCentavos(cantidad * costo) : 0;
 }
 
 /**
@@ -1425,8 +1456,8 @@ function FormMovimientoCuerpo({
       const cantidad = parsearMonto(String(l.cantidad));
       if (cantidad === null || cantidad <= 0)
         return errorDe(l, `La cantidad de "${l.nombre}" tiene que ser mayor a cero.`);
-      const costo = l.costo === "" ? 0 : parsearMonto(String(l.costo));
-      if (costo === null || costo < 0)
+      const costo = costoQueQueda(String(l.costo), l.vistos);
+      if (costo === null)
         return errorDe(l, `El costo de "${l.nombre}" tiene que ser un número válido.`);
 
       // En una SALIDA no se puede sacar más de lo que hay. Se avisa acá y no
@@ -1442,7 +1473,7 @@ function FormMovimientoCuerpo({
         }
       }
 
-      detalles.push({ productoId: l.articuloId, cantidad, costo });
+      detalles.push({ productoId: l.articuloId, cantidad, costo: round2(costo) });
     }
 
     const input: MovimientoInput = {

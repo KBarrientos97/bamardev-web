@@ -1,5 +1,7 @@
 /** Formateo de moneda, fechas y números. El negocio factura en BOB. */
 
+import { round2 } from "./recetas/calculo";
+
 let simboloMoneda = "Bs";
 
 /** El login trae la moneda del negocio; se fija una vez al entrar. */
@@ -15,6 +17,20 @@ export function fmtMoney(n: number | null | undefined): string {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
+}
+
+/**
+ * Un costo UNITARIO (lo que cuesta el kilo, el litro, la unidad o la porción de
+ * un producto o insumo) para leer: plata a centavos, redondeada con `round2`
+ * (medio hacia arriba sobre el número que se lee, como el servidor) antes de
+ * `fmtMoney`, y no con lo que haga `toLocaleString` con el binario. Desde el
+ * 3-dic ese costo puede venir con seis decimales: 6,304348 se lee «Bs 6,30» y
+ * 14,525 (un bidón de 20 L por Bs 290,50) «Bs 14,53», lo mismo que el campo
+ * «Costo» que se precarga al lado (`costoParaCampo`). Con dos decimales es
+ * exactamente `fmtMoney`.
+ */
+export function fmtCosto(n: number | null | undefined): string {
+  return fmtMoney(round2(Number(n ?? 0)));
 }
 
 /**
@@ -160,4 +176,16 @@ export function iniciales(nombre: string | null | undefined): string {
  */
 export function sinPuntoFinal(mensaje: string): string {
   return mensaje.replace(/\.\s*$/, "");
+}
+
+/**
+ * Para PINTAR un texto corrido que ya trae plata armada («…pasó de Bs 276,00 a
+ * Bs 290,00»): un espacio de no corte entre el símbolo y el número, para que en
+ * el teléfono un monto no quede partido en dos renglones («Bs» arriba y
+ * «290,00» abajo). No cambia `fmtMoney` ni los textos que arman las pantallas:
+ * esos van también a Excel y WhatsApp.
+ */
+export function sinCortarPlata(texto: string): string {
+  const simbolo = simboloMoneda.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+  return texto.replace(new RegExp(`(${simbolo}) (?=[\\d-])`, "g"), "$1\u00A0");
 }

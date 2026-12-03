@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   detalleStock,
   estadoStock,
+  hojaStockCritico,
   lineaStock,
   plazo,
   resumenStock,
@@ -106,5 +107,30 @@ describe("los números de arriba", () => {
     expect(textoCobertura(14)).toBe("para 2 semanas");
     expect(plazo(7)).toBe("1 semana");
     expect(plazo(10)).toBe("10 días");
+  });
+});
+
+describe("la planilla", () => {
+  it("las columnas de siempre, con la palabra del rubro y los días mirados", () => {
+    expect(hojaStockCritico([item({})], 30, "MINIMARKET").filas[0]).toEqual([
+      "Producto",
+      "Categoría",
+      "Estado",
+      "Quedan",
+      "Vencido",
+      "Vendido en 30 días",
+      "Alcanza (días)",
+      "Pedir",
+      "Costo unitario (Bs)",
+      "Subtotal (Bs)",
+    ]);
+    expect(hojaStockCritico([item({})], 30, "FARMACIA").filas[0][0]).toBe("Medicamento");
+  });
+
+  it("el costo unitario va a centavos, como en pantalla (3-dic); uno de hoy, igual que antes", () => {
+    const h = hojaStockCritico([item({ costo: 13.333333, subtotal: 266.67 }), item({ nombre: "Agua", costo: 7 })], 30, undefined);
+    expect(h.nombre).toBe("Stock crítico");
+    expect(h.filas[1]).toEqual(["Paceña 620 ml", "Cervezas", "5 días", 10, 0, 60, 5, 20, 13.33, 266.67]);
+    expect(h.filas[2]).toEqual(["Agua", "Cervezas", "5 días", 10, 0, 60, 5, 20, 7, 140]);
   });
 });

@@ -1,4 +1,4 @@
-import { fmtCantidad, fmtMoney } from "../../../lib/format";
+import { fmtCantidad, fmtCosto, fmtMoney } from "../../../lib/format";
 import { costoPorcion, estaConfigurado } from "../../../lib/recetas/calculo";
 import { aBase, cantidadEnUnidad, deBase, unidadParaMostrar } from "../../../lib/recetas/medida";
 import type { InsumoMedible, UnidadMedidaRenglon } from "../../../lib/recetas/medida";
@@ -79,15 +79,16 @@ export function resumenRecetaPreparado(p: Pick<Preparado, "rinde" | "unidad" | "
 /**
  * Lo que cuesta un preparado: «Cada unidad Bs 26,40» y, si tiene rinde, «·
  * cada presa Bs 3,30». Null sin costo (sin `costos.ver`, o todavía sin receta o
- * sin compras de lo que lleva).
+ * sin compras de lo que lleva). El costo viene con hasta seis decimales
+ * (3-dic) y se lee a centavos (`fmtCosto`).
  */
 export function textoCostoPreparado(
   p: Pick<Preparado, "costo" | "unidad" | "rindeCantidad" | "rindePorciones" | "porcionNombre">,
 ): string | null {
   if (p.costo == null || !(p.costo > 0)) return null;
-  const cada = `Cada ${unaDeSuUnidad(p.unidad)} ${fmtMoney(p.costo)}`;
+  const cada = `Cada ${unaDeSuUnidad(p.unidad)} ${fmtCosto(p.costo)}`;
   if (!estaConfigurado(p)) return cada;
-  return `${cada} · cada ${p.porcionNombre!.trim()} ${fmtMoney(costoPorcion({ ...p, costo: p.costo }))}`;
+  return `${cada} · cada ${p.porcionNombre!.trim()} ${fmtCosto(costoPorcion({ ...p, costo: p.costo }))}`;
 }
 
 /** «Lo usan 4 platos», «Lo usa 1 plato», «Todavía no está en ningún plato». */

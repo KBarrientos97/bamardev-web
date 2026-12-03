@@ -1,6 +1,9 @@
 import { esPositivo } from "../../../lib/dinero";
-import { fmtMoney } from "../../../lib/format";
+import { fmtCosto } from "../../../lib/format";
+import type { HojaNueva } from "../../../lib/planilla";
+import { round2 } from "../../../lib/recetas/calculo";
 import type { InsumosApi } from "../api";
+import { hoja } from "../contexto";
 import { cantidadConUnidad } from "./Compras.datos";
 
 /**
@@ -26,9 +29,9 @@ export function proporcionSobreVentas(invertido: number, ingresos: number): numb
   return esPositivo(ingresos) ? Math.max(0, invertido) / ingresos : null;
 }
 
-/** "12 kilogramos · Bs 15,00 c/u". */
+/** "12 kilogramos · Bs 15,00 c/u". El costo de cada uno, a centavos (`fmtCosto`). */
 export function lineaInsumo(c: Pick<CompraInsumo, "cantidad" | "unidad" | "costoUnitario">): string {
-  return `${cantidadConUnidad(c.cantidad, c.unidad)} · ${fmtMoney(c.costoUnitario)} c/u`;
+  return `${cantidadConUnidad(c.cantidad, c.unidad)} · ${fmtCosto(c.costoUnitario)} c/u`;
 }
 
 /** Las filas de la lista, de lo que más se gastó a lo que menos, con la barra contra el primero. */
@@ -36,4 +39,24 @@ export function armarInsumos(compras: CompraInsumo[]): (CompraInsumo & { fraccio
   const filas = [...compras].sort((a, b) => b.total - a.total);
   const tope = filas.length ? Math.max(0, filas[0].total) : 0;
   return filas.map((c) => ({ ...c, fraccion: esPositivo(tope) ? Math.max(0, c.total) / tope : 0 }));
+}
+
+/**
+ * La hoja «Compra por insumo» de la planilla, en el orden de la lista. El
+ * costo unitario va a centavos, como en pantalla («Bs 6,30 c/u»). Hoy el
+ * servidor ya lo manda así, pero desde el 3-dic un costo unitario puede tener
+ * seis decimales y la planilla escribe el número tal cual: se asegura acá.
+ */
+export function hojaCompraPorInsumo(compras: CompraInsumo[]): HojaNueva {
+  return hoja<CompraInsumo>(
+    "Compra por insumo",
+    [
+      ["Insumo", (c) => c.nombre],
+      ["Cantidad", (c) => c.cantidad],
+      ["Unidad", (c) => c.unidad || null],
+      ["Costo unitario (Bs)", (c) => round2(c.costoUnitario)],
+      ["Total (Bs)", (c) => c.total],
+    ],
+    armarInsumos(compras),
+  );
 }
