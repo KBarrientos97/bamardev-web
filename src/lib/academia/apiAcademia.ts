@@ -34,6 +34,7 @@ import type {
   GrupoResumen,
   HistorialPagosDocente,
   HorarioDocente,
+  QrDeDocente,
   HoyAcademia,
   InscripcionDetalle,
   InscripcionInput,
@@ -321,6 +322,11 @@ export const apiAcademia = {
     request<ClaseDelGrupo>(`/academia/sesiones/${sesionId}/justificacion`, { method: "DELETE" }),
   /** «Ver su horario»: sus clases de hoy y de las dos semanas que vienen. */
   horarioDocente: (personalId: number) => request<HorarioDocente>(`/academia/docentes/${personalId}/horario`),
+  /** El QR de la cuenta del docente, para pagarle (3-dic). */
+  qrDocente: (personalId: number) => request<QrDeDocente>(`/academia/docentes/${personalId}/qr`),
+  guardarQrDocente: (personalId: number, imagen: string) =>
+    request<QrDeDocente>(`/academia/docentes/${personalId}/qr`, { method: "PUT", body: json({ imagen }) }),
+  borrarQrDocente: (personalId: number) => request<QrDeDocente>(`/academia/docentes/${personalId}/qr`, { method: "DELETE" }),
   /** D9: ¿quien entra dicta clases? (el dueño que también enseña tiene «Mis clases»). */
   soyDocente: () => request<{ dicta: boolean; personalId: number | null }>("/academia/soy-docente"),
 

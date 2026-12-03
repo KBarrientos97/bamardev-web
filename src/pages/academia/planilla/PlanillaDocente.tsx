@@ -52,6 +52,8 @@ import {
   type TonoChip,
 } from "../piezas";
 import ComprobantePago from "./ComprobantePago";
+import InformeCierre from "./InformeCierre";
+import QrDocente from "../QrDocente";
 
 type Lista = "cuentan" | "postergados" | "atrasados" | "sinPagar" | "fueraDePlazo" | "ajustes";
 
@@ -340,6 +342,8 @@ export default function PlanillaDocente() {
           )}
         </p>
       )}
+      {/* El informe de cómo cerró: para descargarlo o pasárselo (3-dic). */}
+      <InformeCierre personalId={personalId} mes={d.mes} planilla={d} />
       {comprobante && <ComprobantePago personalId={personalId} mes={d.mes} porSede={d.porSede} onClose={() => setComprobante(false)} />}
 
       {/* Sin retención (dueño, 08-nov) el bruto y el líquido eran el mismo número: queda uno. */}
@@ -662,6 +666,7 @@ export default function PlanillaDocente() {
                 <span className="block text-[13px] font-semibold text-texto-2">Cómo se le paga</span>
                 <Chips titulo="Método" valor={metodo} opciones={METODOS} onChange={setMetodo} />
               </div>
+              {metodo === "QR" && <QrDocente personalId={personalId} nombre={d.docente.nombre} soloVer />}
             </>
           )}
         </div>

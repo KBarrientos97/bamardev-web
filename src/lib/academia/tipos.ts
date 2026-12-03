@@ -1903,3 +1903,10 @@ export type EstadoSolicitud =
   | { estado: "ESPERANDO"; venceEn: string | null }
   | { estado: "PAGADO"; monto: number; etiqueta: string; token: string | null }
   | { estado: "VENCIDO" };
+
+/** El QR de la cuenta de un docente; `imagen` null = todavía no tiene. */
+export interface QrDeDocente {
+  imagen: string | null;
+  actualizadoEn: string | null;
+  actualizadoPor: string | null;
+}

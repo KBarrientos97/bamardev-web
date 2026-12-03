@@ -22,6 +22,7 @@ import {
 import type { FilaPlanillaMes, MetodoPagoPlanilla, PlanillaDocente, PlanillaMes as TPlanillaMes, ResumenClasesDocente } from "../../../lib/academia/tipos";
 import { useFiltroSede } from "../../../lib/academia/useFiltroSede";
 import { usePalabras } from "../../../lib/academia/usePalabras";
+import QrDocente from "../QrDocente";
 import { cuentaDelMesDocente, METODOS_PAGO_DOCENTE, TEXTO_ESTADO_PLANILLA as TEXTO_ESTADO } from "../../../lib/academia/vista";
 import { ApiError } from "../../../lib/api";
 import { fmtMoney, iniciales } from "../../../lib/format";
@@ -428,6 +429,7 @@ function TarjetaDocente({
                 <span className="block text-[13px] font-semibold text-texto-2">Cómo se le paga</span>
                 <Chips titulo="Método" valor={metodo} opciones={METODOS_PAGO_DOCENTE} onChange={setMetodo} />
               </div>
+              {metodo === "QR" && <QrDocente personalId={x.personalId} nombre={x.nombre} soloVer />}
             </>
           )}
         </div>

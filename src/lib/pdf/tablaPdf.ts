@@ -143,10 +143,15 @@ export function limpio(texto: string): string {
 
 /** Arma el PDF y lo entrega (ver `entregarPdf`). jsPDF se carga recién acá: no pesa en el resto de la web. */
 export async function bajarPdf(nombreArchivo: string, doc: DocumentoPdf, marca = colorDeMarca()): Promise<EntregaPdf> {
+  return entregarPdf(await armarPdf(doc, marca), nombreArchivo);
+}
+
+/** El PDF sin entregarlo, para quien lo manda por otro camino (el WhatsApp de un docente). */
+export async function armarPdf(doc: DocumentoPdf, marca = colorDeMarca()): Promise<Blob> {
   const { jsPDF } = await import("jspdf");
   const pdf = new jsPDF({ unit: "pt", format: "a4" });
   dibujar(pdf, doc, marca, new Date());
-  return entregarPdf(pdf.output("blob"), nombreArchivo);
+  return pdf.output("blob");
 }
 
 /** Cómo llegó el PDF a quien lo pidió. `cancelado`: cerró el diálogo sin elegir; no es un error. */
