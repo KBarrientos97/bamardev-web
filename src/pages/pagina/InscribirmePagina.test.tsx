@@ -386,7 +386,7 @@ describe("InscribirmePagina: hay que pagar para inscribirse (28-nov)", () => {
       {
         ...conPago().grupos[0],
         opciones: [
-          { clave: "COMPLETO" as const, titulo: "", detalle: "", monto: 1300, ahorro: 500, planPagoId: 2, plan: { nombre: "Pago completo", pagos: [1300], gratis: 0, total: 1300 } },
+          { clave: "COMPLETO" as const, titulo: "", detalle: "", monto: 1300, ahorro: 500, planPagoId: 2, plan: { nombre: "Pago completo", pagos: [1300], gratis: 2, total: 1300 } },
           { clave: "CUOTA" as const, titulo: "", detalle: "", monto: 600, ahorro: null, planPagoId: 1, plan: { nombre: "Mes a mes", pagos: [600, 600, 600], gratis: 0, total: 1800 } },
           { clave: "PLAN:4" as const, titulo: "Pagar el primer pago de Modular", detalle: "", monto: 800, ahorro: 400, planPagoId: 4, plan: { nombre: "Modular", pagos: [800, 600], gratis: 1, total: 1400 } },
           { clave: "ADELANTO" as const, titulo: "", detalle: "", monto: 100, montoMaximo: 1800, ahorro: null, planPagoId: 1 },
