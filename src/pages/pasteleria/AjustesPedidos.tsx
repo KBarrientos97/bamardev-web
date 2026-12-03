@@ -96,7 +96,7 @@ function Formulario({
   async function guardar() {
     setError("");
     setAviso("");
-    if (!pctValido) return setError("El anticipo mínimo es un número entero de 0 a 100.");
+    if (!pctValido) return setError("El anticipo es un número entero de 0 a 100.");
     setGuardando(true);
     try {
       onGuardado(await apiPasteleria.guardarAjustes(cambios));
@@ -127,7 +127,8 @@ function Formulario({
       </div>
 
       <fieldset>
-        <legend className="mb-2 text-sm font-bold text-texto">Anticipo mínimo</legend>
+        <legend className="mb-2 text-sm font-bold text-texto">Anticipo sugerido</legend>
+        <p className="mb-2 text-xs text-texto-3">Se puede cobrar cualquier monto desde Bs 1. Con 100 % se paga entero; con 0 % se guarda sin anticipo.</p>
         <div className="grid grid-cols-4 gap-2">
           {PORCENTAJES.map((p) => (
             <Opcion
@@ -150,7 +151,7 @@ function Formulario({
           <Input
             className="mt-2"
             inputMode="numeric"
-            aria-label="Anticipo mínimo en porcentaje"
+            aria-label="Anticipo sugerido en porcentaje"
             placeholder="De 0 a 100"
             value={textoPct}
             onChange={(e) => {

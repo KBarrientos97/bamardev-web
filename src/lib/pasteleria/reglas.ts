@@ -14,6 +14,17 @@ export function anticipoMinimo(total: number, pct: number): number {
   return Math.max(0, Math.ceil((centavos * pct) / 100 - 1e-9)) / 100;
 }
 
+/**
+ * Lo menos que se acepta (3-dic): el porcentaje es sólo el sugerido y se puede
+ * cobrar cualquier anticipo desde Bs 1. Con 0 % se guarda sin anticipo y con
+ * 100 % se paga entero. La misma regla que el servidor.
+ */
+export function anticipoExigido(total: number, pct: number): number {
+  if (pct <= 0) return 0;
+  if (pct >= 100) return aCentavos(total);
+  return Math.min(1, aCentavos(total));
+}
+
 export type OpcionAnticipo = "NINGUNO" | "MINIMO" | "TODO" | "OTRO";
 
 /** Sin mínimo se ofrece «Sin anticipo»; si el mínimo es el total, no hay qué elegir. */
@@ -37,7 +48,7 @@ export type ProblemaDelAnticipo = "SIN_MONTO" | "MENOR_AL_MINIMO" | "MAYOR_AL_TO
 export function problemaDelAnticipo(monto: number | null, total: number, pct: number): ProblemaDelAnticipo | null {
   if (monto == null) return "SIN_MONTO";
   if (excede(monto, total)) return "MAYOR_AL_TOTAL";
-  if (!cubre(monto, anticipoMinimo(total, pct))) return "MENOR_AL_MINIMO";
+  if (!cubre(monto, anticipoExigido(total, pct))) return "MENOR_AL_MINIMO";
   return null;
 }
 

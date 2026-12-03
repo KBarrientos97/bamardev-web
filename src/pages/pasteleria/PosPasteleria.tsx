@@ -551,7 +551,7 @@ export default function PosPasteleria() {
             <div className="mx-auto flex max-w-2xl flex-col gap-2 lg:max-w-5xl lg:items-end">
               <ErrorMsg>{error}</ErrorMsg>
               <Boton type="submit" className="w-full py-3 text-base lg:w-96">
-                {minimo > 0 ? `Continuar · anticipo mínimo ${fmtMoney(minimo)}` : "Continuar"}
+                {minimo > 0 ? `Continuar · anticipo sugerido ${fmtMoney(minimo)}` : "Continuar"}
               </Boton>
             </div>
           </div>
