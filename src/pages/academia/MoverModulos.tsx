@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Boton, Cargando, Confirmar, ErrorMsg, Modal, Select } from "../../components/ui";
 import { apiAcademia, CODIGOS_ACADEMIA } from "../../lib/academia/apiAcademia";
 import { mensajeDelBackend } from "../../lib/academia/errores";
@@ -42,6 +42,10 @@ export default function MoverModulos({
   const [error, setError] = useState("");
   const [lleno, setLleno] = useState<{ texto: string; grupoId: number; materiaIds: number[] } | null>(null);
 
+  /** Algo ya se movió aunque el resto haya fallado: cerrar tiene que recargar. */
+  const algoMovido = useRef(false);
+  const cerrar = () => (algoMovido.current ? onMovido(`${quien}: se movió sólo una parte.`) : onCerrar());
+
   const materias = datos.datos?.materias ?? [];
   const elegidos = materias.filter((m) => destino[m.materia.id]);
 
@@ -57,7 +61,10 @@ export default function MoverModulos({
         setMoviendo(false);
         // Lo que ya se movió se quita de la hoja y se vuelve a pedir.
         setDestino(Object.fromEntries(pendientes.slice(i).flatMap(([g, ids]) => ids.map((id) => [id, g]))));
-        if (i > 0) datos.recargar();
+        if (i > 0) {
+          algoMovido.current = true;
+          datos.recargar();
+        }
         if (e instanceof ApiError && e.codigo === CODIGOS_ACADEMIA.GRUPO_LLENO) {
           setLleno({ texto: `${e.message} ¿Los pasás igual?`, grupoId, materiaIds });
         } else setError(mensajeDelBackend(e, "No se pudo mover"));
@@ -109,7 +116,7 @@ export default function MoverModulos({
       abierto
       titulo={`Mover ${p.materias}`}
       subtitulo={quien}
-      onClose={onCerrar}
+      onClose={cerrar}
       cerrarAlClicAfuera={false}
       ancho="max-w-2xl"
       acciones={
@@ -119,7 +126,7 @@ export default function MoverModulos({
               Cambiar el curso entero
             </Boton>
           )}
-          <Boton variante="ghost" onClick={onCerrar}>
+          <Boton variante="ghost" onClick={cerrar}>
             Cancelar
           </Boton>
           <Boton disabled={!elegidos.length || moviendo} onClick={() => void guardar(porGrupo())}>

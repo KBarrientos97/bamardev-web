@@ -201,7 +201,7 @@ export default function Calendario() {
   const hayGrilla = !!datos && datos.filas.length > 0;
 
   return (
-    <PaginaAcademia ancho="max-w-[1400px]" conBarraAbajo={celular && abre} className={elegido && !celular ? "md:!pr-[504px]" : ""}>
+    <PaginaAcademia ancho="max-w-[1400px]" conBarraAbajo={celular && abre}>
       <EncabezadoPagina
         titulo="Calendario"
         bajada={

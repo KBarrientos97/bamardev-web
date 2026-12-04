@@ -5,7 +5,7 @@ import { Boton, Cargando, Confirmar, ErrorMsg } from "../../components/ui";
 import { apiAcademia, CODIGOS_ACADEMIA } from "../../lib/academia/apiAcademia";
 import { nombreMes } from "../../lib/academia/calendario";
 import { mensajeDelBackend } from "../../lib/academia/errores";
-import { diasTexto, fechaCorta, nombreAlumno, nombreDe } from "../../lib/academia/formato";
+import { diasTexto, fechaCorta, modulosTexto, nombreAlumno, nombreDe, porGrupoDestino } from "../../lib/academia/formato";
 import type { AlumnoDelGrupo, Carrera, FiltroAlumnosGrupo, GrupoEnCalendario } from "../../lib/academia/tipos";
 import { usePalabras } from "../../lib/academia/usePalabras";
 import { MOTIVOS_CONGELAR, rutaCobroInscripcion, textoFormaPago } from "../../lib/academia/vista";
@@ -97,7 +97,23 @@ export default function PanelGrupoCalendario({
 
   const carrera = carreras.find((c) => c.id === g.carrera.id);
   const completo = carrera?.planes.find((x) => x.activo && x.generado === "COMPLETO")?.total;
-  const empezo = mes <= mesActual;
+  // Por las fechas del módulo en ESTE grupo: uno que empezó un 19 sigue en curso
+  // aunque la columna del calendario ya sea la del mes siguiente.
+  const suModulo = d?.materiasGrupo.find((m) => m.materia.orden === g.modulo.orden);
+  const hoy = isoDia(new Date());
+  const situacion = suModulo
+    ? suModulo.hasta < hoy
+      ? "módulo terminado"
+      : suModulo.desde > hoy
+        ? "por adelantado"
+        : "módulo en curso"
+    : mes === mesActual
+      ? "módulo en curso"
+      : mes < mesActual
+        ? "módulo terminado"
+        : "por adelantado";
+  // El docente sale del grupo ya cargado: editarlo tiene que verse acá.
+  const docenteDelModulo = d ? (suModulo?.docente?.nombre ?? null) : (g.docente?.nombre ?? null);
   const delModulo = d?.resumenCobro?.porMateria?.find((m) => m.materiaOrden === g.modulo.orden) ?? null;
   const pagaron = delModulo?.pagaron ?? g.pagaronModulo;
   // Los que cursan el módulo de la tarjeta acá, con quienes llegan de otro grupo.
@@ -110,10 +126,24 @@ export default function PanelGrupoCalendario({
 
   function recargar(aviso: string) {
     setAlumno(null);
+    setSeleccion([]);
     detalle.recargar();
     lista.recargar();
     conteos.recargar();
     onCambio(aviso);
+  }
+
+  /** Un dato cambió sin cerrar nada (el uniforme): lista, números y la pantalla de atrás. */
+  function refrescar() {
+    lista.recargar();
+    conteos.recargar();
+    onCambio("");
+  }
+
+  /** Si falla desde la ficha de un estudiante, se vuelve a la lista: ahí se lee el error. */
+  function fallo(e: unknown, porDefecto: string) {
+    setAlumno(null);
+    setError(mensajeDelBackend(e, porDefecto));
   }
 
   async function mover(a: AlumnoDelGrupo, grupoId: number, sobreCupo = false) {
@@ -127,7 +157,7 @@ export default function PanelGrupoCalendario({
           texto: `El grupo tiene ${Number(e.detalle.inscritos ?? 0)} inscritos y el cupo es de ${Number(e.detalle.cupo ?? 0)}. ¿Lo pasás igual?`,
           seguir: () => void mover(a, grupoId, true),
         });
-      } else setError(mensajeDelBackend(e, "No se pudo cambiar de grupo"));
+      } else fallo(e, "No se pudo cambiar de grupo");
     }
   }
 
@@ -137,7 +167,7 @@ export default function PanelGrupoCalendario({
       await apiAcademia.congelar(a.inscripcionId, motivo);
       recargar(`${nombreAlumno(a.alumno)} quedó congelado.`);
     } catch (e) {
-      setError(mensajeDelBackend(e, "No se pudo congelar"));
+      fallo(e, "No se pudo congelar");
     }
   }
 
@@ -147,7 +177,7 @@ export default function PanelGrupoCalendario({
       await apiAcademia.retirar(a.inscripcionId, motivo, cerrarVencidas);
       recargar(`${nombreAlumno(a.alumno)} quedó retirado del grupo.`);
     } catch (e) {
-      setError(mensajeDelBackend(e, "No se pudo retirar"));
+      fallo(e, "No se pudo retirar");
     }
   }
 
@@ -159,6 +189,8 @@ export default function PanelGrupoCalendario({
         onGuardado={(nuevo) => {
           setEditando(false);
           detalle.setDatos(nuevo);
+          lista.recargar();
+          conteos.recargar();
           onCambio(["Grupo guardado.", ...(nuevo.avisos ?? [])].join(" "));
         }}
       />
@@ -236,7 +268,7 @@ export default function PanelGrupoCalendario({
       <Descongelar
         inscripcionId={descongelando.inscripcionId}
         nombre={nombreAlumno(descongelando.alumno)}
-        grupoActual={g.grupoId}
+        grupoActual={descongelando.grupoPropioId ?? g.grupoId}
         carreraId={g.carrera.id}
         onCerrar={() => setDescongelando(null)}
         onHecho={(aviso) => {
@@ -275,11 +307,10 @@ export default function PanelGrupoCalendario({
         onCobrar={(a) => navigate(rutaCobroInscripcion(a.inscripcionId, d?.sede))}
         onUniforme={(tiene) => {
           setAlumno((a) => (a ? { ...a, uniforme: tiene } : a));
-          lista.recargar();
-          conteos.recargar();
+          refrescar();
         }}
         arriba={
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
             <BotonFila variante="ghost" icono="chevronLeft" onClick={() => setAlumno(null)}>
               Volver al grupo
             </BotonFila>
@@ -288,9 +319,11 @@ export default function PanelGrupoCalendario({
                 <BotonFila icono="swap" onClick={() => setDescongelando(alumno)}>
                   Descongelar
                 </BotonFila>
-                <BotonFila variante="ghost" icono="close" className="text-danger-text" onClick={() => setRetirando(alumno)}>
-                  Retirar
-                </BotonFila>
+                {alumno.propio !== false && (
+                  <BotonFila variante="ghost" icono="userX" className="text-danger-text" onClick={() => setRetirando(alumno)}>
+                    Retirar
+                  </BotonFila>
+                )}
               </>
             )}
             {inscribe && vivo && alumno.estado !== "CONGELADA" && (
@@ -308,7 +341,7 @@ export default function PanelGrupoCalendario({
                   </BotonFila>
                 )}
                 {alumno.propio !== false && (
-                  <BotonFila variante="ghost" icono="close" className="text-danger-text" onClick={() => setRetirando(alumno)}>
+                  <BotonFila variante="ghost" icono="userX" className="text-danger-text" onClick={() => setRetirando(alumno)}>
                     Retirar
                   </BotonFila>
                 )}
@@ -320,7 +353,7 @@ export default function PanelGrupoCalendario({
     );
   }
 
-  const subtitulo = [d ? nombreDe(d.sede) : "", d ? d.aula : g.aula, g.docente ? `Prof. ${g.docente.nombre}` : null].filter(Boolean).join(" · ");
+  const subtitulo = [d ? nombreDe(d.sede) : "", d ? d.aula : g.aula, docenteDelModulo ? `Prof. ${docenteDelModulo}` : null].filter(Boolean).join(" · ");
 
   return (
     <PanelLateral
@@ -339,7 +372,8 @@ export default function PanelGrupoCalendario({
     >
       {/* Alto mínimo en la compu: la ventana no salta al cambiar de pestaña o de filtro. */}
       <div className="space-y-4 lg:min-h-[58dvh]">
-        <div className="flex flex-wrap gap-1.5">
+        {/* En el celular, de a dos: ninguna acción queda sola en su fila. */}
+        <div className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap">
           {arma && (
             <BotonFila variante="soft" icono="edit" disabled={!d} onClick={() => setEditando(true)}>
               Editar grupo
@@ -356,12 +390,12 @@ export default function PanelGrupoCalendario({
           </BotonFila>
         </div>
 
-        <ResumenPanel className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <ResumenPanel className="grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-4 sm:gap-3">
           <Dato etiqueta={`Cursan M${g.modulo.orden}`} valor={String(inscritos)} pie={cupo != null ? `de ${cupo} lugares` : "sin tope"} />
           <Dato
             etiqueta={`Pagaron M${g.modulo.orden}`}
             valor={pagaron != null ? `${pagaron} de ${inscritos}` : "—"}
-            pie={mes === mesActual ? "módulo en curso" : empezo ? "módulo terminado" : "por adelantado"}
+            pie={situacion}
           />
           <Dato etiqueta="Deben" valor={d ? String(d.deben) : "—"} pie={d?.deben ? "con cuotas vencidas" : "nadie debe"} urgente={!!d?.deben} />
           <Dato etiqueta="Vencido" valor={d?.montoDebe != null ? fmtMoney(d.montoDebe) : "—"} pie="sin cobrar a la fecha" urgente={!!d?.deben} />
@@ -396,7 +430,9 @@ export default function PanelGrupoCalendario({
             )}
           </>
         ) : (
-          <div className="space-y-2">
+          // El carril de filtros se corre con el dedo, sin la barra gris que le
+          // ponía la regla global de scrollbars.
+          <div className="space-y-2 [&_[role=tablist]]:[scrollbar-width:none]!">
             <FiltrosConteo<FiltroAlumnosGrupo>
               etiqueta={`Filtrar ${p.alumnos}`}
               valor={filtro}
@@ -505,10 +541,7 @@ export default function PanelGrupoCalendario({
                               alumnoId={a.alumno.id}
                               nombre={nombre}
                               tiene={a.uniforme}
-                              onCambio={() => {
-                                lista.recargar();
-                                conteos.recargar();
-                              }}
+                              onCambio={refrescar}
                               onError={setError}
                             />
                           ) : (
@@ -529,7 +562,8 @@ export default function PanelGrupoCalendario({
                           )}
                           {cobra && debe > 0 && !retirado && !congelado && (
                             <BotonFila icono="dollar" aria-label={`Cobrar a ${nombre}`} onClick={() => navigate(rutaCobroInscripcion(a.inscripcionId, d?.sede))}>
-                              Cobrar
+                              {/* En el celular sólo el signo: el nombre tiene que entrar entero. */}
+                              <span className="max-sm:sr-only">Cobrar</span>
                             </BotonFila>
                           )}
                           {/* En el celular no entran: están al abrir al estudiante. */}
@@ -542,7 +576,7 @@ export default function PanelGrupoCalendario({
                                 onClick={() => setMover({ ids: [a.inscripcionId], quien: nombre, uno: a })}
                               />
                               {a.propio !== false && (
-                                <BotonIcono icono="close" etiqueta={`Retirar a ${nombre}`} className="text-danger-text max-lg:hidden" onClick={() => setRetirando(a)} />
+                                <BotonIcono icono="userX" etiqueta={`Retirar a ${nombre}`} className="text-danger-text max-lg:hidden" onClick={() => setRetirando(a)} />
                               )}
                             </>
                           )}
@@ -567,16 +601,6 @@ export default function PanelGrupoCalendario({
   );
 }
 
-/** «M2», «M2 y M3». */
-const modulosTexto = (ordenes: number[]) => ordenes.map((o) => `M${o}`).join(" y ");
-
-/** Los módulos que cursa afuera, juntos por grupo: «M2 y M3 en Ma Ju…». */
-function porGrupoDestino(fuera: { materiaOrden: number; grupo: string }[]): [string, number[]][] {
-  const mapa = new Map<string, number[]>();
-  for (const m of fuera) mapa.set(m.grupo, [...(mapa.get(m.grupo) ?? []), m.materiaOrden]);
-  return [...mapa];
-}
-
 /** Las columnas de la lista en la compu: la cabecera y las filas usan las mismas. */
 const COLUMNAS = "lg:grid-cols-[minmax(0,1fr)_8.5rem_7rem_4.5rem_6.5rem_12.5rem] lg:items-center lg:gap-3";
 
@@ -584,8 +608,9 @@ function Dato({ etiqueta, valor, pie, urgente }: { etiqueta: string; valor: stri
   return (
     <div className="min-w-0">
       <span className="block truncate text-[11px] font-semibold uppercase tracking-wide text-texto-4">{etiqueta}</span>
-      <span className={`mt-0.5 block text-lg font-bold tabular-nums ${urgente ? "text-danger-text" : "text-texto"}`}>{valor}</span>
-      <span className="block truncate text-[12px] text-texto-3">{pie}</span>
+      <span className={`mt-0.5 block text-base font-bold tabular-nums sm:text-lg ${urgente ? "text-danger-text" : "text-texto"}`}>{valor}</span>
+      {/* En el celular el pie se guarda: la lista tiene que verse sin bajar tanto. */}
+      <span className="hidden truncate text-[12px] text-texto-3 sm:block">{pie}</span>
     </div>
   );
 }

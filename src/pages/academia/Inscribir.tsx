@@ -628,7 +628,7 @@ export default function Inscribir({
                 {abiertos.map((g) => (
                   <option key={g.id} value={g.id}>
                     {nombreDe(g.carrera)} · {horarioGrupo(g)} · {nombreDe(g.sede)}
-                    {g.cupo ? ` · ${g.inscritos}/${g.cupo}` : ""}
+                    {g.cupo ? ` · ${g.lugaresTomados ?? g.inscritos}/${g.cupo}` : ""}
                   </option>
                 ))}
               </Select>
@@ -1278,7 +1278,7 @@ function TarjetaGrupo({ g }: { g: GrupoResumen }) {
         <span className="block text-[13px] text-texto-3">
           {nombreDe(g.sede)}
           {actual?.docente ? ` · Prof. ${actual.docente}` : ""}
-          {g.cupo != null ? ` · ${g.inscritos} de ${g.cupo} inscritos` : ""}
+          {g.cupo != null ? ` · ${g.lugaresTomados ?? g.inscritos} de ${g.cupo} lugares tomados` : ""}
         </span>
         <span className="block text-[13px] text-texto-3">
           {actual && total
@@ -1289,8 +1289,8 @@ function TarjetaGrupo({ g }: { g: GrupoResumen }) {
         </span>
       </span>
       {g.cupo != null && (
-        <span className={`shrink-0 text-sm tabular-nums ${g.inscritos >= g.cupo ? "font-semibold text-warning-text" : "text-texto-2"}`}>
-          {g.inscritos} / {g.cupo}
+        <span className={`shrink-0 text-sm tabular-nums ${(g.lugaresTomados ?? g.inscritos) >= g.cupo ? "font-semibold text-warning-text" : "text-texto-2"}`}>
+          {g.lugaresTomados ?? g.inscritos} / {g.cupo}
         </span>
       )}
     </div>

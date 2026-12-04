@@ -47,11 +47,14 @@ import {
 } from "./piezas";
 
 
-/** Las vivas primero (activa o en observación); después las demás, de la más nueva. */
+/** Cursando: activa o en observación (una preinscripción todavía no se mueve ni se congela). */
+const cursando = (i: InscripcionDetalle) => ["ACTIVA", "OBSERVACION", "EN_OBSERVACION"].includes(i.estado);
+
+/** Las vivas primero (activa o en observación), después la congelada y recién las demás. */
 function inscripcionActual(a: AlumnoDetalle): InscripcionDetalle | null {
   const vivas = a.inscripciones.filter((i) => ["ACTIVA", "OBSERVACION", "EN_OBSERVACION"].includes(i.estado));
   // Una preinscripción descartada nunca fue una inscripción: no es "la actual".
-  return vivas[0] ?? a.inscripciones.find((i) => i.estado !== "DESCARTADA") ?? null;
+  return vivas[0] ?? a.inscripciones.find((i) => i.estado === "CONGELADA") ?? a.inscripciones.find((i) => i.estado !== "DESCARTADA") ?? null;
 }
 
 /**
@@ -180,7 +183,7 @@ export default function FichaAlumno() {
   }
 
   const accionesFicha: AccionMenu[] = [
-    ...(sinMontos
+    ...(sinMontos || actual?.estado === "CONGELADA"
       ? []
       : [
           {
@@ -228,10 +231,10 @@ export default function FichaAlumno() {
         ]
       : actual && inscribe && !["RETIRADA", "CONCLUIDA"].includes(actual.estado)
       ? [
-          { clave: "modulos", etiqueta: `Mover ${p.materias} de grupo`, onClick: () => setMoviendoModulos(actual) },
+          ...(cursando(actual) ? [{ clave: "modulos", etiqueta: `Mover ${p.materias} de grupo`, onClick: () => setMoviendoModulos(actual) }] : []),
           { clave: "grupo", etiqueta: "Cambiar de grupo", onClick: () => setCambiandoGrupo(actual) },
           { clave: "plan", etiqueta: "Cambiar de plan", onClick: () => setCambiandoPlan(actual) },
-          { clave: "congelar", etiqueta: "Congelar", onClick: () => setCongelando(actual), separar: true },
+          ...(cursando(actual) ? [{ clave: "congelar", etiqueta: "Congelar", onClick: () => setCongelando(actual), separar: true }] : []),
           { clave: "retirar", etiqueta: "Retirar", onClick: () => setRetirando(actual), peligrosa: true, separar: true },
         ]
       : [];
@@ -286,6 +289,21 @@ export default function FichaAlumno() {
 
       <AvisoOk>{aviso}</AvisoOk>
       <ErrorMsg onReintentar={reintento ? () => reintento() : undefined}>{error}</ErrorMsg>
+      {a.inscripciones
+        .filter((i) => i.estado === "CONGELADA" && i.id !== actual?.id)
+        .map((i) => (
+          <div key={i.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-borde bg-white px-3.5 py-2.5 text-sm text-texto-2">
+            <span>
+              También tiene congelado <b className="text-texto">{i.grupo.nombre}</b>
+              {i.congeladaEn ? ` desde el ${fmtFecha(i.congeladaEn)}` : ""}.
+            </span>
+            {inscribe && (
+              <BotonFila icono="swap" onClick={() => setDescongelando(i)}>
+                Descongelar
+              </BotonFila>
+            )}
+          </div>
+        ))}
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:gap-6">
         <div className="min-w-0 space-y-5 lg:space-y-6">
