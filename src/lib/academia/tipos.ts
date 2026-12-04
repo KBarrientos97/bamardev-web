@@ -282,6 +282,8 @@ export interface GrupoResumen {
   webHasta?: string | null;
   estado: EstadoGrupo;
   inscritos: number;
+  /** Los lugares tomados, contando a quien llega por un módulo; un backend anterior no lo manda. */
+  lugaresTomados?: number;
   alDia: number;
   deben: number;
   /** null para el docente (alcance PROPIO): no ve montos. */
@@ -369,6 +371,8 @@ export interface AlumnoDelGrupo {
   uniforme?: boolean;
   /** Mover por módulo: false = es de otro grupo y viene sólo por `modulosAca`. */
   propio?: boolean;
+  /** El grupo de la inscripción (el suyo, no el que se está mirando). */
+  grupoPropioId?: number;
   modulosAca?: number[];
   /** De los de este grupo, los módulos que cursan en otro. */
   modulosFuera?: { materiaOrden: number; grupo: string }[];
@@ -402,8 +406,9 @@ export interface FilaSupervision {
   };
   asistenciaPct: number | null;
   inscritos: number;
-  pagaron: number;
-  deben: number;
+  /** null para quien no ve montos. */
+  pagaron: number | null;
+  deben: number | null;
   conUniforme: number;
 }
 
@@ -414,8 +419,9 @@ export interface Supervision {
     sinLista: number;
     asistenciaPct: number | null;
     estudiantes: number;
-    deben: number;
-    montoDebe: number;
+    /** null para quien no ve montos. */
+    deben: number | null;
+    montoDebe: number | null;
     sinUniforme: number;
     congelados: number;
   };
@@ -1246,8 +1252,8 @@ export interface ListaDeClase {
     /** Viene de otro grupo sólo por este módulo. */
     visitante?: boolean;
   }[];
-  /** Los retirados del grupo, aparte: no se les pasa lista. */
-  retirados?: { inscripcionId: number; nombre: string }[];
+  /** Los retirados y congelados del grupo, aparte: no se les pasa lista. */
+  retirados?: { inscripcionId: number; nombre: string; congelado?: boolean }[];
 }
 
 // ── Notas (F1b) ─────────────────────────────────────────────────────────────

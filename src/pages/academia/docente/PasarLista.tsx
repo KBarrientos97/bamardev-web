@@ -388,12 +388,13 @@ function Lista({
             <p className="text-[13px] text-texto-3">Si alguien debe la cuota, recordáselo en clase; recepción le manda el QR.</p>
           )}
           {!!d.retirados?.length && filtro === "todos" && (
-            <section aria-label="Retirados" className="space-y-1.5">
-              <h2 className="text-[12px] font-bold uppercase tracking-wide text-texto-4">Retirados</h2>
+            <section aria-label="Fuera de la lista" className="space-y-1.5">
+              <h2 className="text-[12px] font-bold uppercase tracking-wide text-texto-4">Fuera de la lista</h2>
               <ul className="space-y-1.5">
                 {d.retirados.map((r) => (
-                  <li key={r.inscripcionId} className="rounded-xl bg-muted px-3.5 py-2.5 text-sm text-texto-4">
-                    {r.nombre}
+                  <li key={r.inscripcionId} className="flex items-center justify-between gap-2 rounded-xl bg-muted px-3.5 py-2.5 text-sm text-texto-4">
+                    <span className="min-w-0 truncate">{r.nombre}</span>
+                    <span className="shrink-0 text-[12px]">{r.congelado ? "congelado" : "retirado"}</span>
                   </li>
                 ))}
               </ul>
