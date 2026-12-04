@@ -365,9 +365,11 @@ export interface AlumnoDelGrupo {
   formaPago?: FormaPago | null;
   /** B7: sólo para el docente. */
   semaforo?: SemaforoPago;
+  /** Si ya tiene su uniforme; un backend anterior no lo manda. */
+  uniforme?: boolean;
 }
 
-export type FiltroAlumnosGrupo = "todos" | "deben" | "aldia" | "retirados";
+export type FiltroAlumnosGrupo = "todos" | "deben" | "aldia" | "retirados" | "sinuniforme";
 
 export interface MateriaGrupoInput {
   materiaId: number;
@@ -587,6 +589,8 @@ export interface AlumnoDetalle {
   genero: string | null;
   direccion: string | null;
   observaciones: string | null;
+  /** Desde cuándo tiene el uniforme y quién lo marcó; null si no lo tiene. */
+  uniforme?: { desde: string; por: string | null } | null;
   tutores: Tutor[];
   inscripciones: InscripcionDetalle[];
   /** Ronda 2: las que tiene (las que faltan no vienen). */
@@ -1154,7 +1158,12 @@ export interface ListaDeClase {
     estadoPago: EstadoPagoModulo | null;
     estado: EstadoAsistencia | null;
     semaforo?: SemaforoPago;
+    /** Para marcarle el uniforme desde la lista; un backend anterior no los manda. */
+    alumnoId?: number;
+    uniforme?: boolean;
   }[];
+  /** Los retirados del grupo, aparte: no se les pasa lista. */
+  retirados?: { inscripcionId: number; nombre: string }[];
 }
 
 // ── Notas (F1b) ─────────────────────────────────────────────────────────────

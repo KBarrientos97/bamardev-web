@@ -19,6 +19,7 @@ import { useAuth } from "../../store/AuthContext";
 import PedirMotivo from "../agenda/PedirMotivo";
 import { CambiarGrupo } from "./FichaAlumno";
 import { EditarGrupo, PanelAlumno } from "./Grupo";
+import MarcaUniforme from "./MarcaUniforme";
 import { BotonFila, BotonIcono, Chip, ChipsFiltro, FiltrosConteo, LeyendaModulos, PuntosModulos, PuntosPago, ResumenPanel, SeccionPanel } from "./piezas";
 
 /**
@@ -70,7 +71,7 @@ export default function PanelGrupoCalendario({
   const conteos = useApi(
     () =>
       Promise.all(
-        (["todos", "deben", "retirados"] as const).map((f) =>
+        (["todos", "deben", "sinuniforme", "retirados"] as const).map((f) =>
           apiAcademia
             .alumnosDelGrupo(g.grupoId, f, { page: 1, pageSize: 1 })
             .then((r) => [f, r.total] as const)
@@ -202,6 +203,11 @@ export default function PanelGrupoCalendario({
         cobra={cobra}
         onCerrar={() => setAlumno(null)}
         onCobrar={(a) => navigate(rutaCobroInscripcion(a.inscripcionId, d?.sede))}
+        onUniforme={(tiene) => {
+          setAlumno((a) => (a ? { ...a, uniforme: tiene } : a));
+          lista.recargar();
+          conteos.recargar();
+        }}
         arriba={
           <div className="flex flex-wrap gap-2">
             <BotonFila variante="ghost" icono="chevronLeft" onClick={() => setAlumno(null)}>
@@ -307,6 +313,7 @@ export default function PanelGrupoCalendario({
               opciones={[
                 { clave: "todos", label: "Todos", n: conteos.datos?.todos ?? null },
                 { clave: "deben", label: "Deben", n: conteos.datos?.deben ?? null, urgente: true },
+                { clave: "sinuniforme", label: "Sin uniforme", n: conteos.datos?.sinuniforme ?? null },
                 { clave: "retirados", label: "Retirados", n: conteos.datos?.retirados ?? null },
               ]}
             />
@@ -324,6 +331,7 @@ export default function PanelGrupoCalendario({
                 <div aria-hidden="true" className={`hidden border-b border-borde-soft bg-muted px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-texto-4 lg:grid ${COLUMNAS}`}>
                   <span>{p.Alumno}</span>
                   <span>{p.Materias}</span>
+                  <span>Uniforme</span>
                   <span className="text-right">Asistencia</span>
                   <span className="text-right">Por pagar</span>
                   <span />
@@ -343,10 +351,32 @@ export default function PanelGrupoCalendario({
                             </span>
                             <span className="truncate">{textoFormaPago(a.formaPago, a.plan?.nombre)}</span>
                             {retirado && <Chip tono="gris">retirado</Chip>}
+                            {/* En el celular se marca al abrir al estudiante; acá sólo se avisa. */}
+                            {!retirado && a.uniforme === false && (
+                              <Chip tono="gris" className="lg:hidden">
+                                sin uniforme
+                              </Chip>
+                            )}
                           </span>
                         </button>
                         <span className="hidden lg:block">
                           <PuntosModulos pagos={a.pagos} />
+                        </span>
+                        <span className="hidden lg:block">
+                          {a.uniforme != null && !retirado ? (
+                            <MarcaUniforme
+                              alumnoId={a.alumno.id}
+                              nombre={nombre}
+                              tiene={a.uniforme}
+                              onCambio={() => {
+                                lista.recargar();
+                                conteos.recargar();
+                              }}
+                              onError={setError}
+                            />
+                          ) : (
+                            <span className="text-sm text-texto-4">—</span>
+                          )}
                         </span>
                         <span className="hidden text-right text-sm tabular-nums text-texto-2 lg:block">
                           {a.asistenciaPct != null ? `${Math.round(a.asistenciaPct)} %` : "—"}
@@ -389,7 +419,7 @@ export default function PanelGrupoCalendario({
 }
 
 /** Las columnas de la lista en la compu: la cabecera y las filas usan las mismas. */
-const COLUMNAS = "lg:grid-cols-[minmax(0,1fr)_10rem_5.5rem_7rem_12.5rem] lg:items-center lg:gap-3";
+const COLUMNAS = "lg:grid-cols-[minmax(0,1fr)_8.5rem_7rem_4.5rem_6.5rem_12.5rem] lg:items-center lg:gap-3";
 
 function Dato({ etiqueta, valor, pie, urgente }: { etiqueta: string; valor: string; pie: string; urgente?: boolean }) {
   return (

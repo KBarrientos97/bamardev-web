@@ -327,6 +327,13 @@ export const apiAcademia = {
   guardarQrDocente: (personalId: number, imagen: string) =>
     request<QrDeDocente>(`/academia/docentes/${personalId}/qr`, { method: "PUT", body: json({ imagen }) }),
   borrarQrDocente: (personalId: number) => request<QrDeDocente>(`/academia/docentes/${personalId}/qr`, { method: "DELETE" }),
+  /** El docente con el suyo («Mi QR»). */
+  miQr: () => request<QrDeDocente>("/academia/mi-qr"),
+  guardarMiQr: (imagen: string) => request<QrDeDocente>("/academia/mi-qr", { method: "PUT", body: json({ imagen }) }),
+  borrarMiQr: () => request<QrDeDocente>("/academia/mi-qr", { method: "DELETE" }),
+  /** El uniforme es de la persona: lo marca quien pasa lista o quien inscribe. */
+  marcarUniforme: (alumnoId: number, tiene: boolean) =>
+    request<{ tiene: boolean; desde: string | null }>(`/academia/alumnos/${alumnoId}/uniforme`, { method: "PUT", body: json({ tiene }) }),
   /** D9: ¿quien entra dicta clases? (el dueño que también enseña tiene «Mis clases»). */
   soyDocente: () => request<{ dicta: boolean; personalId: number | null }>("/academia/soy-docente"),
 

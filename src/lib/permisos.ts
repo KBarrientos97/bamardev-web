@@ -284,6 +284,10 @@ export type Seccion =
   | "academia_calendario"
   /** E11: las clases de hoy del docente. */
   | "academia_mis_clases"
+  /** Los estudiantes del docente: quién debe y quién tiene uniforme (3-dic). */
+  | "academia_mis_alumnos"
+  /** El QR de la cuenta del docente, que sube él mismo (3-dic). */
+  | "academia_mi_qr"
   /** N6: pasar lista en la clase de hoy (el docente). */
   | "academia_lista"
   /** E13: cargar las notas de sus módulos (el docente). */
@@ -560,6 +564,8 @@ const REQUISITOS: Record<Seccion, Requisito> = {
   // tiene un "Mis clases" en el menú. Coordinación y dirección, lo mismo.
   academia_mis_clases: { permiso: "asistencia.registrar", alcance: "PROPIO", feature: "asistencia" },
   academia_lista: { permiso: "asistencia.registrar", alcance: "PROPIO", feature: "asistencia" },
+  academia_mis_alumnos: { permiso: "asistencia.registrar", alcance: "PROPIO", feature: "asistencia" },
+  academia_mi_qr: { permiso: "asistencia.registrar", alcance: "PROPIO", feature: "asistencia" },
   academia_notas: { permiso: "notas.registrar", alcance: "PROPIO", feature: "notas" },
   academia_planilla: { permiso: "planilla.ver", alcance: "GENERAL", feature: "planilla_docente" },
   academia_control: { permiso: "academia.control", feature: "academia" },
