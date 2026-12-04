@@ -20,6 +20,7 @@ import PedirMotivo from "../agenda/PedirMotivo";
 import { CambiarGrupo } from "./FichaAlumno";
 import { EditarGrupo, PanelAlumno } from "./Grupo";
 import MarcaUniforme from "./MarcaUniforme";
+import MoverModulos from "./MoverModulos";
 import { BotonFila, BotonIcono, Chip, ChipsFiltro, FiltrosConteo, LeyendaModulos, PuntosModulos, PuntosPago, ResumenPanel, SeccionPanel } from "./piezas";
 
 /**
@@ -83,6 +84,9 @@ export default function PanelGrupoCalendario({
   const [alumno, setAlumno] = useState<AlumnoDelGrupo | null>(null);
   const [editando, setEditando] = useState(false);
   const [moviendo, setMoviendo] = useState<AlumnoDelGrupo | null>(null);
+  /** «Mover módulos»: uno (con su fila) o los seleccionados. */
+  const [porMover, setMover] = useState<{ ids: number[]; quien: string; uno?: AlumnoDelGrupo } | null>(null);
+  const [seleccion, setSeleccion] = useState<number[]>([]);
   const [retirando, setRetirando] = useState<AlumnoDelGrupo | null>(null);
   const [lleno, setLleno] = useState<{ texto: string; seguir: () => void } | null>(null);
   const [error, setError] = useState("");
@@ -92,7 +96,8 @@ export default function PanelGrupoCalendario({
   const empezo = mes <= mesActual;
   const delModulo = d?.resumenCobro?.porMateria?.find((m) => m.materiaOrden === g.modulo.orden) ?? null;
   const pagaron = delModulo?.pagaron ?? g.pagaronModulo;
-  const inscritos = d?.inscritos ?? g.inscritos;
+  // Los que cursan el módulo de la tarjeta acá, con quienes llegan de otro grupo.
+  const inscritos = delModulo?.total ?? g.inscritos;
   const cupo = d ? d.cupo : g.cupo;
   const nombreGrupo = d?.nombre ?? g.nombre;
   const horario = d ? `${diasTexto(d.dias)} ${d.horaInicio}–${d.horaFin}` : `${diasTexto(g.dias)} ${inicio}–${fin}`;
@@ -142,6 +147,29 @@ export default function PanelGrupoCalendario({
           detalle.setDatos(nuevo);
           onCambio(["Grupo guardado.", ...(nuevo.avisos ?? [])].join(" "));
         }}
+      />
+    );
+  }
+  if (porMover) {
+    const uno = porMover.uno;
+    return (
+      <MoverModulos
+        inscripcionIds={porMover.ids}
+        quien={porMover.quien}
+        onCerrar={() => setMover(null)}
+        onMovido={(aviso) => {
+          setMover(null);
+          setSeleccion([]);
+          recargar(aviso);
+        }}
+        onCursoEntero={
+          uno && uno.propio !== false
+            ? () => {
+                setMover(null);
+                setMoviendo(uno);
+              }
+            : undefined
+        }
       />
     );
   }
@@ -215,12 +243,18 @@ export default function PanelGrupoCalendario({
             </BotonFila>
             {inscribe && vivo && (
               <>
-                <BotonFila variante="ghost" icono="swap" onClick={() => setMoviendo(alumno)}>
-                  Cambiar de grupo
+                <BotonFila
+                  variante="ghost"
+                  icono="swap"
+                  onClick={() => setMover({ ids: [alumno.inscripcionId], quien: nombreAlumno(alumno.alumno), uno: alumno })}
+                >
+                  Mover de grupo
                 </BotonFila>
-                <BotonFila variante="ghost" icono="close" className="text-danger-text" onClick={() => setRetirando(alumno)}>
-                  Retirar
-                </BotonFila>
+                {alumno.propio !== false && (
+                  <BotonFila variante="ghost" icono="close" className="text-danger-text" onClick={() => setRetirando(alumno)}>
+                    Retirar
+                  </BotonFila>
+                )}
               </>
             )}
           </div>
@@ -266,7 +300,7 @@ export default function PanelGrupoCalendario({
         </div>
 
         <ResumenPanel className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Dato etiqueta="Inscritos" valor={String(inscritos)} pie={cupo != null ? `de ${cupo} lugares` : "sin tope"} />
+          <Dato etiqueta={`Cursan M${g.modulo.orden}`} valor={String(inscritos)} pie={cupo != null ? `de ${cupo} lugares` : "sin tope"} />
           <Dato
             etiqueta={`Pagaron M${g.modulo.orden}`}
             valor={pagaron != null ? `${pagaron} de ${inscritos}` : "—"}
@@ -327,6 +361,30 @@ export default function PanelGrupoCalendario({
               </p>
             ) : (
               <div className="overflow-hidden rounded-xl border border-borde-soft">
+                {/* Dos grupos que se juntan: se marcan y se mueven de una vez. */}
+                {inscribe && seleccion.length > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-borde-soft bg-primary-50 px-3 py-2 lg:px-4">
+                    <span className="text-sm font-semibold text-primary-700">
+                      {seleccion.length === 1 ? "1 seleccionado" : `${seleccion.length} seleccionados`}
+                    </span>
+                    <span className="flex gap-1.5">
+                      <BotonFila variante="ghost" onClick={() => setSeleccion([])}>
+                        Quitar
+                      </BotonFila>
+                      <BotonFila
+                        icono="swap"
+                        onClick={() =>
+                          setMover({
+                            ids: seleccion,
+                            quien: seleccion.length === 1 ? `1 ${p.alumno}` : `${seleccion.length} ${p.alumnos}`,
+                          })
+                        }
+                      >
+                        Mover de grupo
+                      </BotonFila>
+                    </span>
+                  </div>
+                )}
                 {/* En la compu cada dato tiene su columna; en el celular van apilados bajo el nombre. */}
                 <div aria-hidden="true" className={`hidden border-b border-borde-soft bg-muted px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-texto-4 lg:grid ${COLUMNAS}`}>
                   <span>{p.Alumno}</span>
@@ -343,6 +401,18 @@ export default function PanelGrupoCalendario({
                     const nombre = nombreAlumno(a.alumno);
                     return (
                       <li key={a.inscripcionId} className={`flex items-center gap-3 px-3 py-2.5 lg:grid lg:px-4 lg:py-3 ${COLUMNAS} ${retirado ? "opacity-60" : ""}`}>
+                        <span className="flex min-w-0 flex-1 items-center gap-2.5">
+                        {inscribe && !retirado && (
+                          <input
+                            type="checkbox"
+                            aria-label={`Seleccionar a ${nombre}`}
+                            checked={seleccion.includes(a.inscripcionId)}
+                            onChange={(e) =>
+                              setSeleccion((x) => (e.target.checked ? [...x, a.inscripcionId] : x.filter((id) => id !== a.inscripcionId)))
+                            }
+                            className="h-5 w-5 shrink-0 accent-[var(--color-primary)]"
+                          />
+                        )}
                         <button type="button" onClick={() => setAlumno(a)} aria-label={`Ver a ${nombre}`} className="min-w-0 flex-1 text-left">
                           <span className="block truncate text-sm font-semibold text-texto hover:text-primary-700 lg:text-[15px]">{nombre}</span>
                           <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-texto-3">
@@ -357,8 +427,15 @@ export default function PanelGrupoCalendario({
                                 sin uniforme
                               </Chip>
                             )}
+                            {!!a.modulosAca?.length && <Chip tono="azul">viene por {modulosTexto(a.modulosAca)}</Chip>}
+                            {porGrupoDestino(a.modulosFuera ?? []).map(([grupo, ordenes]) => (
+                              <Chip key={grupo} tono="gris">
+                                {modulosTexto(ordenes)} en {grupo}
+                              </Chip>
+                            ))}
                           </span>
                         </button>
+                        </span>
                         <span className="hidden lg:block">
                           <PuntosModulos pagos={a.pagos} />
                         </span>
@@ -393,8 +470,15 @@ export default function PanelGrupoCalendario({
                           {/* En el celular no entran: están al abrir al estudiante. */}
                           {inscribe && !retirado && (
                             <>
-                              <BotonIcono icono="swap" etiqueta={`Cambiar de grupo a ${nombre}`} className="max-lg:hidden" onClick={() => setMoviendo(a)} />
-                              <BotonIcono icono="close" etiqueta={`Retirar a ${nombre}`} className="text-danger-text max-lg:hidden" onClick={() => setRetirando(a)} />
+                              <BotonIcono
+                                icono="swap"
+                                etiqueta={`Mover de grupo a ${nombre}`}
+                                className="max-lg:hidden"
+                                onClick={() => setMover({ ids: [a.inscripcionId], quien: nombre, uno: a })}
+                              />
+                              {a.propio !== false && (
+                                <BotonIcono icono="close" etiqueta={`Retirar a ${nombre}`} className="text-danger-text max-lg:hidden" onClick={() => setRetirando(a)} />
+                              )}
                             </>
                           )}
                         </span>
@@ -406,7 +490,7 @@ export default function PanelGrupoCalendario({
             )}
             <Paginacion {...lista.paginacion} />
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-[12px] text-texto-4">Tocá un nombre para ver su ficha, cambiarlo de grupo o retirarlo.</p>
+              <p className="text-[12px] text-texto-4">Tocá un nombre para ver su ficha. Marcá varios para moverlos juntos.</p>
               <div className="max-lg:hidden">
                 <LeyendaModulos />
               </div>
@@ -416,6 +500,16 @@ export default function PanelGrupoCalendario({
       </div>
     </PanelLateral>
   );
+}
+
+/** «M2», «M2 y M3». */
+const modulosTexto = (ordenes: number[]) => ordenes.map((o) => `M${o}`).join(" y ");
+
+/** Los módulos que cursa afuera, juntos por grupo: «M2 y M3 en Ma Ju…». */
+function porGrupoDestino(fuera: { materiaOrden: number; grupo: string }[]): [string, number[]][] {
+  const mapa = new Map<string, number[]>();
+  for (const m of fuera) mapa.set(m.grupo, [...(mapa.get(m.grupo) ?? []), m.materiaOrden]);
+  return [...mapa];
 }
 
 /** Las columnas de la lista en la compu: la cabecera y las filas usan las mismas. */
