@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import MenuMas, { type AccionMenu } from "../../components/MenuMas";
 import { Paginacion } from "../../components/Paginacion";
@@ -23,6 +23,7 @@ import { useApi } from "../../lib/useApi";
 import { useAuth } from "../../store/AuthContext";
 import { AvisoChoques } from "./AvisoChoques";
 import ClasesDelGrupo from "./ClasesDelGrupo";
+import Descongelar from "./Descongelar";
 import { DialogoCompartir } from "./CompartirInscripcion";
 import Inscribir from "./Inscribir";
 import MarcaUniforme from "./MarcaUniforme";
@@ -71,6 +72,7 @@ export default function Grupo() {
   const [compartiendo, setCompartiendo] = useState(false);
   const [inscribiendo, setInscribiendo] = useState(false);
   const [editando, setEditando] = useState(false);
+  const [descongelando, setDescongelando] = useState<AlumnoDelGrupo | null>(null);
   const [cancelando, setCancelando] = useState(false);
   const [procesando, setProcesando] = useState(false);
   const [errorAccion, setErrorAccion] = useState("");
@@ -376,10 +378,34 @@ export default function Grupo() {
         onCerrar={() => setElegido(null)}
         onCobrar={(a) => navigate(rutaCobroInscripcion(a.inscripcionId, g.sede))}
         onUniforme={(tiene) => {
+          const id = elegido?.alumno.id;
           setElegido((a) => (a ? { ...a, uniforme: tiene } : a));
-          alumnos.recargar();
+          alumnos.setItems((x) => x.map((a) => (a.alumno.id === id ? { ...a, uniforme: tiene } : a)));
         }}
+        arriba={
+          elegido?.estado === "CONGELADA" && inscribe ? (
+            <BotonFila icono="swap" onClick={sobreLaPagina(() => setDescongelando(elegido))}>
+              Descongelar
+            </BotonFila>
+          ) : undefined
+        }
       />
+      {descongelando && (
+        <Descongelar
+          inscripcionId={descongelando.inscripcionId}
+          nombre={nombreAlumno(descongelando.alumno)}
+          grupoActual={descongelando.grupoPropioId ?? grupoId}
+          carreraId={typeof g.carrera === "string" ? undefined : g.carrera.id}
+          onCerrar={() => setDescongelando(null)}
+          onHecho={(texto) => {
+            setDescongelando(null);
+            setAviso(texto);
+            grupo.recargar();
+            alumnos.recargar();
+            conteos.recargar();
+          }}
+        />
+      )}
 
       {inscribiendo && (
         <Inscribir
@@ -646,6 +672,7 @@ export function PanelAlumno({
   const ficha = useApi(() => (alumnoId ? apiAcademia.alumno(alumnoId) : Promise.resolve(null)), [alumnoId]);
   const [error, setError] = useState("");
   const [avisando, setAvisando] = useState(false);
+  useEffect(() => setError(""), [fila?.inscripcionId]);
   if (!fila) return null;
 
   const datos = ficha.datos?.id === fila.alumno.id ? ficha.datos : null;

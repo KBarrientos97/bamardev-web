@@ -34,7 +34,7 @@ export default function RetirarEstudiante({
         <input type="checkbox" checked={cerrar} onChange={(e) => setCerrar(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--color-primary)]" />
         <span className="text-sm text-texto-2">
           Cerrar también lo vencido sin pagar
-          <span className="block text-[12px] text-texto-4">Desmarcado, queda debiendo y sigue en Cobranza.</span>
+          <span className="block text-[12px] text-texto-4">Desmarcado, queda debiendo y sigue en Cobranza. Una cuota con algún abono se sigue debiendo.</span>
         </span>
       </label>
     </PedirMotivo>

@@ -13,6 +13,7 @@ import { rutaCobroInscripcion } from "../../lib/academia/vista";
 import { capitalizar, fechaLarga } from "../../lib/agenda/horaAgenda";
 import { fmtMoney } from "../../lib/format";
 import { cobraCuotas, tienePermiso } from "../../lib/permisos";
+import { veMontosAcademia } from "../../lib/permisosAcademia";
 import { useApi } from "../../lib/useApi";
 import { useAuth } from "../../store/AuthContext";
 import Inscribir from "./Inscribir";
@@ -37,8 +38,9 @@ export default function Supervision() {
   const [aviso, setAviso] = useAviso(8000);
   const d = datos.datos;
   const inscribe = tienePermiso(usuario, "academia.inscribir");
-  // La ventana del grupo es la del calendario: sin ver la academia no se abre.
-  const abre = tienePermiso(usuario, "academia.ver");
+  // La ventana del grupo es la del calendario, con su plata: sin ver la academia
+  // y los montos no se abre (diría «Al día» a todos).
+  const abre = tienePermiso(usuario, "academia.ver") && veMontosAcademia(usuario);
   const cobra = cobraCuotas({ features: negocio?.features, rubro, permisos: usuario?.permisos, permisosPropios: usuario?.permisosPropios });
   const abrir = (grupoId: number | null) => setElegido(d?.grupos.find((g) => g.grupoId === grupoId) ?? null);
 
