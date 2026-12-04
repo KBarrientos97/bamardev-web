@@ -96,7 +96,8 @@ export default function PanelGrupoCalendario({
   const empezo = mes <= mesActual;
   const delModulo = d?.resumenCobro?.porMateria?.find((m) => m.materiaOrden === g.modulo.orden) ?? null;
   const pagaron = delModulo?.pagaron ?? g.pagaronModulo;
-  const inscritos = d?.inscritos ?? g.inscritos;
+  // Los que cursan el módulo de la tarjeta acá, con quienes llegan de otro grupo.
+  const inscritos = delModulo?.total ?? g.inscritos;
   const cupo = d ? d.cupo : g.cupo;
   const nombreGrupo = d?.nombre ?? g.nombre;
   const horario = d ? `${diasTexto(d.dias)} ${d.horaInicio}–${d.horaFin}` : `${diasTexto(g.dias)} ${inicio}–${fin}`;
@@ -299,7 +300,7 @@ export default function PanelGrupoCalendario({
         </div>
 
         <ResumenPanel className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Dato etiqueta="Inscritos" valor={String(inscritos)} pie={cupo != null ? `de ${cupo} lugares` : "sin tope"} />
+          <Dato etiqueta={`Cursan M${g.modulo.orden}`} valor={String(inscritos)} pie={cupo != null ? `de ${cupo} lugares` : "sin tope"} />
           <Dato
             etiqueta={`Pagaron M${g.modulo.orden}`}
             valor={pagaron != null ? `${pagaron} de ${inscritos}` : "—"}
@@ -427,9 +428,9 @@ export default function PanelGrupoCalendario({
                               </Chip>
                             )}
                             {!!a.modulosAca?.length && <Chip tono="azul">viene por {modulosTexto(a.modulosAca)}</Chip>}
-                            {a.modulosFuera?.map((m) => (
-                              <Chip key={m.materiaOrden} tono="gris">
-                                M{m.materiaOrden} en {m.grupo}
+                            {porGrupoDestino(a.modulosFuera ?? []).map(([grupo, ordenes]) => (
+                              <Chip key={grupo} tono="gris">
+                                {modulosTexto(ordenes)} en {grupo}
                               </Chip>
                             ))}
                           </span>
@@ -503,6 +504,13 @@ export default function PanelGrupoCalendario({
 
 /** «M2», «M2 y M3». */
 const modulosTexto = (ordenes: number[]) => ordenes.map((o) => `M${o}`).join(" y ");
+
+/** Los módulos que cursa afuera, juntos por grupo: «M2 y M3 en Ma Ju…». */
+function porGrupoDestino(fuera: { materiaOrden: number; grupo: string }[]): [string, number[]][] {
+  const mapa = new Map<string, number[]>();
+  for (const m of fuera) mapa.set(m.grupo, [...(mapa.get(m.grupo) ?? []), m.materiaOrden]);
+  return [...mapa];
+}
 
 /** Las columnas de la lista en la compu: la cabecera y las filas usan las mismas. */
 const COLUMNAS = "lg:grid-cols-[minmax(0,1fr)_8.5rem_7rem_4.5rem_6.5rem_12.5rem] lg:items-center lg:gap-3";
