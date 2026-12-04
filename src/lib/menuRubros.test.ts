@@ -266,7 +266,7 @@ describe("menú de ACADEMIA", () => {
     expect(m.map((b) => b.bloque)).toEqual(["instituto", "vender", "administracion"]);
     // Docentes y Pagos a docentes (rediseño de noviembre): la planilla salió de Configuración.
     expect(academia(m)).toEqual([
-      "Calendario", "Estudiantes", "Inscripciones online", "Cobranza", "Docentes", "Pagos a docentes", "Panel de control", "Reportes", "Configuración",
+      "Calendario", "Estudiantes", "Inscripciones online", "Cobranza", "Docentes", "Pagos a docentes", "Supervisión", "Panel de control", "Reportes", "Configuración",
     ]);
     expect(bloque(m, "vender")).toEqual(["Punto de venta", "Caja"]);
     // Sin el grupo "Más" (26-oct): con el título del bloque encima era un

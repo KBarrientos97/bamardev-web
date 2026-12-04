@@ -46,6 +46,7 @@ import type {
   MetodoPagoPlanilla,
   MisClases,
   OpcionesModulos,
+  Supervision,
   MotivoNoPago,
   NotasDelGrupo,
   Paginado,
@@ -337,6 +338,8 @@ export const apiAcademia = {
   miQr: () => request<QrDeDocente>("/academia/mi-qr"),
   guardarMiQr: (imagen: string) => request<QrDeDocente>("/academia/mi-qr", { method: "PUT", body: json({ imagen }) }),
   borrarMiQr: () => request<QrDeDocente>("/academia/mi-qr", { method: "DELETE" }),
+  /** El estado de hoy de cada grupo, para la administración. */
+  supervision: (sede?: number | null) => request<Supervision>(`/academia/supervision${qs({ sede })}`),
   /** Mover de grupo por módulo: lo que se puede elegir y el movimiento. */
   opcionesModulos: (inscripcionIds: number[]) =>
     request<OpcionesModulos>("/academia/modulos/opciones", { method: "POST", body: json({ inscripcionIds }) }),
