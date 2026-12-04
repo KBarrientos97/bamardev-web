@@ -695,7 +695,7 @@ export function PanelAlumno({
       onClose={onCerrar}
       acciones={
         <>
-          {cobra && !sinMontos && (fila.saldo ?? 0) > 0 && fila.estado !== "RETIRADA" && (
+          {cobra && !sinMontos && (fila.saldo ?? 0) > 0 && fila.estado !== "RETIRADA" && fila.estado !== "CONGELADA" && (
             <Boton className={ventana ? "w-full sm:order-last sm:w-auto sm:px-8" : "w-full"} onClick={() => onCobrar(fila)}>
               Cobrar {fmtMoney(fila.saldo)}
             </Boton>
