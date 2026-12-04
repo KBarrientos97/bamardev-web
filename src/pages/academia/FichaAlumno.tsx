@@ -28,6 +28,7 @@ import { useAuth } from "../../store/AuthContext";
 import PedirMotivo from "../agenda/PedirMotivo";
 import { MOTIVOS_RETIRO } from "../../lib/academia/vista";
 import FotosAlumno from "./FotosAlumno";
+import MarcaUniforme from "./MarcaUniforme";
 import {
   BotonFila,
   Chip,
@@ -254,6 +255,18 @@ export default function FichaAlumno() {
               .filter(Boolean)
               .join(" · ")}
           </span>
+          {/* `undefined` = un backend anterior; null = todavía no lo tiene. */}
+          {a.uniforme !== undefined && (inscribe || tienePermiso(usuario, "asistencia.registrar")) && (
+            <span className="flex items-center gap-1.5">
+              <MarcaUniforme alumnoId={a.id} nombre={nombreAlumno(a)} tiene={a.uniforme != null} onCambio={() => ficha.recargar()} onError={fallo} />
+              {a.uniforme && (
+                <span className="text-[12px]">
+                  desde el {fmtFecha(a.uniforme.desde)}
+                  {a.uniforme.por ? ` · ${a.uniforme.por}` : ""}
+                </span>
+              )}
+            </span>
+          )}
         </p>
       </EncabezadoPagina>
 

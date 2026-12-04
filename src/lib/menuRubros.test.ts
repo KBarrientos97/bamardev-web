@@ -323,7 +323,8 @@ describe("menú de ACADEMIA", () => {
     expect(m.map((b) => b.bloque)).toEqual(["instituto"]);
     expect(todos(m)).not.toContain("Mi negocio");
     // Rediseño de noviembre: «Pasar lista» se pasa desde cada clase y «Mis clases» también muestra las próximas.
-    expect(academia(m)).toEqual(["Mis clases", "Notas"]);
+    // 3-dic: sus estudiantes (con el uniforme) y el QR con el que le pagan.
+    expect(academia(m)).toEqual(["Mis clases", "Mis estudiantes", "Notas", "Mi QR"]);
     expect(todos(m)).not.toContain("Docentes");
     expect(todos(m)).not.toContain("Pagos a docentes");
     expect(m[0].nodos[0].item.a).toBe("/academia/mis-clases");

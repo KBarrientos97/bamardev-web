@@ -680,7 +680,9 @@ const ITEMS_ACADEMIA: (ItemNav & { bloque: Bloque })[] = [
       // clase de Mis clases, que también muestra las próximas (por eso ya no
       // dice «de hoy»). La ruta sigue.
       { a: "/academia/mis-clases", label: "Mis clases", icono: "birrete", seccion: "academia_mis_clases" },
+      { a: "/academia/mis-alumnos", label: "Mis estudiantes", etiqueta: (palabra) => `Mis ${palabra("clientes")}`,icono: "users", seccion: "academia_mis_alumnos" },
       { a: "/academia/notas", label: "Notas", icono: "edit", seccion: "academia_notas" },
+      { a: "/academia/mi-qr", label: "Mi QR", icono: "qr", seccion: "academia_mi_qr" },
       // El control del dueño.
       { a: "/academia/control", label: "Panel de control", icono: "tablero", seccion: "academia_control" },
       { a: "/academia/reportes", label: "Reportes", icono: "chart", seccion: "academia_reportes" },
