@@ -438,6 +438,8 @@ export function resumenReceta(lineas: Pick<LineaRecetaPlato, "nombre" | "grupo" 
   if (guarnicion.length) partes.push(`Guarnición: ${unir(guarnicion)}`);
   const presa = lineas.find((l) => l.grupo === "PRESA");
   if (presa) partes.push(`${cantidadDe(presa.porciones, "presa")} de ${presa.nombre}`);
+  const llevar = de("LLEVAR");
+  if (llevar.length) partes.push(`Para llevar: ${unir(llevar)}`);
   return partes.length ? partes.join(" · ") : "Todavía no lleva ningún insumo.";
 }
 

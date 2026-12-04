@@ -7,6 +7,7 @@ import {
   costoCantidad,
   costoDePreparado,
   costoDeRenglon,
+  costoParaLlevar,
   costoPlato,
   costoPorcion,
   costoRenglon,
@@ -437,5 +438,60 @@ describe("lo que deja cada plato", () => {
     expect(promedioQueQueda([A, B, C, D])).toBe(47);
     expect(promedioQueQueda([C])).toBeNull();
     expect(promedioQueQueda([])).toBeNull();
+  });
+});
+
+// ── «Sólo para llevar» (CONTRATO-para-llevar §2, 4-dic) ───────────────────────
+
+describe("los empaques de «Sólo para llevar»", () => {
+  // Los mismos números del contrato (los comparten backend, web y Android).
+  const CON_LLEVAR: RenglonCosto[] = [
+    { grupo: "FIJO", porciones: 1, costoPorcion: 0.5 },
+    { grupo: "GUARNICION", porciones: 1, puro: false, costoPorcion: 0.54 },
+    { grupo: "PRESA", porciones: 2, costoPorcion: 4.5 },
+    { grupo: "LLEVAR", porciones: 1, costoPorcion: 0.45 },
+    { grupo: "LLEVAR", porciones: 1, costoPorcion: 0.12 },
+    // Por cantidad: 2 sachets a Bs 0,22 cada uno.
+    { grupo: "LLEVAR", porciones: null, cantidad: 2, costoPorcion: null, costoBase: 0.22 },
+  ];
+
+  it("el costo del plato es el de mesa (sin los LLEVAR) y el de llevar va aparte", () => {
+    expect(costoPlato(CON_LLEVAR)).toBe(10.04);
+    expect(costoParaLlevar(CON_LLEVAR)).toBe(1.01);
+  });
+
+  it("sin renglones LLEVAR no hay costo para llevar, y el del plato es el de siempre", () => {
+    const sin = CON_LLEVAR.filter((r) => r.grupo !== "LLEVAR");
+    expect(costoParaLlevar(sin)).toBeNull();
+    expect(costoParaLlevar([])).toBeNull();
+    expect(costoPlato(sin)).toBe(10.04);
+  });
+
+  it("un empaque sin costo cuenta 0 (y sigue figurando como «sin costo»)", () => {
+    const bolsaSinCosto: RenglonCosto[] = [
+      { grupo: "LLEVAR", porciones: 1, costoPorcion: 0.45 },
+      { grupo: "LLEVAR", porciones: 1, costoPorcion: null },
+    ];
+    expect(costoParaLlevar(bolsaSinCosto)).toBe(0.45);
+    expect(costoParaLlevar([{ grupo: "LLEVAR", porciones: 1, costoPorcion: null }])).toBe(0);
+    expect(sinCosto([{ nombre: "Bolsa", porciones: 1, costoPorcion: null }])).toEqual(["Bolsa"]);
+  });
+
+  it("el rango es el del plato en mesa: los LLEVAR no entran", () => {
+    expect(rangoCosto(CON_LLEVAR, true)).toEqual(rangoCosto(CON_LLEVAR.filter((r) => r.grupo !== "LLEVAR"), true));
+  });
+
+  it("un LLEVAR contado con stock 0 no baja «alcanza»", () => {
+    expect(
+      alcanzaPlato([
+        { nombre: "Pollo", porciones: 2, seCuenta: true, porcionesEnStock: 240 },
+        { nombre: "Bandeja", grupo: "LLEVAR", porciones: 1, seCuenta: true, porcionesEnStock: 0 },
+        { nombre: "Bolsa", grupo: "LLEVAR", porciones: null, cantidad: 1, stock: -5, seCuenta: true, porcionesEnStock: null },
+      ]),
+    ).toEqual({ alcanza: 120, limite: "Pollo" });
+    // Sólo con empaques: nada que limite.
+    expect(
+      alcanzaPlato([{ nombre: "Bandeja", grupo: "LLEVAR", porciones: 1, seCuenta: true, porcionesEnStock: 0 }]),
+    ).toEqual({ alcanza: null, limite: null });
   });
 });

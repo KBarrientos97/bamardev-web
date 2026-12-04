@@ -434,6 +434,9 @@ function FilaPlato({ plato: p, onAbrir }: { plato: CostoDePlato; onAbrir?: () =>
         <span className="text-xs text-texto-2">
           Costo {p.costo != null ? fmtMoney(p.costo) : "—"} · {p.precio != null ? `Precio ${fmtMoney(p.precio)}` : "Sin precio"}
         </span>
+        {p.costoLlevar != null && (
+          <span className="text-xs text-texto-3">Para llevar + {fmtMoney(p.costoLlevar)}</span>
+        )}
       </span>
       <span className="flex flex-[1_1_140px] flex-col text-right">
         {ganancia != null && (

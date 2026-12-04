@@ -7,6 +7,7 @@ import {
   baseDeUnidad,
   cantidadConUnidad,
   cuentaCompra,
+  elBulto,
   formaCompra,
   pluralPorcion,
   resumenInsumo,
@@ -62,7 +63,7 @@ describe("la unidad base", () => {
 });
 
 describe("cómo lo comprás", () => {
-  it("los ocho chips, en el orden del formulario", () => {
+  it("los diez chips, en el orden del formulario", () => {
     expect(FORMAS_COMPRA.map((f) => f.nombre)).toEqual([
       "Kilo",
       "Quintal",
@@ -72,13 +73,15 @@ describe("cómo lo comprás", () => {
       "Bidón",
       "Unidad",
       "Paquete",
+      "Jaba",
+      "Caja",
     ]);
   });
 
   it("quintal 46 kg y arroba 11,5 kg; bolsa, bidón y paquete preguntan cuánto traen", () => {
     expect(formaCompra("Quintal")).toMatchObject({ base: "KILO", contenido: 46 });
     expect(formaCompra("arroba")).toMatchObject({ base: "KILO", contenido: 11.5 });
-    for (const n of ["Bolsa", "Bidon", "Paquete"]) expect(formaCompra(n)).toMatchObject({ base: null, contenido: null });
+    for (const n of ["Bolsa", "Bidon", "Paquete", "Jaba", "Caja"]) expect(formaCompra(n)).toMatchObject({ base: null, contenido: null });
     for (const n of ["Kilo", "Litro", "Unidad"]) expect(formaCompra(n)).toMatchObject({ contenido: 1, esLaBase: true });
     expect(formaCompra("Garrafa")).toBeNull();
   });
@@ -87,12 +90,15 @@ describe("cómo lo comprás", () => {
     expect(unBulto(formaCompra("Quintal")!)).toBe("Un quintal");
     expect(unBulto(formaCompra("Arroba")!)).toBe("Una arroba");
     expect(unBulto(formaCompra("Bolsa")!)).toBe("Una bolsa");
+    expect(unBulto(formaCompra("Jaba")!)).toBe("Una jaba");
+    expect(elBulto(formaCompra("Caja")!)).toBe("La caja");
   });
 
   it("lo que dice la tarjeta", () => {
     expect(textoCompra("Quintal", 46, KG)).toBe("Quintal de 46 kg");
     expect(textoCompra("Bidón", 20, LITRO)).toBe("Bidón de 20 L");
     expect(textoCompra("Paquete", 30, UNIDAD)).toBe("Paquete de 30 unidades");
+    expect(textoCompra("Jaba", 400, UNIDAD)).toBe("Jaba de 400 unidades");
     expect(textoCompra("Kilo", 1, KG)).toBe("Por kilo");
     expect(textoCompra(null, null, KG)).toBeNull();
   });

@@ -1,5 +1,5 @@
 import type { PartesInsumo } from "../../types";
-import { costoPlato, estaConfigurado, sinCosto, vaPorCantidad } from "./calculo";
+import { costoParaLlevar, costoPlato, estaConfigurado, sinCosto, vaPorCantidad } from "./calculo";
 import {
   MAX_PORCIONES,
   cambiarDeUnidad,
@@ -51,8 +51,11 @@ export const MAX_RENGLONES = 40;
 /** Hasta cuántos platos entran juntos en la planilla. */
 export const MAX_PLATOS = 8;
 
-/** Las partes, en el orden de la pantalla de la receta: lo fijo, lo que se puede quitar y las presas. */
-export const PARTES: readonly GrupoReceta[] = ["FIJO", "GUARNICION", "PRESA"];
+/**
+ * Las partes, en el orden de la pantalla de la receta: lo fijo, lo que se puede
+ * quitar, las presas y lo que va sólo para llevar.
+ */
+export const PARTES: readonly GrupoReceta[] = ["FIJO", "GUARNICION", "PRESA", "LLEVAR"];
 
 /** Un insumo en una parte de la receta, con lo que lleva de él cada plato. */
 export interface FilaPlanilla {
@@ -167,7 +170,7 @@ export function cambiarUnidadDeFila(f: FilaPlanilla, unidad: UnidadMedidaRenglon
   return { ...f, unidad, celdas, recuerdos };
 }
 
-/** En el orden de la pantalla: lo fijo, lo que se puede quitar y las presas; dentro de cada parte, el de las filas. */
+/** En el orden de la pantalla: lo fijo, lo que se puede quitar, las presas y lo de llevar; dentro de cada parte, el de las filas. */
 export function enOrden(filas: FilaPlanilla[]): FilaPlanilla[] {
   return PARTES.flatMap((g) => filas.filter((f) => f.grupo === g));
 }
@@ -409,18 +412,37 @@ export function cuentaDelPlato(
   platoId: number,
   insumos: Map<number, InsumoDePlanilla>,
 ): { costo: number; incompleto: boolean } {
-  const renglones = filas
+  const renglones = renglonesDelPlato(filas, platoId, insumos);
+  // El total es el del plato en mesa: `costoPlato` deja afuera los renglones de «Sólo para llevar».
+  return { costo: costoPlato(renglones), incompleto: sinCosto(renglones).length > 0 };
+}
+
+/**
+ * Lo que suman los empaques de «Sólo para llevar» del plato (el «+ Bs» de la
+ * fila «Para llevar» de la planilla). Null si el plato no lleva ninguno.
+ */
+export function costoLlevarDelPlato(
+  filas: FilaPlanilla[],
+  platoId: number,
+  insumos: Map<number, InsumoDePlanilla>,
+): number | null {
+  return costoParaLlevar(renglonesDelPlato(filas, platoId, insumos));
+}
+
+/** Los renglones del plato para las cuentas de plata: lo que no vale cuenta 0, como en el editor. */
+function renglonesDelPlato(filas: FilaPlanilla[], platoId: number, insumos: Map<number, InsumoDePlanilla>) {
+  return filas
     .filter((f) => lleva(f, platoId))
     .map((f) => {
       const i = insumos.get(f.insumoId);
       const texto = f.celdas[platoId];
       return {
         nombre: i?.nombre ?? `Insumo ${f.insumoId}`,
+        grupo: f.grupo,
         porciones: porCantidad(f) ? null : (porcionesValidas(texto) ?? 0),
         cantidad: porCantidad(f) ? (cantidadValida(texto, f.unidad) ?? 0) : null,
         costoPorcion: i?.costoPorcion ?? null,
         costoBase: i?.costoBase ?? null,
       };
     });
-  return { costo: costoPlato(renglones), incompleto: sinCosto(renglones).length > 0 };
 }

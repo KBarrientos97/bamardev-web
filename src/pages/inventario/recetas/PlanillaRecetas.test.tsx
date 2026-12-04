@@ -941,3 +941,63 @@ describe("Planilla de recetas · por cantidad", () => {
     expect(within(presas).getByRole("button", { name: "+ Pollo para brasa" })).toBeEnabled();
   });
 });
+
+describe("Planilla de recetas · sólo para llevar (CONTRATO-para-llevar §7.4)", () => {
+  // El cuarto lleva además una bolsa (0,12 la porción) sólo para llevar; el medio, nada.
+  const BOLSA: InsumoReceta = {
+    id: 20, nombre: "Bolsa", unidad: "Unidad", porcionNombre: "unidad", rindeCantidad: 1, rindePorciones: 1,
+    configurado: true, seCuenta: true, partes: null, costoPorcion: 0.12,
+  };
+  const CUARTO_LLEVAR: RecetaPlato = {
+    ...CUARTO,
+    lineas: [
+      ...CUARTO.lineas,
+      { ...linea(1, "LLEVAR", 2), insumoId: 20, nombre: "Bolsa", costoPorcion: 0.12, costo: 0.24, seCuenta: true },
+    ],
+  };
+
+  beforeEach(() => {
+    vi.mocked(apiRecetas.insumos).mockResolvedValue([...INSUMOS, BOLSA]);
+    vi.mocked(apiRecetas.receta).mockImplementation(async (id: number) =>
+      id === 12 ? CUARTO_LLEVAR : (RECETAS[id] ?? Promise.reject(new Error("no está"))),
+    );
+  });
+
+  it("tiene su bloque al final; el total sigue siendo el de mesa y «Para llevar» va aparte", async () => {
+    montar();
+    await abrir(["Brasa cuarto", "Brasa medio"]);
+
+    expect(screen.getByText("Sólo para llevar")).toBeInTheDocument();
+    expect(nombresDeFilas().at(-1)).toBe("Bolsa");
+    expect(within(parte("Sólo para llevar")).getByRole("button", { name: "Agregar un empaque" })).toBeInTheDocument();
+    expect(celda("Bolsa", "Brasa cuarto")).toHaveValue("2");
+    expect(celda("Bolsa", "Brasa medio")).toHaveValue("");
+    // El costo del plato no suma la bolsa; la fila «Para llevar» sí, y vacía donde no hay.
+    expect(pie("Costo del plato")).toEqual(["Bs 12,43", "Bs 22,34"]);
+    expect(pie("Para llevar")).toEqual(["+ Bs 0,24", ""]);
+  });
+
+  it("sin ningún empaque cargado no aparece la fila «Para llevar»", async () => {
+    vi.mocked(apiRecetas.receta).mockImplementation(async (id: number) => RECETAS[id]);
+    montar();
+    await abrir(["Brasa cuarto"]);
+    expect(screen.getByText("Sólo para llevar")).toBeInTheDocument();
+    expect(screen.queryByText("Para llevar", { selector: "tfoot th" })).not.toBeInTheDocument();
+  });
+
+  it("agregar un empaque y guardar manda el renglón con grupo LLEVAR", async () => {
+    vi.mocked(apiRecetas.receta).mockImplementation(async (id: number) => RECETAS[id]);
+    montar();
+    await abrir(["Brasa cuarto"]);
+    fireEvent.click(within(parte("Sólo para llevar")).getByRole("button", { name: "Agregar un empaque" }));
+    fireEvent.click(screen.getByRole("button", { name: "+ Bolsa" }));
+    fireEvent.change(celda("Bolsa", "Brasa cuarto"), { target: { value: "1" } });
+    expect(pie("Para llevar")).toEqual(["+ Bs 0,12"]);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Guardar 1 receta" }));
+    });
+    const lineas = vi.mocked(apiRecetas.guardar).mock.calls[0][1].lineas;
+    expect(lineas.at(-1)).toEqual({ insumoId: 20, porciones: 1, grupo: "LLEVAR", puro: false });
+  });
+});

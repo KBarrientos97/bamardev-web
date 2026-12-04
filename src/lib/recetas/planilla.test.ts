@@ -8,6 +8,7 @@ import {
   cambiarUnidadDeFila,
   cambio,
   claveFila,
+  costoLlevarDelPlato,
   cuentaDelPlato,
   cuerpoDe,
   enOrden,
@@ -492,5 +493,35 @@ describe("una fila por cantidad", () => {
     expect(cuentaDelPlato(filas, 5, insumos)).toEqual({ costo: 1.57, incompleto: true });
     // El chico, por porciones, como siempre.
     expect(cuentaDelPlato(filas, 1, insumos)).toEqual({ costo: 11.18, incompleto: false });
+  });
+});
+
+describe("«Sólo para llevar» en la planilla (CONTRATO-para-llevar §7.4)", () => {
+  // El chico lleva además 2 porciones de papa (0,80 c/u) como empaque de ejemplo; el grande, nada.
+  const CHICO_LLEVAR = receta(1, "Chico", [...CHICO.lineas, linea(3, "LLEVAR", 2)]);
+  const recetas = [CHICO_LLEVAR, GRANDE];
+
+  it("las filas LLEVAR salen de la receta, van al final y no llevan «puro»", () => {
+    const filas = armarFilas(recetas);
+    const llevar = filas.find((f) => f.grupo === "LLEVAR")!;
+    expect(llevar).toMatchObject({ clave: "LLEVAR:3", insumoId: 3, unidad: "PORCION", celdas: { 1: "2" } });
+    expect(enOrden(filas).at(-1)).toBe(llevar);
+    expect(lineasDe(filas, 1).at(-1)).toEqual({ insumoId: 3, porciones: 2, grupo: "LLEVAR", puro: false });
+    // La papa de la guarnición y la de llevar son filas distintas del mismo insumo.
+    expect(filas.filter((f) => f.insumoId === 3).map((f) => f.grupo)).toEqual(["GUARNICION", "LLEVAR"]);
+  });
+
+  it("el total del plato es el de mesa y «Para llevar» va aparte (null si no lo lleva)", () => {
+    const insumos = insumosDePlanilla(INSUMOS, recetas);
+    const filas = armarFilas(recetas);
+    expect(cuentaDelPlato(filas, 1, insumos)).toEqual({ costo: 11.18, incompleto: false });
+    expect(costoLlevarDelPlato(filas, 1, insumos)).toBe(1.6);
+    expect(costoLlevarDelPlato(filas, 2, insumos)).toBeNull();
+  });
+
+  it("agregar una fila LLEVAR y escribirla cambia sólo a ese plato", () => {
+    const filas = [...armarFilas([CHICO, GRANDE]), escribirCelda(filaNueva(1, "LLEVAR"), 2, "1")];
+    expect(cambiados(filas, [CHICO, GRANDE]).map((r) => r.platoId)).toEqual([2]);
+    expect(cuerpoDe(filas, GRANDE).lineas.at(-1)).toEqual({ insumoId: 1, porciones: 1, grupo: "LLEVAR", puro: false });
   });
 });
