@@ -5,17 +5,24 @@ import { fmtFechaHora } from "../../lib/format";
 import { reescalar } from "../../lib/qrPago";
 import { useApi } from "../../lib/useApi";
 
+/** De quién es el QR: el de un docente (la administración) o el de quien entró. */
+type DeQuien = { mio?: false; personalId: number; nombre: string } | { mio: true };
+
 /**
- * El QR de la cuenta de un docente (3-dic): se sube en su ficha y aparece al
- * pagarle con QR. Con `soloVer` (el diálogo de pago) no se cambia desde ahí
- * salvo que todavía no tenga ninguno.
+ * El QR de la cuenta de un docente (3-dic): se sube en su ficha, o lo sube él
+ * en «Mi QR», y aparece al pagarle con QR. Con `soloVer` (el diálogo de pago)
+ * no se cambia desde ahí salvo que todavía no tenga ninguno.
  */
-export default function QrDocente({ personalId, nombre, soloVer = false }: { personalId: number; nombre: string; soloVer?: boolean }) {
-  const qr = useApi(() => apiAcademia.qrDocente(personalId), [personalId]);
+export default function QrDocente(props: DeQuien & { soloVer?: boolean }) {
+  const { soloVer = false } = props;
+  const personalId = "personalId" in props ? props.personalId : null;
+  const nombre = "nombre" in props ? props.nombre : "";
+  const mio = personalId == null;
+  const qr = useApi(() => (personalId == null ? apiAcademia.miQr() : apiAcademia.qrDocente(personalId)), [personalId]);
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState("");
 
-  async function cambiar(tarea: () => Promise<void>) {
+  async function cambiar(tarea: () => Promise<unknown>) {
     setError("");
     setOcupado(true);
     try {
@@ -32,21 +39,21 @@ export default function QrDocente({ personalId, nombre, soloVer = false }: { per
     if (!archivo) return;
     void cambiar(async () => {
       const imagen = await reescalar(archivo).catch(() => {
-        throw new Error("No se pudo leer la imagen. Subí una captura del QR solo (PNG o JPG).");
+        throw new Error(`No se pudo leer la imagen. Subí una captura del QR solo (PNG o JPG).`);
       });
-      await apiAcademia.guardarQrDocente(personalId, imagen);
+      await (personalId == null ? apiAcademia.guardarMiQr(imagen) : apiAcademia.guardarQrDocente(personalId, imagen));
     });
   };
 
   if (qr.error && !qr.datos) return <ErrorMsg onReintentar={qr.recargar}>{qr.error}</ErrorMsg>;
-  if (!qr.datos) return <Cargando texto="Cargando su QR…" />;
+  if (!qr.datos) return <Cargando texto={mio ? "Cargando tu QR…" : "Cargando su QR…"} />;
   const { imagen, actualizadoEn, actualizadoPor } = qr.datos;
 
   return (
     <div className="space-y-2">
       {imagen ? (
         <>
-          <img src={imagen} alt={`QR de pago de ${nombre}`} className="mx-auto w-full max-w-[220px] rounded-xl border border-borde bg-white p-2" />
+          <img src={imagen} alt={mio ? "Tu QR de pago" : `QR de pago de ${nombre}`} className="mx-auto w-full max-w-[220px] rounded-xl border border-borde bg-white p-2" />
           {actualizadoEn && (
             <p className="text-center text-[12px] text-texto-3">
               Subido {actualizadoPor ? `por ${actualizadoPor} ` : ""}el {fmtFechaHora(actualizadoEn)}
@@ -54,7 +61,7 @@ export default function QrDocente({ personalId, nombre, soloVer = false }: { per
           )}
         </>
       ) : (
-        <p className="text-center text-[13px] text-texto-3">{nombre} todavía no tiene un QR cargado.</p>
+        <p className="text-center text-[13px] text-texto-3">{mio ? "Todavía no subiste tu QR." : `${nombre} todavía no tiene un QR cargado.`}</p>
       )}
       {(!soloVer || !imagen) && (
         <div className="flex flex-wrap justify-center gap-2">
@@ -62,12 +69,12 @@ export default function QrDocente({ personalId, nombre, soloVer = false }: { per
           <label
             className={`relative inline-flex min-h-11 cursor-pointer items-center rounded-xl border border-borde bg-white px-4 text-sm font-semibold text-texto-2 focus-within:border-primary hover:bg-muted ${ocupado ? "pointer-events-none opacity-50" : ""}`}
           >
-            {ocupado ? "Un momento…" : imagen ? "Cambiar QR" : "Subir su QR"}
+            {ocupado ? "Un momento…" : imagen ? "Cambiar QR" : mio ? "Subir mi QR" : "Subir su QR"}
             <input
               type="file"
               accept="image/*"
               className="sr-only"
-              aria-label={`Subir el QR de ${nombre}`}
+              aria-label={mio ? "Subir mi QR" : `Subir el QR de ${nombre}`}
               disabled={ocupado}
               onChange={(e) => {
                 const archivo = e.target.files?.[0];
@@ -77,7 +84,12 @@ export default function QrDocente({ personalId, nombre, soloVer = false }: { per
             />
           </label>
           {imagen && (
-            <Boton variante="ghost" className="min-h-11" disabled={ocupado} onClick={() => void cambiar(async () => void (await apiAcademia.borrarQrDocente(personalId)))}>
+            <Boton
+              variante="ghost"
+              className="min-h-11"
+              disabled={ocupado}
+              onClick={() => void cambiar(() => (personalId == null ? apiAcademia.borrarMiQr() : apiAcademia.borrarQrDocente(personalId)))}
+            >
               Quitar
             </Boton>
           )}

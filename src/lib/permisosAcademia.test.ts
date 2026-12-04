@@ -155,6 +155,8 @@ describe("secciones de la ronda 2", () => {
   const NUEVAS: Seccion[] = [
     "academia_calendario",
     "academia_mis_clases",
+    "academia_mis_alumnos",
+    "academia_mi_qr",
     "academia_lista",
     "academia_notas",
     "academia_planilla",
@@ -175,8 +177,8 @@ describe("secciones de la ronda 2", () => {
     expect(veNuevas("CAJERO")).toEqual(["academia_calendario"]);
   });
 
-  it("el docente: sus clases, la lista y las notas (su planilla ya no: D1, 22-oct)", () => {
-    expect(veNuevas("PROFESIONAL")).toEqual(["academia_mis_clases", "academia_lista", "academia_notas"]);
+  it("el docente: sus clases, sus estudiantes, su QR, la lista y las notas (su planilla ya no: D1, 22-oct)", () => {
+    expect(veNuevas("PROFESIONAL")).toEqual(["academia_mis_clases", "academia_mis_alumnos", "academia_mi_qr", "academia_lista", "academia_notas"]);
   });
 
   it("la planilla es sólo del administrador: la coordinación tampoco la ve (D1)", () => {

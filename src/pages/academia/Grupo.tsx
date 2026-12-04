@@ -25,6 +25,7 @@ import { AvisoChoques } from "./AvisoChoques";
 import ClasesDelGrupo from "./ClasesDelGrupo";
 import { DialogoCompartir } from "./CompartirInscripcion";
 import Inscribir from "./Inscribir";
+import MarcaUniforme from "./MarcaUniforme";
 import { NuevoDocenteRapido } from "./NuevoDocenteRapido";
 import {
   BotonFila,
@@ -373,6 +374,10 @@ export default function Grupo() {
         cobra={cobra}
         onCerrar={() => setElegido(null)}
         onCobrar={(a) => navigate(rutaCobroInscripcion(a.inscripcionId, g.sede))}
+        onUniforme={(tiene) => {
+          setElegido((a) => (a ? { ...a, uniforme: tiene } : a));
+          alumnos.recargar();
+        }}
       />
 
       {inscribiendo && (
@@ -617,6 +622,7 @@ export function PanelAlumno({
   onCobrar,
   arriba,
   ventana = false,
+  onUniforme,
 }: {
   fila: AlumnoDelGrupo | null;
   sinMontos: boolean;
@@ -628,6 +634,8 @@ export function PanelAlumno({
   arriba?: ReactNode;
   /** Desde el calendario se abre en la ventana grande del grupo, no al costado. */
   ventana?: boolean;
+  /** Se le marcó o quitó el uniforme: quien lista se actualiza. */
+  onUniforme?: (tiene: boolean) => void;
 }) {
   const navigate = useNavigate();
   const p = usePalabras();
@@ -737,6 +745,12 @@ export function PanelAlumno({
             </span>
           </div>
         </ResumenPanel>
+        {fila.uniforme != null && fila.estado !== "RETIRADA" && (
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-borde-soft px-4 py-2">
+            <span className="text-sm text-texto-2">{fila.uniforme ? "Ya tiene su uniforme" : "Todavía sin uniforme"}</span>
+            <MarcaUniforme alumnoId={fila.alumno.id} nombre={nombreAlumno(fila.alumno)} tiene={fila.uniforme} onCambio={onUniforme} onError={setError} />
+          </div>
+        )}
         {/* En la ventana grande, la cuenta y el contacto van lado a lado. */}
         <div className={ventana ? "lg:grid lg:grid-cols-2 lg:items-start lg:gap-8 lg:[&>section]:border-t-0 lg:[&>section]:pt-0" : ""}>
           {!sinMontos && (
