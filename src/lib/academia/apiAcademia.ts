@@ -45,6 +45,7 @@ import type {
   MateriaInput,
   MetodoPagoPlanilla,
   MisClases,
+  OpcionesModulos,
   MotivoNoPago,
   NotasDelGrupo,
   Paginado,
@@ -331,6 +332,11 @@ export const apiAcademia = {
   miQr: () => request<QrDeDocente>("/academia/mi-qr"),
   guardarMiQr: (imagen: string) => request<QrDeDocente>("/academia/mi-qr", { method: "PUT", body: json({ imagen }) }),
   borrarMiQr: () => request<QrDeDocente>("/academia/mi-qr", { method: "DELETE" }),
+  /** Mover de grupo por módulo: lo que se puede elegir y el movimiento. */
+  opcionesModulos: (inscripcionIds: number[]) =>
+    request<OpcionesModulos>("/academia/modulos/opciones", { method: "POST", body: json({ inscripcionIds }) }),
+  moverModulos: (input: { inscripcionIds: number[]; materiaIds: number[]; grupoId: number; confirmarSobreCupo?: boolean }) =>
+    request<{ movidos: number }>("/academia/modulos/mover", { method: "POST", body: json(input) }),
   /** El uniforme es de la persona: lo marca quien pasa lista o quien inscribe. */
   marcarUniforme: (alumnoId: number, tiene: boolean) =>
     request<{ tiene: boolean; desde: string | null }>(`/academia/alumnos/${alumnoId}/uniforme`, { method: "PUT", body: json({ tiene }) }),

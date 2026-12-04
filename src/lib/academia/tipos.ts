@@ -367,6 +367,33 @@ export interface AlumnoDelGrupo {
   semaforo?: SemaforoPago;
   /** Si ya tiene su uniforme; un backend anterior no lo manda. */
   uniforme?: boolean;
+  /** Mover por módulo: false = es de otro grupo y viene sólo por `modulosAca`. */
+  propio?: boolean;
+  modulosAca?: number[];
+  /** De los de este grupo, los módulos que cursan en otro. */
+  modulosFuera?: { materiaOrden: number; grupo: string }[];
+}
+
+/** La hoja de «Mover módulos»: por módulo, dónde lo cursa cada uno y a dónde puede ir. */
+export interface GrupoDeModulo {
+  grupoId: number;
+  nombre: string;
+  sede: Ref | null;
+  dias: number[];
+  horaInicio: string;
+  horaFin: string;
+  desde: string | null;
+  hasta: string | null;
+  docente: string | null;
+}
+
+export interface OpcionesModulos {
+  materias: {
+    materia: { id: number; orden: number; nombre: string };
+    alumnos: { inscripcionId: number; nombre: string; grupoId: number; movido: boolean; bloqueo: string | null }[];
+    actuales: GrupoDeModulo[];
+    destinos: (GrupoDeModulo & { cursan: number; cupo: number | null })[];
+  }[];
 }
 
 export type FiltroAlumnosGrupo = "todos" | "deben" | "aldia" | "retirados" | "sinuniforme";
@@ -529,6 +556,8 @@ export interface InscripcionDetalle {
   id: number;
   estado: EstadoInscripcion;
   alumnoId?: number;
+  /** Los módulos que cursa en otro grupo; un backend anterior no lo manda. */
+  modulos?: { materiaOrden: number; grupo: { id: number; nombre: string } }[];
   /** MOSTRADOR u ONLINE. */
   origen?: string;
   /** El producto de la carrera: el que lleva cada línea de cuota en el POS. */
@@ -1161,6 +1190,8 @@ export interface ListaDeClase {
     /** Para marcarle el uniforme desde la lista; un backend anterior no los manda. */
     alumnoId?: number;
     uniforme?: boolean;
+    /** Viene de otro grupo sólo por este módulo. */
+    visitante?: boolean;
   }[];
   /** Los retirados del grupo, aparte: no se les pasa lista. */
   retirados?: { inscripcionId: number; nombre: string }[];

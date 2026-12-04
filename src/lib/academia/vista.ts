@@ -362,6 +362,7 @@ const TITULO_EVENTO: Record<string, string> = {
   RETIRO: "Retiro",
   DESCARTE: "Inscripción online descartada",
   CAMBIO_GRUPO: "Cambio de grupo",
+  CAMBIO_MODULO: "Cambio de grupo por módulo",
   CAMBIO_PLAN: "Cambio de forma de pago",
   NOTA: "Nota corregida",
 };
@@ -425,6 +426,9 @@ export function textoEvento(e: Pick<EventoInscripcion, "accion" | "detalle">): {
       break;
     }
     case "CAMBIO_GRUPO":
+      break;
+    case "CAMBIO_MODULO":
+      partes.push(cantidad(o.materias, "módulo", "módulos"));
       break;
     case "NOTA":
       if (o.reabierta) {

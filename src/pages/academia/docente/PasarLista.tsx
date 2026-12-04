@@ -331,7 +331,14 @@ function Lista({
               return (
                 <li key={a.inscripcionId} className="card space-y-2.5 p-3.5 sm:p-4">
                   <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                    <span className={`min-w-0 text-[15px] font-semibold ${ausente ? "text-texto-3" : "text-texto"}`}>{a.nombre}</span>
+                    <span className={`min-w-0 text-[15px] font-semibold ${ausente ? "text-texto-3" : "text-texto"}`}>
+                      {a.nombre}
+                      {a.visitante && (
+                        <Chip tono="azul" className="ml-1.5 align-middle">
+                          de otro grupo
+                        </Chip>
+                      )}
+                    </span>
                     <span className="flex flex-wrap items-center justify-end gap-2">
                       {conSemaforo ? (
                         a.semaforo && <DebeLaCuota semaforo={a.semaforo} />
