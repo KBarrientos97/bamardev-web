@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import MenuMas, { type AccionMenu } from "../../components/MenuMas";
 import { Paginacion } from "../../components/Paginacion";
@@ -609,12 +609,14 @@ function TablaAlumnos({
  * El panel del alumno (lateral en escritorio, hoja en el celular): su estado
  * de cuenta en esta inscripción y las acciones Cobrar · WhatsApp · Ficha.
  */
-function PanelAlumno({
+export function PanelAlumno({
   fila,
   sinMontos,
   cobra,
   onCerrar,
   onCobrar,
+  arriba,
+  ventana = false,
 }: {
   fila: AlumnoDelGrupo | null;
   sinMontos: boolean;
@@ -622,6 +624,10 @@ function PanelAlumno({
   /** Los módulos del grupo por orden: las cuotas dicen «M2 Degradados» (D6). */
   onCerrar: () => void;
   onCobrar: (a: AlumnoDelGrupo) => void;
+  /** Lo que va arriba del resumen: desde el calendario, «Volver al grupo» y las acciones. */
+  arriba?: ReactNode;
+  /** Desde el calendario se abre en la ventana grande del grupo, no al costado. */
+  ventana?: boolean;
 }) {
   const navigate = useNavigate();
   const p = usePalabras();
@@ -675,13 +681,14 @@ function PanelAlumno({
   return (
     <PanelLateral
       abierto
+      ventana={ventana}
       titulo={nombreAlumno(fila.alumno)}
       subtitulo={subtitulo}
       onClose={onCerrar}
       acciones={
         <>
           {cobra && !sinMontos && (fila.saldo ?? 0) > 0 && fila.estado !== "RETIRADA" && (
-            <Boton className="w-full" onClick={() => onCobrar(fila)}>
+            <Boton className={ventana ? "w-full sm:order-last sm:w-auto sm:px-8" : "w-full"} onClick={() => onCobrar(fila)}>
               Cobrar {fmtMoney(fila.saldo)}
             </Boton>
           )}
@@ -701,7 +708,8 @@ function PanelAlumno({
         </>
       }
     >
-      <div className="space-y-4">
+      <div className={`space-y-4 ${ventana ? "lg:min-h-[58dvh]" : ""}`}>
+        {arriba}
         {/* Lo que importa de un vistazo: cuánto debe (o si pagó el módulo, para
             el docente) y cómo viene de asistencia. */}
         <ResumenPanel className="grid grid-cols-2 gap-3">
@@ -729,7 +737,8 @@ function PanelAlumno({
             </span>
           </div>
         </ResumenPanel>
-        <div>
+        {/* En la ventana grande, la cuenta y el contacto van lado a lado. */}
+        <div className={ventana ? "lg:grid lg:grid-cols-2 lg:items-start lg:gap-8 lg:[&>section]:border-t-0 lg:[&>section]:pt-0" : ""}>
           {!sinMontos && (
             <SeccionPanel titulo={`Estado de cuenta${fila.formaPago || fila.plan ? ` · ${textoFormaPago(fila.formaPago, fila.plan?.nombre)}` : ""}`}>
               {ficha.cargando && !datos ? (
@@ -788,7 +797,7 @@ const NUEVO_DOCENTE = "nuevo-docente";
  * docente de un módulo que ya empezó le pasa el pago del módulo entero al
  * nuevo; se avisa al lado, con el camino para un solo día («No vino»).
  */
-function EditarGrupo({
+export function EditarGrupo({
   g,
   onCerrar,
   onGuardado,

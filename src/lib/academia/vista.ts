@@ -478,3 +478,6 @@ export function enlaceInscripcion(subdominio: string, grupoId: number, origen = 
 export function textoInscripcion(g: GrupoParaCompartir, enlace: string): string {
   return `¡Inscribite en ${nombreDe(g.carrera)}! Empieza el ${fechaCorta(g.fechaInicio)}, ${horarioGrupo(g)}, en ${nombreDe(g.sede)}. Dejá tus datos acá: ${enlace}`;
 }
+
+/** Los motivos de un retiro: en la ficha y en el calendario. */
+export const MOTIVOS_RETIRO = ["Horario", "Económico", "Cambio de ciudad", "No le gustó el curso", "Otro"] as const;
