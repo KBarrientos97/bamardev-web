@@ -616,7 +616,7 @@ export function PanelAlumno({
   onCerrar,
   onCobrar,
   arriba,
-  ancho,
+  ventana = false,
 }: {
   fila: AlumnoDelGrupo | null;
   sinMontos: boolean;
@@ -626,7 +626,8 @@ export function PanelAlumno({
   onCobrar: (a: AlumnoDelGrupo) => void;
   /** Lo que va arriba del resumen: desde el calendario, «Volver al grupo» y las acciones. */
   arriba?: ReactNode;
-  ancho?: boolean;
+  /** Desde el calendario se abre en la ventana grande del grupo, no al costado. */
+  ventana?: boolean;
 }) {
   const navigate = useNavigate();
   const p = usePalabras();
@@ -680,14 +681,14 @@ export function PanelAlumno({
   return (
     <PanelLateral
       abierto
-      ancho={ancho}
+      ventana={ventana}
       titulo={nombreAlumno(fila.alumno)}
       subtitulo={subtitulo}
       onClose={onCerrar}
       acciones={
         <>
           {cobra && !sinMontos && (fila.saldo ?? 0) > 0 && fila.estado !== "RETIRADA" && (
-            <Boton className="w-full" onClick={() => onCobrar(fila)}>
+            <Boton className={ventana ? "w-full sm:order-last sm:w-auto sm:px-8" : "w-full"} onClick={() => onCobrar(fila)}>
               Cobrar {fmtMoney(fila.saldo)}
             </Boton>
           )}
@@ -707,7 +708,7 @@ export function PanelAlumno({
         </>
       }
     >
-      <div className="space-y-4">
+      <div className={`space-y-4 ${ventana ? "lg:min-h-[58dvh]" : ""}`}>
         {arriba}
         {/* Lo que importa de un vistazo: cuánto debe (o si pagó el módulo, para
             el docente) y cómo viene de asistencia. */}
@@ -736,7 +737,8 @@ export function PanelAlumno({
             </span>
           </div>
         </ResumenPanel>
-        <div>
+        {/* En la ventana grande, la cuenta y el contacto van lado a lado. */}
+        <div className={ventana ? "lg:grid lg:grid-cols-2 lg:items-start lg:gap-8 lg:[&>section]:border-t-0 lg:[&>section]:pt-0" : ""}>
           {!sinMontos && (
             <SeccionPanel titulo={`Estado de cuenta${fila.formaPago || fila.plan ? ` · ${textoFormaPago(fila.formaPago, fila.plan?.nombre)}` : ""}`}>
               {ficha.cargando && !datos ? (

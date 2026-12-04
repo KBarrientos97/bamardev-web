@@ -541,6 +541,47 @@ export function PuntosPago({ pagos }: { pagos: { materiaOrden: number; estado: E
   );
 }
 
+const ESTILO_MODULO: Record<EstadoPagoMateria, string> = {
+  PAGADA: "border-primary bg-primary text-white",
+  PARCIAL: "border-warning-text bg-white text-warning-text",
+  PENDIENTE: "border-slate-300 bg-white text-texto-3",
+  VENCIDA: "border-danger bg-danger text-white",
+  NA: "border-slate-100 bg-slate-100 text-texto-4",
+};
+
+/**
+ * Las mismas barritas de `PuntosPago`, grandes y con el número del módulo: para
+ * donde sobra lugar (la ventana del grupo en la computadora).
+ */
+export function PuntosModulos({ pagos }: { pagos: { materiaOrden: number; estado: EstadoPagoMateria; detalle?: string | null }[] }) {
+  const orden = [...pagos].sort((a, b) => a.materiaOrden - b.materiaOrden);
+  const texto = orden.map((p) => `M${p.materiaOrden}: ${p.detalle || TEXTO_PAGO[p.estado]}`).join(", ");
+  return (
+    <span className="flex flex-wrap gap-1" role="img" aria-label={texto} title={texto}>
+      {orden.map((p) => (
+        <span key={p.materiaOrden} className={`flex h-6 min-w-9 items-center justify-center rounded-md border-[1.5px] px-1 text-[11px] font-bold ${ESTILO_MODULO[p.estado]}`}>
+          M{p.materiaOrden}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** Qué quiere decir cada color de los módulos. */
+export function LeyendaModulos() {
+  const estados: EstadoPagoMateria[] = ["PAGADA", "PARCIAL", "VENCIDA", "PENDIENTE"];
+  return (
+    <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-texto-3">
+      {estados.map((e) => (
+        <li key={e} className="flex items-center gap-1.5">
+          <span aria-hidden="true" className={`h-3 w-5 rounded-[3px] border-[1.5px] ${ESTILO_MODULO[e]}`} />
+          {TEXTO_PAGO[e]}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** Etiqueta chica arriba, valor abajo: la grilla de datos de la tarjeta móvil. */
 export function Dato({ etiqueta, children }: { etiqueta: string; children: ReactNode }) {
   return (
