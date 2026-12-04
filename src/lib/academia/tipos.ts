@@ -396,7 +396,7 @@ export interface OpcionesModulos {
   }[];
 }
 
-export type FiltroAlumnosGrupo = "todos" | "deben" | "aldia" | "retirados" | "sinuniforme";
+export type FiltroAlumnosGrupo = "todos" | "deben" | "aldia" | "retirados" | "sinuniforme" | "congelados";
 
 export interface MateriaGrupoInput {
   materiaId: number;
@@ -446,6 +446,7 @@ export interface Docente {
 
 /** Supuesto: los estados que nombra PA §7 (En observación · Activa · Retirada · Concluida). */
 export type EstadoInscripcion =
+  | "CONGELADA"
   | "PREINSCRITA"
   | "OBSERVACION"
   | "ACTIVA"
@@ -556,6 +557,9 @@ export interface InscripcionDetalle {
   id: number;
   estado: EstadoInscripcion;
   alumnoId?: number;
+  /** Congelado: desde cuándo y por qué (el motivo sólo para quien ve montos). */
+  congeladaEn?: string | null;
+  congeladaMotivo?: string | null;
   /** Los módulos que cursa en otro grupo; un backend anterior no lo manda. */
   modulos?: { materiaOrden: number; grupo: { id: number; nombre: string } }[];
   /** MOSTRADOR u ONLINE. */

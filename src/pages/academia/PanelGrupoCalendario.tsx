@@ -8,7 +8,7 @@ import { mensajeDelBackend } from "../../lib/academia/errores";
 import { diasTexto, fechaCorta, nombreAlumno, nombreDe } from "../../lib/academia/formato";
 import type { AlumnoDelGrupo, Carrera, FiltroAlumnosGrupo, GrupoEnCalendario } from "../../lib/academia/tipos";
 import { usePalabras } from "../../lib/academia/usePalabras";
-import { MOTIVOS_RETIRO, rutaCobroInscripcion, textoFormaPago } from "../../lib/academia/vista";
+import { MOTIVOS_CONGELAR, rutaCobroInscripcion, textoFormaPago } from "../../lib/academia/vista";
 import { ApiError } from "../../lib/api";
 import { fmtMoney, isoDia } from "../../lib/format";
 import { usePaginado } from "../../lib/paginado";
@@ -20,7 +20,9 @@ import PedirMotivo from "../agenda/PedirMotivo";
 import { CambiarGrupo } from "./FichaAlumno";
 import { EditarGrupo, PanelAlumno } from "./Grupo";
 import MarcaUniforme from "./MarcaUniforme";
+import Descongelar from "./Descongelar";
 import MoverModulos from "./MoverModulos";
+import RetirarEstudiante from "./RetirarEstudiante";
 import { BotonFila, BotonIcono, Chip, ChipsFiltro, FiltrosConteo, LeyendaModulos, PuntosModulos, PuntosPago, ResumenPanel, SeccionPanel } from "./piezas";
 
 /**
@@ -72,7 +74,7 @@ export default function PanelGrupoCalendario({
   const conteos = useApi(
     () =>
       Promise.all(
-        (["todos", "deben", "sinuniforme", "retirados"] as const).map((f) =>
+        (["todos", "deben", "sinuniforme", "congelados", "retirados"] as const).map((f) =>
           apiAcademia
             .alumnosDelGrupo(g.grupoId, f, { page: 1, pageSize: 1 })
             .then((r) => [f, r.total] as const)
@@ -87,6 +89,8 @@ export default function PanelGrupoCalendario({
   /** «Mover módulos»: uno (con su fila) o los seleccionados. */
   const [porMover, setMover] = useState<{ ids: number[]; quien: string; uno?: AlumnoDelGrupo } | null>(null);
   const [seleccion, setSeleccion] = useState<number[]>([]);
+  const [congelando, setCongelando] = useState<AlumnoDelGrupo | null>(null);
+  const [descongelando, setDescongelando] = useState<AlumnoDelGrupo | null>(null);
   const [retirando, setRetirando] = useState<AlumnoDelGrupo | null>(null);
   const [lleno, setLleno] = useState<{ texto: string; seguir: () => void } | null>(null);
   const [error, setError] = useState("");
@@ -127,10 +131,20 @@ export default function PanelGrupoCalendario({
     }
   }
 
-  async function retirar(a: AlumnoDelGrupo, motivo: string) {
+  async function congelar(a: AlumnoDelGrupo, motivo: string) {
     setError("");
     try {
-      await apiAcademia.retirar(a.inscripcionId, motivo);
+      await apiAcademia.congelar(a.inscripcionId, motivo);
+      recargar(`${nombreAlumno(a.alumno)} quedó congelado.`);
+    } catch (e) {
+      setError(mensajeDelBackend(e, "No se pudo congelar"));
+    }
+  }
+
+  async function retirar(a: AlumnoDelGrupo, motivo: string, cerrarVencidas: boolean) {
+    setError("");
+    try {
+      await apiAcademia.retirar(a.inscripcionId, motivo, cerrarVencidas);
       recargar(`${nombreAlumno(a.alumno)} quedó retirado del grupo.`);
     } catch (e) {
       setError(mensajeDelBackend(e, "No se pudo retirar"));
@@ -188,18 +202,46 @@ export default function PanelGrupoCalendario({
   }
   if (retirando) {
     return (
-      <PedirMotivo
-        titulo={`Retirar a ${retirando.alumno.nombres}`}
-        texto="Las cuotas futuras se anulan; las vencidas quedan."
-        motivos={MOTIVOS_RETIRO}
-        etiquetaOk="Retirar"
-        peligroso
-        faltaMotivo="Elegí el motivo: queda anotado en la ficha."
+      <RetirarEstudiante
+        nombre={retirando.alumno.nombres}
+        congelado={retirando.estado === "CONGELADA"}
         onCancelar={() => setRetirando(null)}
-        onConfirmar={async (motivo) => {
+        onConfirmar={async (motivo, cerrarVencidas) => {
           const a = retirando;
           setRetirando(null);
-          await retirar(a, motivo);
+          await retirar(a, motivo, cerrarVencidas);
+        }}
+      />
+    );
+  }
+  if (congelando) {
+    return (
+      <PedirMotivo
+        titulo={`Congelar a ${congelando.alumno.nombres}`}
+        texto="Sale de las listas y su deuda no se cobra hasta que vuelva. Lo pagado no cambia."
+        motivos={MOTIVOS_CONGELAR}
+        etiquetaOk="Congelar"
+        faltaMotivo="Elegí el motivo: queda anotado en la ficha."
+        onCancelar={() => setCongelando(null)}
+        onConfirmar={async (motivo) => {
+          const a = congelando;
+          setCongelando(null);
+          await congelar(a, motivo);
+        }}
+      />
+    );
+  }
+  if (descongelando) {
+    return (
+      <Descongelar
+        inscripcionId={descongelando.inscripcionId}
+        nombre={nombreAlumno(descongelando.alumno)}
+        grupoActual={g.grupoId}
+        carreraId={g.carrera.id}
+        onCerrar={() => setDescongelando(null)}
+        onHecho={(aviso) => {
+          setDescongelando(null);
+          recargar(aviso);
         }}
       />
     );
@@ -241,7 +283,17 @@ export default function PanelGrupoCalendario({
             <BotonFila variante="ghost" icono="chevronLeft" onClick={() => setAlumno(null)}>
               Volver al grupo
             </BotonFila>
-            {inscribe && vivo && (
+            {inscribe && alumno.estado === "CONGELADA" && (
+              <>
+                <BotonFila icono="swap" onClick={() => setDescongelando(alumno)}>
+                  Descongelar
+                </BotonFila>
+                <BotonFila variante="ghost" icono="close" className="text-danger-text" onClick={() => setRetirando(alumno)}>
+                  Retirar
+                </BotonFila>
+              </>
+            )}
+            {inscribe && vivo && alumno.estado !== "CONGELADA" && (
               <>
                 <BotonFila
                   variante="ghost"
@@ -250,6 +302,11 @@ export default function PanelGrupoCalendario({
                 >
                   Mover de grupo
                 </BotonFila>
+                {alumno.propio !== false && (
+                  <BotonFila variante="ghost" icono="clock" onClick={() => setCongelando(alumno)}>
+                    Congelar
+                  </BotonFila>
+                )}
                 {alumno.propio !== false && (
                   <BotonFila variante="ghost" icono="close" className="text-danger-text" onClick={() => setRetirando(alumno)}>
                     Retirar
@@ -348,6 +405,7 @@ export default function PanelGrupoCalendario({
                 { clave: "todos", label: "Todos", n: conteos.datos?.todos ?? null },
                 { clave: "deben", label: "Deben", n: conteos.datos?.deben ?? null, urgente: true },
                 { clave: "sinuniforme", label: "Sin uniforme", n: conteos.datos?.sinuniforme ?? null },
+                { clave: "congelados", label: "Congelados", n: conteos.datos?.congelados ?? null },
                 { clave: "retirados", label: "Retirados", n: conteos.datos?.retirados ?? null },
               ]}
             />
@@ -396,13 +454,14 @@ export default function PanelGrupoCalendario({
                 </div>
                 <ul aria-label={`${p.Alumnos} del grupo`} className="divide-y divide-borde-soft">
                   {lista.items.map((a) => {
+                    const congelado = a.estado === "CONGELADA";
                     const retirado = a.estado === "RETIRADA";
                     const debe = a.saldo ?? 0;
                     const nombre = nombreAlumno(a.alumno);
                     return (
                       <li key={a.inscripcionId} className={`flex items-center gap-3 px-3 py-2.5 lg:grid lg:px-4 lg:py-3 ${COLUMNAS} ${retirado ? "opacity-60" : ""}`}>
                         <span className="flex min-w-0 flex-1 items-center gap-2.5">
-                        {inscribe && !retirado && (
+                        {inscribe && !retirado && !congelado && (
                           <input
                             type="checkbox"
                             aria-label={`Seleccionar a ${nombre}`}
@@ -421,6 +480,7 @@ export default function PanelGrupoCalendario({
                             </span>
                             <span className="truncate">{textoFormaPago(a.formaPago, a.plan?.nombre)}</span>
                             {retirado && <Chip tono="gris">retirado</Chip>}
+                            {congelado && <Chip tono="azul">congelado</Chip>}
                             {/* En el celular se marca al abrir al estudiante; acá sólo se avisa. */}
                             {!retirado && a.uniforme === false && (
                               <Chip tono="gris" className="lg:hidden">
@@ -462,13 +522,18 @@ export default function PanelGrupoCalendario({
                           {debe > 0 ? fmtMoney(debe) : "Al día"}
                         </span>
                         <span className="flex shrink-0 items-center justify-end gap-1.5 empty:hidden lg:empty:flex">
-                          {cobra && debe > 0 && !retirado && (
+                          {congelado && inscribe && (
+                            <BotonFila aria-label={`Descongelar a ${nombre}`} onClick={() => setDescongelando(a)}>
+                              Descongelar
+                            </BotonFila>
+                          )}
+                          {cobra && debe > 0 && !retirado && !congelado && (
                             <BotonFila icono="dollar" aria-label={`Cobrar a ${nombre}`} onClick={() => navigate(rutaCobroInscripcion(a.inscripcionId, d?.sede))}>
                               Cobrar
                             </BotonFila>
                           )}
                           {/* En el celular no entran: están al abrir al estudiante. */}
-                          {inscribe && !retirado && (
+                          {inscribe && !retirado && !congelado && (
                             <>
                               <BotonIcono
                                 icono="swap"

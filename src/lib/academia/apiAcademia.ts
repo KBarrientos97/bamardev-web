@@ -244,11 +244,16 @@ export const apiAcademia = {
     }),
   descartar: (id: number, motivo: string) =>
     request<void>(`/academia/inscripciones/${id}/descartar`, { method: "POST", body: json({ motivo }) }),
-  retirar: (id: number, motivo: string) =>
+  retirar: (id: number, motivo: string, cerrarVencidas = false) =>
     request<InscripcionDetalle | void>(`/academia/inscripciones/${id}/retirar`, {
       method: "POST",
-      body: json({ motivo }),
+      body: json({ motivo, ...(cerrarVencidas ? { cerrarVencidas: true } : {}) }),
     }),
+  /** Congelar: la deuda se detiene hasta que vuelve. */
+  congelar: (id: number, motivo: string) =>
+    request<InscripcionDetalle>(`/academia/inscripciones/${id}/congelar`, { method: "POST", body: json({ motivo }) }),
+  descongelar: (id: number, input: { grupoId: number; confirmarSobreCupo?: boolean }) =>
+    request<InscripcionDetalle>(`/academia/inscripciones/${id}/descongelar`, { method: "POST", body: json(input) }),
   cambiarGrupo: (id: number, grupoId: number, confirmarSobreCupo = false) =>
     request<InscripcionDetalle | void>(`/academia/inscripciones/${id}/cambiar-grupo`, {
       method: "POST",
