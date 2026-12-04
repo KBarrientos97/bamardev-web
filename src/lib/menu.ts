@@ -683,6 +683,8 @@ const ITEMS_ACADEMIA: (ItemNav & { bloque: Bloque })[] = [
       { a: "/academia/mis-alumnos", label: "Mis estudiantes", etiqueta: (palabra) => `Mis ${palabra("clientes")}`,icono: "users", seccion: "academia_mis_alumnos" },
       { a: "/academia/notas", label: "Notas", icono: "edit", seccion: "academia_notas" },
       { a: "/academia/mi-qr", label: "Mi QR", icono: "qr", seccion: "academia_mi_qr" },
+      // El día de hoy, de un vistazo (3-dic).
+      { a: "/academia/supervision", label: "Supervisión", icono: "ojo", seccion: "academia_supervision" },
       // El control del dueño.
       { a: "/academia/control", label: "Panel de control", icono: "tablero", seccion: "academia_control" },
       { a: "/academia/reportes", label: "Reportes", icono: "chart", seccion: "academia_reportes" },

@@ -374,6 +374,55 @@ export interface AlumnoDelGrupo {
   modulosFuera?: { materiaOrden: number; grupo: string }[];
 }
 
+/** Supervisión (3-dic): el estado de hoy y del módulo en curso de cada grupo. */
+export interface FilaSupervision {
+  grupoId: number;
+  nombre: string;
+  carrera: Ref;
+  sede: Ref | null;
+  dias: number[];
+  horaInicio: string;
+  horaFin: string;
+  aula: string | null;
+  aulaId: number | null;
+  cupo: number | null;
+  inscripcionAbierta: boolean;
+  modulo: { orden: number; nombre: string; total: number };
+  ultimo: boolean;
+  mesLiquidacion: string;
+  enCurso: boolean;
+  docente: { personalId: number; nombre: string } | null;
+  hoy: {
+    estado: "SIN_CLASE" | "PENDIENTE" | "SIN_LISTA" | "PASADA" | "SUSPENDIDA";
+    hora: string | null;
+    presentes: number;
+    total: number;
+    llegada: string | null;
+    da: string | null;
+  };
+  asistenciaPct: number | null;
+  inscritos: number;
+  pagaron: number;
+  deben: number;
+  conUniforme: number;
+}
+
+export interface Supervision {
+  fecha: string;
+  resumen: {
+    clasesHoy: number;
+    sinLista: number;
+    asistenciaPct: number | null;
+    estudiantes: number;
+    deben: number;
+    montoDebe: number;
+    sinUniforme: number;
+    congelados: number;
+  };
+  atencion: { tipo: "SIN_LISTA" | "SIN_DOCENTE" | "POCOS" | "FALTAS"; texto: string; grupoId: number | null }[];
+  grupos: FilaSupervision[];
+}
+
 /** La hoja de «Mover módulos»: por módulo, dónde lo cursa cada uno y a dónde puede ir. */
 export interface GrupoDeModulo {
   grupoId: number;

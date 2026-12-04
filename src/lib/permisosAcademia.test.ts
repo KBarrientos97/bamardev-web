@@ -160,6 +160,7 @@ describe("secciones de la ronda 2", () => {
     "academia_lista",
     "academia_notas",
     "academia_planilla",
+    "academia_supervision",
     "academia_control",
     "academia_reportes",
   ];
@@ -170,7 +171,7 @@ describe("secciones de la ronda 2", () => {
   };
 
   it("el administrador: calendario, planilla de todos, control y reportes", () => {
-    expect(veNuevas("ADMIN")).toEqual(["academia_calendario", "academia_planilla", "academia_control", "academia_reportes"]);
+    expect(veNuevas("ADMIN")).toEqual(["academia_calendario", "academia_planilla", "academia_supervision", "academia_control", "academia_reportes"]);
   });
 
   it("la recepción: sólo el calendario", () => {
