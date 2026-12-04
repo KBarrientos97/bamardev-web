@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Boton, Cargando, ErrorMsg } from "../../components/ui";
+import { Boton, Cargando, Confirmar, ErrorMsg } from "../../components/ui";
 import { apiAcademia } from "../../lib/academia/apiAcademia";
 import { fmtFechaHora } from "../../lib/format";
 import { reescalar } from "../../lib/qrPago";
@@ -21,6 +21,7 @@ export default function QrDocente(props: DeQuien & { soloVer?: boolean }) {
   const qr = useApi(() => (personalId == null ? apiAcademia.miQr() : apiAcademia.qrDocente(personalId)), [personalId]);
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState("");
+  const [quitando, setQuitando] = useState(false);
 
   async function cambiar(tarea: () => Promise<unknown>) {
     setError("");
@@ -88,7 +89,7 @@ export default function QrDocente(props: DeQuien & { soloVer?: boolean }) {
               variante="ghost"
               className="min-h-11"
               disabled={ocupado}
-              onClick={() => void cambiar(() => (personalId == null ? apiAcademia.borrarMiQr() : apiAcademia.borrarQrDocente(personalId)))}
+              onClick={() => setQuitando(true)}
             >
               Quitar
             </Boton>
@@ -96,6 +97,17 @@ export default function QrDocente(props: DeQuien & { soloVer?: boolean }) {
         </div>
       )}
       <ErrorMsg>{error}</ErrorMsg>
+      <Confirmar
+        abierto={quitando}
+        titulo={mio ? "¿Quitar tu QR?" : "¿Quitar su QR?"}
+        texto="Para volver a usarlo hay que subir la imagen de nuevo."
+        etiquetaOk="Quitar"
+        onCancel={() => setQuitando(false)}
+        onOk={() => {
+          setQuitando(false);
+          void cambiar(() => (personalId == null ? apiAcademia.borrarMiQr() : apiAcademia.borrarQrDocente(personalId)));
+        }}
+      />
     </div>
   );
 }

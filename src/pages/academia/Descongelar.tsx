@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Boton, Campo, Cargando, Confirmar, ErrorMsg, Modal, Select } from "../../components/ui";
 import { apiAcademia, CODIGOS_ACADEMIA } from "../../lib/academia/apiAcademia";
 import { mensajeDelBackend } from "../../lib/academia/errores";
-import { horarioGrupo, nombreDe } from "../../lib/academia/formato";
+import { fechaCorta, horarioGrupo, nombreDe } from "../../lib/academia/formato";
 import { ApiError } from "../../lib/api";
 import { useApi } from "../../lib/useApi";
 
@@ -95,6 +95,7 @@ export default function Descongelar({
               {opciones.map((g) => (
                 <option key={g.id} value={g.id}>
                   {horarioGrupo(g)} · {nombreDe(g.sede)}
+                  {g.estado === "POR_EMPEZAR" ? ` · empieza ${fechaCorta(g.fechaInicio)}` : g.materiaActual ? ` · va en M${g.materiaActual.orden}` : ""}
                   {g.id === grupoActual ? " (el que tenía)" : ""}
                 </option>
               ))}
