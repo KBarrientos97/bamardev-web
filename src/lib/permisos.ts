@@ -1248,6 +1248,7 @@ const ORDEN_INICIO: [Seccion, string][] = [
   ["academia_carreras", "/configuracion/carreras"],
   ["academia_ajustes", "/configuracion/academia"],
   ["academia_calendario", "/academia/calendario"],
+  ["academia_supervision", "/academia/supervision"],
   ["academia_lista", "/academia/lista"],
   ["academia_notas", "/academia/notas"],
   ["academia_planilla", "/academia/planilla"],

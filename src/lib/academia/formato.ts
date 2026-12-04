@@ -521,3 +521,21 @@ export function numeroEnLetras(n: number): string {
   const d = Math.floor(n / 10);
   return n % 10 ? `${DECENAS[d]} y ${UNIDADES[n % 10]}` : DECENAS[d];
 }
+
+/** «M2», «M2 y M3». */
+export const modulosTexto = (ordenes: number[]) => ordenes.map((o) => `M${o}`).join(" y ");
+
+/** Los módulos que cursa afuera, juntos por grupo. */
+export function porGrupoDestino(fuera: { materiaOrden: number; grupo: string }[]): [string, number[]][] {
+  const mapa = new Map<string, number[]>();
+  for (const m of fuera) mapa.set(m.grupo, [...(mapa.get(m.grupo) ?? []), m.materiaOrden]);
+  return [...mapa];
+}
+
+/** «viene por M2», «M2 y M3 en Ma Ju…»: lo movido de una fila del grupo. */
+export function textosMovidos(a: { modulosAca?: number[]; modulosFuera?: { materiaOrden: number; grupo: string }[] }): string[] {
+  return [
+    ...(a.modulosAca?.length ? [`viene por ${modulosTexto(a.modulosAca)}`] : []),
+    ...porGrupoDestino(a.modulosFuera ?? []).map(([grupo, ordenes]) => `${modulosTexto(ordenes)} en ${grupo}`),
+  ];
+}

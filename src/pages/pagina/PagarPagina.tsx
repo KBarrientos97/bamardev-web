@@ -130,6 +130,10 @@ export default function PagarPagina() {
             <p className="mt-3 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-4 text-sm text-[#374151]">
               <strong className="text-[#111827]">Estás preinscrito.</strong> Tu inscripción se confirma con tu primer pago.
             </p>
+          ) : d.pago.estado === "CONGELADA" ? (
+            <p className="mt-3 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-4 text-sm text-[#374151]">
+              <strong className="text-[#111827]">Tu curso está congelado.</strong> No tenés nada que pagar mientras tanto. Para volver, escribí al instituto.
+            </p>
           ) : (
             <p className="mt-3 flex items-center gap-2 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] p-4 text-sm font-semibold text-[#047857]">
               <Icon name="checkCirculo" size={18} />

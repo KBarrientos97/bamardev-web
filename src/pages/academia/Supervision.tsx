@@ -56,9 +56,11 @@ export default function Supervision() {
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
             <Kpi etiqueta="Clases hoy" valor={String(d.resumen.clasesHoy)} pie={d.resumen.sinLista ? `${d.resumen.sinLista} sin lista` : "listas al día"} urgente={d.resumen.sinLista > 0} />
             <Kpi etiqueta="Asistencia" valor={d.resumen.asistenciaPct != null ? `${d.resumen.asistenciaPct} %` : "—"} pie="módulos en curso" />
-            <Kpi etiqueta="Deben" valor={String(d.resumen.deben)} pie={d.resumen.deben ? fmtMoney(d.resumen.montoDebe) : "nadie debe"} urgente={d.resumen.deben > 0} />
+            {d.resumen.deben != null && (
+              <Kpi etiqueta="Deben" valor={String(d.resumen.deben)} pie={d.resumen.deben ? fmtMoney(d.resumen.montoDebe) : "nadie debe"} urgente={d.resumen.deben > 0} />
+            )}
             <Kpi etiqueta="Sin uniforme" valor={String(d.resumen.sinUniforme)} pie={`de ${d.resumen.estudiantes} cursando`} />
-            <Kpi etiqueta="Congelados" valor={String(d.resumen.congelados)} pie={d.resumen.congelados ? "esperan volver" : "ninguno"} />
+            <Kpi etiqueta="Congelados" valor={String(d.resumen.congelados)} pie={d.resumen.congelados ? "esperan volver" : "ninguno"} className="col-span-2 sm:col-span-1" />
           </div>
 
           {d.atencion.length > 0 && (
@@ -126,7 +128,7 @@ export default function Supervision() {
                         </span>
                         <span className={`text-[13px] tabular-nums lg:text-right ${g.deben ? "font-semibold text-danger-text" : "text-texto-2"}`}>
                           <span className="lg:hidden">Pagaron el módulo </span>
-                          {g.pagaron}/{g.inscritos}
+                          {g.pagaron != null ? `${g.pagaron}/${g.inscritos}` : "—"}
                         </span>
                         <span className="text-[13px] tabular-nums text-texto-2 lg:text-right">
                           <span className="lg:hidden">Con uniforme </span>
@@ -212,11 +214,11 @@ function Hoy({ fila }: { fila: FilaSupervision }) {
   return <Chip tono="gris">{`${h.hora} · por empezar`}</Chip>;
 }
 
-function Kpi({ etiqueta, valor, pie, urgente }: { etiqueta: string; valor: string; pie: string; urgente?: boolean }) {
+function Kpi({ etiqueta, valor, pie, urgente, className = "" }: { etiqueta: string; valor: string; pie: string; urgente?: boolean; className?: string }) {
   return (
-    <div className="card min-w-0 p-3.5">
+    <div className={`card min-w-0 px-3.5 py-2.5 sm:py-3.5 ${className}`}>
       <span className="block truncate text-[11px] font-semibold uppercase tracking-wide text-texto-4">{etiqueta}</span>
-      <span className={`mt-0.5 block text-2xl font-bold tabular-nums ${urgente ? "text-danger-text" : "text-texto"}`}>{valor}</span>
+      <span className={`mt-0.5 block text-xl font-bold tabular-nums sm:text-2xl ${urgente ? "text-danger-text" : "text-texto"}`}>{valor}</span>
       <span className="block truncate text-[12px] text-texto-3">{pie}</span>
     </div>
   );

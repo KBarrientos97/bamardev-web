@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { Paginacion } from "../../../components/Paginacion";
 import { Cargando, ErrorMsg, Select, Vacio } from "../../../components/ui";
 import { apiAcademia } from "../../../lib/academia/apiAcademia";
-import { horarioGrupo, nombreAlumno, nombreDe } from "../../../lib/academia/formato";
+import { horarioGrupo, nombreAlumno, nombreDe, textosMovidos } from "../../../lib/academia/formato";
 import type { AlumnoDelGrupo, FiltroAlumnosGrupo, GrupoResumen } from "../../../lib/academia/tipos";
 import { usePalabras } from "../../../lib/academia/usePalabras";
 import { textoSemaforo } from "../../../lib/academia/vista";
@@ -53,7 +53,7 @@ export default function MisAlumnos() {
               ))}
             </Select>
           )}
-          <DelGrupo key={grupo.id} grupo={grupo} />
+          <DelGrupo key={grupo.id} grupo={grupo} conSelector={vigentes.length > 1} />
         </>
       )}
       {docente && <NavDocente />}
@@ -65,8 +65,11 @@ function rotulo(g: GrupoResumen) {
   return `${nombreDe(g.carrera)} · ${horarioGrupo(g)}${g.estado === "POR_EMPEZAR" ? " · por empezar" : ""}`;
 }
 
-function DelGrupo({ grupo }: { grupo: GrupoResumen }) {
+function DelGrupo({ grupo, conSelector }: { grupo: GrupoResumen; conSelector: boolean }) {
   const p = usePalabras();
+  const modulo = grupo.materiaActual ? `M${grupo.materiaActual.orden} ${grupo.materiaActual.nombre}` : "";
+  // Con selector, el grupo ya está escrito arriba: acá sólo el módulo.
+  const bajada = conSelector ? modulo : [rotulo(grupo), modulo].filter(Boolean).join(" · ");
   const [filtro, setFiltro] = useState<FiltroAlumnosGrupo>("todos");
   const lista = usePaginado((pg) => apiAcademia.alumnosDelGrupo(grupo.id, filtro, pg), [grupo.id, filtro], 50);
   const conteos = useApi(
@@ -91,10 +94,7 @@ function DelGrupo({ grupo }: { grupo: GrupoResumen }) {
 
   return (
     <div className="space-y-3">
-      <p className="text-[13px] text-texto-3">
-        {rotulo(grupo)}
-        {grupo.materiaActual ? ` · M${grupo.materiaActual.orden} ${grupo.materiaActual.nombre}` : ""}
-      </p>
+      {bajada && <p className="text-[13px] text-texto-3">{bajada}</p>}
       <FiltrosConteo<FiltroAlumnosGrupo>
         etiqueta={`Filtrar ${p.alumnos}`}
         valor={filtro}
@@ -130,6 +130,11 @@ function DelGrupo({ grupo }: { grupo: GrupoResumen }) {
                         <Chip tono={semaforo.tono === "rojo" ? "rojo" : "ambar"}>debe la cuota</Chip>
                       </span>
                     ) : null}
+                    {textosMovidos(a).map((t) => (
+                      <Chip key={t} tono="azul">
+                        {t}
+                      </Chip>
+                    ))}
                     <span>{a.asistenciaPct != null ? `${Math.round(a.asistenciaPct)} % de asistencia` : "Sin listas todavía"}</span>
                   </span>
                 </button>

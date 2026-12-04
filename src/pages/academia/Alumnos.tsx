@@ -229,7 +229,7 @@ export default function Alumnos() {
  * día» que no se sabe.
  */
 function EstadoCuenta({ a }: { a: AlumnoFila }) {
-  if (a.saldo == null) return null;
+  if (a.saldo == null || a.estado === "CONGELADA") return null;
   const debe = a.saldo > 0;
   if (!debe) return <Chip tono="verde">Al día</Chip>;
   return (

@@ -8,7 +8,7 @@ import { apiAcademia } from "../../lib/academia/apiAcademia";
 import { mesCorto, mesDe } from "../../lib/academia/calendario";
 import { esDatoViejo, mensajeDelBackend, tieneCodigo } from "../../lib/academia/errores";
 import { avisoFotosPendientes, avisoInscripcionHecha } from "../../lib/academia/fotos";
-import { etiquetaParentesco, fechaCorta, horarioGrupo, horasEntre, nombreAlumno, nombreDe, SEMANA } from "../../lib/academia/formato";
+import { etiquetaParentesco, fechaCorta, horarioGrupo, horasEntre, nombreAlumno, nombreDe, SEMANA, textosMovidos } from "../../lib/academia/formato";
 import { useChoques } from "../../lib/academia/choques";
 import type { AlumnoDelGrupo, ConsultaChoques, Docente, FiltroAlumnosGrupo, GrupoDetalle } from "../../lib/academia/tipos";
 import { usePalabras } from "../../lib/academia/usePalabras";
@@ -89,7 +89,7 @@ export default function Grupo() {
   const conteos = useApi(
     () =>
       Promise.all(
-        (["todos", "deben", "retirados"] as const).map((f) =>
+        (["todos", "deben", "retirados", "congelados"] as const).map((f) =>
           apiAcademia
             .alumnosDelGrupo(grupoId, f, { page: 1, pageSize: 1 })
             .then((r) => [f, r.total] as const)
@@ -305,6 +305,7 @@ export default function Grupo() {
                   // cuenta `deben` por semáforo para él, QA 23-oct).
                   [{ clave: "deben" as const, label: "Con deuda", n: n("deben"), urgente: true }]
                 : [{ clave: "deben" as const, label: "Deben", n: n("deben"), urgente: true }]),
+              ...(!sinMontos && (n("congelados") || filtro === "congelados") ? [{ clave: "congelados" as const, label: "Congelados", n: n("congelados") }] : []),
               { clave: "retirados", label: "Retirados", n: n("retirados") },
             ]}
             valor={filtro}
@@ -462,6 +463,8 @@ function subtituloFila(a: AlumnoDelGrupo, sinMontos: boolean): string {
     const tipo = a.descuento.tipo === "BECA" ? "beca" : "promo";
     partes.push(a.descuento.pct != null ? `${tipo} ${a.descuento.pct} %` : tipo);
   }
+  if (a.estado === "CONGELADA") partes.push("congelado");
+  partes.push(...textosMovidos(a));
   if (a.estado === "RETIRADA") partes.push("retirado");
   else if (a.estado === "OBSERVACION" || a.estado === "EN_OBSERVACION") partes.push("en observación");
   return partes.filter(Boolean).join(" · ");
@@ -553,7 +556,7 @@ function TablaAlumnos({
                   )}
                   {conCobrar && (
                     <span className="text-right">
-                      {cobra && (a.saldo ?? 0) > 0 && !retirado && (
+                      {cobra && (a.saldo ?? 0) > 0 && !retirado && a.estado !== "CONGELADA" && (
                         <BotonFila
                           icono="dollar"
                           aria-label={`Cobrar a ${nombreAlumno(a.alumno)}`}
@@ -658,7 +661,7 @@ export function PanelAlumno({
     setError("");
     // Con algo que se debe, el recordatorio de esa cuota con el enlace de
     // pago (ronda 2): queda anotado.
-    if (pendiente && !sinMontos) {
+    if (pendiente && !sinMontos && fila!.estado !== "CONGELADA") {
       setAvisando(true);
       try {
         const r = await apiAcademia.recordatorio(pendiente.id);
@@ -706,7 +709,7 @@ export function PanelAlumno({
             // Lado a lado si entran; si el texto es largo, uno debajo del otro (sin partir el texto).
             <div className="flex flex-wrap gap-2">
               <Boton variante="ghost" className="flex-auto whitespace-nowrap" onClick={() => void whatsapp()} disabled={avisando}>
-                {pendiente ? (destinoWhats ? "Enviar QR al tutor" : "Enviar QR por WhatsApp") : destinoWhats ? "WhatsApp al tutor" : "WhatsApp"}
+                {pendiente && fila.estado !== "CONGELADA" ? (destinoWhats ? "Enviar QR al tutor" : "Enviar QR por WhatsApp") : destinoWhats ? "WhatsApp al tutor" : "WhatsApp"}
               </Boton>
               <Boton variante="ghost" className="flex-auto whitespace-nowrap" onClick={() => navigate(`/academia/alumnos/${fila.alumno.id}`)}>
                 Ficha completa
