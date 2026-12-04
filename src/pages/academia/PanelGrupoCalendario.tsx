@@ -19,7 +19,7 @@ import { useAuth } from "../../store/AuthContext";
 import PedirMotivo from "../agenda/PedirMotivo";
 import { CambiarGrupo } from "./FichaAlumno";
 import { EditarGrupo, PanelAlumno } from "./Grupo";
-import { BotonFila, Chip, ChipsFiltro, FiltrosConteo, PuntosPago, ResumenPanel, SeccionPanel } from "./piezas";
+import { BotonFila, BotonIcono, Chip, ChipsFiltro, FiltrosConteo, LeyendaModulos, PuntosModulos, PuntosPago, ResumenPanel, SeccionPanel } from "./piezas";
 
 /**
  * El centro de un grupo, abierto desde el calendario (3-dic): editar, pasar
@@ -196,7 +196,7 @@ export default function PanelGrupoCalendario({
     const vivo = alumno.estado !== "RETIRADA";
     return (
       <PanelAlumno
-        ancho
+        ventana
         fila={alumno}
         sinMontos={false}
         cobra={cobra}
@@ -228,19 +228,20 @@ export default function PanelGrupoCalendario({
   return (
     <PanelLateral
       abierto
-      ancho
+      ventana
       titulo={titulo}
       subtitulo={subtitulo}
       onClose={onCerrar}
       acciones={
         inscribe && !cerrado ? (
-          <Boton className="min-h-11 w-full" icono="plus" onClick={onInscribir}>
+          <Boton className="min-h-11 w-full sm:w-auto sm:px-8" icono="plus" onClick={onInscribir}>
             Inscribir {p.alumno}
           </Boton>
         ) : undefined
       }
     >
-      <div className="space-y-4">
+      {/* Alto mínimo en la compu: la ventana no salta al cambiar de pestaña o de filtro. */}
+      <div className="space-y-4 lg:min-h-[58dvh]">
         <div className="flex flex-wrap gap-1.5">
           {arma && (
             <BotonFila variante="soft" icono="edit" disabled={!d} onClick={() => setEditando(true)}>
@@ -258,19 +259,15 @@ export default function PanelGrupoCalendario({
           </BotonFila>
         </div>
 
-        <ResumenPanel className="grid grid-cols-3 gap-3">
-          <Dato etiqueta="Inscritos" valor={String(inscritos)} pie={cupo != null ? `de ${cupo}` : "sin tope"} />
+        <ResumenPanel className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Dato etiqueta="Inscritos" valor={String(inscritos)} pie={cupo != null ? `de ${cupo} lugares` : "sin tope"} />
           <Dato
             etiqueta={`Pagaron M${g.modulo.orden}`}
             valor={pagaron != null ? `${pagaron} de ${inscritos}` : "—"}
-            pie={mes === mesActual ? "en curso" : empezo ? "terminado" : "por adelantado"}
+            pie={mes === mesActual ? "módulo en curso" : empezo ? "módulo terminado" : "por adelantado"}
           />
-          <Dato
-            etiqueta="Deben"
-            valor={d ? String(d.deben) : "—"}
-            pie={d?.deben && d.montoDebe != null ? fmtMoney(d.montoDebe) : "nadie debe"}
-            urgente={!!d?.deben}
-          />
+          <Dato etiqueta="Deben" valor={d ? String(d.deben) : "—"} pie={d?.deben ? "con cuotas vencidas" : "nadie debe"} urgente={!!d?.deben} />
+          <Dato etiqueta="Vencido" valor={d?.montoDebe != null ? fmtMoney(d.montoDebe) : "—"} pie="sin cobrar a la fecha" urgente={!!d?.deben} />
         </ResumenPanel>
 
         <ErrorMsg>{error}</ErrorMsg>
@@ -322,41 +319,77 @@ export default function PanelGrupoCalendario({
                 {filtro === "todos" ? `Todavía no hay ${p.alumnos} en este grupo.` : `Ningún ${p.alumno} en esta lista.`}
               </p>
             ) : (
-              <ul aria-label={`${p.Alumnos} del grupo`} className="divide-y divide-borde-soft rounded-xl border border-borde-soft">
-                {lista.items.map((a) => {
-                  const retirado = a.estado === "RETIRADA";
-                  const debe = a.saldo ?? 0;
-                  return (
-                    <li key={a.inscripcionId} className={`flex items-center gap-3 px-3 py-2.5 ${retirado ? "opacity-60" : ""}`}>
-                      <button type="button" onClick={() => setAlumno(a)} aria-label={`Ver a ${nombreAlumno(a.alumno)}`} className="min-w-0 flex-1 text-left">
-                        <span className="block truncate text-sm font-semibold text-texto hover:text-primary-700">{nombreAlumno(a.alumno)}</span>
-                        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-texto-3">
-                          <PuntosPago pagos={a.pagos} />
-                          <span className="truncate">{textoFormaPago(a.formaPago, a.plan?.nombre)}</span>
-                          {retirado && <Chip tono="gris">retirado</Chip>}
+              <div className="overflow-hidden rounded-xl border border-borde-soft">
+                {/* En la compu cada dato tiene su columna; en el celular van apilados bajo el nombre. */}
+                <div aria-hidden="true" className={`hidden border-b border-borde-soft bg-muted px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-texto-4 lg:grid ${COLUMNAS}`}>
+                  <span>{p.Alumno}</span>
+                  <span>{p.Materias}</span>
+                  <span className="text-right">Asistencia</span>
+                  <span className="text-right">Por pagar</span>
+                  <span />
+                </div>
+                <ul aria-label={`${p.Alumnos} del grupo`} className="divide-y divide-borde-soft">
+                  {lista.items.map((a) => {
+                    const retirado = a.estado === "RETIRADA";
+                    const debe = a.saldo ?? 0;
+                    const nombre = nombreAlumno(a.alumno);
+                    return (
+                      <li key={a.inscripcionId} className={`flex items-center gap-3 px-3 py-2.5 lg:grid lg:px-4 lg:py-3 ${COLUMNAS} ${retirado ? "opacity-60" : ""}`}>
+                        <button type="button" onClick={() => setAlumno(a)} aria-label={`Ver a ${nombre}`} className="min-w-0 flex-1 text-left">
+                          <span className="block truncate text-sm font-semibold text-texto hover:text-primary-700 lg:text-[15px]">{nombre}</span>
+                          <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-texto-3">
+                            <span className="lg:hidden">
+                              <PuntosPago pagos={a.pagos} />
+                            </span>
+                            <span className="truncate">{textoFormaPago(a.formaPago, a.plan?.nombre)}</span>
+                            {retirado && <Chip tono="gris">retirado</Chip>}
+                          </span>
+                        </button>
+                        <span className="hidden lg:block">
+                          <PuntosModulos pagos={a.pagos} />
                         </span>
-                      </button>
-                      <span className={`shrink-0 text-right text-[13px] font-semibold tabular-nums ${debe > 0 && a.vencido ? "text-danger-text" : "text-texto-3"}`}>
-                        {debe > 0 ? fmtMoney(debe) : "Al día"}
-                      </span>
-                      {cobra && debe > 0 && !retirado && (
-                        <BotonFila icono="dollar" aria-label={`Cobrar a ${nombreAlumno(a.alumno)}`} onClick={() => navigate(rutaCobroInscripcion(a.inscripcionId, d?.sede))}>
-                          Cobrar
-                        </BotonFila>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
+                        <span className="hidden text-right text-sm tabular-nums text-texto-2 lg:block">
+                          {a.asistenciaPct != null ? `${Math.round(a.asistenciaPct)} %` : "—"}
+                        </span>
+                        <span className={`shrink-0 text-right text-[13px] font-semibold tabular-nums lg:text-sm ${debe > 0 && a.vencido ? "text-danger-text" : "text-texto-3"}`}>
+                          {debe > 0 ? fmtMoney(debe) : "Al día"}
+                        </span>
+                        <span className="flex shrink-0 items-center justify-end gap-1.5 empty:hidden lg:empty:flex">
+                          {cobra && debe > 0 && !retirado && (
+                            <BotonFila icono="dollar" aria-label={`Cobrar a ${nombre}`} onClick={() => navigate(rutaCobroInscripcion(a.inscripcionId, d?.sede))}>
+                              Cobrar
+                            </BotonFila>
+                          )}
+                          {/* En el celular no entran: están al abrir al estudiante. */}
+                          {inscribe && !retirado && (
+                            <>
+                              <BotonIcono icono="swap" etiqueta={`Cambiar de grupo a ${nombre}`} className="max-lg:hidden" onClick={() => setMoviendo(a)} />
+                              <BotonIcono icono="close" etiqueta={`Retirar a ${nombre}`} className="text-danger-text max-lg:hidden" onClick={() => setRetirando(a)} />
+                            </>
+                          )}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
             )}
             <Paginacion {...lista.paginacion} />
-            <p className="text-[12px] text-texto-4">Tocá un nombre para ver su ficha, cambiarlo de grupo o retirarlo.</p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[12px] text-texto-4">Tocá un nombre para ver su ficha, cambiarlo de grupo o retirarlo.</p>
+              <div className="max-lg:hidden">
+                <LeyendaModulos />
+              </div>
+            </div>
           </div>
         )}
       </div>
     </PanelLateral>
   );
 }
+
+/** Las columnas de la lista en la compu: la cabecera y las filas usan las mismas. */
+const COLUMNAS = "lg:grid-cols-[minmax(0,1fr)_10rem_5.5rem_7rem_12.5rem] lg:items-center lg:gap-3";
 
 function Dato({ etiqueta, valor, pie, urgente }: { etiqueta: string; valor: string; pie: string; urgente?: boolean }) {
   return (

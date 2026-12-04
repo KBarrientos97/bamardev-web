@@ -28,7 +28,7 @@ export default function PanelLateral({
   children,
   acciones,
   cerrarAlClicAfuera,
-  ancho = false,
+  ventana = false,
 }: {
   abierto: boolean;
   titulo: string;
@@ -42,10 +42,16 @@ export default function PanelLateral({
    * toque afuera borraba lo tipeado (ver `Modal`). Se cierra con la X o Cancelar.
    */
   cerrarAlClicAfuera?: boolean;
-  /** 480 px en vez de 380: el centro de un grupo, con su lista de estudiantes. */
-  ancho?: boolean;
+  /**
+   * Una ventana grande al centro en vez del panel del costado: el centro de un
+   * grupo, que con su lista de estudiantes no entraba en una columna (3-dic).
+   * En el celular sigue siendo la hoja de siempre.
+   */
+  ventana?: boolean;
 }) {
   const celular = useConsultaMedia("(max-width: 767px)");
+  /** Se dibuja como diálogo (`Modal`), que ya maneja Escape y el foco. */
+  const dialogo = celular || ventana;
   // El `onClose` de quien lo usa suele ser una función en línea, nueva en cada
   // render: si el efecto dependiera de ella se volvería a registrar a cada
   // vuelta (cuando vence un aviso, por ejemplo) y el panel de abajo pasaría a ser
@@ -55,7 +61,7 @@ export default function PanelLateral({
   alCerrar.current = onClose;
 
   useEffect(() => {
-    if (!abierto || celular) return;
+    if (!abierto || dialogo) return;
     const mio = Symbol("panel");
     pilaDePaneles.push(mio);
     const alTecla = (e: KeyboardEvent) => {
@@ -69,7 +75,7 @@ export default function PanelLateral({
       const i = pilaDePaneles.indexOf(mio);
       if (i >= 0) pilaDePaneles.splice(i, 1);
     };
-  }, [abierto, celular]);
+  }, [abierto, dialogo]);
 
   // Foco (ronda 2, B8): al abrirse en escritorio el panel recibe el foco (si adentro
   // no hay ya un campo con `autoFocus`) y al cerrarse se lo devuelve a lo que lo
@@ -78,26 +84,30 @@ export default function PanelLateral({
   // un `Modal`, que ya lo maneja.
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (!abierto || celular) return;
+    if (!abierto || dialogo) return;
     const anterior = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (panel.current && !panel.current.contains(document.activeElement)) panel.current.focus({ preventScroll: true });
     return () => {
       if (anterior && anterior.isConnected) anterior.focus({ preventScroll: true });
     };
-  }, [abierto, celular]);
+  }, [abierto, dialogo]);
 
   if (!abierto) return null;
 
-  if (celular) {
+  if (dialogo) {
     return (
       <Modal
         abierto
         titulo={titulo}
         subtitulo={subtitulo}
         onClose={onClose}
-        ancho="max-w-md"
+        ancho={ventana ? "max-w-5xl" : "max-w-md"}
         cerrarAlClicAfuera={cerrarAlClicAfuera}
-        acciones={acciones ? <div className="flex w-full flex-col gap-2">{acciones}</div> : undefined}
+        acciones={
+          acciones ? (
+            <div className={`flex w-full flex-col gap-2 ${ventana ? "sm:flex-row sm:flex-wrap sm:items-center sm:justify-end" : ""}`}>{acciones}</div>
+          ) : undefined
+        }
       >
         {children}
       </Modal>
@@ -110,7 +120,7 @@ export default function PanelLateral({
       role="complementary"
       aria-label={titulo}
       tabIndex={-1}
-      className={`fixed inset-y-0 right-0 z-30 flex ${ancho ? "w-[480px]" : "w-[380px]"} max-w-full flex-col border-l border-borde bg-white shadow-[-12px_0_32px_rgba(15,23,42,0.06)] focus:outline-none`}
+      className="fixed inset-y-0 right-0 z-30 flex w-[380px] max-w-full flex-col border-l border-borde bg-white shadow-[-12px_0_32px_rgba(15,23,42,0.06)] focus:outline-none"
     >
       <header className="flex items-start justify-between gap-3 border-b border-borde-soft px-6 pb-4 pt-6">
         <div className="min-w-0">
