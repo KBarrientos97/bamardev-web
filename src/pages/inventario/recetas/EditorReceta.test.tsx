@@ -1061,3 +1061,85 @@ describe("EditorReceta · el atrás del navegador", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 });
+
+describe("«Sólo para llevar» (CONTRATO-para-llevar §7.3)", () => {
+  // Bandeja y bolsa: empaques que se cuentan por unidad (1 porción = 1 unidad).
+  const EMPAQUES: InsumoReceta[] = [
+    { id: 20, nombre: "Bandeja", unidad: "Unidad", porcionNombre: "unidad", rindeCantidad: 1, rindePorciones: 1, configurado: true, seCuenta: true, partes: null, costoPorcion: 0.45 },
+    { id: 21, nombre: "Bolsa", unidad: "Unidad", porcionNombre: "unidad", rindeCantidad: 1, rindePorciones: 1, configurado: true, seCuenta: true, partes: null, costoPorcion: 0.12 },
+  ];
+  const conEmpaques = (): RecetaPlato => ({
+    ...RECETA,
+    lineas: [
+      ...RECETA.lineas,
+      { ...linea(1, "LLEVAR", 1), insumoId: 20, nombre: "Bandeja", costoPorcion: 0.45, costo: 0.45, seCuenta: true },
+      { ...linea(1, "LLEVAR", 1), insumoId: 21, nombre: "Bolsa", costoPorcion: 0.12, costo: 0.12, seCuenta: true },
+    ],
+    costoLlevar: 0.57,
+  });
+
+  beforeEach(() => {
+    vi.mocked(apiRecetas.insumos).mockResolvedValue([...INSUMOS, ...EMPAQUES]);
+  });
+
+  it("la sección va después de las presas y antes de «Copiar», con su ayuda", async () => {
+    await montar(RECETA);
+    const titulos = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+    expect(titulos.indexOf("Sólo para llevar")).toBeGreaterThan(titulos.indexOf("Presas"));
+    expect(titulos.indexOf("Sólo para llevar")).toBeLessThan(titulos.indexOf("Copiar la receta de otro plato"));
+    expect(screen.getByText(/^Bandejas, bolsas, cubiertos o sachets. Se descuentan sólo cuando el plato sale para llevar/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Agregar un empaque" })).toBeInTheDocument();
+  });
+
+  it("una receta sin empaques se ve y cuesta igual que siempre: sin cifra «Para llevar»", async () => {
+    await montar(RECETA);
+    expect(within(cuanto()).queryByText("Para llevar")).not.toBeInTheDocument();
+    expect(within(cuanto()).getByText("Costo del plato").nextSibling).toHaveTextContent("Bs 12,43");
+    expect(within(resumen()).queryByText("Para llevar")).not.toBeInTheDocument();
+  });
+
+  it("con empaques: el costo del plato sigue siendo el de mesa y «Para llevar» suma aparte, con lo que ganás", async () => {
+    await montar(conEmpaques());
+    const tarjeta = cuanto();
+    expect(within(tarjeta).getByText("Costo del plato").nextSibling).toHaveTextContent("Bs 12,43");
+    expect(within(tarjeta).getByText("Para llevar").nextSibling).toHaveTextContent("+ Bs 0,57");
+    // precio 28 − costo 12,43 − empaques 0,57
+    expect(within(tarjeta).getByText("Ganás Bs 15,00")).toBeInTheDocument();
+    expect(screen.getByText("2 insumos · Bs 0,57")).toBeInTheDocument();
+    // Y el resumen los lista con su grupo.
+    expect(within(resumen()).getAllByText("Sólo para llevar")).toHaveLength(2);
+    expect(within(resumen()).getByText("+ Bs 0,57")).toBeInTheDocument();
+  });
+
+  it("«Agregar un empaque» suma un renglón LLEVAR, actualiza «Para llevar» y se guarda con su grupo", async () => {
+    await montar(RECETA);
+    fireEvent.click(screen.getByRole("button", { name: "Agregar un empaque" }));
+    fireEvent.click(screen.getByRole("button", { name: "+ Bandeja" }));
+    expect(within(fila("Bandeja")).getByText("Bs 0,45")).toBeInTheDocument();
+    // El costo del plato no cambia; el de llevar sí.
+    expect(within(cuanto()).getByText("Costo del plato").nextSibling).toHaveTextContent("Bs 12,43");
+    expect(within(cuanto()).getByText("Para llevar").nextSibling).toHaveTextContent("+ Bs 0,45");
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    });
+    const lineas = vi.mocked(apiRecetas.guardar).mock.calls[0][1].lineas;
+    expect(lineas.at(-1)).toEqual({ insumoId: 20, porciones: 1, grupo: "LLEVAR", puro: false });
+    expect(lineas).toHaveLength(6);
+  });
+
+  it("el pollo de las presas no se ofrece como empaque", async () => {
+    await montar(RECETA);
+    fireEvent.click(screen.getByRole("button", { name: "Agregar un empaque" }));
+    expect(screen.getByRole("button", { name: "+ Bolsa" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "+ Pollo para broaster" })).not.toBeInTheDocument();
+  });
+
+  it("si lo que se pierde es más que lo que se gana, dice «Perdés»", async () => {
+    const cara = conEmpaques();
+    cara.precio = 12.5;
+    await montar(cara);
+    // 12,50 − 12,43 − 0,57 = −0,50
+    expect(within(cuanto()).getByText("Perdés Bs 0,50")).toBeInTheDocument();
+  });
+});

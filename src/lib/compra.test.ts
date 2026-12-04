@@ -28,7 +28,7 @@ function guardada(extra: Partial<DetalleMovimiento> = {}): DetalleMovimiento {
 
 describe("las opciones de «Viene en»", () => {
   it("según la unidad del artículo", () => {
-    expect(formasDeLinea("Unidad").map((f) => f.etiqueta)).toEqual(["Unidad", "Paquete", "Caja"]);
+    expect(formasDeLinea("Unidad").map((f) => f.etiqueta)).toEqual(["Unidad", "Paquete", "Caja", "Jaba"]);
     expect(formasDeLinea("Kilogramo").map((f) => f.etiqueta)).toEqual(["Kilogramo", "Quintal", "Arroba", "Bolsa"]);
     expect(formasDeLinea("Litro").map((f) => f.etiqueta)).toEqual(["Litro", "Bidón"]);
   });
@@ -54,6 +54,7 @@ describe("las opciones de «Viene en»", () => {
       "Unidad",
       "Paquete",
       "Caja",
+      "Jaba",
     ]);
     expect(esDeFicha("Unidad", { nombre: "Unidad", contenido: 1 })).toBe(false);
   });
@@ -190,6 +191,24 @@ describe("lo que se ve de cada una sigue a centavos (3-dic)", () => {
       entra: 1000,
       total: 35,
       unitario: 0.04,
+    });
+  });
+
+  it("una jaba de 400 platos por Bs 180: cada uno Bs 0,45; media jaba («0,5») son 200 unidades", () => {
+    expect(cuentaDeCompraEnEdicion(compra({ forma: "Jaba", trae: "400", total: "180", precio: "total" }))).toEqual({
+      entra: 400,
+      total: 180,
+      unitario: 0.45,
+    });
+    const media = cuentaDeCompraEnEdicion(compra({ cantidad: "0,5", forma: "Jaba", trae: "400", costo: "0.45" }));
+    expect(media.entra).toBe(200);
+  });
+
+  it("la caja de 250 sachets por Bs 55: cada uno Bs 0,22", () => {
+    expect(cuentaDeCompraEnEdicion(compra({ forma: "Caja", trae: "250", total: "55", precio: "total" }))).toEqual({
+      entra: 250,
+      total: 55,
+      unitario: 0.22,
     });
   });
 });

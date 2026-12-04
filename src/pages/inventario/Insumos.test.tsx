@@ -761,6 +761,25 @@ describe("Restaurante con las recetas del plato prendidas (27-nov)", { timeout: 
     });
   });
 
+  it("Jaba y Caja son chips como Paquete: «Cada jaba trae» a mano, en unidades (4-dic)", async () => {
+    const form = await nuevo("Plato con tapa");
+    const chips = within(comoLoCompra(form));
+    expect(chips.getByRole("button", { name: "Caja" })).toBeInTheDocument();
+    fireEvent.click(chips.getByRole("button", { name: "Jaba" }));
+    const trae = within(form).getByRole("textbox", { name: "Cada jaba trae" });
+    expect(trae).toHaveValue("");
+    expect(within(form).getByRole("combobox", { name: "En qué viene la jaba" })).toHaveValue("UNIDAD");
+
+    fireEvent.click(within(form).getByRole("button", { name: "Guardar" }));
+    expect(await within(form).findByText("Escribí cuánto trae cada jaba.")).toBeInTheDocument();
+    expect(api.crearInsumo).not.toHaveBeenCalled();
+
+    fireEvent.change(trae, { target: { value: "400" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(api.crearInsumo).toHaveBeenCalled());
+    expect(vi.mocked(api.crearInsumo).mock.calls[0][0]).toMatchObject({ compraUnidad: "Jaba", compraContenido: 400 });
+  });
+
   it("un pollo entero: una unidad que sirve 8 presas ofrece la casilla y manda POLLO_8", async () => {
     const form = await nuevo("Pollo para brasa");
     fireEvent.click(within(comoLoCompra(form)).getByRole("button", { name: "Unidad" }));

@@ -9,9 +9,11 @@ import { apiRecetas } from "../../../lib/recetas/api";
 import {
   anchoDelCosto,
   costoDeRenglon,
+  costoParaLlevar,
   costoPlato,
   loQueDeja,
   rangoCosto,
+  round2,
   renglonSinCosto,
   sinCosto as sinCostoDe,
   vaPorCantidad,
@@ -129,7 +131,7 @@ interface Vista {
 }
 
 const CANTIDADES_PRESA = [1, 2, 4, 8];
-const ORDEN: GrupoReceta[] = ["FIJO", "GUARNICION", "PRESA"];
+const ORDEN: GrupoReceta[] = ["FIJO", "GUARNICION", "PRESA", "LLEVAR"];
 /** «Cargar un insumo nuevo» lleva a la lista de Insumos. */
 const RUTA_INSUMOS = "/inventario/insumos";
 /** «Ir a Producción»: un preparado sin costo se arregla armando su receta. */
@@ -242,7 +244,7 @@ export default function EditorReceta({
     setRenglones(desdeGuardada(guardada.lineas));
   }
 
-  const [agregandoEn, setAgregandoEn] = useState<"FIJO" | "GUARNICION" | null>(null);
+  const [agregandoEn, setAgregandoEn] = useState<"FIJO" | "GUARNICION" | "LLEVAR" | null>(null);
   const [otraPresa, setOtraPresa] = useState(false);
   const [verPlatos, setVerPlatos] = useState(false);
   const [copiandoDe, setCopiandoDe] = useState<number | null>(null);
@@ -322,6 +324,13 @@ export default function EditorReceta({
   const faltanCosto = !cambiado && guardada ? guardada.sinCosto : sinCostoDe(paraCuentas);
   // Una sola cuenta de lo que deja: la usan «Cuánto te deja» y el pie del resumen.
   const deja = loQueDeja(guardada?.precio ?? null, costo);
+  // Lo que suman los empaques de «Sólo para llevar» (null si el plato no tiene). Sin
+  // cambios, lo que dijo el backend; un backend de antes no lo manda y se calcula.
+  const costoLlevar =
+    !cambiado && guardada?.costoLlevar !== undefined ? guardada.costoLlevar : costoParaLlevar(paraCuentas);
+  // Lo que deja el plato si sale para llevar: precio − costo − empaques.
+  const dejaLlevar =
+    costoLlevar != null && guardada?.precio != null ? round2(guardada.precio - costo - costoLlevar) : null;
 
   // Un insumo va una sola vez en la receta: el backend rechaza los repetidos.
   const enReceta = new Set((renglones ?? []).map((r) => r.insumoId));
@@ -449,6 +458,7 @@ export default function EditorReceta({
   const filas = (grupo: GrupoReceta) => vistas.filter((v) => v.r.grupo === grupo);
   const fijos = filas("FIJO");
   const guarnicion = filas("GUARNICION");
+  const empaques = filas("LLEVAR");
   /** «3 insumos · Bs 2,34»: lo que suma la parte, con la cuenta del plato (lo que no tiene costo no suma). */
   const parte = (lista: Vista[]) => {
     const conCosto = lista.map(enCuentas).filter((c) => !renglonSinCosto(c));
@@ -502,6 +512,8 @@ export default function EditorReceta({
                   precio={guardada.precio}
                   costo={costo}
                   deja={deja}
+                  costoLlevar={costoLlevar}
+                  dejaLlevar={dejaLlevar}
                   rango={rango}
                   faltanCosto={faltanCostoPorTipo(
                     faltanCosto,
@@ -630,6 +642,37 @@ export default function EditorReceta({
                 </Seccion>
               )}
 
+              <Seccion
+                titulo="Sólo para llevar"
+                cuenta={parte(empaques)}
+                ayuda="Bandejas, bolsas, cubiertos o sachets. Se descuentan sólo cuando el plato sale para llevar (delivery, recoger, Yango, PedidosYa o marcado «Llevar» en la caja). Lo que usás también en la mesa va en «Lo que lleva siempre»."
+              >
+                {empaques.length > 0 && (
+                  <ul className="space-y-2">
+                    {empaques.map((v) => (
+                      <Fila
+                        key={v.r.insumoId}
+                        vista={v}
+                        veCostos={veCostos}
+                        enPreparados={enPreparados(v.r.insumoId)}
+                        onCambiar={cambiar}
+                        onQuitar={quitar}
+                      />
+                    ))}
+                  </ul>
+                )}
+                <Agregar
+                  abierto={agregandoEn === "LLEVAR"}
+                  etiqueta="Agregar un empaque"
+                  opciones={libres}
+                  cargando={insumos.cargando && !listaInsumos}
+                  onAbrir={() => setAgregandoEn("LLEVAR")}
+                  onCerrar={() => setAgregandoEn(null)}
+                  onElegir={(i) => agregar(i, "LLEVAR")}
+                  onCargarNuevo={cargarNuevo}
+                />
+              </Seccion>
+
               <Seccion titulo="Copiar la receta de otro plato">
                 <p className="text-xs text-texto-3">¿Tiene otros tamaños? Copiá la receta de uno y cambiá sólo las cantidades.</p>
                 {platos || verPlatos ? (
@@ -667,6 +710,8 @@ export default function EditorReceta({
                   costo={costo}
                   precio={guardada.precio}
                   ganancia={deja.ganancia}
+                  costoLlevar={costoLlevar}
+                  gananciaLlevar={dejaLlevar}
                 />
               )}
 
@@ -1094,12 +1139,17 @@ function ResumenDelPlato({
   costo,
   precio,
   ganancia,
+  costoLlevar,
+  gananciaLlevar,
 }: {
   vistas: Vista[];
   veCostos: boolean;
   costo: number;
   precio: number | null;
   ganancia: number | null;
+  /** Lo que suman los empaques de «Sólo para llevar»; null si el plato no tiene. */
+  costoLlevar: number | null;
+  gananciaLlevar: number | null;
 }) {
   const celda = "py-1.5 align-top";
   return (
@@ -1132,6 +1182,9 @@ function ResumenDelPlato({
               <tr key={v.r.insumoId} className="border-b border-borde-soft">
                 <th scope="row" className={`${celda} pr-3 text-left font-medium text-texto [overflow-wrap:anywhere]`}>
                   {v.nombre}
+                  {v.r.grupo === "LLEVAR" && (
+                    <span className="block text-xs font-normal text-texto-3">Sólo para llevar</span>
+                  )}
                 </th>
                 <td className={`${celda} pr-3 text-texto-2`}>
                   {n == null
@@ -1175,6 +1228,22 @@ function ResumenDelPlato({
                 <td className="whitespace-nowrap py-1 text-right font-bold">{fmtMoney(Math.abs(ganancia))}</td>
               </tr>
             )}
+            {costoLlevar != null && (
+              <tr>
+                <th scope="row" colSpan={2} className="py-1 text-left font-medium text-texto-2">
+                  Para llevar
+                </th>
+                <td className="whitespace-nowrap py-1 text-right text-texto-2">+ {fmtMoney(costoLlevar)}</td>
+              </tr>
+            )}
+            {costoLlevar != null && gananciaLlevar != null && (
+              <tr className={gananciaLlevar < 0 ? "text-danger-text" : "text-primary-700"}>
+                <th scope="row" colSpan={2} className="py-1 text-left font-semibold">
+                  {gananciaLlevar < 0 ? "Perdés para llevar" : "Te quedan para llevar"}
+                </th>
+                <td className="whitespace-nowrap py-1 text-right font-bold">{fmtMoney(Math.abs(gananciaLlevar))}</td>
+              </tr>
+            )}
           </tfoot>
         )}
       </table>
@@ -1187,6 +1256,8 @@ function CuantoTeDeja({
   precio,
   costo,
   deja,
+  costoLlevar,
+  dejaLlevar,
   rango,
   faltanCosto,
   onRegistrarCompra,
@@ -1196,6 +1267,9 @@ function CuantoTeDeja({
   costo: number;
   /** `loQueDeja(precio, costo)`: la misma cuenta que usa el pie del resumen. */
   deja: ReturnType<typeof loQueDeja>;
+  /** Lo que suman los empaques de «Sólo para llevar» (null si el plato no tiene) y lo que deja con ellos. */
+  costoLlevar: number | null;
+  dejaLlevar: number | null;
   rango: { minimo: number; maximo: number };
   /** Lo que no tiene costo: los insumos se compran; los preparados, se arman en Producción. */
   faltanCosto: { insumos: string[]; preparados: string[] };
@@ -1229,6 +1303,18 @@ function CuantoTeDeja({
             valor={fmtMoney(Math.abs(deja.ganancia))}
             tono={deja.ganancia < 0 ? "rojo" : "verde"}
           />
+        )}
+        {costoLlevar != null && (
+          <div className="col-span-2">
+            <Cifra
+              titulo="Para llevar"
+              valor={`+ ${fmtMoney(costoLlevar)}`}
+              pie={
+                dejaLlevar != null ? `${dejaLlevar < 0 ? "Perdés" : "Ganás"} ${fmtMoney(Math.abs(dejaLlevar))}` : undefined
+              }
+              tono={dejaLlevar != null && dejaLlevar < 0 ? "rojo" : undefined}
+            />
+          </div>
         )}
       </div>
       {ancho != null && (
@@ -1268,7 +1354,7 @@ function CuantoTeDeja({
   );
 }
 
-function Cifra({ titulo, valor, tono }: { titulo: string; valor: string; tono?: "verde" | "rojo" }) {
+function Cifra({ titulo, valor, pie, tono }: { titulo: string; valor: string; pie?: string; tono?: "verde" | "rojo" }) {
   return (
     <div className="min-w-0 rounded-xl bg-muted p-3">
       <p className="text-xs font-semibold text-texto-3">{titulo}</p>
@@ -1279,6 +1365,7 @@ function Cifra({ titulo, valor, tono }: { titulo: string; valor: string; tono?: 
       >
         {valor}
       </p>
+      {pie && <p className={`text-xs font-semibold ${tono === "rojo" ? "text-danger-text" : "text-primary-700"}`}>{pie}</p>}
     </div>
   );
 }

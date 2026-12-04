@@ -170,7 +170,10 @@ export interface RenglonCosto {
 }
 
 /** Lo que pide un renglón para saber lo que cuesta. */
-type ParaCosto = Pick<RenglonCosto, "porciones" | "cantidad" | "costoPorcion" | "costoBase">;
+type ParaCosto = Pick<RenglonCosto, "porciones" | "cantidad" | "costoPorcion" | "costoBase"> & { grupo?: GrupoReceta };
+
+/** El renglón es de «Sólo para llevar»: no cuenta en el plato de mesa (CONTRATO-para-llevar §2). */
+const esLlevar = (r: { grupo?: GrupoReceta }) => r.grupo === "LLEVAR";
 
 /**
  * Lo que cuesta un renglón, por porciones o por cantidad, con `factor` (el
@@ -185,11 +188,24 @@ export function costoDeRenglon(r: ParaCosto, factor = 1): number | null {
 const deRenglon = (r: ParaCosto, factor = 1) => costoDeRenglon(r, factor) ?? 0;
 
 /**
- * El costo del plato tal como sale en cada venta, con la guarnición completa:
- * la suma de los renglones YA redondeados. Lo que no tiene costo suma 0.
+ * El costo del plato tal como sale en cada venta EN MESA, con la guarnición
+ * completa: la suma de los renglones YA redondeados, sin los de «Sólo para
+ * llevar» (esos van aparte en `costoParaLlevar`). Lo que no tiene costo suma 0.
+ * Una receta sin LLEVAR da lo mismo de siempre.
  */
 export function costoPlato(renglones: ParaCosto[]): number {
-  return round2(renglones.reduce((s, r) => s + deRenglon(r), 0));
+  return round2(renglones.filter((r) => !esLlevar(r)).reduce((s, r) => s + deRenglon(r), 0));
+}
+
+/**
+ * Lo que suman los empaques de «Sólo para llevar»: `round2(Σ costo de cada
+ * renglón LLEVAR)`, cada uno ya redondeado. Lo que no tiene costo cuenta 0. Null
+ * si el plato no tiene renglones LLEVAR. Es `costoParaLlevar` del backend.
+ */
+export function costoParaLlevar(renglones: ParaCosto[]): number | null {
+  const llevar = renglones.filter(esLlevar);
+  if (llevar.length === 0) return null;
+  return round2(llevar.reduce((s, r) => s + deRenglon(r), 0));
 }
 
 /**
@@ -218,7 +234,9 @@ export function costoDePreparado(renglones: ParaCosto[], rinde: number | null | 
  *    salen, las que no se quedan, y la elegida va doble si `puroDoble`.
  * Sin guarnición, mínimo y máximo son el costo del plato.
  */
-export function rangoCosto(renglones: RenglonCosto[], puroDoble: boolean): { minimo: number; maximo: number } {
+export function rangoCosto(todos: RenglonCosto[], puroDoble: boolean): { minimo: number; maximo: number } {
+  // Los de «Sólo para llevar» no entran: es el rango del plato en mesa.
+  const renglones = todos.filter((r) => !esLlevar(r));
   const fijo = renglones.filter((r) => r.grupo !== "GUARNICION").reduce((s, r) => s + deRenglon(r), 0);
   const guarnicion = renglones.filter((r) => r.grupo === "GUARNICION");
   const variantes = [guarnicion.reduce((s, r) => s + deRenglon(r), 0)];
@@ -254,6 +272,8 @@ export function sinCosto(
 /** Un renglón para saber para cuántos platos alcanza el stock. */
 export interface RenglonAlcance {
   nombre: string;
+  /** Los de «Sólo para llevar» no limitan: se puede seguir vendiendo en mesa. */
+  grupo?: GrupoReceta;
   /** Por porciones: cuántas. Null en un renglón por cantidad. */
   porciones: number | null;
   /** Por cantidad: cuánto, en la unidad base (con `stock` en la misma unidad). */
@@ -276,7 +296,7 @@ export function alcanzaPlato(renglones: RenglonAlcance[]): { alcanza: number | n
   let alcanza: number | null = null;
   let limite: string | null = null;
   for (const r of renglones) {
-    if (!r.seCuenta) continue;
+    if (!r.seCuenta || esLlevar(r)) continue;
     let n: number;
     if (vaPorCantidad(r)) {
       if (r.stock == null || !(r.cantidad! > 0)) continue;

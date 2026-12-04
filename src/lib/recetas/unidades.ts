@@ -96,6 +96,9 @@ export const FORMAS_COMPRA: readonly FormaCompra[] = [
   { nombre: "Bidón", femenino: false, base: null, baseSugerida: "LITRO", contenido: null, esLaBase: false },
   { nombre: "Unidad", femenino: true, base: "UNIDAD", baseSugerida: "UNIDAD", contenido: 1, esLaBase: true },
   { nombre: "Paquete", femenino: false, base: null, baseSugerida: "UNIDAD", contenido: null, esLaBase: false },
+  // Jaba y caja (4-dic): como el paquete, cuánto trae lo escribe quien carga («Cada jaba trae 400 unidades»).
+  { nombre: "Jaba", femenino: true, base: null, baseSugerida: "UNIDAD", contenido: null, esLaBase: false },
+  { nombre: "Caja", femenino: true, base: null, baseSugerida: "UNIDAD", contenido: null, esLaBase: false },
 ];
 
 /** El chip de un `compraUnidad` guardado («quintal», «Bidon» también valen). Null si no es ninguno. */

@@ -217,6 +217,22 @@ describe("Costos de platos", () => {
     expect(within(tercero).queryByText(/alcanza/i)).not.toBeInTheDocument();
   });
 
+  it("«Para llevar + Bs…» debajo del costo, sólo en el plato que lleva empaques (4-dic)", async () => {
+    vi.mocked(apiRecetas.costos).mockResolvedValue({
+      ...TABLERO,
+      platos: TABLERO.platos.map((p) => (p.id === 12 ? { ...p, costoLlevar: 1.47 } : { ...p, costoLlevar: null })),
+    });
+    await montar();
+
+    const [primero, segundo, tercero] = filas();
+    expect(within(segundo).getByText("Costo Bs 14,81 · Precio Bs 28,00")).toBeInTheDocument();
+    expect(within(segundo).getByText("Para llevar + Bs 1,47")).toBeInTheDocument();
+    // La ganancia sigue siendo la de mesa.
+    expect(within(segundo).getByText("Ganás Bs 13,19")).toBeInTheDocument();
+    expect(within(primero).queryByText(/Para llevar/)).not.toBeInTheDocument();
+    expect(within(tercero).queryByText(/Para llevar/)).not.toBeInTheDocument();
+  });
+
   it("tocar un plato abre su receta; al guardarla se vuelve a pedir el tablero", async () => {
     await montar();
 

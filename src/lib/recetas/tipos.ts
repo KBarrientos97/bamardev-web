@@ -18,9 +18,12 @@ import type { PartesInsumo } from "../../types";
  *  · FIJO: lo que lleva siempre (aceite, gas, salsas, la bandeja);
  *  · GUARNICION: sale completa en cada venta, el cliente puede quitar una o
  *    pedirla «puro»;
- *  · PRESA: las presas del pollo (a lo sumo un renglón por plato).
+ *  · PRESA: las presas del pollo (a lo sumo un renglón por plato);
+ *  · LLEVAR: «Sólo para llevar» (bandejas, bolsas, sachets): se descuenta sólo
+ *    cuando el plato sale para llevar y no entra en el costo del plato de mesa
+ *    (CONTRATO-para-llevar §1).
  */
-export type GrupoReceta = "FIJO" | "GUARNICION" | "PRESA";
+export type GrupoReceta = "FIJO" | "GUARNICION" | "PRESA" | "LLEVAR";
 
 /** Un renglón de la receta, como lo devuelve `GET /recetas-plato/:platoId`. */
 export interface LineaRecetaPlato {
@@ -77,6 +80,11 @@ export interface RecetaPlato {
   costo: number | null;
   costoMinimo: number | null;
   costoMaximo: number | null;
+  /**
+   * Lo que suman los empaques de «Sólo para llevar»; null sin renglones LLEVAR
+   * o sin `costos.ver`. Opcional: un backend de antes del 4-dic no lo manda.
+   */
+  costoLlevar?: number | null;
   /** Para cuántos platos alcanza el stock de lo que se cuenta; null si nada se cuenta. Puede ser ≤ 0. */
   alcanza: number | null;
   /** El insumo que limita `alcanza`. */
@@ -175,6 +183,8 @@ export interface CostoDePlato {
   nombre: string;
   precio: number | null;
   costo: number | null;
+  /** «Para llevar + Bs…»: lo que suman los empaques; null sin renglones LLEVAR o sin `costos.ver`. */
+  costoLlevar?: number | null;
   alcanza: number | null;
   limite: string | null;
   sinCosto: string[];
