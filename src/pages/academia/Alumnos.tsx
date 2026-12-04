@@ -32,7 +32,7 @@ import {
   type TonoChip,
 } from "./piezas";
 
-type Vista = "todos" | "deben" | "retirados" | "faltanFotos" | "porRevisar" | "observadas";
+type Vista = "todos" | "deben" | "congelados" | "retirados" | "faltanFotos" | "porRevisar" | "observadas";
 
 /**
  * L9 (28-oct): las pestañas de quien revisa fotos (`academia.fotos`). Con el
@@ -45,6 +45,7 @@ const VISTAS_DE_FOTOS: Vista[] = ["porRevisar", "observadas"];
 const FILTRO_VISTA: Record<Vista, Pick<FiltroAlumnos, "estado" | "debe" | "fotos">> = {
   todos: {},
   deben: { debe: true },
+  congelados: { estado: "CONGELADA" },
   retirados: { estado: "RETIRADA" },
   // Sólo se ofrece si hay alguno (U4): las demás fotos se miran en la ficha y en el panel de control.
   faltanFotos: { fotos: "FALTAN" },
@@ -160,6 +161,7 @@ export default function Alumnos() {
             opciones={[
               { clave: "todos", label: "Todos", n: n("todos") },
               ...(sinMontos && vista !== "deben" ? [] : [{ clave: "deben" as const, label: "Deben", n: n("deben"), urgente: true }]),
+              ...(!sinMontos && (n("congelados") || vista === "congelados") ? [{ clave: "congelados" as const, label: "Congelados", n: n("congelados") }] : []),
               { clave: "retirados", label: "Retirados", n: n("retirados") },
               // Sólo si hay alguno (o si ya está elegido, para que no se esfume al arreglar el último).
               ...(n("faltanFotos") || vista === "faltanFotos"

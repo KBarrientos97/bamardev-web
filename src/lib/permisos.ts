@@ -296,6 +296,8 @@ export type Seccion =
   | "academia_planilla"
   /** N9: el panel de control del dueño. */
   | "academia_control"
+  /** Supervisión: el estado de hoy de cada grupo (3-dic). */
+  | "academia_supervision"
   /** E18: los reportes del instituto. */
   | "academia_reportes"
   // ── Vertical Salud, rubro Nutrición (CONTRATO-nutricion-evaluacion-22nov) ──
@@ -569,6 +571,7 @@ const REQUISITOS: Record<Seccion, Requisito> = {
   academia_notas: { permiso: "notas.registrar", alcance: "PROPIO", feature: "notas" },
   academia_planilla: { permiso: "planilla.ver", alcance: "GENERAL", feature: "planilla_docente" },
   academia_control: { permiso: "academia.control", feature: "academia" },
+  academia_supervision: { permiso: "academia.supervision", feature: "academia" },
   // Los del instituto, con el permiso de siempre de los reportes.
   academia_reportes: { permiso: "reportes.ver", feature: "academia" },
   // ── Nutrición ──

@@ -114,6 +114,7 @@ const Reportes = lazy(() => import("./pages/reportes/Reportes"));
 // Educación (PLAN-ACADEMIAS-TECNICO §8): sólo se bajan en un instituto.
 const GruposAcademia = lazy(() => import("./pages/academia/Grupos"));
 const CalendarioAcademia = lazy(() => import("./pages/academia/Calendario"));
+const SupervisionAcademia = lazy(() => import("./pages/academia/Supervision"));
 const MisClases = lazy(() => import("./pages/academia/docente/MisClases"));
 const MisAlumnosDocente = lazy(() => import("./pages/academia/docente/MisAlumnos"));
 const MiQrDocente = lazy(() => import("./pages/academia/docente/MiQr"));
@@ -1231,6 +1232,7 @@ function Rutas() {
         <Route path="/academia/docentes" element={<Academia seccion="personal"><DocentesAcademia /></Academia>} />
         <Route path="/academia/planilla/:id" element={<Academia seccion="academia_planilla"><PlanillaDocente /></Academia>} />
         <Route path="/academia/control" element={<Academia seccion="academia_control"><ControlAcademia /></Academia>} />
+        <Route path="/academia/supervision" element={<Academia seccion="academia_supervision"><SupervisionAcademia /></Academia>} />
         <Route path="/academia/reportes" element={<Academia seccion="academia_reportes"><ReportesAcademia /></Academia>} />
         <Route path="/academia/alumnos" element={<Academia seccion="academia_alumnos"><AlumnosAcademia /></Academia>} />
         <Route path="/academia/alumnos/:id" element={<Academia seccion="academia_alumnos"><FichaAlumno /></Academia>} />

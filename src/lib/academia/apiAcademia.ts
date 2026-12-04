@@ -46,6 +46,7 @@ import type {
   MetodoPagoPlanilla,
   MisClases,
   OpcionesModulos,
+  Supervision,
   MotivoNoPago,
   NotasDelGrupo,
   Paginado,
@@ -244,11 +245,16 @@ export const apiAcademia = {
     }),
   descartar: (id: number, motivo: string) =>
     request<void>(`/academia/inscripciones/${id}/descartar`, { method: "POST", body: json({ motivo }) }),
-  retirar: (id: number, motivo: string) =>
+  retirar: (id: number, motivo: string, cerrarVencidas = false) =>
     request<InscripcionDetalle | void>(`/academia/inscripciones/${id}/retirar`, {
       method: "POST",
-      body: json({ motivo }),
+      body: json({ motivo, ...(cerrarVencidas ? { cerrarVencidas: true } : {}) }),
     }),
+  /** Congelar: la deuda se detiene hasta que vuelve. */
+  congelar: (id: number, motivo: string) =>
+    request<InscripcionDetalle>(`/academia/inscripciones/${id}/congelar`, { method: "POST", body: json({ motivo }) }),
+  descongelar: (id: number, input: { grupoId: number; confirmarSobreCupo?: boolean }) =>
+    request<InscripcionDetalle>(`/academia/inscripciones/${id}/descongelar`, { method: "POST", body: json(input) }),
   cambiarGrupo: (id: number, grupoId: number, confirmarSobreCupo = false) =>
     request<InscripcionDetalle | void>(`/academia/inscripciones/${id}/cambiar-grupo`, {
       method: "POST",
@@ -332,6 +338,8 @@ export const apiAcademia = {
   miQr: () => request<QrDeDocente>("/academia/mi-qr"),
   guardarMiQr: (imagen: string) => request<QrDeDocente>("/academia/mi-qr", { method: "PUT", body: json({ imagen }) }),
   borrarMiQr: () => request<QrDeDocente>("/academia/mi-qr", { method: "DELETE" }),
+  /** El estado de hoy de cada grupo, para la administración. */
+  supervision: (sede?: number | null) => request<Supervision>(`/academia/supervision${qs({ sede })}`),
   /** Mover de grupo por módulo: lo que se puede elegir y el movimiento. */
   opcionesModulos: (inscripcionIds: number[]) =>
     request<OpcionesModulos>("/academia/modulos/opciones", { method: "POST", body: json({ inscripcionIds }) }),

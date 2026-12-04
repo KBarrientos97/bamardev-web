@@ -160,6 +160,7 @@ describe("secciones de la ronda 2", () => {
     "academia_lista",
     "academia_notas",
     "academia_planilla",
+    "academia_supervision",
     "academia_control",
     "academia_reportes",
   ];
@@ -170,11 +171,20 @@ describe("secciones de la ronda 2", () => {
   };
 
   it("el administrador: calendario, planilla de todos, control y reportes", () => {
-    expect(veNuevas("ADMIN")).toEqual(["academia_calendario", "academia_planilla", "academia_control", "academia_reportes"]);
+    expect(veNuevas("ADMIN")).toEqual(["academia_calendario", "academia_planilla", "academia_supervision", "academia_control", "academia_reportes"]);
   });
 
   it("la recepción: sólo el calendario", () => {
     expect(veNuevas("CAJERO")).toEqual(["academia_calendario"]);
+  });
+
+  it("Supervisión tiene su permiso: se da o se quita sin tocar el panel de control", () => {
+    const sin = ctxDe("ADMIN", "ACADEMIA", TODAS, { sin: ["academia.supervision"] });
+    expect(puedeVer(sin, "academia_supervision")).toBe(false);
+    expect(puedeVer(sin, "academia_control")).toBe(true);
+    const dada = { permisos: ["academia.ver", "academia.supervision"], permisosPropios: [], rubro: "ACADEMIA", features: TODAS };
+    expect(puedeVer(dada, "academia_supervision")).toBe(true);
+    expect(puedeVer(dada, "academia_control")).toBe(false);
   });
 
   it("el docente: sus clases, sus estudiantes, su QR, la lista y las notas (su planilla ya no: D1, 22-oct)", () => {
