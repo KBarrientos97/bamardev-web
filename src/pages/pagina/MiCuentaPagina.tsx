@@ -121,7 +121,7 @@ export default function MiCuentaPagina() {
                         </span>
                       </span>
                       <span className="shrink-0 rounded-full bg-[#F3F4F6] px-2.5 py-0.5 text-[12px] font-semibold text-[#374151]">
-                        {i.estado === "PREINSCRITA" ? "Preinscrito" : "Inscrito"}
+                        {i.estado === "PREINSCRITA" ? "Preinscrito" : i.estado === "CONGELADA" ? "Congelado" : "Inscrito"}
                       </span>
                     </Link>
                   </li>

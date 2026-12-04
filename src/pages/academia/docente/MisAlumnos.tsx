@@ -87,8 +87,9 @@ function DelGrupo({ grupo, conSelector }: { grupo: GrupoResumen; conSelector: bo
   const [alumno, setAlumno] = useState<AlumnoDelGrupo | null>(null);
   const [error, setError] = useState("");
 
-  const recargar = () => {
-    lista.recargar();
+  /** Se cambia la fila sin volver a la primera página. */
+  const marcado = (alumnoId: number, tiene: boolean) => {
+    lista.setItems((x) => x.map((a) => (a.alumno.id === alumnoId ? { ...a, uniforme: tiene } : a)));
     conteos.recargar();
   };
 
@@ -138,7 +139,9 @@ function DelGrupo({ grupo, conSelector }: { grupo: GrupoResumen; conSelector: bo
                     <span>{a.asistenciaPct != null ? `${Math.round(a.asistenciaPct)} % de asistencia` : "Sin listas todavía"}</span>
                   </span>
                 </button>
-                {!retirado && a.uniforme != null && <MarcaUniforme alumnoId={a.alumno.id} nombre={nombre} tiene={a.uniforme} onCambio={recargar} onError={setError} />}
+                {!retirado && a.uniforme != null && (
+                  <MarcaUniforme alumnoId={a.alumno.id} nombre={nombre} tiene={a.uniforme} onCambio={(t) => marcado(a.alumno.id, t)} onError={setError} />
+                )}
               </li>
             );
           })}
@@ -154,7 +157,7 @@ function DelGrupo({ grupo, conSelector }: { grupo: GrupoResumen; conSelector: bo
         onCobrar={() => {}}
         onUniforme={(tiene) => {
           setAlumno((a) => (a ? { ...a, uniforme: tiene } : a));
-          recargar();
+          if (alumno) marcado(alumno.alumno.id, tiene);
         }}
       />
     </div>

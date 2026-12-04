@@ -1066,13 +1066,16 @@ function Enviada({
       // El QR del banco no lleva imagen fija: la pantalla pide el suyo.
       (d.pago.modo === "AUTOMATIZADO" && d.pago.opciones.length > 0));
   // El carnet ya estaba inscrito en este horario: no se le habla de preinscripción.
-  const yaInscrito = !!d && d.pago.estado !== "PREINSCRITA";
+  const congelado = d?.pago.estado === "CONGELADA";
+  const yaInscrito = !!d && !congelado && d.pago.estado !== "PREINSCRITA";
   // Un «¡Listo!» sobre un pago que falta o que todavía se revisa hacía creer que
   // ya estaba inscrito (29-nov).
-  const enRevision = !yaInscrito && !!d?.pago.enRevision;
-  const faltaPagar = !!d && !yaInscrito && !enRevision && curso.pagoObligatorio === true;
+  const enRevision = !yaInscrito && !congelado && !!d?.pago.enRevision;
+  const faltaPagar = !!d && !yaInscrito && !congelado && !enRevision && curso.pagoObligatorio === true;
   const titulo = !estado.listo
     ? `Un momento, ${nombre}…`
+    : congelado
+    ? `Tu curso está congelado, ${nombre}`
     : yaInscrito
     ? `Ya estás inscrito, ${nombre}`
     : enRevision
@@ -1083,9 +1086,11 @@ function Enviada({
   return (
     <div className="space-y-5 p-5">
       <div className="text-center">
-        {!enRevision && !faltaPagar && <Palomita color={color} />}
+        {!enRevision && !faltaPagar && !congelado && <Palomita color={color} />}
         <h1 className="text-xl font-bold text-[#111827]">{titulo}</h1>
-        {yaInscrito ? (
+        {congelado ? (
+          <p className="mt-1 text-sm text-[#4B5563]">Para volver a clases escribile al instituto: ahí eligen en qué grupo seguís. No tenés que inscribirte de nuevo.</p>
+        ) : yaInscrito ? (
           <p className="mt-1 text-sm text-[#4B5563]">Tu lugar en este horario ya está asegurado: no hace falta inscribirte de nuevo.</p>
         ) : enRevision ? (
           <p className="mt-1 text-sm text-[#4B5563]">Todavía no estás inscrito: el instituto te avisa por WhatsApp cuando lo confirme.</p>
@@ -1114,13 +1119,13 @@ function Enviada({
           {fechaCorta(r.grupo.fechaInicio)}
           {variasSedes ? ` · Sede ${r.grupo.sede}` : ""}
         </Fila>
-        {forma && !yaInscrito && <Fila etiqueta="Forma de pago">{forma}</Fila>}
+        {forma && !yaInscrito && !congelado && <Fila etiqueta="Forma de pago">{forma}</Fila>}
       </dl>
       {!estado.listo ? (
         <div aria-busy="true" className="h-24 rounded-xl bg-[#F9FAFB]" />
       ) : pagaAca && d && r.token ? (
         <PagoEnLineaPublico d={d} sub={sub} token={r.token} color={color} whatsapp={whatsapp} onCambio={estado.recargar} />
-      ) : primerPago != null && !yaInscrito && (
+      ) : primerPago != null && !yaInscrito && !congelado && (
         <section
           aria-label="Tu primer pago"
           className="space-y-1.5 rounded-xl border-2 p-4 text-sm"
@@ -1145,7 +1150,7 @@ function Enviada({
           {whatsapp ? ` o ${sinFotos.length === 1 ? "mandala" : "mandalas"} por WhatsApp` : ""}: el instituto las usa para tu certificado.
         </p>
       )}
-      {!yaInscrito && (
+      {!yaInscrito && !congelado && (
         <p className="text-[13px] text-[#4B5563]">Cuando estés inscrito te mandamos por WhatsApp el enlace a tu estado de cuenta: ahí ves siempre lo que pagaste y lo que falta.</p>
       )}
       <div className="flex flex-col gap-2">
@@ -1155,7 +1160,7 @@ function Enviada({
             className="rounded-xl py-3.5 text-center text-[15px] font-semibold text-white"
             style={{ background: color, boxShadow: "0 2px 6px rgba(15, 23, 42, 0.18)" }}
           >
-            {yaInscrito ? "Ver mi cuenta" : "Pagar mi inscripción"}
+            {yaInscrito || congelado ? "Ver mi cuenta" : "Pagar mi inscripción"}
           </a>
         )}
         {whatsapp && (

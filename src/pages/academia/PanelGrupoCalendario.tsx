@@ -133,9 +133,9 @@ export default function PanelGrupoCalendario({
     onCambio(aviso);
   }
 
-  /** Un dato cambió sin cerrar nada (el uniforme): lista, números y la pantalla de atrás. */
-  function refrescar() {
-    lista.recargar();
+  /** Marcó un uniforme: se cambia la fila sin volver a la primera página. */
+  function marcado(alumnoId: number, tiene: boolean) {
+    lista.setItems((x) => x.map((a) => (a.alumno.id === alumnoId ? { ...a, uniforme: tiene } : a)));
     conteos.recargar();
     onCambio("");
   }
@@ -307,7 +307,7 @@ export default function PanelGrupoCalendario({
         onCobrar={(a) => navigate(rutaCobroInscripcion(a.inscripcionId, d?.sede))}
         onUniforme={(tiene) => {
           setAlumno((a) => (a ? { ...a, uniforme: tiene } : a));
-          refrescar();
+          marcado(alumno.alumno.id, tiene);
         }}
         arriba={
           <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
@@ -436,7 +436,10 @@ export default function PanelGrupoCalendario({
             <FiltrosConteo<FiltroAlumnosGrupo>
               etiqueta={`Filtrar ${p.alumnos}`}
               valor={filtro}
-              onChange={setFiltro}
+              onChange={(f) => {
+                setFiltro(f);
+                setSeleccion([]);
+              }}
               opciones={[
                 { clave: "todos", label: "Todos", n: conteos.datos?.todos ?? null },
                 { clave: "deben", label: "Deben", n: conteos.datos?.deben ?? null, urgente: true },
@@ -498,6 +501,7 @@ export default function PanelGrupoCalendario({
                       <li key={a.inscripcionId} className={`flex items-center gap-3 px-3 py-2.5 lg:grid lg:px-4 lg:py-3 ${COLUMNAS} ${retirado ? "opacity-60" : ""}`}>
                         <span className="flex min-w-0 flex-1 items-center gap-2.5">
                         {inscribe && !retirado && !congelado && (
+                          <label className="-my-1 -ml-2 flex h-11 w-9 shrink-0 cursor-pointer items-center justify-center">
                           <input
                             type="checkbox"
                             aria-label={`Seleccionar a ${nombre}`}
@@ -507,6 +511,7 @@ export default function PanelGrupoCalendario({
                             }
                             className="h-5 w-5 shrink-0 accent-[var(--color-primary)]"
                           />
+                          </label>
                         )}
                         <button type="button" onClick={() => setAlumno(a)} aria-label={`Ver a ${nombre}`} className="min-w-0 flex-1 text-left">
                           <span className="block truncate text-sm font-semibold text-texto hover:text-primary-700 lg:text-[15px]">{nombre}</span>
@@ -541,7 +546,7 @@ export default function PanelGrupoCalendario({
                               alumnoId={a.alumno.id}
                               nombre={nombre}
                               tiene={a.uniforme}
-                              onCambio={refrescar}
+                              onCambio={(tiene) => marcado(a.alumno.id, tiene)}
                               onError={setError}
                             />
                           ) : (
