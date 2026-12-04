@@ -29,6 +29,7 @@ import PedirMotivo from "../agenda/PedirMotivo";
 import { MOTIVOS_RETIRO } from "../../lib/academia/vista";
 import FotosAlumno from "./FotosAlumno";
 import MarcaUniforme from "./MarcaUniforme";
+import MoverModulos from "./MoverModulos";
 import {
   BotonFila,
   Chip,
@@ -77,6 +78,7 @@ export default function FichaAlumno() {
   };
   const [retirando, setRetirando] = useState<InscripcionDetalle | null>(null);
   const [cambiandoGrupo, setCambiandoGrupo] = useState<InscripcionDetalle | null>(null);
+  const [moviendoModulos, setMoviendoModulos] = useState<InscripcionDetalle | null>(null);
   const [cambiandoPlan, setCambiandoPlan] = useState<InscripcionDetalle | null>(null);
   const [editando, setEditando] = useState(false);
   const [agregandoTutor, setAgregandoTutor] = useState(false);
@@ -217,6 +219,7 @@ export default function FichaAlumno() {
   const accionesInscripcion: AccionMenu[] =
     actual && inscribe && !["RETIRADA", "CONCLUIDA"].includes(actual.estado)
       ? [
+          { clave: "modulos", etiqueta: `Mover ${p.materias} de grupo`, onClick: () => setMoviendoModulos(actual) },
           { clave: "grupo", etiqueta: "Cambiar de grupo", onClick: () => setCambiandoGrupo(actual) },
           { clave: "plan", etiqueta: "Cambiar de plan", onClick: () => setCambiandoPlan(actual) },
           { clave: "retirar", etiqueta: "Retirar", onClick: () => setRetirando(actual), peligrosa: true, separar: true },
@@ -299,6 +302,15 @@ export default function FichaAlumno() {
                     .filter(Boolean)
                     .join(" · ")}
                 </p>
+                {!!actual.modulos?.length && (
+                  <p className="flex flex-wrap gap-1.5 pt-1">
+                    {actual.modulos.map((m) => (
+                      <Chip key={m.materiaOrden} tono="azul">
+                        M{m.materiaOrden} en {m.grupo.nombre}
+                      </Chip>
+                    ))}
+                  </p>
+                )}
                 {actual.estado === "RETIRADA" && (actual.retiradaEn || actual.retiroMotivo) && (
                   <p className="text-[13px] text-texto-3">
                     Retirado{actual.retiradaEn ? ` el ${fmtFecha(actual.retiradaEn)}` : ""}
@@ -435,6 +447,18 @@ export default function FichaAlumno() {
             const ins = retirando;
             setRetirando(null);
             await hacer(() => apiAcademia.retirar(ins.id, motivo), "Retirado del grupo.");
+          }}
+        />
+      )}
+      {moviendoModulos && (
+        <MoverModulos
+          inscripcionIds={[moviendoModulos.id]}
+          quien={nombreAlumno(a)}
+          onCerrar={() => setMoviendoModulos(null)}
+          onMovido={(texto) => {
+            setMoviendoModulos(null);
+            setAviso(texto);
+            ficha.recargar();
           }}
         />
       )}
