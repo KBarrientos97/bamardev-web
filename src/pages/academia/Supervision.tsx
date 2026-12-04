@@ -37,6 +37,8 @@ export default function Supervision() {
   const [aviso, setAviso] = useAviso(8000);
   const d = datos.datos;
   const inscribe = tienePermiso(usuario, "academia.inscribir");
+  // La ventana del grupo es la del calendario: sin ver la academia no se abre.
+  const abre = tienePermiso(usuario, "academia.ver");
   const cobra = cobraCuotas({ features: negocio?.features, rubro, permisos: usuario?.permisos, permisosPropios: usuario?.permisosPropios });
   const abrir = (grupoId: number | null) => setElegido(d?.grupos.find((g) => g.grupoId === grupoId) ?? null);
 
@@ -66,7 +68,7 @@ export default function Supervision() {
                   <li key={`${a.tipo}-${a.grupoId}-${i}`}>
                     <button
                       type="button"
-                      disabled={!d.grupos.some((g) => g.grupoId === a.grupoId)}
+                      disabled={!abre || !d.grupos.some((g) => g.grupoId === a.grupoId)}
                       onClick={() => abrir(a.grupoId)}
                       className="flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-texto hover:bg-muted disabled:hover:bg-transparent sm:px-5"
                     >
@@ -100,9 +102,10 @@ export default function Supervision() {
                     <li key={g.grupoId}>
                       <button
                         type="button"
+                        disabled={!abre}
                         onClick={() => setElegido(g)}
                         aria-label={`Ver ${g.carrera.nombre} ${horarioGrupo(g)}`}
-                        className={`flex w-full flex-col gap-1.5 px-4 py-3 text-left hover:bg-muted sm:px-5 lg:grid ${COLUMNAS}`}
+                        className={`flex w-full flex-col gap-1.5 px-4 py-3 text-left hover:bg-muted disabled:hover:bg-transparent sm:px-5 lg:grid ${COLUMNAS}`}
                       >
                         <span className="min-w-0">
                           <span className="block truncate text-sm font-semibold text-texto">

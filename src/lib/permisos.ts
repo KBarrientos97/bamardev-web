@@ -571,7 +571,7 @@ const REQUISITOS: Record<Seccion, Requisito> = {
   academia_notas: { permiso: "notas.registrar", alcance: "PROPIO", feature: "notas" },
   academia_planilla: { permiso: "planilla.ver", alcance: "GENERAL", feature: "planilla_docente" },
   academia_control: { permiso: "academia.control", feature: "academia" },
-  academia_supervision: { permiso: "academia.control", feature: "academia" },
+  academia_supervision: { permiso: "academia.supervision", feature: "academia" },
   // Los del instituto, con el permiso de siempre de los reportes.
   academia_reportes: { permiso: "reportes.ver", feature: "academia" },
   // ── Nutrición ──

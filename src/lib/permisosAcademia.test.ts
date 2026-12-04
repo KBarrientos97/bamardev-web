@@ -178,6 +178,15 @@ describe("secciones de la ronda 2", () => {
     expect(veNuevas("CAJERO")).toEqual(["academia_calendario"]);
   });
 
+  it("Supervisión tiene su permiso: se da o se quita sin tocar el panel de control", () => {
+    const sin = ctxDe("ADMIN", "ACADEMIA", TODAS, { sin: ["academia.supervision"] });
+    expect(puedeVer(sin, "academia_supervision")).toBe(false);
+    expect(puedeVer(sin, "academia_control")).toBe(true);
+    const dada = { permisos: ["academia.ver", "academia.supervision"], permisosPropios: [], rubro: "ACADEMIA", features: TODAS };
+    expect(puedeVer(dada, "academia_supervision")).toBe(true);
+    expect(puedeVer(dada, "academia_control")).toBe(false);
+  });
+
   it("el docente: sus clases, sus estudiantes, su QR, la lista y las notas (su planilla ya no: D1, 22-oct)", () => {
     expect(veNuevas("PROFESIONAL")).toEqual(["academia_mis_clases", "academia_mis_alumnos", "academia_mi_qr", "academia_lista", "academia_notas"]);
   });
