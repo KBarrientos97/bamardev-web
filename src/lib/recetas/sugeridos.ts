@@ -28,6 +28,8 @@ export interface InsumoSugerido {
   /** «Lo cuento» (true) o «lo estimo» (false). */
   seCuenta: boolean;
   partes?: PartesInsumo;
+  /** Un empaque: va a la categoría de los descartables. */
+  descartable?: true;
 }
 
 export const INSUMOS_SUGERIDOS: readonly InsumoSugerido[] = [
@@ -70,6 +72,7 @@ export const INSUMOS_SUGERIDOS: readonly InsumoSugerido[] = [
   { nombre: "Pan", compra: "Unidad", rindeCantidad: 1, rindePorciones: 1, porcion: "unidad", seCuenta: true },
   {
     nombre: "Bandeja",
+    descartable: true,
     compra: "Paquete",
     contenido: 100,
     base: "UNIDAD",
@@ -80,6 +83,7 @@ export const INSUMOS_SUGERIDOS: readonly InsumoSugerido[] = [
   },
   {
     nombre: "Bolsa",
+    descartable: true,
     compra: "Paquete",
     contenido: 100,
     base: "UNIDAD",

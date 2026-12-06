@@ -85,6 +85,14 @@ export interface RecetaPlato {
    * o sin `costos.ver`. Opcional: un backend de antes del 4-dic no lo manda.
    */
   costoLlevar?: number | null;
+  /**
+   * La receta sólo tiene empaques: el costo del plato no sale de ella, es el que
+   * se cargó en el artículo y se sigue editando ahí (5-dic). Opcionales los dos:
+   * un backend de antes no los manda.
+   */
+  costoAMano?: boolean;
+  /** Lo que dice la ficha del plato; null sin `costos.ver`. */
+  costoFicha?: number | null;
   /** Para cuántos platos alcanza el stock de lo que se cuenta; null si nada se cuenta. Puede ser ≤ 0. */
   alcanza: number | null;
   /** El insumo que limita `alcanza`. */
@@ -185,6 +193,8 @@ export interface CostoDePlato {
   costo: number | null;
   /** «Para llevar + Bs…»: lo que suman los empaques; null sin renglones LLEVAR o sin `costos.ver`. */
   costoLlevar?: number | null;
+  /** La receta sólo tiene empaques: `costo` es el que se cargó en el artículo. */
+  costoAMano?: boolean;
   alcanza: number | null;
   limite: string | null;
   sinCosto: string[];

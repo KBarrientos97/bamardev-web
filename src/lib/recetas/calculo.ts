@@ -176,6 +176,14 @@ type ParaCosto = Pick<RenglonCosto, "porciones" | "cantidad" | "costoPorcion" | 
 const esLlevar = (r: { grupo?: GrupoReceta }) => r.grupo === "LLEVAR";
 
 /**
+ * La receta tiene sólo empaques: el plato conserva el costo puesto a mano (sin
+ * esto, agregarle una bandeja lo dejaba en Bs 0). Es `soloEmpaques` del backend.
+ */
+export function soloEmpaques(renglones: readonly { grupo?: GrupoReceta }[]): boolean {
+  return renglones.length > 0 && renglones.every(esLlevar);
+}
+
+/**
  * Lo que cuesta un renglón, por porciones o por cantidad, con `factor` (el
  * «puro» doble: dos porciones o el doble de la cantidad, redondeado una vez).
  * Null si el insumo no tiene costo.

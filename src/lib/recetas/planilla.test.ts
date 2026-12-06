@@ -311,6 +311,11 @@ describe("lo que no se puede guardar", () => {
     expect(problemasDe(filas, recetas, todosVigentes)).toEqual([{ tipo: "dosVeces", platoId: 2, insumoId: 2 }]);
   });
 
+  it("un insumo puede ir en el plato y además en «Sólo para llevar»", () => {
+    const filas = escribir(armarFilas(recetas), "LLEVAR", 2, 2, "1");
+    expect(problemasDe(filas, recetas, todosVigentes)).toEqual([]);
+  });
+
   it("dos insumos con presas en el mismo plato", () => {
     const filas = [...armarFilas(recetas), escribirCelda(filaNueva(8, "PRESA"), 1, "2")];
     expect(problemasDe(filas, recetas, todosVigentes)).toEqual([{ tipo: "presas", platoId: 1 }]);
@@ -357,6 +362,17 @@ describe("los insumos y lo que cuesta cada plato", () => {
     expect(cuentaDelPlato(conYuca, 1, insumos)).toEqual({ costo: 11.18, incompleto: true });
     // Lo que no vale cuenta 0, como en el editor.
     expect(cuentaDelPlato(escribir(filas, "PRESA", 5, 1, "dos"), 1, insumos)).toEqual({ costo: 1.95, incompleto: false });
+  });
+});
+
+describe("el plato que sólo lleva empaques", () => {
+  it("cuesta lo que dice su ficha, no la bandeja", () => {
+    const insumos = insumosDePlanilla(INSUMOS, [CHICO, GRANDE]);
+    const filas = [escribirCelda(filaNueva(2, "LLEVAR"), 9, "1")];
+    expect(cuentaDelPlato(filas, 9, insumos, 12)).toEqual({ costo: 12, incompleto: false });
+    // Con algo en el plato, el costo vuelve a salir de la receta.
+    const conPlato = [...filas, escribirCelda(filaNueva(1, "FIJO"), 9, "1")];
+    expect(cuentaDelPlato(conPlato, 9, insumos, 12).costo).toBe(0.62);
   });
 });
 

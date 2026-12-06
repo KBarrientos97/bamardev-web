@@ -618,6 +618,11 @@ export interface Producto extends FichaFarmaceutica {
    */
   conReceta?: boolean;
   /**
+   * Un plato «Con receta» cuya receta sólo tiene empaques para llevar: su costo
+   * no lo calcula la receta, se sigue cargando en el artículo (5-dic).
+   */
+  costoAMano?: boolean;
+  /**
    * Lo que el punto de venta sabe de la receta de un plato «Con receta»
    * (CONTRATO-recetas-plato §4.1), sin costos. Igual que `conReceta`, el
    * backend lo manda SÓLO con las recetas prendidas. Se lee con

@@ -26,6 +26,7 @@ import {
   sinCosto,
   vaPorCantidad,
   type RenglonCosto,
+  soloEmpaques,
 } from "./calculo";
 
 /**
@@ -493,5 +494,13 @@ describe("los empaques de «Sólo para llevar»", () => {
     expect(
       alcanzaPlato([{ nombre: "Bandeja", grupo: "LLEVAR", porciones: 1, seCuenta: true, porcionesEnStock: 0 }]),
     ).toEqual({ alcanza: null, limite: null });
+  });
+});
+
+describe("soloEmpaques", () => {
+  it("sólo cuando todo lo que lleva es para llevar", () => {
+    expect(soloEmpaques([])).toBe(false);
+    expect(soloEmpaques([{ grupo: "LLEVAR" }])).toBe(true);
+    expect(soloEmpaques([{ grupo: "LLEVAR" }, { grupo: "FIJO" }])).toBe(false);
   });
 });
