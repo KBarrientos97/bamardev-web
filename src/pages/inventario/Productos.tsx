@@ -883,7 +883,7 @@ function DetalleProducto({
             label="Precio de venta"
             valor={(esPasteleria(rubro) && textoPorTamano(p)) || fmtMoney(p.precio)}
           />
-          {veCosto && <Dato label={conReceta ? "Costo · de la receta" : "Costo"} valor={fmtCosto(p.costo)} />}
+          {veCosto && <Dato label={conReceta && !p.costoAMano ? "Costo · de la receta" : "Costo"} valor={fmtCosto(p.costo)} />}
           {margen != null && <Dato label="Margen" valor={fmtPct(margen)} />}
           <Dato label="Categoría" valor={p.categoria?.nombre ?? "—"} />
           {muestraStock(p) && (
@@ -1305,6 +1305,8 @@ function FormProductoCuerpo({
   // A centavos: el servidor manda el costo con hasta seis decimales (3-dic) y en
   // el campo se ve plata. Si vuelve igual a centavos, el servidor no pisa la ficha.
   const [costo, setCosto] = useState(costoParaCampo(producto?.costo));
+  // La receta sólo tiene empaques: el costo lo sigue poniendo la persona (5-dic).
+  const [costoAMano, setCostoAMano] = useState(producto?.costoAMano === true);
   const [stockMinimo, setStockMinimo] = useState(String(producto?.stockMinimo ?? ""));
   // Lo que la persona escribió en «Stock del combo»; null = no tocó el campo y se
   // muestra lo precargado (ver `precargaStock`).
@@ -1523,6 +1525,8 @@ function FormProductoCuerpo({
   const esCombo = tipo === "COMPUESTO";
   const esServicio = tipo === "SERVICIO";
   const conReceta = recetasOn && conRecetaElegido && esServicio;
+  /** El costo lo calcula la receta: no se escribe ni viaja. */
+  const costoDeLaReceta = conReceta && !costoAMano;
   const conStock = TIPOS[tipo].conStock;
   // Un servicio no se recibe ni vence: no hay lote que pedir al ingresarlo.
   const muestraLote = conLotes && !esServicio;
@@ -1564,7 +1568,7 @@ function FormProductoCuerpo({
     if (!unidadId) return setError("Elegí una unidad de medida.");
     // El costo se valida como el precio: «abc» o «1.500,50» no viajan como NaN.
     let costoNum = 0;
-    if (!conReceta && costo.trim()) {
+    if (!costoDeLaReceta && costo.trim()) {
       const leido = parsearMonto(costo);
       if (leido == null || leido < 0) return setError("El costo tiene que ser un número válido.");
       costoNum = leido;
@@ -1598,9 +1602,9 @@ function FormProductoCuerpo({
       nombre: nombre.trim(),
       unidadMedidaId: Number(unidadId),
       tipoProducto: tipo,
-      // Un plato «Con receta» no manda su costo: lo calcula la receta (y el
-      // backend ignora el que llegue). Los demás, como siempre.
-      ...(conReceta ? {} : { costo: costoNum }),
+      // Un plato cuyo costo calcula la receta no lo manda (el backend ignora el
+      // que llegue). Los demás, como siempre.
+      ...(costoDeLaReceta ? {} : { costo: costoNum }),
       stockMinimo: stockMinimo === "" ? 0 : Number(stockMinimo),
       descripcion: descripcion.trim(),
       // Un código vacío se omite en vez de mandarse como "": el índice único
@@ -1723,6 +1727,9 @@ function FormProductoCuerpo({
           // formulario ya no tiene nada que decir: a la lista.
           if (tras === "lista" || !r.conReceta) return onGuardado();
           setCostoDeReceta(r.costo);
+          setCostoAMano(r.costoAMano === true);
+          // Quedó sólo con empaques: el campo arranca con lo que dice la ficha.
+          if (r.costoAMano) setCosto(costoParaCampo(r.costoFicha));
           setRecetaGuardada(true);
           volver();
         }}
@@ -1901,14 +1908,14 @@ function FormProductoCuerpo({
                 />
               </Campo>
             )}
-            {conReceta ? (
+            {costoDeLaReceta ? (
               // No se escribe: lo calcula la receta (si quien edita ve los costos).
               <CostoDeLaReceta
                 costo={costoDeReceta ?? (eraConReceta ? producto?.costo : null)}
                 armada={eraConReceta || recetaGuardada}
               />
             ) : (
-              <Campo label="Costo">
+              <Campo label="Costo" hint={conReceta ? "La receta sólo tiene empaques: el costo del plato lo cargás acá." : undefined}>
                 <Input
                   type="number"
                   inputMode="decimal"

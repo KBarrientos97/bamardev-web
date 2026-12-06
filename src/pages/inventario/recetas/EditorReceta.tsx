@@ -16,6 +16,7 @@ import {
   round2,
   renglonSinCosto,
   sinCosto as sinCostoDe,
+  soloEmpaques,
   vaPorCantidad,
 } from "../../../lib/recetas/calculo";
 import { recetasDe } from "../../../lib/recetas/donde";
@@ -105,6 +106,12 @@ interface Renglon {
   unidad: UnidadMedidaRenglon;
   puro: boolean;
 }
+
+/**
+ * La llave de un renglón: el insumo y si es un empaque. El mismo insumo puede
+ * ir en el plato y además en «Sólo para llevar» (5-dic).
+ */
+const claveDe = (r: Pick<Renglon, "insumoId" | "grupo">) => `${r.insumoId}:${r.grupo === "LLEVAR" ? "L" : "P"}`;
 
 /** Un renglón con lo que se sabe de su insumo. */
 interface Vista {
@@ -314,13 +321,18 @@ export default function EditorReceta({
     ...enCuentas(v),
     puro: v.r.puro,
   }));
+  // Con sólo empaques el plato conserva el costo de su ficha: la receta no lo calcula.
+  const aMano = soloEmpaques(paraCuentas) && guardada?.costoFicha != null;
+  const deFicha = aMano ? guardada.costoFicha! : null;
   // Sin cambios se muestra lo que dijo el backend (es lo que está en la ficha);
   // con cambios, la cuenta en vivo, que es la misma.
-  const costo = !cambiado && guardada?.costo != null ? guardada.costo : costoPlato(paraCuentas);
+  const costo = deFicha ?? (!cambiado && guardada?.costo != null ? guardada.costo : costoPlato(paraCuentas));
   const rango =
-    !cambiado && guardada?.costoMinimo != null && guardada.costoMaximo != null
-      ? { minimo: guardada.costoMinimo, maximo: guardada.costoMaximo }
-      : rangoCosto(paraCuentas, puroDoble);
+    deFicha != null
+      ? { minimo: deFicha, maximo: deFicha }
+      : !cambiado && guardada?.costoMinimo != null && guardada.costoMaximo != null
+        ? { minimo: guardada.costoMinimo, maximo: guardada.costoMaximo }
+        : rangoCosto(paraCuentas, puroDoble);
   const faltanCosto = !cambiado && guardada ? guardada.sinCosto : sinCostoDe(paraCuentas);
   // Una sola cuenta de lo que deja: la usan «Cuánto te deja» y el pie del resumen.
   const deja = loQueDeja(guardada?.precio ?? null, costo);
@@ -332,12 +344,15 @@ export default function EditorReceta({
   const dejaLlevar =
     costoLlevar != null && guardada?.precio != null ? round2(guardada.precio - costo - costoLlevar) : null;
 
-  // Un insumo va una sola vez en la receta: el backend rechaza los repetidos.
-  const enReceta = new Set((renglones ?? []).map((r) => r.insumoId));
+  // Un insumo va una sola vez en el plato y una sola vez en «Sólo para llevar»:
+  // el backend rechaza los repetidos de cada lado.
+  const enReceta = new Set((renglones ?? []).map(claveDe));
   const presa = vistas.find((v) => v.r.grupo === "PRESA");
-  const libres = (insumos.datos ?? []).filter((i) => !enReceta.has(i.id) && !esDePresas(i));
+  const libresEn = (grupo: GrupoReceta) =>
+    (insumos.datos ?? []).filter((i) => !enReceta.has(claveDe({ insumoId: i.id, grupo })) && !esDePresas(i));
+  const libres = libresEn("FIJO");
   const pollos = (insumos.datos ?? []).filter(
-    (i) => esDePresas(i) && (!enReceta.has(i.id) || i.id === presa?.r.insumoId),
+    (i) => esDePresas(i) && (!enReceta.has(claveDe({ insumoId: i.id, grupo: "PRESA" })) || i.id === presa?.r.insumoId),
   );
   // Las presas, sólo si el negocio cargó un pollo que las sirva o si la receta
   // ya las trae: una hamburguesería no ve nada de presas.
@@ -353,18 +368,21 @@ export default function EditorReceta({
   const enPreparados = (insumoId: number) =>
     preparadosDelPlato.filter((p) => p.id !== insumoId && p.lleva!.includes(insumoId)).map((p) => p.nombre);
 
-  function cambiar(insumoId: number, cambio: Partial<Renglon>) {
-    setRenglones((rs) => (rs ?? []).map((r) => (r.insumoId === insumoId ? { ...r, ...cambio } : r)));
+  function cambiar(clave: string, cambio: Partial<Renglon>) {
+    setRenglones((rs) => (rs ?? []).map((r) => (claveDe(r) === clave ? { ...r, ...cambio } : r)));
   }
-  function quitar(insumoId: number) {
-    setRenglones((rs) => (rs ?? []).filter((r) => r.insumoId !== insumoId));
+  function quitar(clave: string) {
+    setRenglones((rs) => (rs ?? []).filter((r) => claveDe(r) !== clave));
   }
   function agregar(i: InsumoReceta, grupo: GrupoReceta) {
     // Con rinde, arranca en una porción, como el stepper de la maqueta; sin rinde,
     // en su unidad exacta y vacío (un campo para cargar un dato arranca vacío).
     // Puro, apagado (como en la base). Las presas, siempre en presas.
+    // Un empaque que se cuenta de a uno (bandeja, bolsa, vaso) entra en 1: es lo
+    // de casi siempre, y vacío no dejaba guardar.
     const unidad = grupo === "PRESA" ? "PORCION" : unidadInicial(i);
-    const valor = grupo === "PRESA" || unidad !== "PORCION" ? "" : "1";
+    const deAUno = unidad === "PORCION" || (grupo === "LLEVAR" && unidad === "BASE");
+    const valor = grupo !== "PRESA" && deAUno ? "1" : "";
     setRenglones((rs) => [...(rs ?? []), { insumoId: i.id, grupo, valor, unidad, puro: false }]);
     setError("");
   }
@@ -514,6 +532,7 @@ export default function EditorReceta({
                   deja={deja}
                   costoLlevar={costoLlevar}
                   dejaLlevar={dejaLlevar}
+                  aMano={aMano}
                   rango={rango}
                   faltanCosto={faltanCostoPorTipo(
                     faltanCosto,
@@ -533,23 +552,30 @@ export default function EditorReceta({
               {insumos.error && (
                 <ErrorMsg onReintentar={insumos.recargar}>No se pudieron traer tus insumos: {insumos.error}</ErrorMsg>
               )}
-              {!guardada.conReceta && (
-                <p className="rounded-xl bg-primary-50 px-3.5 py-2.5 text-[13px] text-primary-700">
-                  Al guardar, este plato pasa a «Con receta»: el sistema le calcula el costo y la venta descuenta sus
-                  insumos.
+              {aMano ? (
+                <p role="note" className="rounded-xl bg-primary-50 px-3.5 py-2.5 text-[13px] text-primary-700">
+                  Esta receta sólo tiene empaques: el costo del plato sigue siendo el que cargaste en el artículo, y lo
+                  podés cambiar ahí. Los empaques se descuentan cuando sale para llevar.
                 </p>
+              ) : (
+                !guardada.conReceta && (
+                  <p className="rounded-xl bg-primary-50 px-3.5 py-2.5 text-[13px] text-primary-700">
+                    Al guardar, este plato pasa a «Con receta»: el sistema le calcula el costo y la venta descuenta sus
+                    insumos.
+                  </p>
+                )
               )}
 
               <Seccion
                 titulo="Lo que lleva siempre"
                 cuenta={parte(fijos)}
-                ayuda="Lo que va en todos los platos y el cliente no cambia: la carne, el pan, el aceite, el gas, las salsas, la bandeja."
+                ayuda="Lo que va en todos los platos y el cliente no cambia: la carne, el pan, el aceite, el gas, las salsas."
               >
                 {fijos.length > 0 && (
                   <ul className="space-y-2">
                     {fijos.map((v) => (
                       <Fila
-                        key={v.r.insumoId}
+                        key={claveDe(v.r)}
                         vista={v}
                         veCostos={veCostos}
                         enPreparados={enPreparados(v.r.insumoId)}
@@ -584,7 +610,7 @@ export default function EditorReceta({
                     <ul className="space-y-2">
                       {guarnicion.map((v) => (
                         <Fila
-                          key={v.r.insumoId}
+                          key={claveDe(v.r)}
                           vista={v}
                           veCostos={veCostos}
                           enPreparados={enPreparados(v.r.insumoId)}
@@ -594,7 +620,7 @@ export default function EditorReceta({
                           <button
                             type="button"
                             aria-pressed={v.r.puro}
-                            onClick={() => cambiar(v.r.insumoId, { puro: !v.r.puro })}
+                            onClick={() => cambiar(claveDe(v.r), { puro: !v.r.puro })}
                             className={`min-h-11 w-full rounded-xl border px-3 py-2 text-left text-[13px] font-semibold transition-colors ${
                               v.r.puro
                                 ? "border-primary-200 bg-primary-50 text-primary-700"
@@ -645,13 +671,13 @@ export default function EditorReceta({
               <Seccion
                 titulo="Sólo para llevar"
                 cuenta={parte(empaques)}
-                ayuda="Bandejas, bolsas, cubiertos o sachets. Se descuentan sólo cuando el plato sale para llevar (delivery, recoger, Yango, PedidosYa o marcado «Llevar» en la caja). Lo que usás también en la mesa va en «Lo que lleva siempre»."
+                ayuda="Bandejas, bolsas, cubiertos o sachets. Se descuentan sólo cuando el plato sale para llevar (delivery, recoger, Yango, PedidosYa o marcado «Llevar» en la caja o en la mesa). Lo que usás también en la mesa va en «Lo que lleva siempre»; si para llevar se suma otro, agregalo además acá."
               >
                 {empaques.length > 0 && (
                   <ul className="space-y-2">
                     {empaques.map((v) => (
                       <Fila
-                        key={v.r.insumoId}
+                        key={claveDe(v.r)}
                         vista={v}
                         veCostos={veCostos}
                         enPreparados={enPreparados(v.r.insumoId)}
@@ -664,7 +690,7 @@ export default function EditorReceta({
                 <Agregar
                   abierto={agregandoEn === "LLEVAR"}
                   etiqueta="Agregar un empaque"
-                  opciones={libres}
+                  opciones={libresEn("LLEVAR")}
                   cargando={insumos.cargando && !listaInsumos}
                   onAbrir={() => setAgregandoEn("LLEVAR")}
                   onCerrar={() => setAgregandoEn(null)}
@@ -892,8 +918,8 @@ function Fila({
   veCostos: boolean;
   /** Los preparados del plato que ya llevan este insumo en su receta (se descontaría dos veces). */
   enPreparados?: string[];
-  onCambiar: (insumoId: number, cambio: Partial<Renglon>) => void;
-  onQuitar: (insumoId: number) => void;
+  onCambiar: (clave: string, cambio: Partial<Renglon>) => void;
+  onQuitar: (clave: string) => void;
   /** Lo que va debajo, a lo ancho (el «puro» de lo que se puede quitar). */
   children?: ReactNode;
 }) {
@@ -928,7 +954,7 @@ function Fila({
         <button
           type="button"
           aria-label={`Sacar ${v.nombre} de la receta`}
-          onClick={() => onQuitar(v.r.insumoId)}
+          onClick={() => onQuitar(claveDe(v.r))}
           className="-mr-1 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-danger-text hover:bg-danger-bg"
         >
           <Icon name="trash" size={17} />
@@ -943,7 +969,7 @@ function Fila({
             unidad={v.r.unidad}
             // Las porciones se siguen llamando como siempre; en una unidad exacta, «Cuánto {insumo}».
             etiqueta={porPorciones ? `Porciones de ${v.nombre}` : undefined}
-            onChange={(valor, unidad) => onCambiar(v.r.insumoId, { valor, unidad })}
+            onChange={(valor, unidad) => onCambiar(claveDe(v.r), { valor, unidad })}
           />
         </div>
         {veCostos &&
@@ -999,8 +1025,8 @@ function Presas({
   otra: boolean;
   onOtra: (v: boolean) => void;
   onPollo: (i: InsumoReceta) => void;
-  onCambiar: (insumoId: number, cambio: Partial<Renglon>) => void;
-  onQuitar: (insumoId: number) => void;
+  onCambiar: (clave: string, cambio: Partial<Renglon>) => void;
+  onQuitar: (clave: string) => void;
 }) {
   const otrosPollos = pollos.filter((p) => p.id !== presa?.r.insumoId);
   const chipsDePollos = (lista: InsumoReceta[]) => (
@@ -1073,7 +1099,7 @@ function Presas({
           aria-label="Sacar las presas de la receta"
           onClick={() => {
             onOtra(false);
-            onQuitar(presa.r.insumoId);
+            onQuitar(claveDe(presa.r));
           }}
           className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-danger-text hover:bg-danger-bg"
         >
@@ -1094,7 +1120,7 @@ function Presas({
             aria-pressed={!conOtra && n === c}
             onClick={() => {
               onOtra(false);
-              onCambiar(presa.r.insumoId, { valor: String(c) });
+              onCambiar(claveDe(presa.r), { valor: String(c) });
             }}
             className={chip(!conOtra && n === c)}
           >
@@ -1111,7 +1137,7 @@ function Presas({
               inputMode="numeric"
               aria-label="Cuántas presas"
               value={presa.r.valor}
-              onChange={(e) => onCambiar(presa.r.insumoId, { valor: e.target.value })}
+              onChange={(e) => onCambiar(claveDe(presa.r), { valor: e.target.value })}
               className="min-h-11 text-center font-bold"
             />
           </div>
@@ -1179,7 +1205,7 @@ function ResumenDelPlato({
             // Por cantidad: lo escrito y, entre paréntesis, cuántas porciones son («250 g (3 porciones)»).
             const escrito = v.r.unidad !== "PORCION" && n != null ? deBase(n, v.r.unidad, v) : null;
             return (
-              <tr key={v.r.insumoId} className="border-b border-borde-soft">
+              <tr key={claveDe(v.r)} className="border-b border-borde-soft">
                 <th scope="row" className={`${celda} pr-3 text-left font-medium text-texto [overflow-wrap:anywhere]`}>
                   {v.nombre}
                   {v.r.grupo === "LLEVAR" && (
@@ -1258,6 +1284,7 @@ function CuantoTeDeja({
   deja,
   costoLlevar,
   dejaLlevar,
+  aMano,
   rango,
   faltanCosto,
   onRegistrarCompra,
@@ -1270,6 +1297,8 @@ function CuantoTeDeja({
   /** Lo que suman los empaques de «Sólo para llevar» (null si el plato no tiene) y lo que deja con ellos. */
   costoLlevar: number | null;
   dejaLlevar: number | null;
+  /** La receta sólo tiene empaques: el costo es el del artículo. */
+  aMano: boolean;
   rango: { minimo: number; maximo: number };
   /** Lo que no tiene costo: los insumos se compran; los preparados, se arman en Producción. */
   faltanCosto: { insumos: string[]; preparados: string[] };
@@ -1296,7 +1325,7 @@ function CuantoTeDeja({
         <p className="mt-0.5 text-xs text-texto-3">El precio lo ponés vos en el artículo: el sistema nunca lo cambia.</p>
       </div>
       <div className="grid grid-cols-2 gap-2.5">
-        <Cifra titulo="Costo del plato" valor={fmtMoney(costo)} />
+        <Cifra titulo="Costo del plato" valor={fmtMoney(costo)} pie={aMano ? "El del artículo" : undefined} />
         {deja.ganancia != null && (
           <Cifra
             titulo={deja.ganancia < 0 ? "Perdés por plato" : "Ganás por plato"}

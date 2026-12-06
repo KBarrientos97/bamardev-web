@@ -324,6 +324,7 @@ export default function Insumos() {
         produccion={produccionPrendida(negocio)}
         plantilla={plantilla}
         registraCompras={puede("movimientos")}
+        puedeCrearCategoria={puede("productos")}
         categorias={categorias.datos ?? []}
         unidades={unidades.datos ?? []}
         onClose={() => {
@@ -722,6 +723,7 @@ function FormInsumo({
   produccion,
   plantilla,
   registraCompras,
+  puedeCrearCategoria,
   categorias,
   unidades,
   onClose,
@@ -739,6 +741,8 @@ function FormInsumo({
   plantilla: InsumoSugerido | null;
   /** Puede abrir Movimientos (el botón «Registrar una compra» del formulario con recetas). */
   registraCompras: boolean;
+  /** Puede editar el catálogo: con recetas, el formulario ofrece crear «Descartables». */
+  puedeCrearCategoria: boolean;
   categorias: Categoria[];
   unidades: UnidadMedida[];
   onClose: () => void;
@@ -756,6 +760,7 @@ function FormInsumo({
         categorias={categorias}
         unidades={unidades}
         registraCompras={registraCompras}
+        puedeCrearCategoria={puedeCrearCategoria}
         produccion={produccion}
         onClose={onClose}
         onGuardado={() => onGuardado()}

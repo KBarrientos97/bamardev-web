@@ -183,6 +183,14 @@ export function ListaSugerida({
 /** «En qué lo medís» de un preparado: los chips que son la unidad misma, en el orden del contrato. */
 const MEDIDAS_PREPARADO = ["Unidad", "Kilo", "Litro"] as const;
 const CHIP_DE_BASE: Record<BaseInsumo, (typeof MEDIDAS_PREPARADO)[number]> = { UNIDAD: "Unidad", KILO: "Kilo", LITRO: "Litro" };
+/**
+ * La categoría de los empaques. El kit de alta no trae categorías de insumo, y
+ * cargar la primera bandeja obligaba a salir a crearla (5-dic): el formulario la
+ * ofrece y la crea al guardar.
+ */
+const CATEGORIA_DESCARTABLES = "Descartables";
+const CREAR_DESCARTABLES = "crear-descartables";
+const esDeDescartables = (c: Categoria) => /descartable|empaque/i.test(c.nombre);
 /** Producción: a donde va un insumo que se pasa a preparado. */
 export const RUTA_PRODUCCION = "/inventario/produccion";
 
@@ -211,6 +219,7 @@ export function FormInsumoReceta({
   onGuardado,
   preparado = false,
   produccion = false,
+  puedeCrearCategoria = false,
 }: {
   insumo: Insumo | null;
   /** El de la «Lista sugerida» que se tocó (sólo en un alta). */
@@ -226,6 +235,8 @@ export function FormInsumoReceta({
   preparado?: boolean;
   /** «Preparaciones y producción» prendido: la edición de un insumo ofrece pasarlo a Producción. */
   produccion?: boolean;
+  /** Puede editar el catálogo: se le ofrece crear la categoría «Descartables». */
+  puedeCrearCategoria?: boolean;
 }) {
   const navigate = useNavigate();
   const ids = useId();
@@ -262,7 +273,17 @@ export function FormInsumoReceta({
   };
 
   const [nombre, setNombre] = useState(insumo?.nombre ?? plantilla?.nombre ?? "");
-  const [categoriaId, setCategoriaId] = useState(String(insumo?.categoriaId ?? ""));
+  /** La «Descartables» recién creada desde acá: la lista de arriba todavía no la trae. */
+  const [creada, setCreada] = useState<Categoria | null>(null);
+  const todas = creada ? [...categorias, creada] : categorias;
+  const descartables = todas.find(esDeDescartables);
+  const ofreceDescartables = !preparado && puedeCrearCategoria && !descartables;
+  // Una bandeja o una bolsa de la «Lista sugerida» llega con su categoría puesta.
+  const [categoriaId, setCategoriaId] = useState(() => {
+    if (insumo) return String(insumo.categoriaId ?? "");
+    if (!plantilla?.descartable) return "";
+    return descartables ? String(descartables.id) : ofreceDescartables ? CREAR_DESCARTABLES : "";
+  });
   const [compra, setCompra] = useState(formaOriginal?.nombre ?? "");
   const [contenido, setContenido] = useState(() => contenidoDe(formaOriginal));
   /** En qué viene una bolsa, un bidón o un paquete (los demás chips lo fijan). */
@@ -467,6 +488,13 @@ export function FormInsumoReceta({
 
     setGuardando(true);
     try {
+      if (categoriaId === CREAR_DESCARTABLES) {
+        const nueva = await api.crearCategoria({ nombre: CATEGORIA_DESCARTABLES, esInsumo: true });
+        // Queda elegida: si el insumo no se guarda, el reintento no la crea de nuevo.
+        setCreada(nueva);
+        setCategoriaId(String(nueva.id));
+        input.categoriaId = nueva.id;
+      }
       const guardado = insumo ? await api.actualizarInsumo(insumo.id, input) : await api.crearInsumo(input);
       onGuardado(guardado);
     } catch (err) {
@@ -544,11 +572,12 @@ export function FormInsumoReceta({
           <Campo label="Categoría">
             <Select value={categoriaId} onChange={(e) => setCategoriaId(e.target.value)}>
               <option value="">Elegí una categoría</option>
-              {categorias.map((c) => (
+              {todas.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.nombre}
                 </option>
               ))}
+              {ofreceDescartables && <option value={CREAR_DESCARTABLES}>+ Crear «{CATEGORIA_DESCARTABLES}»</option>}
             </Select>
           </Campo>
         </Bloque>
@@ -630,7 +659,7 @@ export function FormInsumoReceta({
           )}
         </Bloque>
 
-        <Bloque numero={3} titulo="Para cuánto te alcanza">
+        <Bloque numero={3} titulo="Para cuánto te alcanza (opcional)">
           <div className="grid grid-cols-2 items-end gap-3">
             <Campo label={`Con cuánto (en ${enUnidad})`}>
               <Input
@@ -687,6 +716,11 @@ export function FormInsumoReceta({
           {preparado ? (
             <p className="text-[12px] text-texto-3">
               Si no lo sabés, dejalo vacío: en las recetas lo vas a medir en gramos, litros o unidades.
+            </p>
+          ) : base === "UNIDAD" && rp == null ? (
+            <p className="text-[12px] text-texto-3">
+              Lo que se usa de a uno (bandejas, bolsas, vasos) no lo necesita: dejalo vacío y en la receta ponés cuántas
+              unidades lleva.
             </p>
           ) : (
             <p className="text-[12px] text-texto-3">

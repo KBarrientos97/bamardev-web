@@ -1,5 +1,5 @@
 import type { PartesInsumo } from "../../types";
-import { costoParaLlevar, costoPlato, estaConfigurado, sinCosto, vaPorCantidad } from "./calculo";
+import { costoParaLlevar, costoPlato, estaConfigurado, sinCosto, soloEmpaques, vaPorCantidad } from "./calculo";
 import {
   MAX_PORCIONES,
   cambiarDeUnidad,
@@ -34,7 +34,9 @@ import type {
  * Una fila es un insumo en UNA parte de la receta. El mismo insumo puede ser dos
  * filas, una en cada parte, si dos platos lo llevan distinto (en uno se puede
  * quitar y en el otro no). Lo que no puede es estar dos veces en el mismo
- * plato: el backend lo rechaza, y la planilla lo dice antes.
+ * plato: el backend lo rechaza, y la planilla lo dice antes. La excepción
+ * (5-dic): puede ir en el plato y además en «Sólo para llevar» (un sachet
+ * siempre y otro más al llevarlo).
  *
  * Desde el 29-nov (CONTRATO-produccion-mermas §2.3) cada fila tiene su unidad,
  * que vale para todas sus celdas: porciones del insumo, como siempre, o una
@@ -327,14 +329,15 @@ export function problemasDe(
         problemas.push({ tipo: "numero", platoId, insumoId: f.insumoId, grupo: f.grupo, unidad: f.unidad });
       }
     }
-    const ids = suyas.map((f) => f.insumoId);
-    const distintos = [...new Set(ids)];
+    const distintos = [...new Set(suyas.map((f) => f.insumoId))];
     for (const insumoId of distintos) {
       const soloPorCantidad = suyas.every((f) => f.insumoId !== insumoId || porCantidad(f));
       if (!vigente(insumoId, soloPorCantidad)) problemas.push({ tipo: "fuera", platoId, insumoId });
     }
     for (const insumoId of distintos) {
-      if (ids.filter((id) => id === insumoId).length > 1) problemas.push({ tipo: "dosVeces", platoId, insumoId });
+      const veces = (llevar: boolean) =>
+        suyas.filter((f) => f.insumoId === insumoId && (f.grupo === "LLEVAR") === llevar).length;
+      if (veces(false) > 1 || veces(true) > 1) problemas.push({ tipo: "dosVeces", platoId, insumoId });
     }
     if (suyas.filter((f) => f.grupo === "PRESA").length > 1) problemas.push({ tipo: "presas", platoId });
     if (suyas.length > MAX_RENGLONES) problemas.push({ tipo: "muchos", platoId });
@@ -405,16 +408,19 @@ export function insumosDePlanilla(
  * Lo que cuesta el plato con lo que tiene escrito: `costoPlato` de sus renglones
  * (lo que no vale cuenta 0, como en el editor) y si algún insumo todavía no
  * tiene costo («Costo incompleto»). Una fila por cantidad cuesta lo de su
- * unidad base por la cantidad.
+ * unidad base por la cantidad. Un plato que sólo lleva empaques cuesta lo que
+ * dice su ficha (`costoFicha`).
  */
 export function cuentaDelPlato(
   filas: FilaPlanilla[],
   platoId: number,
   insumos: Map<number, InsumoDePlanilla>,
+  costoFicha?: number | null,
 ): { costo: number; incompleto: boolean } {
   const renglones = renglonesDelPlato(filas, platoId, insumos);
   // El total es el del plato en mesa: `costoPlato` deja afuera los renglones de «Sólo para llevar».
-  return { costo: costoPlato(renglones), incompleto: sinCosto(renglones).length > 0 };
+  const aMano = costoFicha != null && soloEmpaques(renglones);
+  return { costo: aMano ? costoFicha : costoPlato(renglones), incompleto: sinCosto(renglones).length > 0 };
 }
 
 /**

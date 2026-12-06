@@ -747,7 +747,7 @@ function Pie({
 }) {
   const cuentas = recetas.map((r) => ({
     r,
-    ...cuentaDelPlato(filas, r.platoId, insumos),
+    ...cuentaDelPlato(filas, r.platoId, insumos, r.costoFicha),
     llevar: costoLlevarDelPlato(filas, r.platoId, insumos),
   }));
   const rotulo = `${COLUMNA_INSUMO} bg-muted px-3 text-left text-[13px]`;

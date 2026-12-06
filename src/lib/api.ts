@@ -1467,7 +1467,7 @@ export const api = {
   crearComanda: (
     id: number,
     input: {
-      items: { productoId: number; cantidad: number; nota?: string }[];
+      items: { productoId: number; cantidad: number; nota?: string; paraLlevar?: boolean }[];
       clienteRequestId?: string;
     },
   ) =>
