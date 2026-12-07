@@ -1602,6 +1602,7 @@ export default function MiPagina({ soporte }: { soporte?: ModoSoporte } = {}) {
           logoUrl: e.imagenes.logo,
           colorHex: vista.color.hex,
           reservar: vista.reservar,
+          url: e.urlPublica ?? "",
         }}
       />
     </div>
