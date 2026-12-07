@@ -25,6 +25,7 @@ import { AvisoChoques } from "./AvisoChoques";
 import ClasesDelGrupo from "./ClasesDelGrupo";
 import Descongelar from "./Descongelar";
 import { DialogoCompartir } from "./CompartirInscripcion";
+import HorarioModulo, { modulosPorCursar } from "./HorarioModulo";
 import Inscribir from "./Inscribir";
 import MarcaUniforme from "./MarcaUniforme";
 import { NuevoDocenteRapido } from "./NuevoDocenteRapido";
@@ -72,6 +73,7 @@ export default function Grupo() {
   const [compartiendo, setCompartiendo] = useState(false);
   const [inscribiendo, setInscribiendo] = useState(false);
   const [editando, setEditando] = useState(false);
+  const [cambiandoHorario, setCambiandoHorario] = useState(false);
   const [descongelando, setDescongelando] = useState<AlumnoDelGrupo | null>(null);
   const [cancelando, setCancelando] = useState(false);
   const [procesando, setProcesando] = useState(false);
@@ -174,6 +176,9 @@ export default function Grupo() {
     ...(arma
       ? [
           { clave: "editar", etiqueta: "Editar grupo", onClick: sobreLaPagina(() => setEditando(true)), separar: true },
+          ...(!g.cancelado && modulosPorCursar(g).length
+            ? [{ clave: "horario", etiqueta: `Cambiar horario de un ${p.materia}`, icono: "clock" as const, onClick: sobreLaPagina(() => setCambiandoHorario(true)) }]
+            : []),
           g.cancelado
             ? { clave: "reactivar", etiqueta: "Reactivar grupo", onClick: () => void cambiarCancelado(false) }
             : { clave: "cancelar", etiqueta: "Cancelar grupo", onClick: sobreLaPagina(() => setCancelando(true)), peligrosa: true },
@@ -361,7 +366,8 @@ export default function Grupo() {
 
       {/* Ítem 14: las clases del grupo, debajo de los estudiantes (que es lo que más se mira):
           para corregir la lista de otro día y el «No vino». */}
-      <ClasesDelGrupo g={g} />
+      {/* La clave: al cambiar el horario de un módulo, las clases se vuelven a pedir. */}
+      <ClasesDelGrupo key={g.materiasGrupo.map((m) => (m.horario ? horarioGrupo(m.horario) : "")).join("|")} g={g} />
 
       {inscribe && !g.cancelado && g.estado !== "TERMINADO" && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-borde-soft bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(15,23,42,0.06)] md:hidden">
@@ -433,6 +439,18 @@ export default function Grupo() {
           }}
         />
       )}
+      {cambiandoHorario && (
+        <HorarioModulo
+          grupo={g}
+          orden={actual?.orden}
+          onCerrar={() => setCambiandoHorario(false)}
+          onCambiado={(texto) => {
+            setCambiandoHorario(false);
+            grupo.recargar();
+            setAviso(texto);
+          }}
+        />
+      )}
       <Confirmar
         abierto={cancelando}
         titulo="Cancelar el grupo"
@@ -452,6 +470,7 @@ function MateriasDelGrupo({ g }: { g: GrupoDetalle }) {
   const p = usePalabras();
   const filas = [...g.materiasGrupo].sort((a, b) => a.materia.orden - b.materia.orden);
   if (!filas.length) return null;
+  const conOtroHorario = filas.filter((m) => m.horario);
   const estado = (orden: number) => g.materias.find((m) => m.orden === orden)?.estado ?? "FUTURA";
   const hoy = mesDe(new Date());
   const cols = { gridTemplateColumns: `repeat(${filas.length}, minmax(0, 1fr))` };
@@ -477,6 +496,11 @@ function MateriasDelGrupo({ g }: { g: GrupoDetalle }) {
             );
           })}
         </div>
+        {conOtroHorario.map((m) => (
+          <p key={m.id} className="text-[13px] text-texto-2">
+            M{m.materia.orden} se pasa en otro horario: <b className="text-texto">{horarioGrupo(m.horario!)}</b>
+          </p>
+        ))}
       </div>
     </Tarjeta>
   );

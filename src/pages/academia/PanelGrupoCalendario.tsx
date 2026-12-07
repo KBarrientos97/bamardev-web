@@ -6,7 +6,7 @@ import { Boton, Cargando, Confirmar, ErrorMsg } from "../../components/ui";
 import { apiAcademia, CODIGOS_ACADEMIA } from "../../lib/academia/apiAcademia";
 import { nombreMes } from "../../lib/academia/calendario";
 import { mensajeDelBackend } from "../../lib/academia/errores";
-import { diasTexto, fechaCorta, modulosTexto, nombreAlumno, nombreDe, porGrupoDestino } from "../../lib/academia/formato";
+import { diasTexto, fechaCorta, horarioGrupo, modulosTexto, nombreAlumno, nombreDe, porGrupoDestino } from "../../lib/academia/formato";
 import type { AlumnoDelGrupo, Carrera, FiltroAlumnosGrupo, GrupoEnCalendario } from "../../lib/academia/tipos";
 import { usePalabras } from "../../lib/academia/usePalabras";
 import { MOTIVOS_CONGELAR, rutaCobroInscripcion, textoFormaPago } from "../../lib/academia/vista";
@@ -22,6 +22,7 @@ import { CambiarGrupo } from "./FichaAlumno";
 import { EditarGrupo, PanelAlumno } from "./Grupo";
 import MarcaUniforme from "./MarcaUniforme";
 import Descongelar from "./Descongelar";
+import HorarioModulo, { modulosPorCursar } from "./HorarioModulo";
 import MoverModulos from "./MoverModulos";
 import RetirarEstudiante from "./RetirarEstudiante";
 import { BotonFila, BotonIcono, Chip, ChipsFiltro, FiltrosConteo, LeyendaModulos, PuntosModulos, PuntosPago, ResumenPanel, SeccionPanel } from "./piezas";
@@ -86,6 +87,7 @@ export default function PanelGrupoCalendario({
   );
   const [alumno, setAlumno] = useState<AlumnoDelGrupo | null>(null);
   const [editando, setEditando] = useState(false);
+  const [cambiandoHorario, setCambiandoHorario] = useState(false);
   const [moviendo, setMoviendo] = useState<AlumnoDelGrupo | null>(null);
   /** «Mover módulos»: uno (con su fila) o los seleccionados. */
   const [porMover, setMover] = useState<{ ids: number[]; quien: string; uno?: AlumnoDelGrupo } | null>(null);
@@ -121,9 +123,11 @@ export default function PanelGrupoCalendario({
   const inscritos = delModulo?.total ?? g.inscritos;
   const cupo = d ? d.cupo : g.cupo;
   const nombreGrupo = d?.nombre ?? g.nombre;
-  const horario = d ? `${diasTexto(d.dias)} ${d.horaInicio}–${d.horaFin}` : `${diasTexto(g.dias)} ${inicio}–${fin}`;
+  // Un módulo puede tener días y hora propios: el título dice los de ESTA tarjeta.
+  const horario = d ? horarioGrupo(suModulo?.horario ?? d) : `${diasTexto(g.dias)} ${inicio}–${fin}`;
   const titulo = `${g.carrera.nombre} · ${horario}`;
   const cerrado = !!d && (d.estado === "TERMINADO" || !!d.cancelado);
+  const cambiaHorario = arma && !!d && !cerrado && modulosPorCursar(d).length > 0;
 
   function recargar(aviso: string) {
     setAlumno(null);
@@ -193,6 +197,19 @@ export default function PanelGrupoCalendario({
           lista.recargar();
           conteos.recargar();
           onCambio(["Grupo guardado.", ...(nuevo.avisos ?? [])].join(" "));
+        }}
+      />
+    );
+  }
+  if (cambiandoHorario && d) {
+    return (
+      <HorarioModulo
+        grupo={d}
+        orden={g.modulo.orden}
+        onCerrar={() => setCambiandoHorario(false)}
+        onCambiado={(aviso) => {
+          setCambiandoHorario(false);
+          recargar(aviso);
         }}
       />
     );
@@ -380,13 +397,18 @@ export default function PanelGrupoCalendario({
               Editar grupo
             </BotonFila>
           )}
+          {cambiaHorario && (
+            <BotonFila variante="ghost" icono="clock" onClick={() => setCambiandoHorario(true)}>
+              Cambiar horario
+            </BotonFila>
+          )}
           <BotonFila variante="ghost" icono="lista" a={`/academia/grupos/${g.grupoId}/lista`}>
             Pasar lista
           </BotonFila>
           <BotonFila variante="ghost" icono="fileText" a={`/academia/grupos/${g.grupoId}/notas`}>
             Notas
           </BotonFila>
-          <BotonFila variante="ghost" a={`/academia/grupos/${g.grupoId}`}>
+          <BotonFila variante="ghost" a={`/academia/grupos/${g.grupoId}`} className={cambiaHorario ? "max-sm:col-span-2" : ""}>
             Ver grupo
           </BotonFila>
         </div>
@@ -664,6 +686,7 @@ function Modulos({ d, mesActual }: { d: NonNullable<Awaited<ReturnType<typeof ap
                 <span className="block truncate text-xs text-texto-3">
                   {mg.docente ? `Prof. ${mg.docente.nombre}` : `${p.Docente} por elegir`} · {fechaCorta(mg.desde)} al {fechaCorta(mg.hasta)}
                 </span>
+                {mg.horario && <span className="block text-xs font-semibold text-primary-700">{horarioGrupo(mg.horario)}</span>}
               </span>
               <span className="shrink-0 text-right">
                 <span className="block text-xs capitalize text-texto-2">{nombreMes(mg.mesLiquidacion, mesActual)}</span>

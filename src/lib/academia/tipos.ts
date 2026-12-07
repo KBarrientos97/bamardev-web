@@ -310,6 +310,35 @@ export interface MateriaDelGrupo {
   hasta: string;
   mesLiquidacion: string;
   notasCerradasEn: string | null;
+  /** Los días y la hora propios de este módulo; null = los del grupo. */
+  horario?: HorarioClases | null;
+}
+
+export interface HorarioClases {
+  dias: number[];
+  horaInicio: string;
+  horaFin: string;
+}
+
+/** Los días y la hora nuevos de un módulo, o volver a los del grupo. */
+export interface HorarioModuloInput extends Partial<HorarioClases> {
+  delGrupo?: boolean;
+  /** Sin esto el servidor sólo cuenta qué cambiaría. */
+  confirmar?: boolean;
+}
+
+export interface CambioDeHorario {
+  modulo: { orden: number; nombre: string };
+  antes: HorarioClases;
+  despues: HorarioClases;
+  /** La primera y la última clase que se acomodan. */
+  desde: string | null;
+  hasta: string | null;
+  clasesQueSeQuitan: number;
+  clasesNuevas: number;
+  estudiantes: number;
+  avisos: string[];
+  aplicado: boolean;
 }
 
 export interface GrupoDetalle extends GrupoResumen {
@@ -375,6 +404,9 @@ export interface AlumnoDelGrupo {
   propio?: boolean;
   /** El grupo de la inscripción (el suyo, no el que se está mirando). */
   grupoPropioId?: number;
+  /** Lo que le falta del módulo en curso y cuándo vence; null si no lo cursa acá o no se ven montos. */
+  debeModulo?: number | null;
+  venceModulo?: string | null;
   /** Cambiado de grupo del todo: desde cuál. Un backend anterior no lo manda. */
   vinoDe?: string | null;
   modulosAca?: number[];
@@ -413,6 +445,9 @@ export interface FilaSupervision {
   /** null para quien no ve montos. */
   pagaron: number | null;
   deben: number | null;
+  /** A cuántos les falta pagar algo del módulo en curso, y cuánto suman. */
+  enDeuda?: number | null;
+  debeModulo?: number | null;
   conUniforme: number;
 }
 
