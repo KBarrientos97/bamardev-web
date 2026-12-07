@@ -3036,6 +3036,17 @@ export interface FiadoDelTurno {
   porCobrar: number;
 }
 
+/**
+ * Lo que salió del stock como empaque de los pedidos para llevar del turno
+ * (bolsas, bandejas, sobres). Cuesta pero no se cobra aparte: resta de la
+ * ganancia y por eso va en su bloque, no dentro de ningún plato.
+ */
+export interface EmpaquesDelTurno {
+  /** La suma de los `costo` de los items, ya redondeados. */
+  costo: number;
+  items: { insumoId: number; nombre: string; unidad: string | null; cantidad: number; costo: number }[];
+}
+
 /** Lo que costó y lo que dejó: en cada producto, en cada categoría y en el turno. */
 interface CostoYGanancia {
   costo: number;
@@ -3047,6 +3058,11 @@ interface CostoYGanancia {
  * ganancia. Sólo con rentabilidad: es lo que el dueño no le muestra a la cajera.
  */
 export interface ReporteCierreGanancia extends Omit<ReporteCierreProductos, "categorias">, CostoYGanancia {
+  /**
+   * Opcional: el backend de PROD todavía no lo manda. Con él, `costo` y
+   * `ganancia` de la raíz YA incluyen los empaques (las categorías no).
+   */
+  empaques?: EmpaquesDelTurno;
   categorias: (Omit<ReporteCierreProductos["categorias"][number], "items"> &
     CostoYGanancia & { items: (ReporteCierreProductos["categorias"][number]["items"][number] & CostoYGanancia)[] })[];
 }
