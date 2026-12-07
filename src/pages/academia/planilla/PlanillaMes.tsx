@@ -474,11 +474,14 @@ function ClasesDelMes({ clases, docente }: { clases: ResumenClasesDocente; docen
           ),
         )}
       </p>
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-texto-3">
-        <Icon name="clock" size={14} />
-        {atrasos ? <Chip tono="ambar">{textoAtrasos(clases.atrasos)}</Chip> : <span>{textoAtrasos(clases.atrasos)}</span>}
-        {clases.atrasos.cantidad > 0 && <span className="text-[12px] text-texto-4">no se descuentan solos: decidís vos</span>}
-      </p>
+      {/* Sin marcar la llegada del docente no hay atrasos de los que hablar. */}
+      {clases.marcaLlegada !== false && (
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-texto-3">
+          <Icon name="clock" size={14} />
+          {atrasos ? <Chip tono="ambar">{textoAtrasos(clases.atrasos)}</Chip> : <span>{textoAtrasos(clases.atrasos)}</span>}
+          {clases.atrasos.cantidad > 0 && <span className="text-[12px] text-texto-4">no se descuentan solos: decidís vos</span>}
+        </p>
+      )}
       {clases.porReemplazo > 0 && <p className="text-[12px] text-texto-4">La clase que dio un reemplazo se le paga igual al {docente} del módulo.</p>}
     </div>
   );

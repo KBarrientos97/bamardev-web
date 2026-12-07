@@ -1,227 +1,314 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { Icon } from "../../components/Icon";
-import { AvisoOk, Cargando, ErrorMsg, Vacio, useAviso } from "../../components/ui";
+import { useMemo, useState } from "react";
+import { Paginacion } from "../../components/Paginacion";
+import { Cargando, ErrorMsg, Select, Vacio } from "../../components/ui";
 import { apiAcademia } from "../../lib/academia/apiAcademia";
-import { mesEnCurso } from "../../lib/academia/calendario";
-import { avisoFotosPendientes, avisoInscripcionHecha } from "../../lib/academia/fotos";
-import { horarioGrupo } from "../../lib/academia/formato";
-import type { FilaSupervision, GrupoEnCalendario } from "../../lib/academia/tipos";
+import { horarioGrupo, nombreAlumno } from "../../lib/academia/formato";
+import type { AlumnoDelGrupo, FilaSupervision } from "../../lib/academia/tipos";
 import { useFiltroSede } from "../../lib/academia/useFiltroSede";
 import { usePalabras } from "../../lib/academia/usePalabras";
-import { rutaCobroInscripcion } from "../../lib/academia/vista";
 import { capitalizar, fechaLarga } from "../../lib/agenda/horaAgenda";
 import { fmtMoney } from "../../lib/format";
-import { cobraCuotas, tienePermiso } from "../../lib/permisos";
 import { veMontosAcademia } from "../../lib/permisosAcademia";
+import { usePaginado } from "../../lib/paginado";
 import { useApi } from "../../lib/useApi";
 import { useAuth } from "../../store/AuthContext";
-import Inscribir from "./Inscribir";
-import PanelGrupoCalendario from "./PanelGrupoCalendario";
 import { Chip, EncabezadoPagina, PaginaAcademia, Tarjeta } from "./piezas";
 
 /**
- * Supervisión (3-dic): en un minuto, cómo va HOY el instituto y el módulo en
- * curso de cada grupo, y qué pide atención. Sólo lectura: tocar un grupo abre
- * la misma ventana del calendario, desde donde se hace lo que haga falta.
+ * Supervisión (rehecha el 7-dic): lo que el dueño mira de un vistazo, sin
+ * cuentas ni gráficos. Arriba, los números del instituto. Se elige un grupo y
+ * salen su docente y la lista de estudiantes: quién pagó el módulo en curso,
+ * quién tiene uniforme y a quién movieron de grupo. Sin elegir, una fila por
+ * grupo y, aparte, los docentes con los grupos que llevan. Sólo lectura: lo que
+ * haya que hacer se hace desde el calendario.
  */
 export default function Supervision() {
   const p = usePalabras();
-  const navigate = useNavigate();
-  const { usuario, negocio, rubro } = useAuth();
+  const { usuario } = useAuth();
   const sede = useFiltroSede();
   const datos = useApi(() => apiAcademia.supervision(sede.sucursalId), [sede.sucursalId]);
-  const ajustes = useApi(() => apiAcademia.ajustes(), []);
-  const carreras = useApi(() => apiAcademia.carreras(), []);
-  const [elegido, setElegido] = useState<FilaSupervision | null>(null);
-  const [inscribir, setInscribir] = useState<{ id: number; nombre: string } | null>(null);
-  const [aviso, setAviso] = useAviso(8000);
+  const [grupoId, setGrupoId] = useState<number | null>(null);
   const d = datos.datos;
-  const inscribe = tienePermiso(usuario, "academia.inscribir");
-  // La ventana del grupo es la del calendario, con su plata: sin ver la academia
-  // y los montos no se abre (diría «Al día» a todos).
-  const abre = tienePermiso(usuario, "academia.ver") && veMontosAcademia(usuario);
-  const cobra = cobraCuotas({ features: negocio?.features, rubro, permisos: usuario?.permisos, permisosPropios: usuario?.permisosPropios });
-  const abrir = (grupoId: number | null) => setElegido(d?.grupos.find((g) => g.grupoId === grupoId) ?? null);
+  // Sin permiso de montos el backend manda `pagaron`/`deben` en null: no se muestra «Pagó» a medias.
+  const veMontos = veMontosAcademia(usuario);
+  const elegido = d?.grupos.find((g) => g.grupoId === grupoId) ?? null;
 
   return (
     <PaginaAcademia>
       <EncabezadoPagina titulo="Supervisión" bajada={d ? capitalizar(fechaLarga(d.fecha)) : "Hoy"} />
       {sede.selector}
-      <AvisoOk>{aviso}</AvisoOk>
       {datos.error && !d ? (
         <ErrorMsg onReintentar={datos.recargar}>{datos.error}</ErrorMsg>
       ) : !d ? (
         <Cargando />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
-            <Kpi etiqueta="Clases hoy" valor={String(d.resumen.clasesHoy)} pie={d.resumen.sinLista ? `${d.resumen.sinLista} sin lista` : "listas al día"} urgente={d.resumen.sinLista > 0} />
-            <Kpi etiqueta="Asistencia" valor={d.resumen.asistenciaPct != null ? `${d.resumen.asistenciaPct} %` : "—"} pie="módulos en curso" />
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            <Numero etiqueta={`${p.Alumnos} cursando`} valor={String(d.resumen.estudiantes)} />
             {d.resumen.deben != null && (
-              <Kpi etiqueta="Deben" valor={String(d.resumen.deben)} pie={d.resumen.deben ? fmtMoney(d.resumen.montoDebe) : "nadie debe"} urgente={d.resumen.deben > 0} />
+              <Numero etiqueta="Deben el módulo" valor={String(d.resumen.deben)} pie={d.resumen.deben ? fmtMoney(d.resumen.montoDebe) : "nadie debe"} urgente={d.resumen.deben > 0} />
             )}
-            <Kpi etiqueta="Sin uniforme" valor={String(d.resumen.sinUniforme)} pie={`de ${d.resumen.estudiantes} cursando`} />
-            <Kpi etiqueta="Congelados" valor={String(d.resumen.congelados)} pie={d.resumen.congelados ? "esperan volver" : "ninguno"} className="col-span-2 sm:col-span-1" />
+            <Numero etiqueta="Sin uniforme" valor={String(d.resumen.sinUniforme)} urgente={d.resumen.sinUniforme > 0} />
+            <Numero etiqueta="Congelados" valor={String(d.resumen.congelados)} />
           </div>
 
-          {d.atencion.length > 0 && (
-            <Tarjeta etiqueta="Pide atención" id="t-atencion" titulo="Pide atención" contador={d.atencion.length} sinRelleno>
-              <ul className="divide-y divide-borde-soft">
-                {d.atencion.map((a, i) => (
-                  <li key={`${a.tipo}-${a.grupoId}-${i}`}>
-                    <button
-                      type="button"
-                      disabled={!abre || !d.grupos.some((g) => g.grupoId === a.grupoId)}
-                      onClick={() => abrir(a.grupoId)}
-                      className="flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-texto hover:bg-muted disabled:hover:bg-transparent sm:px-5"
-                    >
-                      <Icon name={a.tipo === "SIN_LISTA" ? "clock" : a.tipo === "FALTAS" ? "users" : "bell"} size={16} className="shrink-0 text-warning-text" />
-                      <span className="min-w-0 flex-1">{a.texto}</span>
-                      <Icon name="chevronRight" size={15} className="shrink-0 text-texto-4" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </Tarjeta>
+          <div className="max-w-xl">
+            <label htmlFor="sup-grupo" className="mb-1 block text-[12px] font-semibold uppercase tracking-wide text-texto-4">
+              Grupo
+            </label>
+            <Select id="sup-grupo" value={grupoId ?? ""} onChange={(e) => setGrupoId(e.target.value ? Number(e.target.value) : null)}>
+              <option value="">Todos los grupos</option>
+              {d.grupos.map((g) => (
+                <option key={g.grupoId} value={g.grupoId}>
+                  {nombreDelGrupo(g, sede.sucursalId == null)}
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          {elegido ? (
+            <DetalleGrupo key={elegido.grupoId} g={elegido} grupos={d.grupos} veMontos={veMontos} />
+          ) : (
+            <>
+              <TablaGrupos grupos={d.grupos} veMontos={veMontos} sedes={sede.sucursalId == null} onElegir={setGrupoId} />
+              <Docentes grupos={d.grupos} sedes={sede.sucursalId == null} onElegir={setGrupoId} />
+            </>
           )}
-
-          <Tarjeta etiqueta="Grupos" id="t-grupos" titulo="Grupos en curso" contador={d.grupos.length} sinRelleno>
-            {d.grupos.length === 0 ? (
-              <div className="p-5">
-                <Vacio icono="calendar" titulo="No hay grupos en curso" />
-              </div>
-            ) : (
-              <>
-                <div aria-hidden="true" className={`hidden border-b border-borde-soft bg-muted px-5 py-2 text-[11px] font-semibold uppercase tracking-wide text-texto-4 lg:grid ${COLUMNAS}`}>
-                  <span>Grupo</span>
-                  <span>{p.Docente}</span>
-                  <span>Hoy</span>
-                  <span className="text-right">Asist.</span>
-                  <span className="text-right">Pagaron</span>
-                  <span className="text-right">Uniforme</span>
-                </div>
-                <ul className="divide-y divide-borde-soft">
-                  {d.grupos.map((g) => (
-                    <li key={g.grupoId}>
-                      <button
-                        type="button"
-                        disabled={!abre}
-                        onClick={() => setElegido(g)}
-                        aria-label={`Ver ${g.carrera.nombre} ${horarioGrupo(g)}`}
-                        className={`flex w-full flex-col gap-1.5 px-4 py-3 text-left hover:bg-muted disabled:hover:bg-transparent sm:px-5 lg:grid ${COLUMNAS}`}
-                      >
-                        <span className="min-w-0">
-                          <span className="block truncate text-sm font-semibold text-texto">
-                            {g.carrera.nombre} · {horarioGrupo(g)}
-                          </span>
-                          <span className="block truncate text-[12px] text-texto-3">
-                            M{g.modulo.orden} {g.modulo.nombre}
-                            {sede.sucursalId == null && g.sede ? ` · ${g.sede.nombre}` : ""}
-                          </span>
-                        </span>
-                        <span className="truncate text-[13px] text-texto-2">{g.hoy.da ?? g.docente?.nombre ?? "sin docente"}</span>
-                        <span>
-                          <Hoy fila={g} />
-                        </span>
-                        <span className="text-[13px] tabular-nums text-texto-2 lg:text-right">
-                          <span className="lg:hidden">Asistencia </span>
-                          {g.asistenciaPct != null ? `${g.asistenciaPct} %` : "—"}
-                        </span>
-                        <span className={`text-[13px] tabular-nums lg:text-right ${g.deben ? "font-semibold text-danger-text" : "text-texto-2"}`}>
-                          <span className="lg:hidden">Pagaron el módulo </span>
-                          {g.pagaron != null ? `${g.pagaron}/${g.inscritos}` : "—"}
-                        </span>
-                        <span className="text-[13px] tabular-nums text-texto-2 lg:text-right">
-                          <span className="lg:hidden">Con uniforme </span>
-                          {g.conUniforme}/{g.inscritos}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </Tarjeta>
         </>
-      )}
-
-      {elegido && (
-        <PanelGrupoCalendario
-          key={elegido.grupoId}
-          grupo={tarjetaDe(elegido)}
-          inicio={elegido.horaInicio}
-          fin={elegido.horaFin}
-          mes={elegido.mesLiquidacion}
-          mesActual={mesEnCurso(ajustes.datos?.diaInicioModulo)}
-          carreras={carreras.datos ?? []}
-          inscribe={inscribe}
-          cobra={cobra}
-          onCerrar={() => setElegido(null)}
-          onInscribir={() => {
-            setInscribir({ id: elegido.grupoId, nombre: elegido.nombre });
-            setElegido(null);
-          }}
-          onCambio={(texto) => {
-            setAviso(texto);
-            datos.recargar();
-          }}
-        />
-      )}
-      {inscribir && (
-        <Inscribir
-          grupoInicial={inscribir}
-          onCerrar={() => setInscribir(null)}
-          onInscrito={(r) => {
-            setInscribir(null);
-            datos.recargar();
-            const sinFotos = avisoFotosPendientes(r.inscripcion);
-            if (r.cobrar) navigate(rutaCobroInscripcion(r.inscripcion.id, r.inscripcion.grupo?.sede, r.montoHoy), sinFotos ? { state: { aviso: sinFotos } } : undefined);
-            else setAviso(avisoInscripcionHecha(r.nombre, sinFotos));
-          }}
-        />
       )}
     </PaginaAcademia>
   );
 }
 
-const COLUMNAS = "lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_9rem_4.5rem_5.5rem_5.5rem] lg:items-center lg:gap-3";
-
-/** La fila como la tarjeta del calendario, que es lo que abre la ventana del grupo. */
-function tarjetaDe(g: FilaSupervision): GrupoEnCalendario {
-  return {
-    grupoId: g.grupoId,
-    nombre: g.nombre,
-    carrera: g.carrera,
-    sede: g.sede,
-    modulo: g.modulo,
-    ultimo: g.ultimo,
-    dias: g.dias,
-    aula: g.aula,
-    docente: g.docente,
-    inscritos: g.inscritos,
-    cupo: g.cupo,
-    inscripcionAbierta: g.inscripcionAbierta,
-    pagaronModulo: g.pagaron,
-  };
+function nombreDelGrupo(g: FilaSupervision, conSede: boolean) {
+  return `${g.carrera.nombre} · ${horarioGrupo(g)}${conSede && g.sede ? ` · ${g.sede.nombre}` : ""}`;
 }
 
-/** Cómo va la clase de hoy. */
-function Hoy({ fila }: { fila: FilaSupervision }) {
-  const h = fila.hoy;
-  if (h.estado === "SIN_CLASE") return <span className="text-[13px] text-texto-4">sin clase hoy</span>;
-  if (h.estado === "PASADA") return <Chip tono="verde">{`${h.hora} · ${h.presentes}/${h.total}`}</Chip>;
-  if (h.estado === "SIN_LISTA") return <Chip tono="rojo">{`${h.hora} · sin lista`}</Chip>;
-  if (h.estado === "SUSPENDIDA") return <Chip tono="gris">{`${h.hora} · suspendida`}</Chip>;
-  return <Chip tono="gris">{`${h.hora} · por empezar`}</Chip>;
-}
-
-function Kpi({ etiqueta, valor, pie, urgente, className = "" }: { etiqueta: string; valor: string; pie: string; urgente?: boolean; className?: string }) {
+/** Sin elegir grupo: una fila por grupo, con los números a la vista. */
+function TablaGrupos({ grupos, veMontos, sedes, onElegir }: { grupos: FilaSupervision[]; veMontos: boolean; sedes: boolean; onElegir: (id: number) => void }) {
+  const p = usePalabras();
   return (
-    <div className={`card min-w-0 px-3.5 py-2.5 sm:py-3.5 ${className}`}>
+    <Tarjeta etiqueta="Grupos" id="t-grupos" titulo="Grupos en curso" contador={grupos.length} sinRelleno>
+      {grupos.length === 0 ? (
+        <div className="p-5">
+          <Vacio icono="calendar" titulo="No hay grupos en curso" />
+        </div>
+      ) : (
+        <>
+          <div aria-hidden="true" className={`hidden border-b border-borde-soft bg-muted px-5 py-2 text-[11px] font-semibold uppercase tracking-wide text-texto-4 lg:grid ${COLUMNAS}`}>
+            <span>Grupo</span>
+            <span>{p.Docente}</span>
+            <span className="text-right">{p.Alumnos}</span>
+            <span className="text-right">Pagaron</span>
+            <span className="text-right">Uniforme</span>
+          </div>
+          <ul className="divide-y divide-borde-soft">
+            {grupos.map((g) => (
+              <li key={g.grupoId}>
+                <button
+                  type="button"
+                  onClick={() => onElegir(g.grupoId)}
+                  aria-label={`Ver ${nombreDelGrupo(g, sedes)}`}
+                  className={`flex w-full flex-col gap-1 px-4 py-3 text-left hover:bg-muted sm:px-5 lg:grid ${COLUMNAS}`}
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-semibold text-texto">{nombreDelGrupo(g, sedes)}</span>
+                    <span className="block truncate text-[12px] text-texto-3">
+                      M{g.modulo.orden} {g.modulo.nombre}
+                    </span>
+                  </span>
+                  <span className="truncate text-[13px] text-texto-2">{g.docente?.nombre ?? "sin docente"}</span>
+                  <span className="text-[13px] tabular-nums text-texto-2 lg:text-right">
+                    <span className="lg:hidden">{p.Alumnos}: </span>
+                    {g.inscritos}
+                  </span>
+                  <span className={`text-[13px] tabular-nums lg:text-right ${g.deben ? "font-semibold text-danger-text" : "text-texto-2"}`}>
+                    <span className="lg:hidden">Pagaron: </span>
+                    {veMontos && g.pagaron != null ? `${g.pagaron} de ${g.inscritos}` : "—"}
+                  </span>
+                  <span className="text-[13px] tabular-nums text-texto-2 lg:text-right">
+                    <span className="lg:hidden">Con uniforme: </span>
+                    {g.conUniforme} de {g.inscritos}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </Tarjeta>
+  );
+}
+
+const COLUMNAS = "lg:grid-cols-[minmax(0,2.2fr)_minmax(0,1.2fr)_5rem_6.5rem_6.5rem] lg:items-center lg:gap-3";
+
+/** Los docentes y los grupos que llevan hoy (el del módulo en curso de cada grupo). */
+function Docentes({ grupos, sedes, onElegir }: { grupos: FilaSupervision[]; sedes: boolean; onElegir: (id: number) => void }) {
+  const p = usePalabras();
+  const porDocente = useMemo(() => {
+    const mapa = new Map<string, { nombre: string; grupos: FilaSupervision[] }>();
+    for (const g of grupos) {
+      const clave = g.docente ? `d${g.docente.personalId}` : "sin";
+      const fila = mapa.get(clave) ?? { nombre: g.docente?.nombre ?? `Sin ${p.docente}`, grupos: [] };
+      fila.grupos.push(g);
+      mapa.set(clave, fila);
+    }
+    return [...mapa.entries()]
+      .sort(([a], [b]) => (a === "sin" ? 1 : b === "sin" ? -1 : 0))
+      .map(([, f]) => f)
+      .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+  }, [grupos, p.docente]);
+  if (porDocente.length === 0) return null;
+  return (
+    <Tarjeta etiqueta="Docentes" id="t-docentes" titulo={`${p.Docente}s y sus grupos`} contador={porDocente.length} sinRelleno>
+      <ul className="divide-y divide-borde-soft">
+        {porDocente.map((doc) => (
+          <li key={doc.nombre} className="flex flex-col gap-1.5 px-4 py-3 sm:flex-row sm:items-start sm:gap-4 sm:px-5">
+            <span className="w-52 shrink-0 text-sm font-semibold text-texto">{doc.nombre}</span>
+            <span className="flex min-w-0 flex-wrap gap-1.5">
+              {doc.grupos.map((g) => (
+                <button
+                  key={g.grupoId}
+                  type="button"
+                  onClick={() => onElegir(g.grupoId)}
+                  className="rounded-lg border border-borde bg-white px-2.5 py-1 text-left text-[12px] text-texto-2 hover:border-primary-200 hover:bg-muted"
+                >
+                  {nombreDelGrupo(g, sedes)}
+                </button>
+              ))}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Tarjeta>
+  );
+}
+
+/** Un grupo: quién lo da y cada estudiante con su pago, su uniforme y sus movimientos. */
+function DetalleGrupo({ g, grupos, veMontos }: { g: FilaSupervision; grupos: FilaSupervision[]; veMontos: boolean }) {
+  const p = usePalabras();
+  const detalle = useApi(() => apiAcademia.grupo(g.grupoId), [g.grupoId]);
+  const lista = usePaginado((pg) => apiAcademia.alumnosDelGrupo(g.grupoId, "todos", pg), [g.grupoId], 50);
+  // «Todos» no trae a los congelados (van aparte y sólo para quien ve la plata): se piden y van al final.
+  const congelados = useApi(
+    () => (veMontos ? apiAcademia.alumnosDelGrupo(g.grupoId, "congelados", { page: 1, pageSize: 50 }) : Promise.resolve(null)),
+    [g.grupoId, veMontos],
+  );
+  const filas = [...lista.items, ...(congelados.datos?.items ?? [])];
+  const materias = detalle.datos?.materiasGrupo ?? [];
+  const nombreDeGrupo = (id: number | undefined) => {
+    const o = id != null ? grupos.find((x) => x.grupoId === id) : null;
+    return o ? o.carrera.nombre + " " + horarioGrupo(o) : "otro grupo";
+  };
+
+  return (
+    <>
+      <Tarjeta etiqueta="Grupo" id="t-grupo" titulo={`${g.carrera.nombre} · ${horarioGrupo(g)}`} bajada={`${g.inscritos} ${p.alumnos}${g.aula ? ` · ${g.aula}` : ""}`}>
+        <dl className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-[auto_1fr]">
+          <dt className="text-texto-3">{p.Docente} del módulo en curso</dt>
+          <dd className="font-semibold text-texto">{g.docente?.nombre ?? "sin docente"}</dd>
+          {materias.length > 1 && (
+            <>
+              <dt className="text-texto-3">{p.Docente} por módulo</dt>
+              <dd>
+                <ul className="space-y-0.5 text-texto-2">
+                  {materias.map((m) => (
+                    <li key={m.id}>
+                      M{m.materia.orden} {m.materia.nombre}: <span className="font-medium text-texto">{m.docente?.nombre ?? "sin docente"}</span>
+                    </li>
+                  ))}
+                </ul>
+              </dd>
+            </>
+          )}
+        </dl>
+      </Tarjeta>
+
+      <Tarjeta etiqueta="Estudiantes" id="t-estudiantes" titulo={p.Alumnos} contador={lista.total + (congelados.datos?.total ?? 0)} sinRelleno>
+        {lista.error && filas.length === 0 ? (
+          <div className="p-5">
+            <ErrorMsg>{lista.error}</ErrorMsg>
+          </div>
+        ) : lista.cargando && filas.length === 0 ? (
+          <Cargando />
+        ) : filas.length === 0 ? (
+          <div className="p-5">
+            <Vacio icono="users" titulo={`Este grupo no tiene ${p.alumnos}`} />
+          </div>
+        ) : (
+          <>
+            <div aria-hidden="true" className={`hidden border-b border-borde-soft bg-muted px-5 py-2 text-[11px] font-semibold uppercase tracking-wide text-texto-4 lg:grid ${COLUMNAS_ALUMNOS}`}>
+              <span>Estudiante</span>
+              <span>Pagó el módulo</span>
+              <span>Uniforme</span>
+              <span>Movimientos</span>
+            </div>
+            <ul aria-label={`${p.Alumnos} del grupo`} className="divide-y divide-borde-soft">
+              {filas.map((a) => (
+                <li key={a.inscripcionId} className={`flex flex-col gap-1.5 px-4 py-2.5 sm:px-5 lg:grid ${COLUMNAS_ALUMNOS}`}>
+                  <span className="truncate text-sm font-medium text-texto">{nombreAlumno(a.alumno)}</span>
+                  <span>{veMontos ? <Pago a={a} /> : <span className="text-[13px] text-texto-4">—</span>}</span>
+                  <span>
+                    <Uniforme a={a} />
+                  </span>
+                  <span className="text-[13px] text-texto-2">
+                    <Movimientos a={a} nombreDeGrupo={nombreDeGrupo} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        <Paginacion {...lista.paginacion} />
+      </Tarjeta>
+    </>
+  );
+}
+
+const COLUMNAS_ALUMNOS = "lg:grid-cols-[minmax(0,2fr)_9rem_8rem_minmax(0,2fr)] lg:items-center lg:gap-3";
+
+function Pago({ a }: { a: AlumnoDelGrupo }) {
+  if (a.estado === "CONGELADA" || a.estado === "RETIRADA") return <span className="text-[13px] text-texto-4">—</span>;
+  if (a.estadoPago === "PAGADO") return <Chip tono="verde">Pagó</Chip>;
+  if (a.estadoPago === "ABONO") return <Chip tono="ambar">Pagó una parte</Chip>;
+  if (a.estadoPago === "SIN_PAGAR") return <Chip tono="rojo">No pagó</Chip>;
+  return <span className="text-[13px] text-texto-4">—</span>;
+}
+
+function Uniforme({ a }: { a: AlumnoDelGrupo }) {
+  if (a.uniforme == null) return <span className="text-[13px] text-texto-4">—</span>;
+  return a.uniforme ? <Chip tono="verde">Tiene</Chip> : <Chip tono="rojo">No tiene</Chip>;
+}
+
+/** Congelado, retirado, o movido de grupo (por módulo): en palabras, sin códigos. */
+function Movimientos({ a, nombreDeGrupo }: { a: AlumnoDelGrupo; nombreDeGrupo: (id: number | undefined) => string }) {
+  const partes: string[] = [];
+  if (a.estado === "CONGELADA") partes.push("Congelado");
+  if (a.estado === "RETIRADA") partes.push("Retirado");
+  if (a.vinoDe) partes.push(`Lo movieron desde ${a.vinoDe}`);
+  // Viene de otro grupo sólo por algunos módulos.
+  if (a.propio === false) {
+    const mods = (a.modulosAca ?? []).map((m) => `M${m}`).join(", ");
+    partes.push(`Viene de ${nombreDeGrupo(a.grupoPropioId)}${mods ? ` (${mods})` : ""}`);
+  }
+  // Es de este grupo pero cursa módulos en otro.
+  for (const f of a.modulosFuera ?? []) partes.push(`M${f.materiaOrden} lo cursa en ${f.grupo}`);
+  if (partes.length === 0) return <span className="text-texto-4">—</span>;
+  return (
+    <ul className="space-y-0.5">
+      {partes.map((t) => (
+        <li key={t}>{t}</li>
+      ))}
+    </ul>
+  );
+}
+
+function Numero({ etiqueta, valor, pie, urgente }: { etiqueta: string; valor: string; pie?: string; urgente?: boolean }) {
+  return (
+    <div className="card min-w-0 px-3.5 py-3">
       <span className="block truncate text-[11px] font-semibold uppercase tracking-wide text-texto-4">{etiqueta}</span>
-      <span className={`mt-0.5 block text-xl font-bold tabular-nums sm:text-2xl ${urgente ? "text-danger-text" : "text-texto"}`}>{valor}</span>
-      <span className="block truncate text-[12px] text-texto-3">{pie}</span>
+      <span className={`mt-0.5 block text-2xl font-bold tabular-nums ${urgente ? "text-danger-text" : "text-texto"}`}>{valor}</span>
+      {pie && <span className="block truncate text-[12px] text-texto-3">{pie}</span>}
     </div>
   );
 }

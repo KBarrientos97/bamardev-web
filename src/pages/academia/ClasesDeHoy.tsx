@@ -91,6 +91,8 @@ export default function ClasesDeHoy({ sucursalId }: { sucursalId: number | null 
   // depende de esto.
   const clases = hoy.datos?.clases ?? [];
   if (clases.length === 0) return null;
+  // Apagado (Drick): nada de «Marcar llegada», «Todavía no llegó» ni atrasos. Un backend anterior no lo manda: prendido.
+  const conLlegada = clases.every((c) => c.marcaLlegada !== false);
 
   const ahora = new Date();
   const orden = [...clases].sort((a, b) => aMinutos(a.horaInicio) - aMinutos(b.horaInicio));
@@ -105,10 +107,12 @@ export default function ClasesDeHoy({ sucursalId }: { sucursalId: number | null 
         titulo="Clases de hoy"
         contador={clases.length}
         bajada={
-          <>
-            {hoy.datos?.fecha ? `${capitalizar(fechaLarga(hoy.datos.fecha))} · ` : ""}
-            La llegada del {p.docente} la marca la recepción.{tolerancia != null ? ` Tolerancia: ${tolerancia} min` : ""}
-          </>
+          [
+            hoy.datos?.fecha ? capitalizar(fechaLarga(hoy.datos.fecha)) : null,
+            conLlegada ? `La llegada del ${p.docente} la marca la recepción.${tolerancia != null ? ` Tolerancia: ${tolerancia} min` : ""}` : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")
         }
         sinRelleno
       >
@@ -156,7 +160,7 @@ export default function ClasesDeHoy({ sucursalId }: { sucursalId: number | null 
                         <span className="truncate">{docente}</span>
                       </span>
                     )}
-                    {!suspendida && (
+                    {conLlegada && !suspendida && (
                       <Chip tono={llegada.tono} className="text-[12px]">
                         {llegada.texto}
                       </Chip>
@@ -166,12 +170,12 @@ export default function ClasesDeHoy({ sucursalId }: { sucursalId: number | null 
                 </span>
                 <span className="flex flex-wrap gap-2 sm:justify-end">
                   {/* También pasada la hora de fin: el backend acepta la de hoy (y la de ayer). */}
-                  {marcaLlegadas && !c.llegadaEn && !suspendida && (
+                  {conLlegada && marcaLlegadas && !c.llegadaEn && !suspendida && (
                     <BotonFila icono="check" disabled={marcando === c.sesionId} onClick={() => void marcarLlegada(c)}>
                       {marcando === c.sesionId ? "Marcando…" : "Marcar llegada"}
                     </BotonFila>
                   )}
-                  {deshaceLlegadas && c.llegadaEn && (
+                  {conLlegada && deshaceLlegadas && c.llegadaEn && (
                     <BotonFila
                       variante="ghost"
                       icono="girar"

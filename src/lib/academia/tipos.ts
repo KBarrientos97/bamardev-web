@@ -27,6 +27,8 @@ export interface AjustesAcademia {
   notaMinima: number;
   escalaMax: number;
   toleranciaAtrasoMin: number;
+  /** ¿Se marca la llegada del docente? Apagado, esa parte no se muestra. Un backend anterior no lo manda (= prendido). */
+  marcaLlegadaDocente?: boolean;
   descuentoAtrasoPorMin: number | null;
   pctDocenteDefecto: number;
   retencionPctDefecto: number;
@@ -373,6 +375,8 @@ export interface AlumnoDelGrupo {
   propio?: boolean;
   /** El grupo de la inscripción (el suyo, no el que se está mirando). */
   grupoPropioId?: number;
+  /** Cambiado de grupo del todo: desde cuál. Un backend anterior no lo manda. */
+  vinoDe?: string | null;
   modulosAca?: number[];
   /** De los de este grupo, los módulos que cursan en otro. */
   modulosFuera?: { materiaOrden: number; grupo: string }[];
@@ -1087,6 +1091,8 @@ export interface ClaseDelDia {
    */
   conAtraso?: boolean;
   toleranciaMin?: number;
+  /** false = el negocio no marca la llegada del docente: no hay «Llegué», ni atrasos, ni «Todavía no llegó». */
+  marcaLlegada?: boolean;
   lista: { pasada: boolean; presentes: number; total: number };
   /** Cambio #13. */
   fecha?: string;
@@ -1161,6 +1167,8 @@ export interface ClasesDelGrupo {
   grupoId: number;
   hoy: string;
   toleranciaMin: number;
+  /** false = no se marca la llegada del docente (ver `ClaseDelDia`). */
+  marcaLlegada?: boolean;
   clases: ClaseDelGrupo[];
 }
 
@@ -1306,6 +1314,8 @@ export interface ResumenClasesDocente {
   porDar: number;
   conLista: number;
   conLlegada: number;
+  /** false = no se marca la llegada del docente: la planilla no habla de llegadas ni de atrasos. */
+  marcaLlegada?: boolean;
   /** De las que le tocaban y ya pasaron, sin lista. */
   sinLista: number;
   /** Clases de otro docente que dio él. */
