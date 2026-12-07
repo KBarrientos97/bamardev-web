@@ -625,7 +625,8 @@ describe("Restaurante con las recetas del plato prendidas (27-nov)", { timeout: 
     expect(within(arroz).getByText("Quintal de 46 kg · 1 kg rinde 12 porciones")).toBeInTheDocument();
     // Lo que se estima «debería quedar»; lo que se cuenta, «queda».
     expect(within(arroz).getByText("Debería quedar")).toBeInTheDocument();
-    expect(within(arroz).getByText("46 kg")).toBeInTheDocument();
+    // Y en el bulto con que se compra (7-dic): 46 kg es justo un quintal.
+    expect(within(arroz).getByText("46 kg · 1 quintal")).toBeInTheDocument();
     expect(within(arroz).getByText("552 porciones")).toBeInTheDocument();
     expect(within(arroz).getByText("Cada porción")).toBeInTheDocument();
     expect(within(arroz).getByText(fmtMoney(0.525))).toBeInTheDocument();
