@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import MenuMas from "../../components/MenuMas";
 import PanelLateral from "../../components/PanelLateral";
 import { Boton, Cargando, Confirmar, ErrorMsg } from "../../components/ui";
 import { apiAcademia, CODIGOS_ACADEMIA } from "../../lib/academia/apiAcademia";
@@ -571,7 +572,7 @@ export default function PanelGrupoCalendario({
                               <span className="max-sm:sr-only">Cobrar</span>
                             </BotonFila>
                           )}
-                          {/* En el celular no entran: están al abrir al estudiante. */}
+                          {/* En la compu, un ícono por acción; en el celular no entran y van en un «⋯» (también están al abrir al estudiante). */}
                           {inscribe && !retirado && !congelado && (
                             <>
                               <BotonIcono
@@ -581,8 +582,30 @@ export default function PanelGrupoCalendario({
                                 onClick={() => setMover({ ids: [a.inscripcionId], quien: nombre, uno: a })}
                               />
                               {a.propio !== false && (
-                                <BotonIcono icono="userX" etiqueta={`Retirar a ${nombre}`} className="text-danger-text max-lg:hidden" onClick={() => setRetirando(a)} />
+                                <>
+                                  <BotonIcono icono="clock" etiqueta={`Congelar a ${nombre}`} className="max-lg:hidden" onClick={() => setCongelando(a)} />
+                                  <BotonIcono icono="userX" etiqueta={`Retirar a ${nombre}`} className="text-danger-text max-lg:hidden" onClick={() => setRetirando(a)} />
+                                </>
                               )}
+                              <MenuMas
+                                className="lg:hidden"
+                                etiqueta={`Más acciones de ${nombre}`}
+                                titulo={nombre}
+                                acciones={[
+                                  {
+                                    clave: "mover",
+                                    etiqueta: "Mover de grupo",
+                                    icono: "swap",
+                                    onClick: () => setMover({ ids: [a.inscripcionId], quien: nombre, uno: a }),
+                                  },
+                                  ...(a.propio !== false
+                                    ? [
+                                        { clave: "congelar", etiqueta: "Congelar", icono: "clock" as const, onClick: () => setCongelando(a) },
+                                        { clave: "retirar", etiqueta: "Retirar", icono: "userX" as const, peligrosa: true, separar: true, onClick: () => setRetirando(a) },
+                                      ]
+                                    : []),
+                                ]}
+                              />
                             </>
                           )}
                         </span>

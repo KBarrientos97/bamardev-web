@@ -221,7 +221,8 @@ function Clase({ c, grande = false, onLlegada }: { c: ClaseDelDia; grande?: bool
         </p>
       )}
 
-      <Llegada c={c} onLlegada={onLlegada} />
+      {/* Apagado (Drick no la usa): ni «Llegué» ni «La recepción marca tu llegada». */}
+      {c.marcaLlegada !== false && <Llegada c={c} onLlegada={onLlegada} />}
 
       <div className={`flex gap-2 ${grande ? "flex-col sm:flex-row" : ""}`}>
         <Link

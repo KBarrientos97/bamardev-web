@@ -100,7 +100,8 @@ export function datosClases(c: ResumenClasesDocente | null | undefined): { titul
   const datos: DatoClases[] = [];
   if (c.programadas > 0) {
     datos.push({ texto: `${c.conLista} con lista`, tono: "normal" });
-    datos.push({ texto: `${c.conLlegada} con llegada`, tono: "normal" });
+    // Sin marcar la llegada del docente (Drick), «0 con llegada» sería ruido.
+    if (c.marcaLlegada !== false) datos.push({ texto: `${c.conLlegada} con llegada`, tono: "normal" });
     if (c.sinLista) datos.push({ texto: `${c.sinLista} sin lista`, tono: "aviso" });
     if (c.porReemplazo) datos.push({ texto: `${c.porReemplazo} ${c.porReemplazo === 1 ? "la dio" : "las dio"} un reemplazo`, tono: "normal" });
     if (c.porDar) datos.push({ texto: `${c.porDar} todavía no ${c.porDar === 1 ? "llega" : "llegan"}`, tono: "normal" });

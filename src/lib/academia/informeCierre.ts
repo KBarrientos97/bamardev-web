@@ -105,7 +105,7 @@ export function documentoInforme(d: PlanillaDocente, negocio: string | null | un
     resumen: [
       `${r.cuentan} ${r.cuentan === 1 ? "estudiante cuenta" : "estudiantes cuentan"}`,
       clases?.titulo,
-      d.clases ? textoAtrasos(d.clases.atrasos) : null,
+      d.clases && d.clases.marcaLlegada !== false ? textoAtrasos(d.clases.atrasos) : null,
     ]
       .filter(Boolean)
       .join(" · "),

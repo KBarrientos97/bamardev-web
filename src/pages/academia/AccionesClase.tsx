@@ -28,6 +28,8 @@ export interface ClaseAccionable {
   conAtraso?: boolean;
   atrasoJustificado?: boolean;
   justificacion?: string | null;
+  /** false = el negocio no marca la llegada del docente: nada de atrasos ni justificaciones. */
+  marcaLlegada?: boolean;
   lista: { pasada: boolean };
 }
 
@@ -57,7 +59,7 @@ export function ChipsDeClase({ c }: { c: ClaseAccionable }) {
           Reemplazo{c.titular ? ` de ${c.titular.nombre}` : ` de otro ${p.docente}`}
         </Chip>
       )}
-      {c.atrasoJustificado && (
+      {c.atrasoJustificado && c.marcaLlegada !== false && (
         <span title={c.justificacion ?? undefined}>
           <Chip tono="azul" className="text-[12px]">
             Atraso justificado{c.justificacion ? ` · ${c.justificacion}` : ""}
@@ -131,7 +133,7 @@ export function AccionesClase({ c, sedeId, onCambio }: { c: ClaseAccionable; sed
       </BotonFila>,
     );
   }
-  if (justifica && c.llegadaEn && c.conAtraso) {
+  if (justifica && c.marcaLlegada !== false && c.llegadaEn && c.conAtraso) {
     botones.push(
       c.atrasoJustificado ? (
         <BotonFila key="sinJustificar" variante="ghost" icono="x" onClick={() => setAbierto("sinJustificar")} aria-label={`Quitar la justificación de las ${c.horaInicio}`}>
