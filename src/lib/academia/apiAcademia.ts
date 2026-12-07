@@ -31,6 +31,8 @@ import type {
   FranjasDeSede,
   GrupoDetalle,
   GrupoInput,
+  CambioDeHorario,
+  HorarioModuloInput,
   GrupoResumen,
   HistorialPagosDocente,
   HorarioDocente,
@@ -158,6 +160,12 @@ export const apiAcademia = {
     request<GrupoDetalle>(`/academia/grupos/${grupoId}/materias/${materiaId}`, {
       method: "PATCH",
       body: json(cambios),
+    }),
+  /** Otro horario para un módulo: primero se mira, con `confirmar` se hace. */
+  horarioDelModulo: (grupoId: number, materiaId: number, cambio: HorarioModuloInput) =>
+    request<CambioDeHorario>(`/academia/grupos/${grupoId}/materias/${materiaId}/horario`, {
+      method: "POST",
+      body: json(cambio),
     }),
   docentes: () => request<Docente[]>("/academia/docentes"),
 

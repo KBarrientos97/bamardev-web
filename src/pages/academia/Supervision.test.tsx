@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FilaSupervision, Supervision as DatosSupervision } from "../../lib/academia/tipos";
@@ -41,12 +41,14 @@ function fila(id: number, carrera: string, docente: string | null, extra: Partia
     ultimo: false,
     mesLiquidacion: "2026-10",
     enCurso: true,
-    docente: docente ? { personalId: id * 10, nombre: docente } : null,
+    docente: docente ? { personalId: 9, nombre: docente } : null,
     hoy: { estado: "SIN_CLASE", hora: null, presentes: 0, total: 0, llegada: null, da: null },
     asistenciaPct: 90,
     inscritos: 28,
     pagaron: 22,
     deben: 6,
+    enDeuda: 6,
+    debeModulo: 1200,
     conUniforme: 20,
     ...extra,
   };
@@ -69,7 +71,7 @@ function montar() {
     pageSize: 50,
   } : {
     items: [
-      { ...CAMILA, estadoPago: "SIN_PAGAR", uniforme: false, modulosFuera: [{ materiaOrden: 2, grupo: "Tatuaje L-V 10:00" }] },
+      { ...CAMILA, estadoPago: "SIN_PAGAR", debeModulo: 200, venceModulo: "2026-12-15", uniforme: false, modulosFuera: [{ materiaOrden: 2, grupo: "Tatuaje L-V 10:00" }] },
       { ...MATEO, estadoPago: "PAGADO", uniforme: true, vinoDe: "Cosmetología Sábados" },
       { ...MATEO, inscripcionId: 150, alumno: { ...MATEO.alumno, id: 90, apellidos: "Zárate", nombres: "Ana" }, estadoPago: "PAGADO", uniforme: true, propio: false, grupoPropioId: 8, modulosAca: [2] },
     ],
@@ -90,48 +92,67 @@ describe("Supervisión", () => {
     vi.clearAllMocks();
   });
 
-  it("sin elegir grupo muestra los números, una fila por grupo y los docentes con sus grupos", async () => {
+  it("al entrar muestra los números del instituto y una tarjeta por grupo", async () => {
     montar();
     expect(await screen.findByText("56")).toBeInTheDocument();
-    expect(screen.getByText("Deben el módulo")).toBeInTheDocument();
+    expect(screen.getAllByText("En deuda").length).toBeGreaterThan(0);
+    // 3 grupos × 6.
+    expect(screen.getByText("18")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Ver Barbería/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Ver Cosmetología/ })).toBeInTheDocument();
-    // Marco lleva dos grupos (en la tabla y en «Docentes y sus grupos»); el grupo sin docente se avisa.
-    expect(screen.getByText(/Docentes? y sus grupos|s y sus grupos/)).toBeInTheDocument();
-    expect(screen.getAllByText("Marco Rojas").length).toBeGreaterThanOrEqual(3);
-    expect(screen.getAllByText(/sin docente/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/sin asignar/).length).toBeGreaterThan(0);
   });
 
-  it("elegir un grupo muestra su docente y cada estudiante con pago, uniforme y movimientos", async () => {
+  it("abrir un grupo no se rompe aunque el desplazamiento devuelva una promesa (Chrome)", async () => {
+    const antes = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = vi.fn(() => Promise.resolve()) as never;
+    try {
+      montar();
+      fireEvent.click(await screen.findByRole("button", { name: /Ver Barbería/ }));
+      expect(await screen.findByRole("region", { name: "En deuda" })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Todos los grupos" }));
+      expect(await screen.findByText("56")).toBeInTheDocument();
+    } finally {
+      Element.prototype.scrollIntoView = antes;
+    }
+  });
+
+  it("al tocar un grupo la pantalla es sólo de ese grupo, con los estudiantes separados por pago", async () => {
     montar();
-    await screen.findByText("56");
-    fireEvent.change(screen.getByLabelText("Grupo"), { target: { value: "7" } });
-    await waitFor(() => expect(screen.getByRole("list", { name: /del grupo/ })).toBeInTheDocument());
-    const lista = screen.getByRole("list", { name: /del grupo/ });
-    const camila = within(lista).getByText("Bustillos Rek, Camila").closest("li") as HTMLElement;
-    expect(within(camila).getByText("No pagó")).toBeInTheDocument();
-    expect(within(camila).getByText("No tiene")).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: /Ver Barbería/ }));
+    const enDeuda = await screen.findByRole("region", { name: "En deuda" });
+    // Los números del instituto ya no están: no se mezclan con los del grupo.
+    expect(screen.queryByText("56")).toBeNull();
+
+    const camila = within(enDeuda).getByText("Bustillos Rek, Camila").closest("li") as HTMLElement;
+    expect(within(camila).getByText("Sin uniforme")).toBeInTheDocument();
+    expect(camila.textContent).toMatch(/Debe Bs 200/);
+    expect(camila.textContent).toMatch(/vence/);
     expect(within(camila).getByText(/M2 lo cursa en Tatuaje/)).toBeInTheDocument();
-    const mateo = within(lista).getByText("Andrade Villca, Mateo").closest("li") as HTMLElement;
-    expect(within(mateo).getByText("Pagó")).toBeInTheDocument();
-    expect(within(mateo).getByText("Tiene")).toBeInTheDocument();
-    expect(within(mateo).getByText("Lo movieron desde Cosmetología Sábados")).toBeInTheDocument();
-    // Los congelados también salen, marcados.
-    const luz = within(lista).getByText("Rojas, Luz").closest("li") as HTMLElement;
-    expect(within(luz).getByText("Congelado")).toBeInTheDocument();
-    const ana = within(lista).getByText("Zárate, Ana").closest("li") as HTMLElement;
+
+    const alDia = screen.getByRole("region", { name: "Al día" });
+    const mateo = within(alDia).getByText("Andrade Villca, Mateo").closest("li") as HTMLElement;
+    expect(within(mateo).getByText("Con uniforme")).toBeInTheDocument();
+    expect(within(mateo).getByText("Antes estaba en Cosmetología Sábados")).toBeInTheDocument();
+    const ana = within(alDia).getByText("Zárate, Ana").closest("li") as HTMLElement;
     expect(within(ana).getByText(/Viene de Tatuaje/)).toBeInTheDocument();
-    // El docente del grupo (módulo en curso y por módulo).
+
+    expect(within(screen.getByRole("region", { name: "Congelados" })).getByText("Rojas, Luz")).toBeInTheDocument();
     expect(screen.getAllByText("Marco Rojas").length).toBeGreaterThan(0);
     expect(apiAcademia.alumnosDelGrupo).toHaveBeenCalledWith(7, "todos", expect.objectContaining({ pageSize: 50 }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Todos los grupos" }));
+    expect(await screen.findByText("56")).toBeInTheDocument();
   });
 
-  it("tocar un docente lleva a su grupo", async () => {
+  it("la pestaña de docentes lista sus grupos y tocar uno lo abre", async () => {
     montar();
     await screen.findByText("56");
-    const botones = screen.getAllByRole("button", { name: /Tatuaje/ });
-    fireEvent.click(botones[botones.length - 1]);
-    await waitFor(() => expect(screen.getByRole("list", { name: /del grupo/ })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: /^Docentes/ }));
+    expect(screen.getByRole("heading", { name: /Marco Rojas/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Sin docente/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Tatuaje · 28/ }));
+    await screen.findByRole("region", { name: "En deuda" });
     expect(apiAcademia.alumnosDelGrupo).toHaveBeenCalledWith(8, "todos", expect.anything());
   });
 });
