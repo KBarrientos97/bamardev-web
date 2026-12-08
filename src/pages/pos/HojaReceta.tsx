@@ -6,6 +6,7 @@ import {
   alternarGuarnicion,
   armadoDeMarcas,
   elegirPuro,
+  firmaDeArmado,
   marcasDelArmado,
   mismasPiezas,
   NOMBRE_PIEZA,
@@ -121,11 +122,17 @@ export default function HojaReceta({
   // En un alta con presa no hay botón: tocar la presa ya agrega. Al editar, con
   // otra combinación o sin presa que elegir, sí.
   const conBoton = editando || !conPresa || otra;
+  // «2 de 4» con la misma presa y guarnición que ya tenía la línea no separa
+  // nada: el carrito distingue las líneas por el armado, no por la nota, así que
+  // guardar le ponía la nota a los 4 con el botón diciendo «para 2 de 4». Mejor
+  // no dejarlo y decir qué falta.
+  const separaSinCambio =
+    total > 1 && cuantos < total && firmaDeArmado(armado) === firmaDeArmado(inicial);
   // El monto nunca se parte en dos renglones («Bs» arriba y «28,00» abajo).
   const precio = fmtMoney(producto.precio).replace(" ", ESPACIO_DURO);
 
   const confirmar = () => {
-    if (!listo) return;
+    if (!listo || separaSinCambio) return;
     if (editando) {
       if (total > 1) onConfirmar(armado, nota.trim(), cuantos);
       else onConfirmar(armado, nota.trim());
@@ -180,7 +187,7 @@ export default function HojaReceta({
               <Boton
                 icono="check"
                 onClick={confirmar}
-                disabled={!listo}
+                disabled={!listo || separaSinCambio}
                 className="min-h-12"
               >
                 {!editando
@@ -233,6 +240,11 @@ export default function HojaReceta({
               </div>
               <span className="whitespace-nowrap text-[13px] font-semibold text-texto-2">de {total}</span>
             </div>
+            {separaSinCambio && (
+              <p className="w-full text-[12px] text-texto-3" role="status">
+                Para separarlos, marcá una presa o una guarnición distinta. Una nota sola va para los {total}.
+              </p>
+            )}
           </section>
         )}
 

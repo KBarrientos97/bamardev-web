@@ -341,6 +341,21 @@ describe("HojaReceta · «¿Cuántos van así?» (pedido de Kevin, 8-dic)", () =
     expect(onConfirmar).toHaveBeenCalledWith(undefined, "", 2);
   });
 
+  it("«K de N» sin cambiar presa ni guarnición no guarda y dice qué falta", () => {
+    // Antes guardaba y la nota le caía a los N (el carrito separa por armado,
+    // no por nota) con el botón diciendo «para 2 de 4».
+    const { onConfirmar } = montar({ inicial: {}, cantidad: 4 });
+    fireEvent.click(boton("Menos platos"));
+    fireEvent.click(boton("Menos platos"));
+    expect(boton("Guardar para 2 de 4")).toBeDisabled();
+    expect(screen.getByText(/Para separarlos, marcá una presa o una guarnición distinta/)).toBeInTheDocument();
+    fireEvent.click(boton("Pierna (pierna y contra)"));
+    expect(boton("Guardar para 2 de 4")).toBeEnabled();
+    expect(screen.queryByText(/Para separarlos/)).not.toBeInTheDocument();
+    fireEvent.click(boton("Guardar para 2 de 4"));
+    expect(onConfirmar).toHaveBeenCalledWith({ piezas: { pierna: 1, contra: 1 } }, "", 2);
+  });
+
   it("no toma el foco ni abre teclado, y sus botones miden 48 px", () => {
     const { hoja } = montar({ inicial: {}, cantidad: 3 });
     expect(hoja.contains(document.activeElement) && document.activeElement?.tagName === "INPUT").toBe(false);
