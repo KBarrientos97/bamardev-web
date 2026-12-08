@@ -7,6 +7,7 @@ import { useApi } from "../../lib/useApi";
 import { useAuth } from "../../store/AuthContext";
 import type { CambioConfigRecetas, CostoInsumoReceta } from "../../types";
 import { SiNo } from "../tickets/piezas";
+import BolsaPedido from "./BolsaPedido";
 import TarjetaPlegable from "./TarjetaPlegable";
 
 /**
@@ -25,6 +26,8 @@ import TarjetaPlegable from "./TarjetaPlegable";
  * punto de venta pregunta la presa y cuánto descuenta un «puro». Y desde el
  * 29-nov un quinto, «Preparaciones y producción» (apagado de fábrica): sólo si
  * el backend lo conoce (uno anterior no lo manda y la tarjeta queda como antes).
+ * Y desde el 8-dic «Bolsa para llevar» (`BolsaPedido`), que se guarda con su
+ * propio botón porque la lista sólo vale completa.
  *
  * Mismo permiso que el resto de la pantalla (`negocio.configurar`). Cada cambio
  * se guarda al tocarlo (el % al salir del campo) y la sesión se entera en el
@@ -45,7 +48,7 @@ export default function TarjetaRecetas() {
     if (datos) setAviso(String(datos.avisoPct));
   }, [datos]);
 
-  const cambiar = async (cambio: CambioConfigRecetas) => {
+  const cambiar = async (cambio: CambioConfigRecetas): Promise<boolean> => {
     setProcesando(true);
     setError("");
     try {
@@ -59,10 +62,12 @@ export default function TarjetaRecetas() {
         // «Producción» aparece o se va del menú en el acto. Un backend anterior no lo manda.
         ...(nueva.produccion !== undefined ? { produccion: nueva.produccion } : {}),
       });
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo cambiar el ajuste");
       // El campo vuelve a lo guardado: no se queda un número que no se guardó.
       if (datos) setAviso(String(datos.avisoPct));
+      return false;
     } finally {
       setProcesando(false);
     }
@@ -193,6 +198,11 @@ export default function TarjetaRecetas() {
                   etiqueta="Preparaciones y producción"
                   detalle="Para lo que dejás listo antes de vender (pollo marinado, llajua, silpancho empanizado) o para repartir lo que comprás: de 30 pollos, 15 a la brasa y 15 broaster. Lo preparás con tus insumos, el sistema descuenta lo que usaste y los platos gastan lo preparado, cada uno el suyo. Suma «Producción» al menú de Inventario."
                 />
+              )}
+
+              {/* «Una sola bolsa por pedido» (8-dic): sólo si el backend conoce el ajuste. */}
+              {datos.bolsas !== undefined && (
+                <BolsaPedido guardadas={datos.bolsas} ocupado={procesando} onGuardar={(bolsas) => cambiar({ bolsas })} />
               )}
             </div>
           )}

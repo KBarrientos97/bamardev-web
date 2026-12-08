@@ -44,7 +44,16 @@ beforeEach(() => {
   vi.clearAllMocks();
   guardada = DE_FABRICA;
   vi.mocked(api.configRecetas).mockImplementation(async () => guardada);
-  vi.mocked(api.cambiarConfigRecetas).mockImplementation(async (cambio) => (guardada = { ...guardada, ...cambio }));
+  vi.mocked(api.cambiarConfigRecetas).mockImplementation(async (cambio) => {
+    // El PATCH manda las bolsas sin nombre y el GET las devuelve con él.
+    const { bolsas, ...resto } = cambio;
+    guardada = {
+      ...guardada,
+      ...resto,
+      ...(bolsas ? { bolsas: bolsas.map((b) => ({ ...b, nombre: `Bolsa ${b.insumoId}` })) } : {}),
+    };
+    return guardada;
+  });
 });
 
 /** Monta la tarjeta y la abre (cerrada sólo muestra el título y el estado). */
@@ -253,4 +262,33 @@ it("fuera del restaurante (si la pantalla se abriera) dice que es sólo para res
   await abrir();
   expect(screen.getByText("Las recetas por plato son sólo para restaurantes.")).toBeInTheDocument();
   expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+});
+
+describe("«Bolsa para llevar» (8-dic)", () => {
+  it("un backend que no la conoce no la muestra", async () => {
+    guardada = PRENDIDAS;
+    await abrir();
+    expect(screen.queryByRole("switch", { name: "Una sola bolsa por pedido" })).not.toBeInTheDocument();
+  });
+
+  it("viene apagada con la lista vacia y apagarla lo guardado manda []", async () => {
+    guardada = { ...PRENDIDAS, bolsas: [] };
+    await abrir();
+    expect(screen.getByRole("switch", { name: "Una sola bolsa por pedido" })).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("apagar una lista guardada manda bolsas: []", async () => {
+    guardada = { ...PRENDIDAS, bolsas: [{ insumoId: 1, nombre: "Bolsa chica", hasta: 1 }] };
+    await abrir();
+    fireEvent.click(screen.getByRole("switch", { name: "Una sola bolsa por pedido" }));
+    await waitFor(() => expect(api.cambiarConfigRecetas).toHaveBeenCalledWith({ bolsas: [] }));
+  });
+
+  it("si el backend rechaza la lista, muestra el aviso de siempre", async () => {
+    guardada = { ...PRENDIDAS, bolsas: [{ insumoId: 1, nombre: "Bolsa chica", hasta: 1 }] };
+    vi.mocked(api.cambiarConfigRecetas).mockRejectedValueOnce(new Error("Esa bolsa ya está en la lista."));
+    await abrir();
+    fireEvent.click(screen.getByText("Guardar bolsas"));
+    expect(await screen.findByText("Esa bolsa ya está en la lista.")).toBeInTheDocument();
+  });
 });

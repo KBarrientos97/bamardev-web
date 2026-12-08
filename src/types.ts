@@ -277,12 +277,32 @@ export interface ConfigRecetas {
    * anterior no lo manda: ahí el ajuste no se ofrece.
    */
   produccion?: boolean;
+  /**
+   * «Una sola bolsa por pedido» (CONTRATO-bolsa-del-pedido §1.4, 8-dic): las
+   * bolsas del negocio y cuántos platos le entran a cada una, ordenadas por
+   * `hasta`. Vacía = apagado. Un backend anterior no lo manda: ahí el bloque
+   * no se ofrece.
+   */
+  bolsas?: BolsaConfigRecetas[];
   /** El rubro es RESTAURANTE: en otro el backend no deja prenderlas. */
   sePuede: boolean;
 }
 
-/** `PATCH /recetas-plato/config`: parcial, lo que se manda es lo que cambia. */
-export type CambioConfigRecetas = Partial<Omit<ConfigRecetas, "sePuede">>;
+/** Una bolsa de la lista, como la devuelve el GET (con el nombre del insumo). */
+export interface BolsaConfigRecetas {
+  insumoId: number;
+  nombre: string;
+  /** Cuántos platos le entran. */
+  hasta: number;
+}
+
+/**
+ * `PATCH /recetas-plato/config`: parcial, lo que se manda es lo que cambia.
+ * `bolsas` REEMPLAZA la lista entera y va sin el nombre; `[]` la apaga.
+ */
+export type CambioConfigRecetas = Partial<Omit<ConfigRecetas, "sePuede" | "bolsas">> & {
+  bolsas?: { insumoId: number; hasta: number }[];
+};
 
 export interface LoginResponse {
   accessToken: string;
