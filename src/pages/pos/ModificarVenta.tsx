@@ -15,6 +15,7 @@ import { huellaDeCobro, useIntentoDeCobro } from "./useIntentoDeCobro";
 import {
   MOTIVOS_DE_CAMBIO,
   cambioDeProductos,
+  cambioDeReparto,
   catalogoParaModificar,
   diferenciaDelCambio,
   hayCambios,
@@ -264,10 +265,17 @@ function ConfirmarCambio({
   const [hayQueSalir, setHayQueSalir] = useState(false);
   const [enviando, setEnviando] = useState(false);
 
+  const nombreDe = (id: number) =>
+    lineasNuevas.find((l) => l.productoId === id)?.producto ?? venta.detalles?.find((d) => d.productoId === id)?.producto ?? String(id);
   const { sale, entra } = cambioDeProductos(
     (venta.detalles ?? []).map((d) => ({ productoId: d.productoId, producto: d.producto, cantidad: d.cantidad })),
     lineasNuevas,
   );
+  const reparto = cambioDeReparto(
+    (venta.detalles ?? []).map((d) => ({ productoId: d.productoId, producto: d.producto, cantidad: d.cantidad, consumo: d.consumo })),
+    detalles.map((d) => ({ productoId: d.productoId, producto: nombreDe(d.productoId), cantidad: d.cantidad, consumo: d.consumo })),
+  );
+  const hayReparto = reparto.aLlevar.length > 0 || reparto.aMesa.length > 0;
   const nombreForma = (id: number) => formasPago.find((f) => f.id === id)?.nombre ?? "Pago";
 
   async function guardar() {
@@ -336,15 +344,26 @@ function ConfirmarCambio({
         {/* Qué cambia, producto por producto: es lo que la encargada mira
             antes de poner su PIN. */}
         {sale.length === 0 && entra.length === 0 ? (
-          <p className="rounded-xl bg-muted px-3.5 py-2.5 text-[13px] text-texto-2">
-            Los mismos productos: cambia la nota o si va a la mesa o para llevar.
-          </p>
+          // Si lo único que cambia es mesa ↔ llevar, lo dice el recuadro de
+          // abajo, con el plato: no se repite una frase genérica.
+          !hayReparto && (
+            <p className="rounded-xl bg-muted px-3.5 py-2.5 text-[13px] text-texto-2">
+              Los mismos productos: cambia la nota o si va a la mesa o para llevar.
+            </p>
+          )
         ) : (
           // Sólo lo que hay: si nada sale (el cliente sumó algo), no hay un
           // recuadro que diga "Nada" ocupando media pantalla del celular.
           <div className={`grid gap-2 ${sale.length > 0 && entra.length > 0 ? "sm:grid-cols-2" : ""}`}>
             {sale.length > 0 && <ListaDelCambio titulo="Sale del pedido" lineas={sale} tono="sale" />}
             {entra.length > 0 && <ListaDelCambio titulo="Entra al pedido" lineas={entra} tono="entra" />}
+          </div>
+        )}
+
+        {hayReparto && (
+          <div className="rounded-xl bg-muted px-3.5 py-2.5 text-[13px] text-texto-2">
+            {reparto.aLlevar.length > 0 && <p>Pasa a llevar: {reparto.aLlevar.map((l) => `${l.producto} ×${fmtCantidad(l.cantidad)}`).join(", ")}</p>}
+            {reparto.aMesa.length > 0 && <p>Pasa a la mesa: {reparto.aMesa.map((l) => `${l.producto} ×${fmtCantidad(l.cantidad)}`).join(", ")}</p>}
           </div>
         )}
 

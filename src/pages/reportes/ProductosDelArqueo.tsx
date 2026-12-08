@@ -18,7 +18,6 @@ import {
   avisaSinCosto,
   documentoVentasGanancia,
   NOTAS_GANANCIA_TURNO,
-  notasEmpaquesDelTurno,
   notasFiadoDelTurno,
   textoSinCosto,
   veGananciaDelTurno,
@@ -129,7 +128,7 @@ function GananciaDelTurno({
               negocio: negocio?.nombre,
               subtitulo,
               titulo: "Productos vendidos",
-              notas: [...(avisa ? [textoSinCosto(datos)] : []), ...fiado, ...NOTAS_GANANCIA_TURNO, ...notasEmpaquesDelTurno(datos)],
+              notas: [...(avisa ? [textoSinCosto(datos)] : []), ...fiado, ...NOTAS_GANANCIA_TURNO],
             }),
       );
     } catch {
@@ -187,7 +186,7 @@ function GananciaDelTurno({
               </div>
             )}
             <Nota>
-              <p>{[...NOTAS_GANANCIA_TURNO, ...notasEmpaquesDelTurno(datos)].join(" ")}</p>
+              <p>{[...NOTAS_GANANCIA_TURNO].join(" ")}</p>
             </Nota>
           </>
         )}

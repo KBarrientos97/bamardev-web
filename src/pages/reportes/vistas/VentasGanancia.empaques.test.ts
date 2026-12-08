@@ -1,99 +1,67 @@
 import { describe, expect, it } from "vitest";
 import type { ReporteCierreGanancia } from "../../../types";
-import {
-  armarGananciaTurno,
-  documentoVentasGanancia,
-  NOTA_EMPAQUES_TURNO,
-  NOTAS_GANANCIA_TURNO,
-  notasEmpaquesDelTurno,
-} from "./VentasGanancia.datos";
+import { armarGananciaTurno, documentoVentasGanancia, textoCostoEmpaques } from "./VentasGanancia.datos";
 
 /**
- * Los empaques para llevar en la ganancia del turno (7-dic): las bolsas y
- * bandejas cuestan y no se cobran aparte, así que restan. Van en su bloque y
- * los totales vienen del backend ya con ellos.
+ * Los empaques para llevar ya no son un bloque de la ganancia del turno (8-dic).
+ * Kevin: "todo debe estar dentro de cada eco, medio, cuarto, entero"; el bloque
+ * aparte confundía al negocio. El backend suma el costo de los empaques en la
+ * fila de SU plato y acá la fila se pinta tal cual viene.
  */
-
-const base = (): ReporteCierreGanancia => ({
-  unidades: 4,
-  total: 72,
-  lineas: 1,
-  costo: 48,
-  ganancia: 24,
-  categorias: [
-    {
-      nombre: "POLLOS",
+describe("la ganancia de un turno con platos para llevar", () => {
+  it("la fila del plato trae su costo tal cual, sin bloque de empaques en la vista ni en el PDF", () => {
+    // 4 platos a 9,83 + 2 para llevar a 0,57 de empaques, ya dentro del costo del plato.
+    const g: ReporteCierreGanancia = {
       unidades: 4,
       total: 72,
-      costo: 48,
-      ganancia: 24,
-      items: [{ productoId: 1, nombre: "Broaster", cantidad: 4, precio: 18, total: 72, costo: 48, ganancia: 24 }],
-    },
-  ],
-});
-
-const conEmpaques = (): ReporteCierreGanancia => ({
-  ...base(),
-  empaques: {
-    costo: 8.04,
-    items: [
-      { insumoId: 645, nombre: "Bandeja plastoformo", unidad: "Unidad", cantidad: 12, costo: 5.4 },
-      { insumoId: 644, nombre: "Salsa ají", unidad: "Unidad", cantidad: 12, costo: 2.64 },
-      { insumoId: 650, nombre: "Servilleta", unidad: "Unidad", cantidad: 30, costo: 0 },
-    ],
-  },
-  // El backend ya los suma/resta en la raíz; las categorías quedan como estaban.
-  costo: 56.04,
-  ganancia: 15.96,
-});
-
-describe("los empaques en el cuadro de ganancia de un turno", () => {
-  it("pasan al cuadro; los totales son los del backend, ya con ellos", () => {
-    const v = armarGananciaTurno(conEmpaques());
-    expect(v.empaques?.costo).toBe(8.04);
-    expect(v.empaques?.items.map((i) => i.nombre)).toEqual(["Bandeja plastoformo", "Salsa ají", "Servilleta"]);
-    expect(v).toMatchObject({ unidades: 4, total: 72, costo: 56.04, ganancia: 15.96 });
-    // Las categorías y las unidades vendidas no cambian.
-    expect(v.categorias[0]).toMatchObject({ unidades: 4, costo: 48, ganancia: 24 });
-  });
-
-  it("sin el campo (el backend de PROD) el cuadro es el de siempre, sin bloque", () => {
-    const v = armarGananciaTurno(base());
+      lineas: 1,
+      costo: 40.46,
+      ganancia: 31.54,
+      categorias: [
+        {
+          nombre: "POLLOS",
+          unidades: 4,
+          total: 72,
+          costo: 40.46,
+          ganancia: 31.54,
+          items: [{ productoId: 1, nombre: "Medio", cantidad: 4, precio: 18, total: 72, costo: 40.46, ganancia: 31.54 }],
+        },
+      ],
+    };
+    const v = armarGananciaTurno(g);
     expect(v).not.toHaveProperty("empaques");
-    expect(notasEmpaquesDelTurno(v)).toEqual([]);
-  });
-
-  it("con la lista vacía tampoco hay bloque", () => {
-    const v = armarGananciaTurno({ ...base(), empaques: { costo: 0, items: [] } });
-    expect(v).not.toHaveProperty("empaques");
+    expect(v.categorias[0].productos[0].costo).toBe(40.46);
     const doc = documentoVentasGanancia(v, { subtitulo: "Turno" });
-    expect(doc.grupos.map((g) => g.titulo)).toEqual(["POLLOS"]);
+    expect(doc.grupos.map((x) => x.titulo)).toEqual(["POLLOS"]);
   });
 
-  it("el PDF lleva el grupo antes del TOTAL, con la ganancia en negativo", () => {
-    const doc = documentoVentasGanancia(armarGananciaTurno(conEmpaques()), {
-      subtitulo: "Turno",
-      titulo: "Productos vendidos",
-      notas: [...NOTAS_GANANCIA_TURNO, ...notasEmpaquesDelTurno(armarGananciaTurno(conEmpaques()))],
-    });
-    expect(doc.grupos.map((g) => g.titulo)).toEqual(["POLLOS", "Empaques para llevar"]);
-    const g = doc.grupos[1];
-    expect(g.celdas.map((c) => c.texto)).toEqual(["", "—", "Bs 8,04", "−Bs 8,04"]);
-    expect(g.celdas[3]).toMatchObject({ tono: "negativo" });
-    expect(g.filas.map((f) => f.nombre)).toEqual(["Bandeja plastoformo", "Salsa ají", "Servilleta"]);
-    expect(g.filas[0].celdas[1].texto).toBe("—");
-    expect(g.filas[0].celdas[3]).toMatchObject({ tono: "negativo" });
-    // Sin costo cargado: se dice, y no resta nada.
-    expect(g.filas[2].celdas[2]).toMatchObject({ texto: "Sin costo", tono: "apagado" });
-    expect(g.filas[2].celdas[3].tono).not.toBe("negativo");
-    // El TOTAL es el del backend, con los empaques.
-    expect(doc.total.celdas[2].texto).toContain("56,04");
-    expect(doc.total.celdas[3].texto).toContain("15,96");
-    expect(doc.notas).toContain(NOTA_EMPAQUES_TURNO);
+  it("con costoEmpaques el plato dice cuánto de su costo fue de empaques, en pantalla y en el PDF", () => {
+    const g: ReporteCierreGanancia = {
+      unidades: 2,
+      total: 36,
+      lineas: 1,
+      costo: 22.8,
+      ganancia: 13.2,
+      categorias: [
+        {
+          nombre: "POLLOS",
+          unidades: 2,
+          total: 36,
+          costo: 22.8,
+          ganancia: 13.2,
+          items: [{ productoId: 1, nombre: "Medio", cantidad: 2, precio: 18, total: 36, costo: 22.8, ganancia: 13.2, costoEmpaques: 2.9 }],
+        },
+      ],
+    };
+    const p = armarGananciaTurno(g).categorias[0].productos[0];
+    expect(textoCostoEmpaques(p)).toMatch(/^Incluye Bs 2[.,]90 de empaques para llevar$/);
+    const doc = documentoVentasGanancia(armarGananciaTurno(g), { subtitulo: "Turno" });
+    expect(doc.grupos[0].filas[0].detalle).toContain("de empaques para llevar");
   });
 
-  it("la nota sólo aparece con el bloque", () => {
-    expect(notasEmpaquesDelTurno(armarGananciaTurno(conEmpaques()))).toEqual([NOTA_EMPAQUES_TURNO]);
-    expect(NOTA_EMPAQUES_TURNO).toContain("restan de la ganancia");
+  it("sin costoEmpaques (o en 0) no hay frase", () => {
+    const p = { nombre: "Medio", unidades: 1, total: 18, costo: 10, ganancia: 8 };
+    expect(textoCostoEmpaques(p)).toBeNull();
+    expect(textoCostoEmpaques({ ...p, costoEmpaques: 0 })).toBeNull();
   });
 });

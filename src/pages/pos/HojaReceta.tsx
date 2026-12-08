@@ -6,6 +6,7 @@ import {
   alternarGuarnicion,
   armadoDeMarcas,
   elegirPuro,
+  firmaDeArmado,
   marcasDelArmado,
   mismasPiezas,
   NOMBRE_PIEZA,
@@ -54,6 +55,7 @@ export default function HojaReceta({
   inicial,
   notasRapidas = [],
   notaInicial = "",
+  cantidad = 1,
   onConfirmar,
   onClose,
 }: {
@@ -73,10 +75,18 @@ export default function HojaReceta({
   /** Al editar: la nota que ya tenía la línea, o lo que el cajero estaba escribiendo en ella. */
   notaInicial?: string;
   /**
-   * Lo marcado; `undefined` = el plato de siempre. Al editar, también la nota
-   * (recortada; vacía = sin nota). En un alta no hay nota: no llega.
+   * Al editar: cuántas unidades tiene la línea. Con más de una aparece «¿Cuántos
+   * van así?» (pedido de Kevin, 8-dic): se pidieron 4 cuartos y 2 quieren pierna,
+   * 1 sin arroz, 1 sin papa; antes lo marcado le caía a los 4 y no había cómo
+   * separarlos. Arranca en todas, que es lo que hacía la hoja antes.
    */
-  onConfirmar: (armado: Armado | undefined, nota?: string) => void;
+  cantidad?: number;
+  /**
+   * Lo marcado; `undefined` = el plato de siempre. Al editar, también la nota
+   * (recortada; vacía = sin nota). En un alta no hay nota: no llega. Con una
+   * línea de más de una unidad llega además cuántas llevan lo marcado (1 a N).
+   */
+  onConfirmar: (armado: Armado | undefined, nota?: string, cuantos?: number) => void;
   onClose: () => void;
 }) {
   const editando = inicial !== undefined;
@@ -95,6 +105,9 @@ export default function HojaReceta({
     () => conPresa && receta.presas === 2 && !!marcas.piezas && !opciones.some((o) => mismasPiezas(o.piezas, marcas.piezas)),
   );
   const [nota, setNota] = useState(notaInicial);
+  // Sólo al editar una línea de varias unidades; con una sola no hay nada que repartir.
+  const total = editando && cantidad > 1 ? Math.floor(cantidad) : 1;
+  const [cuantos, setCuantos] = useState(total);
 
   const armado = armadoDeMarcas(marcas, receta);
   const cambioGuarnicion = textoDeGuarnicion(armado, receta);
@@ -109,12 +122,21 @@ export default function HojaReceta({
   // En un alta con presa no hay botón: tocar la presa ya agrega. Al editar, con
   // otra combinación o sin presa que elegir, sí.
   const conBoton = editando || !conPresa || otra;
+  // «2 de 4» con la misma presa y guarnición que ya tenía la línea no separa
+  // nada: el carrito distingue las líneas por el armado, no por la nota, así que
+  // guardar le ponía la nota a los 4 con el botón diciendo «para 2 de 4». Mejor
+  // no dejarlo y decir qué falta.
+  const separaSinCambio =
+    total > 1 && cuantos < total && firmaDeArmado(armado) === firmaDeArmado(inicial);
   // El monto nunca se parte en dos renglones («Bs» arriba y «28,00» abajo).
   const precio = fmtMoney(producto.precio).replace(" ", ESPACIO_DURO);
 
   const confirmar = () => {
-    if (!listo) return;
-    if (editando) onConfirmar(armado, nota.trim());
+    if (!listo || separaSinCambio) return;
+    if (editando) {
+      if (total > 1) onConfirmar(armado, nota.trim(), cuantos);
+      else onConfirmar(armado, nota.trim());
+    }
     else onConfirmar(armado);
   };
   const tocarPresa = (piezas: Partial<Record<PiezaPollo, number>>) => {
@@ -165,10 +187,16 @@ export default function HojaReceta({
               <Boton
                 icono="check"
                 onClick={confirmar}
-                disabled={!listo}
+                disabled={!listo || separaSinCambio}
                 className="min-h-12"
               >
-                {editando ? "Guardar cambios" : "Agregar al pedido"}
+                {!editando
+                  ? "Agregar al pedido"
+                  : total === 1
+                    ? "Guardar cambios"
+                    : cuantos === total
+                      ? `Guardar para los ${total}`
+                      : `Guardar para ${cuantos} de ${total}`}
               </Boton>
             )}
           </div>
@@ -176,6 +204,50 @@ export default function HojaReceta({
       }
     >
       <div className="space-y-5">
+        {/* Sin foco ni teclado: es un stepper, no un campo (con el dedo, lo que
+            se abre solo tapa la hoja). El «de N» y el botón de abajo dicen lo
+            mismo, para que no quede duda de a cuántos les cae lo marcado. En
+            360 px el título y el stepper bajan juntos en vez de cortarse. */}
+        {total > 1 && (
+          <section
+            aria-label="Cuántos van así"
+            className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl bg-muted px-3 py-1.5"
+          >
+            <h3 className="text-[13px] font-bold text-texto">¿Cuántos van así?</h3>
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1 rounded-lg border border-borde bg-white">
+                <button
+                  type="button"
+                  onClick={() => setCuantos((c) => Math.max(1, c - 1))}
+                  disabled={cuantos <= 1}
+                  aria-label="Menos platos"
+                  className="flex h-12 w-12 items-center justify-center text-texto-2 hover:bg-muted disabled:opacity-30 disabled:hover:bg-transparent"
+                >
+                  <Icon name="minus" size={16} />
+                </button>
+                <span className="min-w-6 text-center text-sm font-bold" aria-label={`Van así: ${cuantos}`}>
+                  {cuantos}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setCuantos((c) => Math.min(total, c + 1))}
+                  disabled={cuantos >= total}
+                  aria-label="Más platos"
+                  className="flex h-12 w-12 items-center justify-center text-texto-2 hover:bg-muted disabled:opacity-30 disabled:hover:bg-transparent"
+                >
+                  <Icon name="plus" size={16} />
+                </button>
+              </div>
+              <span className="whitespace-nowrap text-[13px] font-semibold text-texto-2">de {total}</span>
+            </div>
+            {separaSinCambio && (
+              <p className="w-full text-[12px] text-texto-3" role="status">
+                Para separarlos, marcá una presa o una guarnición distinta. Una nota sola va para los {total}.
+              </p>
+            )}
+          </section>
+        )}
+
         {receta.guarnicion.length > 0 && (
           <section aria-label="Guarnición">
             <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">

@@ -277,12 +277,32 @@ export interface ConfigRecetas {
    * anterior no lo manda: ahí el ajuste no se ofrece.
    */
   produccion?: boolean;
+  /**
+   * «Una sola bolsa por pedido» (CONTRATO-bolsa-del-pedido §1.4, 8-dic): las
+   * bolsas del negocio y cuántos platos le entran a cada una, ordenadas por
+   * `hasta`. Vacía = apagado. Un backend anterior no lo manda: ahí el bloque
+   * no se ofrece.
+   */
+  bolsas?: BolsaConfigRecetas[];
   /** El rubro es RESTAURANTE: en otro el backend no deja prenderlas. */
   sePuede: boolean;
 }
 
-/** `PATCH /recetas-plato/config`: parcial, lo que se manda es lo que cambia. */
-export type CambioConfigRecetas = Partial<Omit<ConfigRecetas, "sePuede">>;
+/** Una bolsa de la lista, como la devuelve el GET (con el nombre del insumo). */
+export interface BolsaConfigRecetas {
+  insumoId: number;
+  nombre: string;
+  /** Cuántos platos le entran. */
+  hasta: number;
+}
+
+/**
+ * `PATCH /recetas-plato/config`: parcial, lo que se manda es lo que cambia.
+ * `bolsas` REEMPLAZA la lista entera y va sin el nombre; `[]` la apaga.
+ */
+export type CambioConfigRecetas = Partial<Omit<ConfigRecetas, "sePuede" | "bolsas">> & {
+  bolsas?: { insumoId: number; hasta: number }[];
+};
 
 export interface LoginResponse {
   accessToken: string;
@@ -1786,9 +1806,8 @@ export interface Venta {
   /** Lo mismo en el listado `GET /ventas`, que no trae el resto. */
   pedidoEncargoId?: number;
   /**
-   * Lleva platos con receta (`GET /ventas/:id`, 2-dic): no se modifica, se
-   * anula y se carga de nuevo. Un backend anterior no lo manda (ver
-   * `tienePlatosConReceta`).
+   * Lleva platos con receta (`GET /ventas/:id`, 2-dic). Desde el 8-dic ya no
+   * impide modificarla; queda como dato. Un backend anterior no lo manda.
    */
   conRecetas?: boolean;
   /**
@@ -3036,17 +3055,6 @@ export interface FiadoDelTurno {
   porCobrar: number;
 }
 
-/**
- * Lo que salió del stock como empaque de los pedidos para llevar del turno
- * (bolsas, bandejas, sobres). Cuesta pero no se cobra aparte: resta de la
- * ganancia y por eso va en su bloque, no dentro de ningún plato.
- */
-export interface EmpaquesDelTurno {
-  /** La suma de los `costo` de los items, ya redondeados. */
-  costo: number;
-  items: { insumoId: number; nombre: string; unidad: string | null; cantidad: number; costo: number }[];
-}
-
 /** Lo que costó y lo que dejó: en cada producto, en cada categoría y en el turno. */
 interface CostoYGanancia {
   costo: number;
@@ -3058,13 +3066,17 @@ interface CostoYGanancia {
  * ganancia. Sólo con rentabilidad: es lo que el dueño no le muestra a la cajera.
  */
 export interface ReporteCierreGanancia extends Omit<ReporteCierreProductos, "categorias">, CostoYGanancia {
-  /**
-   * Opcional: el backend de PROD todavía no lo manda. Con él, `costo` y
-   * `ganancia` de la raíz YA incluyen los empaques (las categorías no).
-   */
-  empaques?: EmpaquesDelTurno;
   categorias: (Omit<ReporteCierreProductos["categorias"][number], "items"> &
-    CostoYGanancia & { items: (ReporteCierreProductos["categorias"][number]["items"][number] & CostoYGanancia)[] })[];
+    CostoYGanancia & {
+      items: (ReporteCierreProductos["categorias"][number]["items"][number] &
+        CostoYGanancia & {
+          /**
+           * De `costo`, lo que fue de empaques para llevar (8-dic). Sólo viene si es mayor a 0 y ya está
+           * incluido en `costo`: es un «de los cuales», no se suma.
+           */
+          costoEmpaques?: number;
+        })[];
+    })[];
 }
 
 

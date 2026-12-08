@@ -1191,24 +1191,23 @@ describe("Modificar una venta ya cobrada (15-nov)", () => {
   });
 
   /**
-   * 2-dic: el servidor la rechaza al final («Esta venta tiene platos con
-   * receta…»), y la web dejaba entrar al cambio, pedía el PIN y recién ahí
-   * fallaba. Ahora no se ofrece y se dice por qué, como con los toppings.
+   * 8-dic: una venta con platos con receta ya se modifica (el servidor devuelve
+   * los insumos y vuelve a descontar). Antes el botón se escondía y decía
+   * «anulala y cargala de nuevo»: en una pollería era casi toda venta.
    */
-  it("con platos con receta (lo dice el servidor con `conRecetas`) no se ofrece, y dice por qué", async () => {
+  it("con platos con receta (`conRecetas`) se ofrece modificar y no se dice nada de anular", async () => {
     await abrir({ ...delTurno, conRecetas: true } as Venta);
-    expect(screen.queryByRole("button", { name: "Modificar venta" })).not.toBeInTheDocument();
-    expect(screen.getByText("Esta venta tiene platos con receta: para cambiarla, anulala y cargala de nuevo.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Modificar venta" })).toBeInTheDocument();
+    expect(screen.queryByText(/platos con receta/)).not.toBeInTheDocument();
   });
 
-  it("un servidor anterior, sin `conRecetas`: alcanza con una línea con su armado, que se lee debajo del nombre", async () => {
+  it("una línea con su armado lo muestra debajo del nombre y también se puede modificar", async () => {
     const conArmado = {
       ...delTurno,
       detalles: [{ ...delTurno.detalles![0], armadoTexto: "Pierna y contra · Sin fideo" }, delTurno.detalles![1]],
     } as Venta;
     await abrir(conArmado);
-    expect(screen.queryByRole("button", { name: "Modificar venta" })).not.toBeInTheDocument();
-    expect(screen.getByText("Esta venta tiene platos con receta: para cambiarla, anulala y cargala de nuevo.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Modificar venta" })).toBeInTheDocument();
     const armado = screen.getByText("Pierna y contra · Sin fideo");
     // Debajo del nombre, como en el comprobante.
     expect(screen.getByText("Pollo entero").closest("p")!.compareDocumentPosition(armado) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

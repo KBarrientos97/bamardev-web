@@ -452,8 +452,8 @@ export default function PantallaVenta({
   /**
    * Los platos con receta (CONTRATO-recetas-plato §4.2): sólo en el
    * restaurante con el ajuste prendido, y no al modificar una venta ya cobrada
-   * (una venta con platos con receta no se modifica: se anula y se carga de
-   * nuevo). Sin esto —el ajuste apagado, que es casi todo negocio— el POS es
+   * (ahí el armado viaja como lo trajo la venta, sin hoja para cambiarlo).
+   * Sin esto —el ajuste apagado, que es casi todo negocio— el POS es
    * el de siempre: ni la hoja de la presa, ni «Presa y guarnición» en la línea,
    * ni «N disp.».
    */
@@ -479,6 +479,8 @@ export default function PantallaVenta({
     receta: RecetaPlatoPos;
     clave?: ClaveLinea;
     inicial?: Armado;
+    /** Las unidades de la línea que se edita: con más de una, la hoja pregunta «¿Cuántos van así?». */
+    cantidad?: number;
     nota?: string;
     volverAlCarrito?: boolean;
   } | null>(null);
@@ -597,6 +599,7 @@ export default function PantallaVenta({
         receta,
         clave,
         inicial: l.armado ?? {},
+        cantidad: l.cantidad,
         nota,
         volverAlCarrito: enLaHoja,
       });
@@ -964,16 +967,25 @@ export default function PantallaVenta({
           elegirPresa={sesionRecetas.elegirPresa}
           puroDoble={sesionRecetas.puroDoble}
           inicial={hojaReceta.clave !== undefined ? (hojaReceta.inicial ?? {}) : undefined}
+          cantidad={hojaReceta.clave !== undefined ? hojaReceta.cantidad : undefined}
           notasRapidas={config.notasRapidas}
           notaInicial={hojaReceta.nota}
           onClose={cerrarHojaReceta}
-          onConfirmar={(armado, nota) => {
+          onConfirmar={(armado, nota, cuantos) => {
             if (hojaReceta.clave !== undefined) {
-              // Primero la nota y después el armado: el armado puede cambiarle
-              // la clave a la línea (o juntarla con otra igual), y la nota
-              // guardada después ya no encontraría la clave con la que se abrió.
-              if (nota !== undefined) carrito.setNota(hojaReceta.clave, nota);
-              carrito.setArmado?.(hojaReceta.clave, armado);
+              if (cuantos !== undefined && carrito.armarParte) {
+                // «¿Cuántos van así?»: con menos que todos, la línea se parte y
+                // el armado y la nota son sólo de esas unidades. La nota viaja
+                // junto: guardarla aparte con `setNota` se la pondría a la
+                // línea entera, también a las que no cambian.
+                carrito.armarParte(hojaReceta.clave, cuantos, armado, nota);
+              } else {
+                // Primero la nota y después el armado: el armado puede cambiarle
+                // la clave a la línea (o juntarla con otra igual), y la nota
+                // guardada después ya no encontraría la clave con la que se abrió.
+                if (nota !== undefined) carrito.setNota(hojaReceta.clave, nota);
+                carrito.setArmado?.(hojaReceta.clave, armado);
+              }
             } else carrito.agregar(hojaReceta.producto, undefined, armado);
             cerrarHojaReceta();
           }}
@@ -1850,6 +1862,7 @@ function carritoQuieto(c: Carrito): Carrito {
     agregar: nada,
     setAgregados: nada,
     setArmado: nada,
+    armarParte: nada,
     setCantidad: nada,
     setNota: nada,
     setEnMesa: nada,
