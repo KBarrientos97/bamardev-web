@@ -452,8 +452,8 @@ export default function PantallaVenta({
   /**
    * Los platos con receta (CONTRATO-recetas-plato §4.2): sólo en el
    * restaurante con el ajuste prendido, y no al modificar una venta ya cobrada
-   * (una venta con platos con receta no se modifica: se anula y se carga de
-   * nuevo). Sin esto —el ajuste apagado, que es casi todo negocio— el POS es
+   * (ahí el armado viaja como lo trajo la venta, sin hoja para cambiarlo).
+   * Sin esto —el ajuste apagado, que es casi todo negocio— el POS es
    * el de siempre: ni la hoja de la presa, ni «Presa y guarnición» en la línea,
    * ni «N disp.».
    */

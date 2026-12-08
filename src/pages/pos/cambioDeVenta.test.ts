@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { FormaPago, Producto, Venta } from "../../types";
 import {
   cambioDeProductos,
+  cambioDeReparto,
   catalogoParaModificar,
   diferenciaDelCambio,
   hayCambios,
@@ -135,19 +136,12 @@ describe("dónde se ofrece modificar", () => {
     expect(motivoNoModificable(conToppings, 3)).toBe("Esta venta tiene toppings: anulala y cargala de nuevo.");
   });
 
-  it("con platos con receta: no, y dice lo mismo que el backend (2-dic)", () => {
-    const TEXTO = "Esta venta tiene platos con receta: anulala y cargala de nuevo.";
-    // Lo dice el servidor en el detalle de la venta.
-    expect(motivoNoModificable(venta({ conRecetas: true }), 3)).toBe(TEXTO);
-    // Un servidor anterior no manda `conRecetas`: alcanza con una línea armada.
-    const conArmadoTexto = venta();
-    conArmadoTexto.detalles![0].armadoTexto = "Pierna y contra";
-    expect(motivoNoModificable(conArmadoTexto, 3)).toBe(TEXTO);
+  it("con platos con receta ya no hay motivo: el servidor devuelve y vuelve a descontar (8-dic)", () => {
+    expect(motivoNoModificable(venta({ conRecetas: true }), 3)).toBeNull();
     const conArmado = venta();
+    conArmado.detalles![0].armadoTexto = "Pierna y contra";
     conArmado.detalles![0].armado = { piezas: { pierna: 1, contra: 1 } };
-    expect(motivoNoModificable(conArmado, 3)).toBe(TEXTO);
-    // Sin nada de eso (o con `conRecetas: false`), se puede.
-    expect(motivoNoModificable(venta({ conRecetas: false }), 3)).toBeNull();
+    expect(motivoNoModificable(conArmado, 3)).toBeNull();
   });
 });
 
@@ -183,6 +177,26 @@ describe("el carrito con el que arranca el cambio", () => {
       [1, 1, 0, ""],
     ]);
   });
+
+  it("dos renglones del mismo plato con armados distintos son dos líneas, cada una con su armado y su reparto", () => {
+    // Dos medios «sin fideo» y uno completo no pueden quedar en una línea sin
+    // armado: el servidor descontaría la guarnición completa de los tres.
+    const sinFideo = { sin: [7] };
+    const medio = producto(5, "Broaster medio", 45, { tipoProducto: "SERVICIO", stockTotal: 0 });
+    const v = venta({
+      detalles: [
+        { productoId: 5, producto: "Broaster medio", cantidad: 1, precio: 45, subtotal: 45, nota: null, consumo: "MESA", armado: sinFideo },
+        { productoId: 5, producto: "Broaster medio", cantidad: 1, precio: 45, subtotal: 45, nota: null, consumo: "LLEVAR", armado: sinFideo },
+        { productoId: 5, producto: "Broaster medio", cantidad: 1, precio: 45, subtotal: 45, nota: null, consumo: "LLEVAR" },
+      ],
+    });
+    const lineas = lineasDeVenta(v, catalogoParaModificar([medio], v));
+    expect(lineas).toHaveLength(2);
+    expect(lineas.map((l) => [l.cantidad, l.enMesa, l.armado ? "armado" : "completo"])).toEqual([
+      [2, 1, "armado"],
+      [1, 0, "completo"],
+    ]);
+  });
 });
 
 describe("qué cambia", () => {
@@ -205,6 +219,26 @@ describe("qué cambia", () => {
     expect(hayCambios(venta(), [igual[0], { ...igual[1], consumo: "LLEVAR" }])).toBe(true);
     expect(hayCambios(venta(), [igual[0], { ...igual[1], nota: "sin hielo" }])).toBe(true);
     expect(hayCambios(venta(), [igual[0]])).toBe(true);
+  });
+
+  it("un cambio sólo de Mesa a Llevar dice qué plato pasa a llevar (8-dic)", () => {
+    // Antes la confirmación decía «cambia la nota o…» sin nombrar el plato, y
+    // ahora llevar descuenta los empaques de la receta.
+    const antes = [{ productoId: 1, producto: "Broaster medio", cantidad: 2, consumo: "MESA" }];
+    const despues = [
+      { productoId: 1, producto: "Broaster medio", cantidad: 1, consumo: "MESA" },
+      { productoId: 1, producto: "Broaster medio", cantidad: 1, consumo: "LLEVAR" },
+    ];
+    expect(cambioDeReparto(antes, despues)).toEqual({
+      aLlevar: [{ producto: "Broaster medio", cantidad: 1 }],
+      aMesa: [],
+    });
+    expect(cambioDeReparto(despues, antes)).toEqual({
+      aLlevar: [],
+      aMesa: [{ producto: "Broaster medio", cantidad: 1 }],
+    });
+    // Si cambió la cantidad, ya sale en Sale/Entra y no se repite.
+    expect(cambioDeReparto(antes, [{ ...despues[1], cantidad: 3 }])).toEqual({ aLlevar: [], aMesa: [] });
   });
 
   it("dice qué sale y qué entra, producto por producto", () => {

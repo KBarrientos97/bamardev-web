@@ -329,7 +329,9 @@ describe("Modificar una venta", () => {
     // El cuarto, pero para llevar: cambia la comanda, no la plata.
     fireEvent.click(screen.getByRole("button", { name: "Mesa" }));
     fireEvent.click(screen.getByRole("button", { name: "Guardar cambio" }));
-    expect(within(dialogo()).getByText(/Los mismos productos/)).toBeInTheDocument();
+    // Qué pasa lo dice la confirmación (8-dic): con recetas, llevar descuenta empaques.
+    expect(within(dialogo()).getByText("Pasa a llevar: Broaster cuarto ×1")).toBeInTheDocument();
+    expect(within(dialogo()).queryByText(/Los mismos productos/)).not.toBeInTheDocument();
     expect(within(dialogo()).getByText(/Sin diferencia de plata/)).toBeInTheDocument();
     elegirMotivo();
     teclearPin();

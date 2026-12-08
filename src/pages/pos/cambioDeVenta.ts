@@ -4,7 +4,8 @@ import { esBelleza, esBillar, esFarmacia } from "../../lib/rubro";
 import type { DetalleVentaInput, FormaPago, Producto, Venta } from "../../types";
 import { tieneHijas } from "../../lib/agregados/hijas";
 import { tienePreciosPropios } from "../../lib/pasteleria/linea";
-import type { LineaCarrito } from "./useCarrito";
+import { normalizarArmado } from "../../lib/recetas/armado";
+import { claveDeLinea, type LineaCarrito } from "./useCarrito";
 
 /**
  * Modificar una venta ya cobrada (15-nov): lo que la pantalla decide sin
@@ -61,22 +62,12 @@ export function motivoNoModificable(venta: Venta, cajaAbiertaId: number | null |
   if (tienePreciosPropios(venta)) {
     return "Esta venta tiene productos con tamaño o precio libre: anulala y cargala de nuevo.";
   }
-  // Platos con receta: el servidor la rechaza (cambiar el plato sin sus
-  // insumos dejaría el stock de la cocina contradiciéndose con lo vendido).
-  // Hasta el 2-dic la web dejaba entrar: el carrito del cambio juntaba dos
-  // líneas del mismo plato, perdía el armado y una nota, pedía el PIN y recién
-  // ahí fallaba. Mismo texto que el servidor.
-  if (tienePlatosConReceta(venta)) return "Esta venta tiene platos con receta: anulala y cargala de nuevo.";
+  // Platos con receta (8-dic): ya se modifican. El servidor devuelve a la
+  // cocina lo que descontaron los platos de la venta y vuelve a descontar según
+  // cómo quedó (cantidades, Mesa/Llevar y armado), todo en la misma operación.
+  // Antes la caja se olvidaba de marcar «Llevar» en una venta de pollos y la
+  // única salida era anularla y cargarla de nuevo.
   return null;
-}
-
-/**
- * ¿La venta lleva platos con receta? Lo dice el servidor (`conRecetas`, en el
- * detalle de la venta); un backend anterior no lo manda, y entonces alcanza
- * con que una línea traiga su armado.
- */
-export function tienePlatosConReceta(venta: Venta): boolean {
-  return venta.conRecetas === true || (venta.detalles ?? []).some((d) => d.armado != null || !!d.armadoTexto);
 }
 
 /** Cuánto lleva la venta de cada producto y a qué precio lo vendió. */
@@ -133,21 +124,30 @@ export function catalogoParaModificar(catalogo: Producto[], venta: Venta): Produ
 }
 
 /**
- * Las líneas con las que arranca el carrito del cambio: una por producto (la
- * venta lo guarda partido en mesa y llevar), con su reparto y su nota. Los
- * productos salen del catálogo ya ajustado (`catalogoParaModificar`).
+ * Las líneas con las que arranca el carrito del cambio: una por producto y
+ * armado (la venta lo guarda partido en mesa y llevar), con su reparto y su
+ * nota. Los productos salen del catálogo ya ajustado (`catalogoParaModificar`).
+ *
+ * Se junta por la MISMA clave que el carrito (`claveDeLinea`: producto +
+ * armado). Juntar sólo por producto perdía el armado: dos medios «sin fideo» y
+ * uno completo quedaban en una línea sin armado, y el servidor, que toma el
+ * armado de cada renglón como autoritativo, descontaba la guarnición completa
+ * de los tres. Un detalle sin `armado` (plato sin receta, o un servidor
+ * anterior que no lo manda) es la línea de siempre.
  */
 export function lineasDeVenta(venta: Venta, catalogo: Producto[]): LineaCarrito[] {
   const porId = new Map(catalogo.map((p) => [p.id, p]));
-  const lineas = new Map<number, LineaCarrito>();
+  const lineas = new Map<string, LineaCarrito>();
   for (const d of venta.detalles ?? []) {
     const producto = porId.get(d.productoId);
     if (!producto) continue;
-    const ya = lineas.get(d.productoId) ?? { producto, cantidad: 0, enMesa: 0, nota: "" };
+    const armado = normalizarArmado(d.armado);
+    const k = String(claveDeLinea({ producto, armado }));
+    const ya = lineas.get(k) ?? { producto, cantidad: 0, enMesa: 0, nota: "", ...(armado ? { armado } : {}) };
     ya.cantidad += d.cantidad;
     if (d.consumo === "MESA") ya.enMesa += d.cantidad;
     if (!ya.nota && d.nota) ya.nota = d.nota;
-    lineas.set(d.productoId, ya);
+    lineas.set(k, ya);
   }
   return [...lineas.values()];
 }
@@ -205,6 +205,48 @@ export function cambioDeProductos(
     (d < 0 ? sale : entra).push({ producto: nombres.get(id) ?? String(id), cantidad });
   }
   return { sale, entra };
+}
+
+export interface CambioDeReparto {
+  /** Lo que estaba en la mesa y ahora se lleva. */
+  aLlevar: CambioDeProducto[];
+  /** Lo que se llevaba y ahora se come en la mesa. */
+  aMesa: CambioDeProducto[];
+}
+
+/**
+ * Cuánto de cada producto pasa de mesa a llevar (o al revés) cuando la
+ * cantidad total del producto no cambia. Hace falta porque `cambioDeProductos`
+ * sólo mira cantidades: un cambio que es SÓLO Mesa ↔ Llevar no listaba nada y
+ * la confirmación decía «cambia la nota o…», sin decir qué pasa. Ahora que
+ * llevar descuenta los empaques de la receta, la encargada que pone el PIN
+ * tiene que ver qué plato pasa a llevar. Si además cambió la cantidad, el
+ * cambio ya sale en «Sale / Entra» y no se repite acá.
+ */
+export function cambioDeReparto(
+  antes: { productoId: number; producto: string; cantidad: number; consumo?: string | null }[],
+  despues: { productoId: number; producto: string; cantidad: number; consumo?: string | null }[],
+): CambioDeReparto {
+  const resumen = (rs: typeof antes) => {
+    const m = new Map<number, { nombre: string; total: number; mesa: number }>();
+    for (const r of rs) {
+      const x = m.get(r.productoId) ?? { nombre: r.producto, total: 0, mesa: 0 };
+      x.total += r.cantidad;
+      if (r.consumo === "MESA") x.mesa += r.cantidad;
+      m.set(r.productoId, x);
+    }
+    return m;
+  };
+  const d = resumen(despues);
+  const salida: CambioDeReparto = { aLlevar: [], aMesa: [] };
+  for (const [id, x] of resumen(antes)) {
+    const y = d.get(id);
+    if (!y || Math.abs(y.total - x.total) > 0.0005) continue;
+    const dif = Math.round((y.mesa - x.mesa) * 1000) / 1000;
+    if (Math.abs(dif) < 0.0005) continue;
+    (dif < 0 ? salida.aLlevar : salida.aMesa).push({ producto: x.nombre, cantidad: Math.abs(dif) });
+  }
+  return salida;
 }
 
 /** La diferencia de plata del cambio: negativa = hay que devolverle al cliente. */

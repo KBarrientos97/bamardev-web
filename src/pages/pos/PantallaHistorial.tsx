@@ -46,7 +46,7 @@ import AvisoSinSubir from "../../components/offline/AvisoSinSubir";
 import VentasSinSubir from "../../components/offline/VentasSinSubir";
 import { useAuth } from "../../store/AuthContext";
 import type { Caja, ModificacionVenta, Venta } from "../../types";
-import { cambioDeProductos, motivoNoModificable, plataDelCambio, rubroModificaVentas, tienePlatosConReceta } from "./cambioDeVenta";
+import { cambioDeProductos, motivoNoModificable, plataDelCambio, rubroModificaVentas } from "./cambioDeVenta";
 import { direccionParaMostrar } from "../repartidor/direccionEntrega";
 import { enEspera, textoMotivo } from "../../lib/entregaFallida";
 import EnEsperaDeLaCaja from "../reparto/EnEsperaDeLaCaja";
@@ -925,13 +925,6 @@ function DetalleVenta({
                 Esta venta tiene toppings: para cambiarla, anulala y cargala de nuevo.
               </p>
             )}
-            {/* Lo mismo con platos con receta (2-dic): «Modificar» no se ofrece y se dice por qué. */}
-            {!tieneHijas(v.detalles) && tienePlatosConReceta(v) && v.estado === "APROBADO" && (
-              <p className="mb-3 rounded-lg bg-muted px-3 py-2 text-xs text-texto-2">
-                Esta venta tiene platos con receta: para cambiarla, anulala y cargala de nuevo.
-              </p>
-            )}
-
             <dl className="space-y-1 border-t border-borde pt-3 text-sm">
               <div className="flex justify-between text-base font-extrabold text-texto">
                 <dt>{esPedido ? "Total del pedido" : "Total"}</dt>

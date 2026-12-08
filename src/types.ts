@@ -1786,9 +1786,8 @@ export interface Venta {
   /** Lo mismo en el listado `GET /ventas`, que no trae el resto. */
   pedidoEncargoId?: number;
   /**
-   * Lleva platos con receta (`GET /ventas/:id`, 2-dic): no se modifica, se
-   * anula y se carga de nuevo. Un backend anterior no lo manda (ver
-   * `tienePlatosConReceta`).
+   * Lleva platos con receta (`GET /ventas/:id`, 2-dic). Desde el 8-dic ya no
+   * impide modificarla; queda como dato. Un backend anterior no lo manda.
    */
   conRecetas?: boolean;
   /**
