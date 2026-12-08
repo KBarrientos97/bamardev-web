@@ -353,6 +353,7 @@ export default function PaginaPublica({ tienda = false, pedir = false }: { tiend
         <PedidoPagina
           negocio={pagina.nombre}
           color={pagina.color.hex}
+          logoUrl={urlDeImagen(pagina.logoUrl)}
           destinos={conPedidos ? destinosPedido : []}
           pedido={pedido}
           sucursal={nombreSucursal}
