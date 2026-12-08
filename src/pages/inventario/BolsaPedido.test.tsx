@@ -67,6 +67,16 @@ describe("Bolsa para llevar", () => {
     fireEvent.change(screen.getByLabelText("Platos que le entran a la bolsa 1"), { target: { value: "3" } });
     fireEvent.click(screen.getByText("Guardar bolsas"));
     await waitFor(() => expect(onGuardar).toHaveBeenCalledWith([{ insumoId: 2, hasta: 3 }]));
+    // Es el único botón «Guardar» de la tarjeta: sin el aviso no se sabía si había quedado.
+    expect(await screen.findByText("Bolsas guardadas.")).toBeInTheDocument();
+  });
+
+  it("si el backend no la acepta no dice que se guardó", async () => {
+    onGuardar.mockResolvedValueOnce(false);
+    montar(GUARDADAS);
+    fireEvent.click(screen.getByText("Guardar bolsas"));
+    await waitFor(() => expect(onGuardar).toHaveBeenCalled());
+    expect(screen.queryByText("Bolsas guardadas.")).toBeNull();
   });
 
   it("el selector no ofrece una bolsa que ya esta en otra fila", async () => {

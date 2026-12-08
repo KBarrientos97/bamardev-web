@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Buscador } from "../../components/filtros";
-import { Boton, Cargando, ErrorMsg, Input } from "../../components/ui";
+import { AvisoOk, Boton, Cargando, ErrorMsg, Input, useAviso } from "../../components/ui";
 import { apiRecetas } from "../../lib/recetas/api";
 import { bolsasParaEnviar, comoQueda, MAX_BOLSAS, validarBolsas, type FilaBolsa } from "../../lib/recetas/bolsas";
 import type { InsumoReceta } from "../../lib/recetas/tipos";
@@ -39,6 +39,9 @@ export default function BolsaPedido({
   const [filas, setFilas] = useState<FilaBolsa[]>(() => deGuardadas(guardadas));
   const [eligiendo, setEligiendo] = useState<number | null>(null);
   const [error, setError] = useState("");
+  // Es el único botón «Guardar» de la tarjeta (lo demás se guarda al tocar y se
+  // ve en el acto): sin aviso, el dueño no sabía si la lista había quedado.
+  const [listo, setListo] = useAviso();
 
   // La pantalla sigue a lo guardado, pero por CONTENIDO: la tarjeta cambia de
   // objeto con cada ajuste de al lado (el %, la presa) y, comparando por
@@ -69,17 +72,19 @@ export default function BolsaPedido({
 
   const cambiarFila = (i: number, cambio: Partial<FilaBolsa>) => {
     setError("");
+    setListo("");
     setFilas((f) => f.map((x, j) => (j === i ? { ...x, ...cambio } : x)));
   };
 
   const guardar = async () => {
+    setListo("");
     const mal = validarBolsas(filas);
     if (mal) {
       setError(mal);
       return;
     }
     setError("");
-    await onGuardar(bolsasParaEnviar(filas));
+    if (await onGuardar(bolsasParaEnviar(filas))) setListo("Bolsas guardadas.");
   };
 
   const cuenta = comoQueda(filas);
@@ -173,6 +178,7 @@ export default function BolsaPedido({
           )}
 
           <ErrorMsg>{error}</ErrorMsg>
+          <AvisoOk>{listo}</AvisoOk>
           <Boton className="min-h-11" onClick={() => void guardar()} disabled={ocupado}>
             Guardar bolsas
           </Boton>
