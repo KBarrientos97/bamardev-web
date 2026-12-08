@@ -9,6 +9,7 @@ import { fechaCorta, horarioGrupo, nombreDe, numeroEnLetras } from "../../lib/ac
 import { grupoConNotasAbiertas, notasHasta } from "../../lib/academia/plazoNotas";
 import { fechaLarga } from "../../lib/agenda/horaAgenda";
 import type { NotasDelGrupo, PlazoNotas } from "../../lib/academia/tipos";
+import { useControlaAsistencia } from "../../lib/academia/useControlaAsistencia";
 import { usePalabras } from "../../lib/academia/usePalabras";
 import { ApiError } from "../../lib/api";
 import { soloLoSuyo, tienePermiso } from "../../lib/permisos";
@@ -153,6 +154,7 @@ function CargaNotas({
   onModulo: (materiaId: number) => void;
 }) {
   const p = usePalabras();
+  const conAsistencia = useControlaAsistencia();
   const navigate = useNavigate();
   const { usuario } = useAuth();
   const conNav = useHayNavDocente();
@@ -328,12 +330,16 @@ function CargaNotas({
   }
 
   const acciones: AccionMenu[] = [
-    {
-      clave: "lista",
-      etiqueta: "Pasar lista de hoy",
-      icono: "lista",
-      onClick: () => salirSi(() => navigate(docente ? `/academia/lista?grupo=${grupoId}` : `/academia/grupos/${grupoId}/lista`)),
-    },
+    ...(conAsistencia
+      ? [
+          {
+            clave: "lista",
+            etiqueta: "Pasar lista de hoy",
+            icono: "lista" as const,
+            onClick: () => salirSi(() => navigate(docente ? `/academia/lista?grupo=${grupoId}` : `/academia/grupos/${grupoId}/lista`)),
+          },
+        ]
+      : []),
     ...(d.cerrada && reabre
       ? [{ clave: "reabrir", etiqueta: `Reabrir las notas del M${m.orden}`, icono: "lock" as const, separar: true, onClick: () => setReabriendo(true) }]
       : []),

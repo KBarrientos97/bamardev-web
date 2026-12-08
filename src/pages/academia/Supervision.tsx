@@ -8,21 +8,22 @@ import { fechaCorta, horarioGrupo, nombreAlumno } from "../../lib/academia/forma
 import type { AlumnoDelGrupo, FilaSupervision } from "../../lib/academia/tipos";
 import { useFiltroSede } from "../../lib/academia/useFiltroSede";
 import { usePalabras } from "../../lib/academia/usePalabras";
+import { rutaCobroInscripcion } from "../../lib/academia/vista";
 import { capitalizar, fechaLarga } from "../../lib/agenda/horaAgenda";
 import { fmtMoney } from "../../lib/format";
 import { veMontosAcademia } from "../../lib/permisosAcademia";
 import { usePaginado } from "../../lib/paginado";
 import { useApi } from "../../lib/useApi";
 import { useAuth } from "../../store/AuthContext";
-import { ChipsFiltro, EncabezadoPagina, PaginaAcademia, Tarjeta } from "./piezas";
+import { BotonFila, ChipsFiltro, EncabezadoPagina, PaginaAcademia, Tarjeta } from "./piezas";
 
 const Pendientes = lazy(() => import("./control/Pendientes"));
 
 type Pestana = "grupos" | "docentes" | "control";
 
 /**
- * Supervisión (rehecha el 7-dic): lo que el dueño mira de un vistazo, sólo
- * lectura. Cada pantalla habla de una sola cosa, para no mezclar números:
+ * Supervisión (rehecha el 7-dic): lo que el dueño mira de un vistazo; lo único
+ * que se hace desde acá es cobrarle a quien está en deuda. Cada pantalla habla de una sola cosa, para no mezclar números:
  *   · «Grupos»: los números de todo el instituto y una tarjeta por grupo.
  *   · «Docentes»: cada docente con los grupos que lleva.
  *   · «Control»: lo que conviene mirar en el mes (venía del Panel de control).
@@ -222,6 +223,8 @@ function bloqueDe(a: AlumnoDelGrupo, veMontos: boolean): Bloque {
 /** Un grupo solo: quién lo da, sus números y sus estudiantes separados por pago. */
 function DetalleGrupo({ g, grupos, veMontos, onVolver }: { g: FilaSupervision; grupos: FilaSupervision[]; veMontos: boolean; onVolver: () => void }) {
   const p = usePalabras();
+  const { puede } = useAuth();
+  const cobra = puede("academia_cobrar");
   const detalle = useApi(() => apiAcademia.grupo(g.grupoId), [g.grupoId]);
   const lista = usePaginado((pg) => apiAcademia.alumnosDelGrupo(g.grupoId, "todos", pg), [g.grupoId], 50);
   // «Todos» no trae a los congelados (van aparte y sólo para quien ve la plata): se piden y van en su bloque.
@@ -305,7 +308,13 @@ function DetalleGrupo({ g, grupos, veMontos, onVolver }: { g: FilaSupervision; g
               </h2>
               <ul className="divide-y divide-borde-soft">
                 {suyos.map((a) => (
-                  <Estudiante key={a.inscripcionId} a={a} conDeuda={b.clave === "deuda"} nombreDeGrupo={nombreDeGrupo} />
+                  <Estudiante
+                    key={a.inscripcionId}
+                    a={a}
+                    conDeuda={b.clave === "deuda"}
+                    cobrar={cobra && b.clave === "deuda" ? rutaCobroInscripcion(a.inscripcionId, g.sede, a.debeModulo ?? undefined) : null}
+                    nombreDeGrupo={nombreDeGrupo}
+                  />
                 ))}
               </ul>
             </section>
@@ -317,8 +326,19 @@ function DetalleGrupo({ g, grupos, veMontos, onVolver }: { g: FilaSupervision; g
   );
 }
 
-/** Nombre (con cuánto debe y dónde estaba antes) a la izquierda y el uniforme a la derecha. */
-function Estudiante({ a, conDeuda, nombreDeGrupo }: { a: AlumnoDelGrupo; conDeuda: boolean; nombreDeGrupo: (id: number | undefined) => string }) {
+/** Nombre (con cuánto debe y dónde estaba antes) a la izquierda; el uniforme y «Cobrar» a la derecha. */
+function Estudiante({
+  a,
+  conDeuda,
+  cobrar,
+  nombreDeGrupo,
+}: {
+  a: AlumnoDelGrupo;
+  conDeuda: boolean;
+  /** La dirección del cobro de lo que debe; null si no corresponde o no puede cobrar. */
+  cobrar: string | null;
+  nombreDeGrupo: (id: number | undefined) => string;
+}) {
   const movimientos: string[] = [];
   if (a.vinoDe) movimientos.push(`Antes estaba en ${a.vinoDe}`);
   // Viene de otro grupo sólo por algunos módulos.
@@ -345,12 +365,19 @@ function Estudiante({ a, conDeuda, nombreDeGrupo }: { a: AlumnoDelGrupo; conDeud
           </span>
         ))}
       </span>
-      {a.uniforme != null && (
-        <span className={`inline-flex shrink-0 items-center gap-1 text-[12px] font-semibold ${a.uniforme ? "text-primary-700" : "text-danger-text"}`}>
-          <Icon name={a.uniforme ? "check" : "x"} size={14} />
-          {a.uniforme ? "Con uniforme" : "Sin uniforme"}
-        </span>
-      )}
+      <span className="flex shrink-0 flex-col items-end gap-1.5">
+        {a.uniforme != null && (
+          <span className={`inline-flex items-center gap-1 text-[12px] font-semibold ${a.uniforme ? "text-primary-700" : "text-danger-text"}`}>
+            <Icon name={a.uniforme ? "check" : "x"} size={14} />
+            {a.uniforme ? "Con uniforme" : "Sin uniforme"}
+          </span>
+        )}
+        {cobrar && (
+          <BotonFila icono="dollar" a={cobrar} aria-label={`Cobrar a ${nombreAlumno(a.alumno)}`}>
+            Cobrar
+          </BotonFila>
+        )}
+      </span>
     </li>
   );
 }

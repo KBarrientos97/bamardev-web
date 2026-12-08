@@ -29,6 +29,8 @@ export interface AjustesAcademia {
   toleranciaAtrasoMin: number;
   /** ¿Se marca la llegada del docente? Apagado, esa parte no se muestra. Un backend anterior no lo manda (= prendido). */
   marcaLlegadaDocente?: boolean;
+  /** ¿Se controla la asistencia de los estudiantes? Apagado, no hay listas ni porcentajes. Un backend anterior no lo manda (= prendido). */
+  marcaAsistenciaAlumnos?: boolean;
   descuentoAtrasoPorMin: number | null;
   pctDocenteDefecto: number;
   retencionPctDefecto: number;
@@ -1128,6 +1130,8 @@ export interface ClaseDelDia {
   toleranciaMin?: number;
   /** false = el negocio no marca la llegada del docente: no hay «Llegué», ni atrasos, ni «Todavía no llegó». */
   marcaLlegada?: boolean;
+  /** false = no se controla la asistencia de los estudiantes: ni lista ni «Pasar lista». */
+  marcaAsistencia?: boolean;
   lista: { pasada: boolean; presentes: number; total: number };
   /** Cambio #13. */
   fecha?: string;
@@ -1204,6 +1208,7 @@ export interface ClasesDelGrupo {
   toleranciaMin: number;
   /** false = no se marca la llegada del docente (ver `ClaseDelDia`). */
   marcaLlegada?: boolean;
+  marcaAsistencia?: boolean;
   clases: ClaseDelGrupo[];
 }
 
@@ -1351,6 +1356,8 @@ export interface ResumenClasesDocente {
   conLlegada: number;
   /** false = no se marca la llegada del docente: la planilla no habla de llegadas ni de atrasos. */
   marcaLlegada?: boolean;
+  /** false = no se controla la asistencia: no se habla de listas. */
+  marcaAsistencia?: boolean;
   /** De las que le tocaban y ya pasaron, sin lista. */
   sinLista: number;
   /** Clases de otro docente que dio él. */

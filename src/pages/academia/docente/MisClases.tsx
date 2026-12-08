@@ -154,7 +154,7 @@ function Clase({ c, grande = false, onLlegada }: { c: ClaseDelDia; grande?: bool
         </div>
         <p className="text-[13px] text-texto-2">
           {c.suspendida
-            ? `Hoy no hay clase${c.motivoSuspension ? `: ${c.motivoSuspension}` : ""}. No se pasa lista.`
+            ? `Hoy no hay clase${c.motivoSuspension ? `: ${c.motivoSuspension}` : ""}.${c.marcaAsistencia === false ? "" : " No se pasa lista."}`
             : `Hoy la da ${otro ?? `otro ${p.docente}`}. No tenés que hacer nada.`}
         </p>
       </article>
@@ -225,6 +225,7 @@ function Clase({ c, grande = false, onLlegada }: { c: ClaseDelDia; grande?: bool
       {c.marcaLlegada !== false && <Llegada c={c} onLlegada={onLlegada} />}
 
       <div className={`flex gap-2 ${grande ? "flex-col sm:flex-row" : ""}`}>
+        {c.marcaAsistencia !== false && (
         <Link
           to={aLista}
           className={`inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-primary-boton px-4 font-semibold text-white hover:bg-primary-boton-hover ${
@@ -234,12 +235,13 @@ function Clase({ c, grande = false, onLlegada }: { c: ClaseDelDia; grande?: bool
           <Icon name="lista" size={grande ? 19 : 17} />
           Pasar lista
         </Link>
+        )}
         <Link to={aNotas} className={`${claseBotonFila("ghost")} !min-h-11 flex-1 rounded-xl text-sm`}>
           <Icon name="edit" size={16} />
           Notas del {p.materia}
         </Link>
       </div>
-      {c.lista.pasada && (
+      {c.marcaAsistencia !== false && c.lista.pasada && (
         <p className="text-[13px] text-texto-3">
           Lista guardada: {c.lista.presentes} de {c.lista.total} presentes.
         </p>

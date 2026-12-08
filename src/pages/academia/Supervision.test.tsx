@@ -134,6 +134,10 @@ describe("Supervisión", () => {
     const mateo = within(alDia).getByText("Andrade Villca, Mateo").closest("li") as HTMLElement;
     expect(within(mateo).getByText("Con uniforme")).toBeInTheDocument();
     expect(within(mateo).getByText("Antes estaba en Cosmetología Sábados")).toBeInTheDocument();
+    // A quien debe se le cobra desde acá; a quien está al día, no.
+    const cobrar = within(camila).getByRole("link", { name: "Cobrar a Bustillos Rek, Camila" });
+    expect(cobrar.getAttribute("href")).toMatch(/\/academia\/cobranza\/cobrar\?inscripcion=\d+&monto=200/);
+    expect(within(alDia).queryByRole("link", { name: /Cobrar/ })).toBeNull();
     const ana = within(alDia).getByText("Zárate, Ana").closest("li") as HTMLElement;
     expect(within(ana).getByText(/Viene de Tatuaje/)).toBeInTheDocument();
 

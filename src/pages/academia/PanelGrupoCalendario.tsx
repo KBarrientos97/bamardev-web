@@ -8,6 +8,7 @@ import { nombreMes } from "../../lib/academia/calendario";
 import { mensajeDelBackend } from "../../lib/academia/errores";
 import { diasTexto, fechaCorta, horarioGrupo, modulosTexto, nombreAlumno, nombreDe, porGrupoDestino } from "../../lib/academia/formato";
 import type { AlumnoDelGrupo, Carrera, FiltroAlumnosGrupo, GrupoEnCalendario } from "../../lib/academia/tipos";
+import { useControlaAsistencia } from "../../lib/academia/useControlaAsistencia";
 import { usePalabras } from "../../lib/academia/usePalabras";
 import { MOTIVOS_CONGELAR, rutaCobroInscripcion, textoFormaPago } from "../../lib/academia/vista";
 import { ApiError } from "../../lib/api";
@@ -65,6 +66,8 @@ export default function PanelGrupoCalendario({
   onCambio: (aviso: string) => void;
 }) {
   const p = usePalabras();
+  const conAsistencia = useControlaAsistencia();
+  const columnas = conAsistencia ? COLUMNAS : COLUMNAS_SIN_ASISTENCIA;
   const navigate = useNavigate();
   const { usuario } = useAuth();
   const arma = tienePermiso(usuario, "academia.grupos");
@@ -402,9 +405,11 @@ export default function PanelGrupoCalendario({
               Cambiar horario
             </BotonFila>
           )}
-          <BotonFila variante="ghost" icono="lista" a={`/academia/grupos/${g.grupoId}/lista`}>
-            Pasar lista
-          </BotonFila>
+          {conAsistencia && (
+            <BotonFila variante="ghost" icono="lista" a={`/academia/grupos/${g.grupoId}/lista`}>
+              Pasar lista
+            </BotonFila>
+          )}
           <BotonFila variante="ghost" icono="fileText" a={`/academia/grupos/${g.grupoId}/notas`}>
             Notas
           </BotonFila>
@@ -506,11 +511,11 @@ export default function PanelGrupoCalendario({
                   </div>
                 )}
                 {/* En la compu cada dato tiene su columna; en el celular van apilados bajo el nombre. */}
-                <div aria-hidden="true" className={`hidden border-b border-borde-soft bg-muted px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-texto-4 lg:grid ${COLUMNAS}`}>
+                <div aria-hidden="true" className={`hidden border-b border-borde-soft bg-muted px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-texto-4 lg:grid ${columnas}`}>
                   <span>{p.Alumno}</span>
                   <span>{p.Materias}</span>
                   <span>Uniforme</span>
-                  <span className="text-right">Asistencia</span>
+                  {conAsistencia && <span className="text-right">Asistencia</span>}
                   <span className="text-right">Por pagar</span>
                   <span />
                 </div>
@@ -521,7 +526,7 @@ export default function PanelGrupoCalendario({
                     const debe = a.saldo ?? 0;
                     const nombre = nombreAlumno(a.alumno);
                     return (
-                      <li key={a.inscripcionId} className={`flex items-center gap-3 px-3 py-2.5 lg:grid lg:px-4 lg:py-3 ${COLUMNAS} ${retirado ? "opacity-60" : ""}`}>
+                      <li key={a.inscripcionId} className={`flex items-center gap-3 px-3 py-2.5 lg:grid lg:px-4 lg:py-3 ${columnas} ${retirado ? "opacity-60" : ""}`}>
                         <span className="flex min-w-0 flex-1 items-center gap-2.5">
                         {inscribe && !retirado && !congelado && (
                           <label className="-my-1 -ml-2 flex h-11 w-9 shrink-0 cursor-pointer items-center justify-center">
@@ -576,9 +581,11 @@ export default function PanelGrupoCalendario({
                             <span className="text-sm text-texto-4">—</span>
                           )}
                         </span>
-                        <span className="hidden text-right text-sm tabular-nums text-texto-2 lg:block">
-                          {a.asistenciaPct != null ? `${Math.round(a.asistenciaPct)} %` : "—"}
-                        </span>
+                        {conAsistencia && (
+                          <span className="hidden text-right text-sm tabular-nums text-texto-2 lg:block">
+                            {a.asistenciaPct != null ? `${Math.round(a.asistenciaPct)} %` : "—"}
+                          </span>
+                        )}
                         <span className={`shrink-0 text-right text-[13px] font-semibold tabular-nums lg:text-sm ${debe > 0 && a.vencido ? "text-danger-text" : "text-texto-3"}`}>
                           {debe > 0 ? fmtMoney(debe) : "Al día"}
                         </span>
@@ -653,6 +660,7 @@ export default function PanelGrupoCalendario({
 
 /** Las columnas de la lista en la compu: la cabecera y las filas usan las mismas. */
 const COLUMNAS = "lg:grid-cols-[minmax(0,1fr)_8.5rem_7rem_4.5rem_6.5rem_12.5rem] lg:items-center lg:gap-3";
+const COLUMNAS_SIN_ASISTENCIA = "lg:grid-cols-[minmax(0,1fr)_8.5rem_7rem_6.5rem_12.5rem] lg:items-center lg:gap-3";
 
 function Dato({ etiqueta, valor, pie, urgente }: { etiqueta: string; valor: string; pie: string; urgente?: boolean }) {
   return (

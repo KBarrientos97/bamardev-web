@@ -93,6 +93,8 @@ export default function ClasesDeHoy({ sucursalId }: { sucursalId: number | null 
   if (clases.length === 0) return null;
   // Apagado (Drick): nada de «Marcar llegada», «Todavía no llegó» ni atrasos. Un backend anterior no lo manda: prendido.
   const conLlegada = clases.every((c) => c.marcaLlegada !== false);
+  // Sin control de asistencia de estudiantes no se habla de la lista.
+  const conLista = clases.every((c) => c.marcaAsistencia !== false);
 
   const ahora = new Date();
   const orden = [...clases].sort((a, b) => aMinutos(a.horaInicio) - aMinutos(b.horaInicio));
@@ -145,7 +147,7 @@ export default function ClasesDeHoy({ sucursalId }: { sucursalId: number | null 
                     <span className="block truncate text-[13px] text-texto-3">
                       M{c.materia.orden} {c.materia.nombre}
                       {c.aula ? ` · ${c.aula}` : ""}
-                      {suspendida ? "" : ` · Lista ${c.lista.pasada ? `${c.lista.presentes} de ${c.lista.total}` : "—"}`}
+                      {suspendida || !conLista ? "" : ` · Lista ${c.lista.pasada ? `${c.lista.presentes} de ${c.lista.total}` : "—"}`}
                     </span>
                   </span>
                   <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
@@ -186,7 +188,7 @@ export default function ClasesDeHoy({ sucursalId }: { sucursalId: number | null 
                       Deshacer
                     </BotonFila>
                   )}
-                  {pasaLista && !suspendida && (
+                  {conLista && pasaLista && !suspendida && (
                     <BotonFila variante="ghost" icono="lista" a={`/academia/grupos/${c.grupoId}/lista`} aria-label={`Pasar lista de las ${c.horaInicio}`}>
                       Pasar lista
                     </BotonFila>

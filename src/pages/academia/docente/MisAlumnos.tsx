@@ -5,6 +5,7 @@ import { Cargando, ErrorMsg, Select, Vacio } from "../../../components/ui";
 import { apiAcademia } from "../../../lib/academia/apiAcademia";
 import { horarioGrupo, nombreAlumno, nombreDe, textosMovidos } from "../../../lib/academia/formato";
 import type { AlumnoDelGrupo, FiltroAlumnosGrupo, GrupoResumen } from "../../../lib/academia/tipos";
+import { useControlaAsistencia } from "../../../lib/academia/useControlaAsistencia";
 import { usePalabras } from "../../../lib/academia/usePalabras";
 import { textoSemaforo } from "../../../lib/academia/vista";
 import { soloLoSuyo } from "../../../lib/permisos";
@@ -67,6 +68,7 @@ function rotulo(g: GrupoResumen) {
 
 function DelGrupo({ grupo, conSelector }: { grupo: GrupoResumen; conSelector: boolean }) {
   const p = usePalabras();
+  const conAsistencia = useControlaAsistencia();
   const modulo = grupo.materiaActual ? `M${grupo.materiaActual.orden} ${grupo.materiaActual.nombre}` : "";
   // Con selector, el grupo ya está escrito arriba: acá sólo el módulo.
   const bajada = conSelector ? modulo : [rotulo(grupo), modulo].filter(Boolean).join(" · ");
@@ -136,7 +138,7 @@ function DelGrupo({ grupo, conSelector }: { grupo: GrupoResumen; conSelector: bo
                         {t}
                       </Chip>
                     ))}
-                    <span>{a.asistenciaPct != null ? `${Math.round(a.asistenciaPct)} % de asistencia` : "Sin listas todavía"}</span>
+                    {conAsistencia && <span>{a.asistenciaPct != null ? `${Math.round(a.asistenciaPct)} % de asistencia` : "Sin listas todavía"}</span>}
                   </span>
                 </button>
                 {!retirado && a.uniforme != null && (

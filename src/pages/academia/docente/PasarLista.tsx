@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { Icon } from "../../../components/Icon";
 import ModalSalida from "../../../components/ModalSalida";
 import { Boton, Cargando, ErrorMsg, Select, Vacio } from "../../../components/ui";
 import { apiAcademia, CODIGOS_ACADEMIA } from "../../../lib/academia/apiAcademia";
 import { fechaCorta, nombreDe } from "../../../lib/academia/formato";
 import type { EstadoAsistencia, ListaDeClase, SemaforoPago } from "../../../lib/academia/tipos";
+import { useControlaAsistencia } from "../../../lib/academia/useControlaAsistencia";
 import { usePalabras } from "../../../lib/academia/usePalabras";
 import { mensajeDelBackend } from "../../../lib/academia/errores";
 import { ApiError } from "../../../lib/api";
@@ -66,6 +67,11 @@ const ESTADOS: readonly (readonly [EstadoAsistencia, string, string])[] = [
  * corresponde y una fila de cuatro botones; arriba, los totales en pastillas.
  */
 export default function PasarLista() {
+  // Sin control de asistencia no hay lista que pasar (un enlace viejo, la dirección a mano).
+  return useControlaAsistencia() ? <ElegirYPasar /> : <Navigate to="/academia/mis-clases" replace />;
+}
+
+function ElegirYPasar() {
   const p = usePalabras();
   const { usuario } = useAuth();
   const { id } = useParams();
