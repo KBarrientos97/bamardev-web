@@ -294,3 +294,56 @@ describe("HojaReceta · la nota para la cocina, al editar", () => {
     for (const b of botones) expect(b.className).toMatch(/min-h-1[26]|h-12/);
   });
 });
+
+describe("HojaReceta · «¿Cuántos van así?» (pedido de Kevin, 8-dic)", () => {
+  // El bug: 4 cuartos en una línea y lo marcado le caía a los 4.
+  const filaCuantos = () => screen.queryByText("¿Cuántos van así?");
+
+  it("la fila sólo aparece al editar una línea de más de una unidad", () => {
+    const { hoja } = montar({ inicial: {}, cantidad: 4 });
+    expect(within(hoja).getByText("¿Cuántos van así?")).toBeInTheDocument();
+    expect(within(hoja).getByText("de 4")).toBeInTheDocument();
+  });
+
+  it("con una sola unidad, o en un alta, no hay fila y el botón sigue siendo el de siempre", () => {
+    const { onConfirmar, hoja } = montar({ inicial: {}, cantidad: 1 });
+    expect(within(hoja).queryByText("¿Cuántos van así?")).not.toBeInTheDocument();
+    fireEvent.click(boton("Guardar cambios"));
+    // Sin tercer argumento: la hoja de una unidad no cambia lo que manda.
+    expect(onConfirmar).toHaveBeenCalledWith(undefined, "");
+  });
+
+  it("en un alta la cantidad no pesa", () => {
+    montar({ cantidad: 4 });
+    expect(filaCuantos()).not.toBeInTheDocument();
+  });
+
+  it("arranca en todos y el botón lo dice; con menos dice «K de N»", () => {
+    const { onConfirmar } = montar({ inicial: {}, cantidad: 4 });
+    expect(screen.getByLabelText("Van así: 4")).toBeInTheDocument();
+    expect(boton("Guardar para los 4")).toBeEnabled();
+    fireEvent.click(boton("Menos platos"));
+    fireEvent.click(boton("Menos platos"));
+    expect(screen.getByLabelText("Van así: 2")).toBeInTheDocument();
+    fireEvent.click(boton("Pierna (pierna y contra)"));
+    fireEvent.click(boton("Guardar para 2 de 4"));
+    expect(onConfirmar).toHaveBeenCalledWith({ piezas: { pierna: 1, contra: 1 } }, "", 2);
+  });
+
+  it("con todos manda N, y el stepper no baja de 1 ni sube de N", () => {
+    const { onConfirmar } = montar({ inicial: {}, cantidad: 2 });
+    expect(boton("Más platos")).toBeDisabled();
+    fireEvent.click(boton("Menos platos"));
+    expect(boton("Menos platos")).toBeDisabled();
+    expect(boton("Guardar para 1 de 2")).toBeInTheDocument();
+    fireEvent.click(boton("Más platos"));
+    fireEvent.click(boton("Guardar para los 2"));
+    expect(onConfirmar).toHaveBeenCalledWith(undefined, "", 2);
+  });
+
+  it("no toma el foco ni abre teclado, y sus botones miden 48 px", () => {
+    const { hoja } = montar({ inicial: {}, cantidad: 3 });
+    expect(hoja.contains(document.activeElement) && document.activeElement?.tagName === "INPUT").toBe(false);
+    for (const n of ["Menos platos", "Más platos"]) expect(boton(n).className).toMatch(/h-12/);
+  });
+});
