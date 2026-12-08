@@ -40,6 +40,12 @@ export interface ProductoGanancia extends CifrasGanancia {
   nombre: string;
   /** De `unidades`, lo que salió al fiado (sólo en el cuadro de un turno, 11-nov). */
   fiado?: number;
+  /**
+   * De `costo`, lo que fue de empaques para llevar (sólo el cuadro de un turno). Es un «de los cuales»:
+   * ya está dentro del costo y no se suma. Kevin, 8-dic: el empaque va dentro del plato, y esta línea
+   * explica por qué cuesta un poco más.
+   */
+  costoEmpaques?: number;
 }
 
 export interface CategoriaGanancia extends CifrasGanancia {
@@ -47,26 +53,7 @@ export interface CategoriaGanancia extends CifrasGanancia {
   productos: ProductoGanancia[];
 }
 
-/** Un insumo de empaque que salió con los pedidos para llevar: cuesta, no se cobra. */
-export interface EmpaqueGanancia {
-  nombre: string;
-  cantidad: number;
-  costo: number;
-}
-
-/**
- * Los empaques para llevar del turno (7-dic): van aparte de las categorías
- * porque son del pedido, no de un plato. Su `costo` ya está dentro del
- * `costo` y la `ganancia` del total (los manda el backend así).
- */
-export interface EmpaquesGanancia {
-  costo: number;
-  items: EmpaqueGanancia[];
-}
-
 export interface VentasGanancia extends CifrasGanancia {
-  /** Sólo en el cuadro de un turno y sólo si salió algún empaque; sin esto todo se ve como siempre. */
-  empaques?: EmpaquesGanancia;
   /** De la que más vendió a la que menos. */
   categorias: CategoriaGanancia[];
   /** Cuántos productos DISTINTOS salieron; no es la suma de unidades. */
@@ -166,12 +153,10 @@ export function armarGananciaTurno(g: ReporteCierreGanancia): VentasGanancia {
         costo: i.costo,
         ganancia: i.ganancia,
         ...(i.fiado ? { fiado: i.fiado } : {}),
+        ...(i.costoEmpaques && esPositivo(i.costoEmpaques) ? { costoEmpaques: i.costoEmpaques } : {}),
       })),
     }),
   );
-  // El backend de PROD no manda `empaques`, y uno nuevo sin empaques manda la
-  // lista vacía: en los dos casos no hay bloque y el cuadro es el de siempre.
-  const hayEmpaques = !!g.empaques && g.empaques.items.length > 0;
   return {
     categorias,
     unidades: g.unidades,
@@ -180,14 +165,6 @@ export function armarGananciaTurno(g: ReporteCierreGanancia): VentasGanancia {
     ganancia: g.ganancia,
     productos: g.lineas,
     ventasSinCosto: sumarPlata(categorias.flatMap((c) => c.productos).filter(sinCosto).map((p) => p.total)),
-    ...(hayEmpaques
-      ? {
-          empaques: {
-            costo: g.empaques!.costo,
-            items: g.empaques!.items.map((i) => ({ nombre: i.nombre, cantidad: i.cantidad, costo: i.costo })),
-          },
-        }
-      : {}),
   };
 }
 
@@ -227,14 +204,6 @@ export const NOTAS_GANANCIA_TURNO = [
   "Es lo vendido en el turno, no lo que hay en el cajón. Un crédito cobrado hoy tampoco suma acá: ese producto ya se vendió antes.",
   "La ganancia es lo vendido menos lo que costó cada producto. Es antes de gastos: el alquiler y los sueldos se restan en Finanzas.",
 ] as const;
-
-/** Qué son los empaques del cuadro y por qué restan; sólo si el turno los tiene. */
-export const NOTA_EMPAQUES_TURNO =
-  "Los empaques para llevar son las bolsas, bandejas y sobres que salieron con los pedidos para llevar. No se cobran aparte, así que restan de la ganancia.";
-
-export function notasEmpaquesDelTurno(v: Pick<VentasGanancia, "empaques">): string[] {
-  return v.empaques ? [NOTA_EMPAQUES_TURNO] : [];
-}
 
 /**
  * El aviso de "productos sin costo", salvo en billar y belleza: ahí el tiempo
@@ -288,33 +257,14 @@ export function hojaVentasGanancia(v: VentasGanancia, cajero?: string | null): H
   return h;
 }
 
-/** El encabezado del bloque de empaques, en la pantalla y en el PDF. */
-export const TITULO_EMPAQUES = "Empaques para llevar";
-
-/**
- * Las cifras de un empaque (o del grupo): sin total vendido, el costo entero y
- * la ganancia en negativo. Un empaque sin costo cargado dice "Sin costo" como
- * un producto, y su ganancia es 0, no un negativo que no existe.
- */
-export function cifrasEmpaque(e: { cantidad?: number; costo: number }) {
-  const sc = esCero(e.costo);
-  return {
-    cantidad: e.cantidad === undefined ? "" : fmtCantidad(e.cantidad),
-    sinCosto: sc,
-    costo: fmtMoney(e.costo),
-    ganancia: sc ? fmtMoney(0) : `−${fmtMoney(e.costo)}`,
-    perdida: !sc,
-  };
+/** «Incluye Bs 2,90 de empaques para llevar»: la línea chica debajo del plato que se llevó. */
+export function textoCostoEmpaques(p: ProductoGanancia): string | null {
+  return p.costoEmpaques && esPositivo(p.costoEmpaques) ? `Incluye ${fmtMoney(p.costoEmpaques)} de empaques para llevar` : null;
 }
 
-function celdasEmpaque(e: { cantidad?: number; costo: number }): CeldaPdf[] {
-  const c = cifrasEmpaque(e);
-  return [
-    { texto: c.cantidad },
-    { texto: "—" },
-    c.sinCosto && e.cantidad !== undefined ? { texto: "Sin costo", tono: "apagado" } : { texto: c.costo },
-    { texto: c.ganancia, tono: c.perdida ? "negativo" : e.cantidad !== undefined ? "apagado" : "normal" },
-  ];
+function detalleDelProducto(p: ProductoGanancia): { detalle?: string } {
+  const partes = [p.fiado ? textoAlFiado(p.fiado) : null, textoCostoEmpaques(p)].filter((t): t is string => !!t);
+  return partes.length ? { detalle: partes.join(" · ") } : {};
 }
 
 /** El PDF, igual al de la app: PRODUCTO · CANT. · TOTAL · COSTO · GANANCIA. */
@@ -353,21 +303,11 @@ export function documentoVentasGanancia(
         celdas: celdas(c, false),
         filas: c.productos.map((p) => ({
           nombre: p.nombre,
-          // Lo fiado del renglón, como en el PDF de la cajera.
-          ...(p.fiado ? { detalle: textoAlFiado(p.fiado) } : {}),
+          // Lo fiado y lo de empaques del renglón, como en la pantalla.
+          ...detalleDelProducto(p),
           celdas: celdas(p, true),
         })),
       })),
-      // Después de las categorías y antes del TOTAL, como en la pantalla.
-      ...(v.empaques
-        ? [
-            {
-              titulo: TITULO_EMPAQUES,
-              celdas: celdasEmpaque(v.empaques),
-              filas: v.empaques.items.map((i) => ({ nombre: i.nombre, celdas: celdasEmpaque(i) })),
-            },
-          ]
-        : []),
     ],
     // "TOTAL" aunque dé pérdida: es el total de todas las columnas, y la
     // pérdida ya sale en rojo en la suya.
