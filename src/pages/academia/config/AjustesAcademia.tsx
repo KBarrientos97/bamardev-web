@@ -152,6 +152,8 @@ export default function AjustesAcademia() {
 
   // El monto fijo sólo se ofrece si el backend ya lo conoce; si no, queda el % solo.
   const conAdelantoBs = a.adelantoMinimoBs !== undefined;
+  // Un backend anterior no manda el interruptor: la llegada sigue como siempre.
+  const conLlegada = a.marcaLlegadaDocente !== false;
   const modoAdelanto: ModoAdelanto = conAdelantoBs ? (modoElegido ?? (a.adelantoMinimoBs != null ? "BS" : "PCT")) : "PCT";
   // Al cambiar de opción el campo nuevo arranca vacío y lo guardado sigue valiendo hasta poner otro valor: se avisa.
   const sigueValiendo =
@@ -384,7 +386,7 @@ export default function AjustesAcademia() {
         </div>
       </SeccionAjuste>
 
-      <SeccionAjuste id="s-docentes" titulo={`${p.Docente}s`} bajada="Cuánto se les paga y desde cuándo cuenta un atraso.">
+      <SeccionAjuste id="s-docentes" titulo={`${p.Docente}s`} bajada={conLlegada ? "Cuánto se les paga y desde cuándo cuenta un atraso." : "Cuánto se les paga."}>
         <div className="space-y-4">
           <div className="flex items-center justify-between gap-4">
             <span>
@@ -399,9 +401,6 @@ export default function AjustesAcademia() {
               <Input id="pct-defecto" type="number" className="!w-20 text-right" {...numero("pctDocenteDefecto", 0, 100)} />%
             </span>
           </div>
-          <Campo label={`El atraso del ${p.docente} cuenta desde (min)`}>
-            <Input type="number" className="sm:max-w-[140px]" {...numero("toleranciaAtrasoMin", 0, 240)} />
-          </Campo>
           {/* 23-nov (Derick): la fecha tope de cobro. Sólo si el backend ya la conoce. */}
           {a.diaTopeCobroDocente !== undefined && (
             <Campo
@@ -424,7 +423,41 @@ export default function AjustesAcademia() {
         </div>
       </SeccionAjuste>
 
-      <SeccionAjuste id="s-notas" titulo="Notas y asistencia" bajada="La escala y lo que se exige para aprobar.">
+      <SeccionAjuste id="s-notas" titulo="Notas y asistencia" bajada="Qué se controla, la escala y lo que se exige para aprobar.">
+        {/* No todos los institutos controlan la asistencia (06 y 07-dic): una llave para el docente y otra para los estudiantes. */}
+        <div className="mb-4 divide-y divide-borde-soft">
+          {a.marcaLlegadaDocente !== undefined && (
+            <Interruptor
+              activo={a.marcaLlegadaDocente}
+              onCambiar={(v) => void guardar({ marcaLlegadaDocente: v })}
+              etiqueta={`Controlar la asistencia del ${p.docente}`}
+              detalle={
+                a.marcaLlegadaDocente
+                  ? `La recepción (o el ${p.docente}, con «Llegué») marca a qué hora llegó, y se cuentan los atrasos.`
+                  : `Apagado: no hay «Llegué», «Marcar llegada» ni atrasos en ninguna pantalla ni en la planilla. Lo que ya se marcó se conserva.`
+              }
+            />
+          )}
+          {a.marcaAsistenciaAlumnos !== undefined && (
+            <Interruptor
+              activo={a.marcaAsistenciaAlumnos}
+              onCambiar={(v) => void guardar({ marcaAsistenciaAlumnos: v })}
+              etiqueta={`Controlar la asistencia de los ${p.alumnos}`}
+              detalle={
+                a.marcaAsistenciaAlumnos
+                  ? "Se pasa lista en cada clase y se ve cuánto asistió cada uno."
+                  : "Apagado: no se pasa lista ni se muestran porcentajes de asistencia. Las listas ya pasadas se conservan."
+              }
+            />
+          )}
+        </div>
+        {conLlegada && (
+          <div className="mb-4">
+            <Campo label={`El atraso del ${p.docente} cuenta desde (min)`}>
+              <Input type="number" className="sm:max-w-[140px]" {...numero("toleranciaAtrasoMin", 0, 240)} />
+            </Campo>
+          </div>
+        )}
         <div className="grid gap-4 sm:grid-cols-3">
           <Campo label="Nota mínima para aprobar">
             <Input type="number" {...numero("notaMinima", 1, 1000)} />
@@ -432,9 +465,11 @@ export default function AjustesAcademia() {
           <Campo label="Nota máxima de la escala">
             <Input type="number" {...numero("escalaMax", 1, 1000)} />
           </Campo>
-          <Campo label="Asistencia mínima (%)" hint="Vacío = no se exige.">
-            <Input type="number" {...numero("asistenciaMinimaPct", 0, 100, true)} />
-          </Campo>
+          {a.marcaAsistenciaAlumnos !== false && (
+            <Campo label="Asistencia mínima (%)" hint="Vacío = no se exige.">
+              <Input type="number" {...numero("asistenciaMinimaPct", 0, 100, true)} />
+            </Campo>
+          )}
         </div>
       </SeccionAjuste>
     </PaginaAcademia>

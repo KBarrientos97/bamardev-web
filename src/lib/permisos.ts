@@ -284,6 +284,10 @@ export type Seccion =
   | "academia_calendario"
   /** E11: las clases de hoy del docente. */
   | "academia_mis_clases"
+  /** Los estudiantes del docente: quién debe y quién tiene uniforme (3-dic). */
+  | "academia_mis_alumnos"
+  /** El QR de la cuenta del docente, que sube él mismo (3-dic). */
+  | "academia_mi_qr"
   /** N6: pasar lista en la clase de hoy (el docente). */
   | "academia_lista"
   /** E13: cargar las notas de sus módulos (el docente). */
@@ -292,6 +296,8 @@ export type Seccion =
   | "academia_planilla"
   /** N9: el panel de control del dueño. */
   | "academia_control"
+  /** Supervisión: el estado de hoy de cada grupo (3-dic). */
+  | "academia_supervision"
   /** E18: los reportes del instituto. */
   | "academia_reportes"
   // ── Vertical Salud, rubro Nutrición (CONTRATO-nutricion-evaluacion-22nov) ──
@@ -560,9 +566,12 @@ const REQUISITOS: Record<Seccion, Requisito> = {
   // tiene un "Mis clases" en el menú. Coordinación y dirección, lo mismo.
   academia_mis_clases: { permiso: "asistencia.registrar", alcance: "PROPIO", feature: "asistencia" },
   academia_lista: { permiso: "asistencia.registrar", alcance: "PROPIO", feature: "asistencia" },
+  academia_mis_alumnos: { permiso: "asistencia.registrar", alcance: "PROPIO", feature: "asistencia" },
+  academia_mi_qr: { permiso: "asistencia.registrar", alcance: "PROPIO", feature: "asistencia" },
   academia_notas: { permiso: "notas.registrar", alcance: "PROPIO", feature: "notas" },
   academia_planilla: { permiso: "planilla.ver", alcance: "GENERAL", feature: "planilla_docente" },
   academia_control: { permiso: "academia.control", feature: "academia" },
+  academia_supervision: { permiso: "academia.supervision", feature: "academia" },
   // Los del instituto, con el permiso de siempre de los reportes.
   academia_reportes: { permiso: "reportes.ver", feature: "academia" },
   // ── Nutrición ──
@@ -1161,14 +1170,14 @@ export function rutaInicial(ctx: ContextoPermisos): string {
  */
 const ORDEN_INICIO: [Seccion, string][] = [
   // El instituto empieza el día donde está la tarea de cada rol (D8, 27-oct):
-  // el administrador, en el Panel de control (lo que pide su atención: sobrecupos,
-  // descuentos, quién asiste sin pagar); la recepción y la coordinación, en el
+  // el administrador, en Supervisión (que desde el 7-dic tiene lo del viejo Panel
+  // de control: sobrecupos, descuentos, quién asiste sin pagar); la recepción y la coordinación, en el
   // Calendario (desde el 26-oct, con las clases de hoy arriba: "Hoy" salió del
   // menú); el docente, en sus clases de hoy (ronda 2). Es por PERMISO, no por
-  // el nombre del rol: quien tiene `academia.control` va primero al Panel, y un
+  // el nombre del rol: quien tiene `academia.control` va primero a Supervisión, y un
   // rol armado a mano sin él sigue de largo hasta una pantalla que sí puede ver.
   // Sin la feature `academia` no existen y la lista sigue como siempre.
-  ["academia_control", "/academia/control"],
+  ["academia_control", "/academia/supervision"],
   ["academia_calendario", "/academia/calendario"],
   ["academia_mis_clases", "/academia/mis-clases"],
   // Sin entrada para `academia_grupos`: "/academia/grupos" redirige al
@@ -1239,10 +1248,11 @@ const ORDEN_INICIO: [Seccion, string][] = [
   ["academia_carreras", "/configuracion/carreras"],
   ["academia_ajustes", "/configuracion/academia"],
   ["academia_calendario", "/academia/calendario"],
+  ["academia_supervision", "/academia/supervision"],
   ["academia_lista", "/academia/lista"],
   ["academia_notas", "/academia/notas"],
   ["academia_planilla", "/academia/planilla"],
-  ["academia_control", "/academia/control"],
+  ["academia_control", "/academia/supervision"],
   ["academia_reportes", "/academia/reportes"],
   ["salon", "/salon"],
   ["reparto", "/reparto"],

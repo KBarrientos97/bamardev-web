@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import MenuMas, { type AccionMenu } from "../../components/MenuMas";
 import { Paginacion } from "../../components/Paginacion";
@@ -8,9 +8,10 @@ import { apiAcademia } from "../../lib/academia/apiAcademia";
 import { mesCorto, mesDe } from "../../lib/academia/calendario";
 import { esDatoViejo, mensajeDelBackend, tieneCodigo } from "../../lib/academia/errores";
 import { avisoFotosPendientes, avisoInscripcionHecha } from "../../lib/academia/fotos";
-import { etiquetaParentesco, fechaCorta, horarioGrupo, horasEntre, nombreAlumno, nombreDe, SEMANA } from "../../lib/academia/formato";
+import { etiquetaParentesco, fechaCorta, horarioGrupo, horasEntre, nombreAlumno, nombreDe, SEMANA, textosMovidos } from "../../lib/academia/formato";
 import { useChoques } from "../../lib/academia/choques";
 import type { AlumnoDelGrupo, ConsultaChoques, Docente, FiltroAlumnosGrupo, GrupoDetalle } from "../../lib/academia/tipos";
+import { useControlaAsistencia } from "../../lib/academia/useControlaAsistencia";
 import { usePalabras } from "../../lib/academia/usePalabras";
 import { abrirWhatsapp, rutaCobroInscripcion, textoFormaPago } from "../../lib/academia/vista";
 import { enlaceWhatsApp } from "../../lib/agenda/recordatorio";
@@ -23,8 +24,11 @@ import { useApi } from "../../lib/useApi";
 import { useAuth } from "../../store/AuthContext";
 import { AvisoChoques } from "./AvisoChoques";
 import ClasesDelGrupo from "./ClasesDelGrupo";
+import Descongelar from "./Descongelar";
 import { DialogoCompartir } from "./CompartirInscripcion";
+import HorarioModulo, { modulosPorCursar } from "./HorarioModulo";
 import Inscribir from "./Inscribir";
+import MarcaUniforme from "./MarcaUniforme";
 import { NuevoDocenteRapido } from "./NuevoDocenteRapido";
 import {
   BotonFila,
@@ -64,12 +68,15 @@ export default function Grupo() {
   const { state } = useLocation() as { state?: { avisos?: string[] } | null };
   const { usuario, negocio, rubro } = useAuth();
   const p = usePalabras();
+  const conAsistencia = useControlaAsistencia();
   const [filtro, setFiltro] = useState<FiltroAlumnosGrupo>("todos");
   const [elegido, setElegido] = useState<AlumnoDelGrupo | null>(null);
   /** B9: el diálogo del enlace de preinscripción de este grupo. */
   const [compartiendo, setCompartiendo] = useState(false);
   const [inscribiendo, setInscribiendo] = useState(false);
   const [editando, setEditando] = useState(false);
+  const [cambiandoHorario, setCambiandoHorario] = useState(false);
+  const [descongelando, setDescongelando] = useState<AlumnoDelGrupo | null>(null);
   const [cancelando, setCancelando] = useState(false);
   const [procesando, setProcesando] = useState(false);
   const [errorAccion, setErrorAccion] = useState("");
@@ -88,7 +95,7 @@ export default function Grupo() {
   const conteos = useApi(
     () =>
       Promise.all(
-        (["todos", "deben", "retirados"] as const).map((f) =>
+        (["todos", "deben", "retirados", "congelados"] as const).map((f) =>
           apiAcademia
             .alumnosDelGrupo(grupoId, f, { page: 1, pageSize: 1 })
             .then((r) => [f, r.total] as const)
@@ -156,7 +163,9 @@ export default function Grupo() {
     .join(" · ");
 
   const acciones: AccionMenu[] = [
-    { clave: "lista", etiqueta: "Pasar lista", icono: "lista", onClick: () => navigate(`/academia/grupos/${grupoId}/lista`) },
+    ...(conAsistencia
+      ? [{ clave: "lista", etiqueta: "Pasar lista", icono: "lista" as const, onClick: () => navigate(`/academia/grupos/${grupoId}/lista`) }]
+      : []),
     // Quien no carga notas (recepción) las puede mirar, pero el menú no le
     // promete cargarlas: el servidor se lo rechazaba (QA ronda 2, B-05).
     {
@@ -171,6 +180,9 @@ export default function Grupo() {
     ...(arma
       ? [
           { clave: "editar", etiqueta: "Editar grupo", onClick: sobreLaPagina(() => setEditando(true)), separar: true },
+          ...(!g.cancelado && modulosPorCursar(g).length
+            ? [{ clave: "horario", etiqueta: `Cambiar horario de un ${p.materia}`, icono: "clock" as const, onClick: sobreLaPagina(() => setCambiandoHorario(true)) }]
+            : []),
           g.cancelado
             ? { clave: "reactivar", etiqueta: "Reactivar grupo", onClick: () => void cambiarCancelado(false) }
             : { clave: "cancelar", etiqueta: "Cancelar grupo", onClick: sobreLaPagina(() => setCancelando(true)), peligrosa: true },
@@ -285,9 +297,11 @@ export default function Grupo() {
         sinRelleno
         acciones={
           <nav aria-label="Más del grupo" className="flex flex-wrap gap-2">
-            <BotonFila variante="ghost" icono="lista" a={`/academia/grupos/${grupoId}/lista`}>
-              Asistencia
-            </BotonFila>
+            {conAsistencia && (
+              <BotonFila variante="ghost" icono="lista" a={`/academia/grupos/${grupoId}/lista`}>
+                Asistencia
+              </BotonFila>
+            )}
             <BotonFila variante="ghost" icono="edit" a={`/academia/grupos/${grupoId}/notas`}>
               Notas
             </BotonFila>
@@ -304,6 +318,7 @@ export default function Grupo() {
                   // cuenta `deben` por semáforo para él, QA 23-oct).
                   [{ clave: "deben" as const, label: "Con deuda", n: n("deben"), urgente: true }]
                 : [{ clave: "deben" as const, label: "Deben", n: n("deben"), urgente: true }]),
+              ...(!sinMontos && (n("congelados") || filtro === "congelados") ? [{ clave: "congelados" as const, label: "Congelados", n: n("congelados") }] : []),
               { clave: "retirados", label: "Retirados", n: n("retirados") },
             ]}
             valor={filtro}
@@ -357,7 +372,8 @@ export default function Grupo() {
 
       {/* Ítem 14: las clases del grupo, debajo de los estudiantes (que es lo que más se mira):
           para corregir la lista de otro día y el «No vino». */}
-      <ClasesDelGrupo g={g} />
+      {/* La clave: al cambiar el horario de un módulo, las clases se vuelven a pedir. */}
+      <ClasesDelGrupo key={g.materiasGrupo.map((m) => (m.horario ? horarioGrupo(m.horario) : "")).join("|")} g={g} />
 
       {inscribe && !g.cancelado && g.estado !== "TERMINADO" && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-borde-soft bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(15,23,42,0.06)] md:hidden">
@@ -373,7 +389,35 @@ export default function Grupo() {
         cobra={cobra}
         onCerrar={() => setElegido(null)}
         onCobrar={(a) => navigate(rutaCobroInscripcion(a.inscripcionId, g.sede))}
+        onUniforme={(tiene) => {
+          const id = elegido?.alumno.id;
+          setElegido((a) => (a ? { ...a, uniforme: tiene } : a));
+          alumnos.setItems((x) => x.map((a) => (a.alumno.id === id ? { ...a, uniforme: tiene } : a)));
+        }}
+        arriba={
+          elegido?.estado === "CONGELADA" && inscribe ? (
+            <BotonFila icono="swap" onClick={sobreLaPagina(() => setDescongelando(elegido))}>
+              Descongelar
+            </BotonFila>
+          ) : undefined
+        }
       />
+      {descongelando && (
+        <Descongelar
+          inscripcionId={descongelando.inscripcionId}
+          nombre={nombreAlumno(descongelando.alumno)}
+          grupoActual={descongelando.grupoPropioId ?? grupoId}
+          carreraId={typeof g.carrera === "string" ? undefined : g.carrera.id}
+          onCerrar={() => setDescongelando(null)}
+          onHecho={(texto) => {
+            setDescongelando(null);
+            setAviso(texto);
+            grupo.recargar();
+            alumnos.recargar();
+            conteos.recargar();
+          }}
+        />
+      )}
 
       {inscribiendo && (
         <Inscribir
@@ -401,6 +445,18 @@ export default function Grupo() {
           }}
         />
       )}
+      {cambiandoHorario && (
+        <HorarioModulo
+          grupo={g}
+          orden={actual?.orden}
+          onCerrar={() => setCambiandoHorario(false)}
+          onCambiado={(texto) => {
+            setCambiandoHorario(false);
+            grupo.recargar();
+            setAviso(texto);
+          }}
+        />
+      )}
       <Confirmar
         abierto={cancelando}
         titulo="Cancelar el grupo"
@@ -420,6 +476,7 @@ function MateriasDelGrupo({ g }: { g: GrupoDetalle }) {
   const p = usePalabras();
   const filas = [...g.materiasGrupo].sort((a, b) => a.materia.orden - b.materia.orden);
   if (!filas.length) return null;
+  const conOtroHorario = filas.filter((m) => m.horario);
   const estado = (orden: number) => g.materias.find((m) => m.orden === orden)?.estado ?? "FUTURA";
   const hoy = mesDe(new Date());
   const cols = { gridTemplateColumns: `repeat(${filas.length}, minmax(0, 1fr))` };
@@ -445,6 +502,11 @@ function MateriasDelGrupo({ g }: { g: GrupoDetalle }) {
             );
           })}
         </div>
+        {conOtroHorario.map((m) => (
+          <p key={m.id} className="text-[13px] text-texto-2">
+            M{m.materia.orden} se pasa en otro horario: <b className="text-texto">{horarioGrupo(m.horario!)}</b>
+          </p>
+        ))}
       </div>
     </Tarjeta>
   );
@@ -457,6 +519,8 @@ function subtituloFila(a: AlumnoDelGrupo, sinMontos: boolean): string {
     const tipo = a.descuento.tipo === "BECA" ? "beca" : "promo";
     partes.push(a.descuento.pct != null ? `${tipo} ${a.descuento.pct} %` : tipo);
   }
+  if (a.estado === "CONGELADA") partes.push("congelado");
+  partes.push(...textosMovidos(a));
   if (a.estado === "RETIRADA") partes.push("retirado");
   else if (a.estado === "OBSERVACION" || a.estado === "EN_OBSERVACION") partes.push("en observación");
   return partes.filter(Boolean).join(" · ");
@@ -485,14 +549,21 @@ function TablaAlumnos({
   onCobrar: (a: AlumnoDelGrupo) => void;
 }) {
   const p = usePalabras();
+  const conAsistencia = useControlaAsistencia();
   const conCobrar = !sinMontos && !conPanel;
   // L6: la columna Cuotas del docente lleva "Debe, pasó la espera" entero (≈160 px); con
   // 140 se desbordaba sobre la asistencia.
   const columnas = sinMontos
-    ? "grid-cols-[minmax(180px,2fr)_184px_96px] gap-x-6"
+    ? conAsistencia
+      ? "grid-cols-[minmax(180px,2fr)_184px_96px] gap-x-6"
+      : "grid-cols-[minmax(180px,2fr)_184px] gap-x-6"
     : conCobrar
-      ? "grid-cols-[minmax(200px,2fr)_110px_120px_90px_110px_96px]"
-      : "grid-cols-[minmax(180px,2fr)_100px_110px_80px_100px]";
+      ? conAsistencia
+        ? "grid-cols-[minmax(200px,2fr)_110px_120px_90px_110px_96px]"
+        : "grid-cols-[minmax(200px,2fr)_110px_120px_110px_96px]"
+      : conAsistencia
+        ? "grid-cols-[minmax(180px,2fr)_100px_110px_80px_100px]"
+        : "grid-cols-[minmax(180px,2fr)_100px_110px_100px]";
   return (
     <>
       <div className="hidden md:block">
@@ -500,7 +571,7 @@ function TablaAlumnos({
           <span>{p.Alumno}</span>
           {sinMontos ? <span>Cuotas</span> : <span>Forma de pago</span>}
           {!sinMontos && <span>Pagos</span>}
-          <span>Asistencia</span>
+          {conAsistencia && <span>Asistencia</span>}
           {!sinMontos && <span className="text-right">Debe</span>}
           {conCobrar && <span />}
         </div>
@@ -540,7 +611,7 @@ function TablaAlumnos({
                       <PuntosPago pagos={a.pagos} />
                     </>
                   )}
-                  <span className="text-sm tabular-nums text-texto-2">{a.asistenciaPct != null ? `${Math.round(a.asistenciaPct)} %` : "—"}</span>
+                  {conAsistencia && <span className="text-sm tabular-nums text-texto-2">{a.asistenciaPct != null ? `${Math.round(a.asistenciaPct)} %` : "—"}</span>}
                   {!sinMontos && (
                     <span className={`text-right text-sm font-semibold tabular-nums ${a.vencido ? "text-danger-text" : "text-texto-2"}`}>
                       {(a.saldo ?? 0) > 0 ? fmtMoney(a.saldo) : ""}
@@ -548,7 +619,7 @@ function TablaAlumnos({
                   )}
                   {conCobrar && (
                     <span className="text-right">
-                      {cobra && (a.saldo ?? 0) > 0 && !retirado && (
+                      {cobra && (a.saldo ?? 0) > 0 && !retirado && a.estado !== "CONGELADA" && (
                         <BotonFila
                           icono="dollar"
                           aria-label={`Cobrar a ${nombreAlumno(a.alumno)}`}
@@ -586,7 +657,7 @@ function TablaAlumnos({
                     )}
                   </span>
                   <span className="truncate">
-                    {[sinMontos ? null : textoFormaPago(a.formaPago, a.plan?.nombre), a.asistenciaPct != null ? `${Math.round(a.asistenciaPct)} %` : null, subtituloFila(a, sinMontos)]
+                    {[sinMontos ? null : textoFormaPago(a.formaPago, a.plan?.nombre), conAsistencia && a.asistenciaPct != null ? `${Math.round(a.asistenciaPct)} %` : null, subtituloFila(a, sinMontos)]
                       .filter(Boolean)
                       .join(" · ")}
                   </span>
@@ -609,12 +680,15 @@ function TablaAlumnos({
  * El panel del alumno (lateral en escritorio, hoja en el celular): su estado
  * de cuenta en esta inscripción y las acciones Cobrar · WhatsApp · Ficha.
  */
-function PanelAlumno({
+export function PanelAlumno({
   fila,
   sinMontos,
   cobra,
   onCerrar,
   onCobrar,
+  arriba,
+  ventana = false,
+  onUniforme,
 }: {
   fila: AlumnoDelGrupo | null;
   sinMontos: boolean;
@@ -622,13 +696,21 @@ function PanelAlumno({
   /** Los módulos del grupo por orden: las cuotas dicen «M2 Degradados» (D6). */
   onCerrar: () => void;
   onCobrar: (a: AlumnoDelGrupo) => void;
+  /** Lo que va arriba del resumen: desde el calendario, «Volver al grupo» y las acciones. */
+  arriba?: ReactNode;
+  /** Desde el calendario se abre en la ventana grande del grupo, no al costado. */
+  ventana?: boolean;
+  /** Se le marcó o quitó el uniforme: quien lista se actualiza. */
+  onUniforme?: (tiene: boolean) => void;
 }) {
   const navigate = useNavigate();
   const p = usePalabras();
+  const conAsistencia = useControlaAsistencia();
   const alumnoId = fila?.alumno.id ?? null;
   const ficha = useApi(() => (alumnoId ? apiAcademia.alumno(alumnoId) : Promise.resolve(null)), [alumnoId]);
   const [error, setError] = useState("");
   const [avisando, setAvisando] = useState(false);
+  useEffect(() => setError(""), [fila?.inscripcionId]);
   if (!fila) return null;
 
   const datos = ficha.datos?.id === fila.alumno.id ? ficha.datos : null;
@@ -644,7 +726,7 @@ function PanelAlumno({
     setError("");
     // Con algo que se debe, el recordatorio de esa cuota con el enlace de
     // pago (ronda 2): queda anotado.
-    if (pendiente && !sinMontos) {
+    if (pendiente && !sinMontos && fila!.estado !== "CONGELADA") {
       setAvisando(true);
       try {
         const r = await apiAcademia.recordatorio(pendiente.id);
@@ -675,13 +757,14 @@ function PanelAlumno({
   return (
     <PanelLateral
       abierto
+      ventana={ventana}
       titulo={nombreAlumno(fila.alumno)}
       subtitulo={subtitulo}
       onClose={onCerrar}
       acciones={
         <>
-          {cobra && !sinMontos && (fila.saldo ?? 0) > 0 && fila.estado !== "RETIRADA" && (
-            <Boton className="w-full" onClick={() => onCobrar(fila)}>
+          {cobra && !sinMontos && (fila.saldo ?? 0) > 0 && fila.estado !== "RETIRADA" && fila.estado !== "CONGELADA" && (
+            <Boton className={ventana ? "w-full sm:order-last sm:w-auto sm:px-8" : "w-full"} onClick={() => onCobrar(fila)}>
               Cobrar {fmtMoney(fila.saldo)}
             </Boton>
           )}
@@ -691,7 +774,7 @@ function PanelAlumno({
             // Lado a lado si entran; si el texto es largo, uno debajo del otro (sin partir el texto).
             <div className="flex flex-wrap gap-2">
               <Boton variante="ghost" className="flex-auto whitespace-nowrap" onClick={() => void whatsapp()} disabled={avisando}>
-                {pendiente ? (destinoWhats ? "Enviar QR al tutor" : "Enviar QR por WhatsApp") : destinoWhats ? "WhatsApp al tutor" : "WhatsApp"}
+                {pendiente && fila.estado !== "CONGELADA" ? (destinoWhats ? "Enviar QR al tutor" : "Enviar QR por WhatsApp") : destinoWhats ? "WhatsApp al tutor" : "WhatsApp"}
               </Boton>
               <Boton variante="ghost" className="flex-auto whitespace-nowrap" onClick={() => navigate(`/academia/alumnos/${fila.alumno.id}`)}>
                 Ficha completa
@@ -701,7 +784,8 @@ function PanelAlumno({
         </>
       }
     >
-      <div className="space-y-4">
+      <div className={`space-y-4 ${ventana ? "lg:min-h-[58dvh]" : ""}`}>
+        {arriba}
         {/* Lo que importa de un vistazo: cuánto debe (o si pagó el módulo, para
             el docente) y cómo viene de asistencia. */}
         <ResumenPanel className="grid grid-cols-2 gap-3">
@@ -722,14 +806,23 @@ function PanelAlumno({
               </span>
             </div>
           )}
-          <div className="min-w-0">
-            <span className="block text-[11px] font-semibold uppercase tracking-wide text-texto-4">Asistencia</span>
-            <span className="mt-0.5 block text-lg font-bold tabular-nums text-texto">
-              {fila.asistenciaPct != null ? `${Math.round(fila.asistenciaPct)} %` : "—"}
-            </span>
-          </div>
+          {conAsistencia && (
+            <div className="min-w-0">
+              <span className="block text-[11px] font-semibold uppercase tracking-wide text-texto-4">Asistencia</span>
+              <span className="mt-0.5 block text-lg font-bold tabular-nums text-texto">
+                {fila.asistenciaPct != null ? `${Math.round(fila.asistenciaPct)} %` : "—"}
+              </span>
+            </div>
+          )}
         </ResumenPanel>
-        <div>
+        {fila.uniforme != null && fila.estado !== "RETIRADA" && (
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-borde-soft px-4 py-2">
+            <span className="text-sm text-texto-2">{fila.uniforme ? "Ya tiene su uniforme" : "Todavía sin uniforme"}</span>
+            <MarcaUniforme alumnoId={fila.alumno.id} nombre={nombreAlumno(fila.alumno)} tiene={fila.uniforme} onCambio={onUniforme} onError={setError} />
+          </div>
+        )}
+        {/* En la ventana grande, la cuenta y el contacto van lado a lado. */}
+        <div className={ventana ? "lg:grid lg:grid-cols-2 lg:items-start lg:gap-8 lg:[&>section]:border-t-0 lg:[&>section]:pt-0" : ""}>
           {!sinMontos && (
             <SeccionPanel titulo={`Estado de cuenta${fila.formaPago || fila.plan ? ` · ${textoFormaPago(fila.formaPago, fila.plan?.nombre)}` : ""}`}>
               {ficha.cargando && !datos ? (
@@ -788,7 +881,7 @@ const NUEVO_DOCENTE = "nuevo-docente";
  * docente de un módulo que ya empezó le pasa el pago del módulo entero al
  * nuevo; se avisa al lado, con el camino para un solo día («No vino»).
  */
-function EditarGrupo({
+export function EditarGrupo({
   g,
   onCerrar,
   onGuardado,

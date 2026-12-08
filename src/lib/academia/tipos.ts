@@ -27,6 +27,10 @@ export interface AjustesAcademia {
   notaMinima: number;
   escalaMax: number;
   toleranciaAtrasoMin: number;
+  /** ¿Se marca la llegada del docente? Apagado, esa parte no se muestra. Un backend anterior no lo manda (= prendido). */
+  marcaLlegadaDocente?: boolean;
+  /** ¿Se controla la asistencia de los estudiantes? Apagado, no hay listas ni porcentajes. Un backend anterior no lo manda (= prendido). */
+  marcaAsistenciaAlumnos?: boolean;
   descuentoAtrasoPorMin: number | null;
   pctDocenteDefecto: number;
   retencionPctDefecto: number;
@@ -282,6 +286,8 @@ export interface GrupoResumen {
   webHasta?: string | null;
   estado: EstadoGrupo;
   inscritos: number;
+  /** Los lugares tomados, contando a quien llega por un módulo; un backend anterior no lo manda. */
+  lugaresTomados?: number;
   alDia: number;
   deben: number;
   /** null para el docente (alcance PROPIO): no ve montos. */
@@ -306,6 +312,35 @@ export interface MateriaDelGrupo {
   hasta: string;
   mesLiquidacion: string;
   notasCerradasEn: string | null;
+  /** Los días y la hora propios de este módulo; null = los del grupo. */
+  horario?: HorarioClases | null;
+}
+
+export interface HorarioClases {
+  dias: number[];
+  horaInicio: string;
+  horaFin: string;
+}
+
+/** Los días y la hora nuevos de un módulo, o volver a los del grupo. */
+export interface HorarioModuloInput extends Partial<HorarioClases> {
+  delGrupo?: boolean;
+  /** Sin esto el servidor sólo cuenta qué cambiaría. */
+  confirmar?: boolean;
+}
+
+export interface CambioDeHorario {
+  modulo: { orden: number; nombre: string };
+  antes: HorarioClases;
+  despues: HorarioClases;
+  /** La primera y la última clase que se acomodan. */
+  desde: string | null;
+  hasta: string | null;
+  clasesQueSeQuitan: number;
+  clasesNuevas: number;
+  estudiantes: number;
+  avisos: string[];
+  aplicado: boolean;
 }
 
 export interface GrupoDetalle extends GrupoResumen {
@@ -365,9 +400,99 @@ export interface AlumnoDelGrupo {
   formaPago?: FormaPago | null;
   /** B7: sólo para el docente. */
   semaforo?: SemaforoPago;
+  /** Si ya tiene su uniforme; un backend anterior no lo manda. */
+  uniforme?: boolean;
+  /** Mover por módulo: false = es de otro grupo y viene sólo por `modulosAca`. */
+  propio?: boolean;
+  /** El grupo de la inscripción (el suyo, no el que se está mirando). */
+  grupoPropioId?: number;
+  /** Lo que le falta del módulo en curso y cuándo vence; null si no lo cursa acá o no se ven montos. */
+  debeModulo?: number | null;
+  venceModulo?: string | null;
+  /** Cambiado de grupo del todo: desde cuál. Un backend anterior no lo manda. */
+  vinoDe?: string | null;
+  modulosAca?: number[];
+  /** De los de este grupo, los módulos que cursan en otro. */
+  modulosFuera?: { materiaOrden: number; grupo: string }[];
 }
 
-export type FiltroAlumnosGrupo = "todos" | "deben" | "aldia" | "retirados";
+/** Supervisión (3-dic): el estado de hoy y del módulo en curso de cada grupo. */
+export interface FilaSupervision {
+  grupoId: number;
+  nombre: string;
+  carrera: Ref;
+  sede: Ref | null;
+  dias: number[];
+  horaInicio: string;
+  horaFin: string;
+  aula: string | null;
+  aulaId: number | null;
+  cupo: number | null;
+  inscripcionAbierta: boolean;
+  modulo: { orden: number; nombre: string; total: number };
+  ultimo: boolean;
+  mesLiquidacion: string;
+  enCurso: boolean;
+  docente: { personalId: number; nombre: string } | null;
+  hoy: {
+    estado: "SIN_CLASE" | "PENDIENTE" | "SIN_LISTA" | "PASADA" | "SUSPENDIDA";
+    hora: string | null;
+    presentes: number;
+    total: number;
+    llegada: string | null;
+    da: string | null;
+  };
+  asistenciaPct: number | null;
+  inscritos: number;
+  /** null para quien no ve montos. */
+  pagaron: number | null;
+  deben: number | null;
+  /** A cuántos les falta pagar algo del módulo en curso, y cuánto suman. */
+  enDeuda?: number | null;
+  debeModulo?: number | null;
+  conUniforme: number;
+}
+
+export interface Supervision {
+  fecha: string;
+  resumen: {
+    clasesHoy: number;
+    sinLista: number;
+    asistenciaPct: number | null;
+    estudiantes: number;
+    /** null para quien no ve montos. */
+    deben: number | null;
+    montoDebe: number | null;
+    sinUniforme: number;
+    congelados: number;
+  };
+  atencion: { tipo: "SIN_LISTA" | "SIN_DOCENTE" | "POCOS" | "FALTAS"; texto: string; grupoId: number | null }[];
+  grupos: FilaSupervision[];
+}
+
+/** La hoja de «Mover módulos»: por módulo, dónde lo cursa cada uno y a dónde puede ir. */
+export interface GrupoDeModulo {
+  grupoId: number;
+  nombre: string;
+  sede: Ref | null;
+  dias: number[];
+  horaInicio: string;
+  horaFin: string;
+  desde: string | null;
+  hasta: string | null;
+  docente: string | null;
+}
+
+export interface OpcionesModulos {
+  materias: {
+    materia: { id: number; orden: number; nombre: string };
+    alumnos: { inscripcionId: number; nombre: string; grupoId: number; movido: boolean; bloqueo: string | null }[];
+    actuales: GrupoDeModulo[];
+    destinos: (GrupoDeModulo & { cursan: number; cupo: number | null })[];
+  }[];
+}
+
+export type FiltroAlumnosGrupo = "todos" | "deben" | "aldia" | "retirados" | "sinuniforme" | "congelados";
 
 export interface MateriaGrupoInput {
   materiaId: number;
@@ -417,6 +542,7 @@ export interface Docente {
 
 /** Supuesto: los estados que nombra PA §7 (En observación · Activa · Retirada · Concluida). */
 export type EstadoInscripcion =
+  | "CONGELADA"
   | "PREINSCRITA"
   | "OBSERVACION"
   | "ACTIVA"
@@ -527,6 +653,11 @@ export interface InscripcionDetalle {
   id: number;
   estado: EstadoInscripcion;
   alumnoId?: number;
+  /** Congelado: desde cuándo y por qué (el motivo sólo para quien ve montos). */
+  congeladaEn?: string | null;
+  congeladaMotivo?: string | null;
+  /** Los módulos que cursa en otro grupo; un backend anterior no lo manda. */
+  modulos?: { materiaOrden: number; grupo: { id: number; nombre: string } }[];
   /** MOSTRADOR u ONLINE. */
   origen?: string;
   /** El producto de la carrera: el que lleva cada línea de cuota en el POS. */
@@ -587,6 +718,8 @@ export interface AlumnoDetalle {
   genero: string | null;
   direccion: string | null;
   observaciones: string | null;
+  /** Desde cuándo tiene el uniforme y quién lo marcó; null si no lo tiene. */
+  uniforme?: { desde: string; por: string | null } | null;
   tutores: Tutor[];
   inscripciones: InscripcionDetalle[];
   /** Ronda 2: las que tiene (las que faltan no vienen). */
@@ -995,6 +1128,10 @@ export interface ClaseDelDia {
    */
   conAtraso?: boolean;
   toleranciaMin?: number;
+  /** false = el negocio no marca la llegada del docente: no hay «Llegué», ni atrasos, ni «Todavía no llegó». */
+  marcaLlegada?: boolean;
+  /** false = no se controla la asistencia de los estudiantes: ni lista ni «Pasar lista». */
+  marcaAsistencia?: boolean;
   lista: { pasada: boolean; presentes: number; total: number };
   /** Cambio #13. */
   fecha?: string;
@@ -1069,6 +1206,9 @@ export interface ClasesDelGrupo {
   grupoId: number;
   hoy: string;
   toleranciaMin: number;
+  /** false = no se marca la llegada del docente (ver `ClaseDelDia`). */
+  marcaLlegada?: boolean;
+  marcaAsistencia?: boolean;
   clases: ClaseDelGrupo[];
 }
 
@@ -1154,7 +1294,14 @@ export interface ListaDeClase {
     estadoPago: EstadoPagoModulo | null;
     estado: EstadoAsistencia | null;
     semaforo?: SemaforoPago;
+    /** Para marcarle el uniforme desde la lista; un backend anterior no los manda. */
+    alumnoId?: number;
+    uniforme?: boolean;
+    /** Viene de otro grupo sólo por este módulo. */
+    visitante?: boolean;
   }[];
+  /** Los retirados y congelados del grupo, aparte: no se les pasa lista. */
+  retirados?: { inscripcionId: number; nombre: string; congelado?: boolean }[];
 }
 
 // ── Notas (F1b) ─────────────────────────────────────────────────────────────
@@ -1207,6 +1354,10 @@ export interface ResumenClasesDocente {
   porDar: number;
   conLista: number;
   conLlegada: number;
+  /** false = no se marca la llegada del docente: la planilla no habla de llegadas ni de atrasos. */
+  marcaLlegada?: boolean;
+  /** false = no se controla la asistencia: no se habla de listas. */
+  marcaAsistencia?: boolean;
   /** De las que le tocaban y ya pasaron, sin lista. */
   sinLista: number;
   /** Clases de otro docente que dio él. */

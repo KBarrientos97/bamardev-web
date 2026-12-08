@@ -66,8 +66,10 @@ export function abrirWhatsapp(url: string) {
 }
 
 /** Los estados de la inscripción como los lee la secretaría (PA §7). */
-export function textoEstadoInscripcion(estado: string): { texto: string; tono: "ambar" | "normal" | "gris" | "verde" } {
+export function textoEstadoInscripcion(estado: string): { texto: string; tono: "ambar" | "normal" | "gris" | "verde" | "azul" } {
   switch (estado) {
+    case "CONGELADA":
+      return { texto: "Congelado", tono: "azul" };
     case "OBSERVACION":
     case "EN_OBSERVACION":
       return { texto: "En observación", tono: "ambar" };
@@ -362,6 +364,9 @@ const TITULO_EVENTO: Record<string, string> = {
   RETIRO: "Retiro",
   DESCARTE: "Inscripción online descartada",
   CAMBIO_GRUPO: "Cambio de grupo",
+  CAMBIO_MODULO: "Cambio de grupo por módulo",
+  CONGELAR: "Congelamiento",
+  DESCONGELAR: "Volvió de congelado",
   CAMBIO_PLAN: "Cambio de forma de pago",
   NOTA: "Nota corregida",
 };
@@ -426,6 +431,14 @@ export function textoEvento(e: Pick<EventoInscripcion, "accion" | "detalle">): {
     }
     case "CAMBIO_GRUPO":
       break;
+    case "CAMBIO_MODULO":
+      partes.push(cantidad(o.materias, "módulo", "módulos"));
+      break;
+    case "CONGELAR":
+      partes.push(txt(o.motivo));
+      break;
+    case "DESCONGELAR":
+      break;
     case "NOTA":
       if (o.reabierta) {
         titulo = "Notas reabiertas";
@@ -478,3 +491,7 @@ export function enlaceInscripcion(subdominio: string, grupoId: number, origen = 
 export function textoInscripcion(g: GrupoParaCompartir, enlace: string): string {
   return `¡Inscribite en ${nombreDe(g.carrera)}! Empieza el ${fechaCorta(g.fechaInicio)}, ${horarioGrupo(g)}, en ${nombreDe(g.sede)}. Dejá tus datos acá: ${enlace}`;
 }
+
+/** Los motivos de un retiro: en la ficha y en el calendario. */
+export const MOTIVOS_CONGELAR = ["Viaje", "Salud", "Trabajo", "Económico", "Otro"] as const;
+export const MOTIVOS_RETIRO = ["Horario", "Económico", "Cambio de ciudad", "No le gustó el curso", "Otro"] as const;

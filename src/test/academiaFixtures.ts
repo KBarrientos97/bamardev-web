@@ -221,6 +221,7 @@ export const SESION_ADMIN = {
       "academia.fotos",
       "academia.pagos_en_linea",
       "academia.control",
+      "academia.supervision",
       "asistencia.registrar",
       "asistencia.llegadas",
       "notas.registrar",

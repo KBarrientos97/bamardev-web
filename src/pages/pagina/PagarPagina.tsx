@@ -130,6 +130,10 @@ export default function PagarPagina() {
             <p className="mt-3 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-4 text-sm text-[#374151]">
               <strong className="text-[#111827]">Estás preinscrito.</strong> Tu inscripción se confirma con tu primer pago.
             </p>
+          ) : d.pago.estado === "CONGELADA" ? (
+            <p className="mt-3 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-4 text-sm text-[#374151]">
+              <strong className="text-[#111827]">Tu curso está congelado.</strong> No tenés nada que pagar mientras tanto. Para volver, escribí al instituto.
+            </p>
           ) : (
             <p className="mt-3 flex items-center gap-2 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] p-4 text-sm font-semibold text-[#047857]">
               <Icon name="checkCirculo" size={18} />
@@ -151,11 +155,15 @@ export default function PagarPagina() {
           </h2>
           <ul className="divide-y divide-[#F1F5F9] px-5">
             {d.cuotas.map((c, i) => {
+              const enPausa = d.pago.estado === "CONGELADA" && c.estado !== "PAGADA" && c.estado !== "ANULADA";
               const urgente = c.vencida && c.saldo > 0;
               // El estado en chip de color: verde pagado, ámbar abonado, rojo vencido.
               const tono = c.estado === "PAGADA" ? "verde" : c.estado === "ANULADA" ? "gris" : c.pagado > 0 ? "ambar" : c.vencida ? "rojo" : null;
-              const estado =
-                c.estado === "PAGADA"
+              const estado = enPausa
+                ? c.pagado > 0
+                  ? `En pausa · abonaste ${bs(c.pagado)}`
+                  : "En pausa"
+                : c.estado === "PAGADA"
                   ? "Pagado"
                   : c.estado === "ANULADA"
                     ? "Anulada"
@@ -203,7 +211,7 @@ export default function PagarPagina() {
             })}
           </ul>
           <p className="flex justify-between border-t border-[#E5E7EB] bg-[#F9FAFB] px-5 py-3.5 text-sm font-bold text-[#111827]">
-            <span>Saldo del curso</span>
+            <span>{d.pago.estado === "CONGELADA" ? "Saldo para cuando vuelvas" : "Saldo del curso"}</span>
             <span className="tabular-nums">{bs(d.saldoTotal)}</span>
           </p>
           {comprobante.fallo && (

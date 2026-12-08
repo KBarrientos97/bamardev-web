@@ -50,6 +50,9 @@ import { VERSION_APP, versionLegible } from "../lib/pwa/version";
  * íconos, como antes. Esconder pantallas detrás de una flecha que en 68 px no
  * entra dejaría lugares a los que no se puede llegar sin ensanchar la barra.
  */
+/** De qué sección es el número del ítem: la suya, o la de la pestaña que lleva adentro. */
+const seccionQueCuenta = (n: NodoMenu) => n.item.cuenta ?? n.item.seccion;
+
 export default function MenuLateral({
   menu,
   compacta,
@@ -101,7 +104,7 @@ export default function MenuLateral({
   // Con `academia.pagos_en_linea` suma los comprobantes por revisar, que
   // esperan en la misma pantalla (08-nov).
   const preinscripciones = useContadorPreinscripciones(
-    menu.planos.some((n) => n.item.seccion === "academia_preinscripciones"),
+    menu.planos.some((n) => seccionQueCuenta(n) === "academia_preinscripciones") && puede("academia_preinscripciones"),
     revisaPagosEnLinea(usuario),
   );
   // Pedidos de la página sin responder (13-nov): el mismo reloj que usa el aviso.
@@ -115,14 +118,14 @@ export default function MenuLateral({
       ? pagos.deben
       : n.item.seccion === "solicitudes"
       ? solicitudes
-      : n.item.seccion === "academia_preinscripciones"
+      : seccionQueCuenta(n) === "academia_preinscripciones"
         ? preinscripciones
         : n.item.seccion === "billar"
           ? billar.abiertas
           : n.item.seccion === "pedidos_web"
             ? pedidosWeb
             : 0;
-  const queCuenta = (n: NodoMenu, cantidad: number) => queCuentaElMenu(n.item.seccion, cantidad);
+  const queCuenta = (n: NodoMenu, cantidad: number) => queCuentaElMenu(seccionQueCuenta(n), cantidad);
   const enRojo = (n: NodoMenu) => n.item.a === RUTA_PAGOS_PENDIENTES;
   const enAlerta = (n: NodoMenu) => n.item.seccion === "billar" && billar.alerta;
   // Las solicitudes viven dentro del grupo Agenda: cerrado, el grupo muestra

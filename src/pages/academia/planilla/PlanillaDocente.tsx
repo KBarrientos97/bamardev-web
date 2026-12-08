@@ -355,12 +355,15 @@ export default function PlanillaDocente() {
           pie={r.atrasados ? `+ ${r.atrasados} de meses anteriores` : undefined}
         />
         {/* D2 (dueño, 08-nov): los atrasos no descuentan solos; se cuentan para que decida el admin. */}
-        <KpiTarjeta
-          icono="clock"
-          etiqueta="Atrasos"
-          valor={r.atrasos != null ? `− ${fmtMoney(r.atrasos)}` : d.clases ? String(d.clases.atrasos.cantidad) : "—"}
-          pie={r.atrasos != null ? undefined : d.clases ? `${textoAtrasos(d.clases.atrasos)} · no se descuentan solos` : undefined}
-        />
+        {/* Sin marcar la llegada del docente (Drick) no hay atrasos: la tarjeta no se muestra. */}
+        {d.clases?.marcaLlegada !== false && (
+          <KpiTarjeta
+            icono="clock"
+            etiqueta="Atrasos"
+            valor={r.atrasos != null ? `− ${fmtMoney(r.atrasos)}` : d.clases ? String(d.clases.atrasos.cantidad) : "—"}
+            pie={r.atrasos != null ? undefined : d.clases ? `${textoAtrasos(d.clases.atrasos)} · no se descuentan solos` : undefined}
+          />
+        )}
         <div className="col-span-2 grid lg:col-span-1">
           <KpiTarjeta
             icono="coins"

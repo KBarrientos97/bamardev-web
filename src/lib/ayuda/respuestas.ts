@@ -1193,7 +1193,7 @@ export const RESPUESTAS: Respuesta[] = [
         "items": [
           "Entrá a **Marketing** → **Mi página**. Revisá que arriba diga **Publicada**; si dice **Sin publicar**, tocá **Publicar**.",
           "En **Tu dirección** tocá **Copiar** para pegar el enlace en la bio de Instagram o TikTok, o **Compartir** para mandarlo directo por WhatsApp.",
-          "Para el mostrador, tocá **Descargar cartel QR**: se abre **Cartel QR para el mostrador**, una hoja A5 con tu logo y el QR.",
+          "Para el mostrador, tocá **Descargar cartel QR**: se abre **Cartel QR para el mostrador**, una hoja A5 con tu logo y el QR. Elegí entre los 5 diseños (Marca, Noche, Suave, Marco o Afiche).",
           "Tocá **Descargar imagen** para guardarlo, o **Imprimir**."
         ]
       }
@@ -1203,7 +1203,7 @@ export const RESPUESTAS: Respuesta[] = [
       "Tocá **Compartir mi página** para mandar el enlace por WhatsApp u otra app.",
       "Tocá **Ver mi QR** y después **Compartir el QR** para mandarte la imagen e imprimirla."
     ],
-    "importante": "el QR del cartel lleva a tu página por un enlace corto: si después cambiás algo de la página, no hace falta reimprimirlo.",
+    "importante": "el QR del cartel lleva a la dirección de tu página y dice \"QR de nuestra página\" y \"No es un QR de pago\", para que nadie lo confunda con el de un banco. Si después cambiás algo de la página, no hace falta reimprimirlo.",
     "siNoAparece": "lo comparte el administrador, con la página incluida en el plan. Si en el celular sale \"Tu página todavía no está publicada\", publicala desde la computadora en **Mi página**. Si dice \"Tu negocio todavía no tiene dirección pública\", pedísela a BamarDev.",
     "relacionados": [
       "pagina-configurar"

@@ -105,7 +105,6 @@ export default function Preinscripciones() {
   return (
     <PaginaAcademia ancho="max-w-5xl">
       <EncabezadoPagina
-        volver={{ a: "/academia/alumnos", texto: p.Alumnos }}
         titulo="Inscripciones online"
         bajada={descartadas ? `${lista.total} descartadas` : "Llegan desde la página del instituto"}
         // B9: el enlace de un grupo, para que lleguen más por acá.

@@ -66,8 +66,8 @@ describe("secciones de la academia", () => {
     expect(ruta).not.toBe("/academia/calendario");
   });
 
-  it("cada rol entra a lo suyo (D8): administrador al Panel de control, recepción y coordinación al Calendario, docente a Mis clases", () => {
-    expect(rutaInicial(ctxDe("ADMIN", "ACADEMIA", FEATURES))).toBe("/academia/control");
+  it("cada rol entra a lo suyo (D8): administrador a Supervisión, recepción y coordinación al Calendario, docente a Mis clases", () => {
+    expect(rutaInicial(ctxDe("ADMIN", "ACADEMIA", FEATURES))).toBe("/academia/supervision");
     expect(rutaInicial(ctxDe("CAJERO", "ACADEMIA", FEATURES))).toBe("/academia/calendario");
     expect(rutaInicial(ctxDe("SUPERVISOR", "ACADEMIA", FEATURES))).toBe("/academia/calendario");
     expect(rutaInicial(ctxDe("PROFESIONAL", "ACADEMIA", FEATURES))).toBe("/academia/mis-clases");
@@ -81,8 +81,8 @@ describe("secciones de la academia", () => {
 
   it("un rol armado a mano cae siempre en una pantalla que sí puede ver, sin bucles", () => {
     const a_mano = (permisos: string[]) => ({ permisos, permisosPropios: [], rubro: "ACADEMIA", features: FEATURES });
-    // Sólo el Panel de control: entra ahí.
-    expect(rutaInicial(a_mano(["academia.control"]))).toBe("/academia/control");
+    // Sólo el control del dueño: entra a Supervisión, que es donde está ahora.
+    expect(rutaInicial(a_mano(["academia.control"]))).toBe("/academia/supervision");
     // Cobranza sin calendario ni panel: no lo manda al Calendario, que no puede ver.
     const cobranza = a_mano(["academia.cobranza"]);
     expect(puedeVer(cobranza, "academia_calendario")).toBe(false);
@@ -91,8 +91,8 @@ describe("secciones de la academia", () => {
     expect(rutaInicial(a_mano([]))).toBe("/sin-acceso");
   });
 
-  it("sin la feature academia nadie aterriza en el Panel de control", () => {
-    expect(rutaInicial(ctxDe("ADMIN", "ACADEMIA", FEATURES.filter((f) => f !== "academia")))).not.toBe("/academia/control");
+  it("sin la feature academia nadie aterriza en Supervisión", () => {
+    expect(rutaInicial(ctxDe("ADMIN", "ACADEMIA", FEATURES.filter((f) => f !== "academia")))).not.toBe("/academia/supervision");
   });
 
   it("sin la preinscripción online no hay bandeja de preinscripciones", () => {
@@ -155,9 +155,12 @@ describe("secciones de la ronda 2", () => {
   const NUEVAS: Seccion[] = [
     "academia_calendario",
     "academia_mis_clases",
+    "academia_mis_alumnos",
+    "academia_mi_qr",
     "academia_lista",
     "academia_notas",
     "academia_planilla",
+    "academia_supervision",
     "academia_control",
     "academia_reportes",
   ];
@@ -168,15 +171,24 @@ describe("secciones de la ronda 2", () => {
   };
 
   it("el administrador: calendario, planilla de todos, control y reportes", () => {
-    expect(veNuevas("ADMIN")).toEqual(["academia_calendario", "academia_planilla", "academia_control", "academia_reportes"]);
+    expect(veNuevas("ADMIN")).toEqual(["academia_calendario", "academia_planilla", "academia_supervision", "academia_control", "academia_reportes"]);
   });
 
   it("la recepción: sólo el calendario", () => {
     expect(veNuevas("CAJERO")).toEqual(["academia_calendario"]);
   });
 
-  it("el docente: sus clases, la lista y las notas (su planilla ya no: D1, 22-oct)", () => {
-    expect(veNuevas("PROFESIONAL")).toEqual(["academia_mis_clases", "academia_lista", "academia_notas"]);
+  it("Supervisión tiene su permiso: se da o se quita sin tocar el panel de control", () => {
+    const sin = ctxDe("ADMIN", "ACADEMIA", TODAS, { sin: ["academia.supervision"] });
+    expect(puedeVer(sin, "academia_supervision")).toBe(false);
+    expect(puedeVer(sin, "academia_control")).toBe(true);
+    const dada = { permisos: ["academia.ver", "academia.supervision"], permisosPropios: [], rubro: "ACADEMIA", features: TODAS };
+    expect(puedeVer(dada, "academia_supervision")).toBe(true);
+    expect(puedeVer(dada, "academia_control")).toBe(false);
+  });
+
+  it("el docente: sus clases, sus estudiantes, su QR, la lista y las notas (su planilla ya no: D1, 22-oct)", () => {
+    expect(veNuevas("PROFESIONAL")).toEqual(["academia_mis_clases", "academia_mis_alumnos", "academia_mi_qr", "academia_lista", "academia_notas"]);
   });
 
   it("la planilla es sólo del administrador: la coordinación tampoco la ve (D1)", () => {

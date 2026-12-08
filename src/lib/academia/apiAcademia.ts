@@ -31,6 +31,8 @@ import type {
   FranjasDeSede,
   GrupoDetalle,
   GrupoInput,
+  CambioDeHorario,
+  HorarioModuloInput,
   GrupoResumen,
   HistorialPagosDocente,
   HorarioDocente,
@@ -45,6 +47,8 @@ import type {
   MateriaInput,
   MetodoPagoPlanilla,
   MisClases,
+  OpcionesModulos,
+  Supervision,
   MotivoNoPago,
   NotasDelGrupo,
   Paginado,
@@ -157,6 +161,12 @@ export const apiAcademia = {
       method: "PATCH",
       body: json(cambios),
     }),
+  /** Otro horario para un módulo: primero se mira, con `confirmar` se hace. */
+  horarioDelModulo: (grupoId: number, materiaId: number, cambio: HorarioModuloInput) =>
+    request<CambioDeHorario>(`/academia/grupos/${grupoId}/materias/${materiaId}/horario`, {
+      method: "POST",
+      body: json(cambio),
+    }),
   docentes: () => request<Docente[]>("/academia/docentes"),
 
   // ── Alumnos ────────────────────────────────────────────────────────────────
@@ -243,11 +253,16 @@ export const apiAcademia = {
     }),
   descartar: (id: number, motivo: string) =>
     request<void>(`/academia/inscripciones/${id}/descartar`, { method: "POST", body: json({ motivo }) }),
-  retirar: (id: number, motivo: string) =>
+  retirar: (id: number, motivo: string, cerrarVencidas = false) =>
     request<InscripcionDetalle | void>(`/academia/inscripciones/${id}/retirar`, {
       method: "POST",
-      body: json({ motivo }),
+      body: json({ motivo, ...(cerrarVencidas ? { cerrarVencidas: true } : {}) }),
     }),
+  /** Congelar: la deuda se detiene hasta que vuelve. */
+  congelar: (id: number, motivo: string) =>
+    request<InscripcionDetalle>(`/academia/inscripciones/${id}/congelar`, { method: "POST", body: json({ motivo }) }),
+  descongelar: (id: number, input: { grupoId: number; confirmarSobreCupo?: boolean }) =>
+    request<InscripcionDetalle>(`/academia/inscripciones/${id}/descongelar`, { method: "POST", body: json(input) }),
   cambiarGrupo: (id: number, grupoId: number, confirmarSobreCupo = false) =>
     request<InscripcionDetalle | void>(`/academia/inscripciones/${id}/cambiar-grupo`, {
       method: "POST",
@@ -327,6 +342,20 @@ export const apiAcademia = {
   guardarQrDocente: (personalId: number, imagen: string) =>
     request<QrDeDocente>(`/academia/docentes/${personalId}/qr`, { method: "PUT", body: json({ imagen }) }),
   borrarQrDocente: (personalId: number) => request<QrDeDocente>(`/academia/docentes/${personalId}/qr`, { method: "DELETE" }),
+  /** El docente con el suyo («Mi QR»). */
+  miQr: () => request<QrDeDocente>("/academia/mi-qr"),
+  guardarMiQr: (imagen: string) => request<QrDeDocente>("/academia/mi-qr", { method: "PUT", body: json({ imagen }) }),
+  borrarMiQr: () => request<QrDeDocente>("/academia/mi-qr", { method: "DELETE" }),
+  /** El estado de hoy de cada grupo, para la administración. */
+  supervision: (sede?: number | null) => request<Supervision>(`/academia/supervision${qs({ sede })}`),
+  /** Mover de grupo por módulo: lo que se puede elegir y el movimiento. */
+  opcionesModulos: (inscripcionIds: number[]) =>
+    request<OpcionesModulos>("/academia/modulos/opciones", { method: "POST", body: json({ inscripcionIds }) }),
+  moverModulos: (input: { inscripcionIds: number[]; materiaIds: number[]; grupoId: number; confirmarSobreCupo?: boolean }) =>
+    request<{ movidos: number }>("/academia/modulos/mover", { method: "POST", body: json(input) }),
+  /** El uniforme es de la persona: lo marca quien pasa lista o quien inscribe. */
+  marcarUniforme: (alumnoId: number, tiene: boolean) =>
+    request<{ tiene: boolean; desde: string | null }>(`/academia/alumnos/${alumnoId}/uniforme`, { method: "PUT", body: json({ tiene }) }),
   /** D9: ¿quien entra dicta clases? (el dueño que también enseña tiene «Mis clases»). */
   soyDocente: () => request<{ dicta: boolean; personalId: number | null }>("/academia/soy-docente"),
 

@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { Icon } from "../../../components/Icon";
 import ModalSalida from "../../../components/ModalSalida";
 import { Boton, Cargando, ErrorMsg, Select, Vacio } from "../../../components/ui";
 import { apiAcademia, CODIGOS_ACADEMIA } from "../../../lib/academia/apiAcademia";
 import { fechaCorta, nombreDe } from "../../../lib/academia/formato";
 import type { EstadoAsistencia, ListaDeClase, SemaforoPago } from "../../../lib/academia/tipos";
+import { useControlaAsistencia } from "../../../lib/academia/useControlaAsistencia";
 import { usePalabras } from "../../../lib/academia/usePalabras";
 import { mensajeDelBackend } from "../../../lib/academia/errores";
 import { ApiError } from "../../../lib/api";
@@ -27,10 +28,11 @@ import {
   PagoDelModulo,
   Tarjeta,
 } from "../piezas";
+import MarcaUniforme from "../MarcaUniforme";
 import NavDocente from "./NavDocente";
 import { useHayNavDocente } from "./useNavDocente";
 
-type Filtro = "todos" | "debe";
+type Filtro = "todos" | "debe" | "sinuniforme";
 
 /**
  * B8 (UX 6): los cuatro estados que el backend ya acepta, también en el
@@ -65,6 +67,11 @@ const ESTADOS: readonly (readonly [EstadoAsistencia, string, string])[] = [
  * corresponde y una fila de cuatro botones; arriba, los totales en pastillas.
  */
 export default function PasarLista() {
+  // Sin control de asistencia no hay lista que pasar (un enlace viejo, la dirección a mano).
+  return useControlaAsistencia() ? <ElegirYPasar /> : <Navigate to="/academia/mis-clases" replace />;
+}
+
+function ElegirYPasar() {
   const p = usePalabras();
   const { usuario } = useAuth();
   const { id } = useParams();
@@ -139,6 +146,9 @@ function Lista({
   /** Lo que está guardado (o arrancó así): contra esto se ve si hay cambios. */
   const [guardados, setGuardados] = useState<Record<number, EstadoAsistencia>>({});
   const [filtro, setFiltro] = useState<Filtro>("todos");
+  /** Los uniformes marcados en esta visita: se guardan al tocar, aparte de la lista. */
+  const [uniformes, setUniformes] = useState<Record<number, boolean>>({});
+  const [errorUniforme, setErrorUniforme] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [guardadaEn, setGuardadaEn] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -202,8 +212,12 @@ function Lista({
   const conSemaforo = docente;
   const debe = (a: ListaDeClase["alumnos"][number]) =>
     conSemaforo ? a.semaforo != null : !!a.estadoPago && a.estadoPago !== "PAGADO";
-  const alumnos = (d?.alumnos ?? []).filter((a) => filtro === "todos" || debe(a));
+  const conUniforme = (a: ListaDeClase["alumnos"][number]) => uniformes[a.inscripcionId] ?? a.uniforme ?? false;
+  /** Un backend anterior no manda el uniforme: no se ofrece. */
+  const hayUniforme = (d?.alumnos ?? []).some((a) => a.alumnoId != null);
+  const alumnos = (d?.alumnos ?? []).filter((a) => filtro === "todos" || (filtro === "debe" ? debe(a) : !conUniforme(a)));
   const deben = (d?.alumnos ?? []).filter(debe).length;
+  const sinUniforme = hayUniforme ? (d?.alumnos ?? []).filter((a) => !conUniforme(a)).length : 0;
   const esHoy = d ? d.sesion.fecha === isoDia(new Date()) : true;
 
   const notasA = docente ? `/academia/notas?grupo=${grupoId}` : `/academia/grupos/${grupoId}/notas`;
@@ -302,17 +316,19 @@ function Lista({
           )}
           {d.editable && <p className="text-[13px] text-texto-3">Todos arrancan presentes: tocá sólo a quien faltó o llegó tarde.</p>}
 
-          {deben > 0 && (
+          {(deben > 0 || sinUniforme > 0 || filtro !== "todos") && (
             <FiltrosConteo<Filtro>
               etiqueta={`Filtrar ${p.alumnos}`}
               opciones={[
                 { clave: "todos", label: "Todos", n: d.alumnos.length },
-                { clave: "debe", label: conSemaforo ? "Deben la cuota" : "Sin pagar o abonó", n: deben, urgente: true },
+                ...(deben > 0 ? [{ clave: "debe" as const, label: conSemaforo ? "Deben la cuota" : "Sin pagar o abonó", n: deben, urgente: true }] : []),
+                ...(hayUniforme ? [{ clave: "sinuniforme" as const, label: "Sin uniforme", n: sinUniforme }] : []),
               ]}
               valor={filtro}
               onChange={setFiltro}
             />
           )}
+          <ErrorMsg>{errorUniforme}</ErrorMsg>
 
           <ul aria-label={p.Alumnos} className="space-y-2.5">
             {alumnos.map((a) => {
@@ -321,12 +337,30 @@ function Lista({
               return (
                 <li key={a.inscripcionId} className="card space-y-2.5 p-3.5 sm:p-4">
                   <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                    <span className={`min-w-0 text-[15px] font-semibold ${ausente ? "text-texto-3" : "text-texto"}`}>{a.nombre}</span>
-                    {conSemaforo ? (
-                      a.semaforo && <DebeLaCuota semaforo={a.semaforo} />
-                    ) : (
-                      <PagoDelModulo estado={a.estadoPago} semaforo={a.semaforo} conSemaforo={false} />
-                    )}
+                    <span className={`min-w-0 text-[15px] font-semibold ${ausente ? "text-texto-3" : "text-texto"}`}>
+                      {a.nombre}
+                      {a.visitante && (
+                        <Chip tono="azul" className="ml-1.5 align-middle">
+                          de otro grupo
+                        </Chip>
+                      )}
+                    </span>
+                    <span className="flex flex-wrap items-center justify-end gap-2">
+                      {conSemaforo ? (
+                        a.semaforo && <DebeLaCuota semaforo={a.semaforo} />
+                      ) : (
+                        <PagoDelModulo estado={a.estadoPago} semaforo={a.semaforo} conSemaforo={false} />
+                      )}
+                      {a.alumnoId != null && (
+                        <MarcaUniforme
+                          alumnoId={a.alumnoId}
+                          nombre={a.nombre}
+                          tiene={conUniforme(a)}
+                          onCambio={(v) => setUniformes((u) => ({ ...u, [a.inscripcionId]: v }))}
+                          onError={setErrorUniforme}
+                        />
+                      )}
+                    </span>
                   </div>
                   <div role="group" aria-label={`Asistencia de ${a.nombre}`} className="grid grid-cols-4 gap-1.5">
                     {ESTADOS.map(([e, label, colorOn]) => {
@@ -358,6 +392,19 @@ function Lista({
           </ul>
           {conSemaforo && deben > 0 && (
             <p className="text-[13px] text-texto-3">Si alguien debe la cuota, recordáselo en clase; recepción le manda el QR.</p>
+          )}
+          {!!d.retirados?.length && filtro === "todos" && (
+            <section aria-label="Fuera de la lista" className="space-y-1.5">
+              <h2 className="text-[12px] font-bold uppercase tracking-wide text-texto-4">Fuera de la lista</h2>
+              <ul className="space-y-1.5">
+                {d.retirados.map((r) => (
+                  <li key={r.inscripcionId} className="flex items-center justify-between gap-2 rounded-xl bg-muted px-3.5 py-2.5 text-sm text-texto-4">
+                    <span className="min-w-0 truncate">{r.nombre}</span>
+                    <span className="shrink-0 text-[12px]">{r.congelado ? "congelado" : "retirado"}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
 
           {/* En el celular, fija abajo (encima de la barra del docente); en

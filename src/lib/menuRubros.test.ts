@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ctxDe, PERMISOS_NUEVOS, type Plantilla } from "../test/sesiones";
-import { aplanar, caminoA, construirMenu, esActivo, puedeEnMenu, tituloDe, type Bloque, type BloqueMenu } from "./menu";
+import { aplanar, construirMenu, esActivo, puedeEnMenu, tituloDe, type Bloque, type BloqueMenu } from "./menu";
 import { puedeVer } from "./permisos";
 import { RUBROS } from "./rubro";
 
@@ -199,8 +199,8 @@ describe("menú: Supervisión del local", () => {
 });
 
 /**
- * El instituto: un menú por rol. Todo lo que es sólo del instituto vive en UN
- * grupo "Academia" (dueño, 26-oct); afuera quedan vender, "Mi negocio" (la
+ * El instituto: un menú por rol. Todo lo que es sólo del instituto va junto en
+ * su bloque, suelto (dueño, 7-dic: sin el desplegable "Academia"); fuera quedan vender, "Mi negocio" (la
  * gente, sólo del administrador) y, para el dueño, los módulos generales
  * sueltos (no se le quita ninguno). Nada de lo que no existe en el rubro.
  */
@@ -218,20 +218,16 @@ describe("menú de ACADEMIA", () => {
   const miNegocio = (m: BloqueMenu[]) =>
     m.find((x) => x.bloque === "administracion")?.nodos.find((n) => n.item.label === "Mi negocio")?.hijos
       .map((n) => n.item.label);
-  /** Lo que hay dentro del grupo Academia. */
-  const academia = (m: BloqueMenu[]) => {
-    const grupo = m.find((x) => x.bloque === "instituto")?.nodos;
-    expect(grupo?.map((n) => n.item.label)).toEqual(["Academia"]);
-    return grupo![0].hijos.map((n) => n.item.label);
-  };
+  /** Lo del instituto: las opciones sueltas de su bloque. */
+  const academia = (m: BloqueMenu[]) => bloque(m, "instituto");
 
-  it("la recepción: el grupo Academia con lo del día y Cobranza, y aparte Punto de venta y Caja", () => {
+  it("la recepción: lo del día y Cobranza, y aparte Punto de venta y Caja", () => {
     const m = menuDe("CAJERO");
     expect(m.map((b) => b.bloque)).toEqual(["instituto", "vender"]);
     // A1 (22-oct): cobrar a un estudiante es aparte del POS, que queda para
     // productos; desde el 26-oct se entra por Cobranza, sin un "Cobrar" suelto.
     // 26-oct: sin "Hoy" (sus clases del día están arriba del Calendario).
-    expect(academia(m)).toEqual(["Calendario", "Estudiantes", "Inscripciones online", "Cobranza"]);
+    expect(academia(m)).toEqual(["Calendario", "Estudiantes", "Cobranza"]);
     expect(bloque(m, "vender")).toEqual(["Punto de venta", "Caja"]);
     // M6 (02-nov): "Mi negocio" es del administrador. La recepción no tiene
     // personal, usuarios ni roles, así que el grupo no existe para ella (ni su
@@ -261,13 +257,12 @@ describe("menú de ACADEMIA", () => {
     expect(tituloDe(planos, "/academia/cobranza/cobrar")).toBe("Cobrar a estudiante");
   });
 
-  it("el administrador: TODO lo del instituto en Academia, lo que no es del día en Configuración, y abajo Mi negocio", () => {
+  it("el administrador: TODO lo del instituto junto, lo que no es del día en Configuración, y abajo Mi negocio", () => {
     const m = menuDe("ADMIN");
     expect(m.map((b) => b.bloque)).toEqual(["instituto", "vender", "administracion"]);
-    // Docentes y Pagos a docentes (rediseño de noviembre): la planilla salió de Configuración.
-    expect(academia(m)).toEqual([
-      "Calendario", "Estudiantes", "Inscripciones online", "Cobranza", "Docentes", "Pagos a docentes", "Panel de control", "Reportes", "Configuración",
-    ]);
+    // 7-dic: Inscripciones online es pestaña de Estudiantes, los pagos son pestaña de
+    // Docentes y lo del Panel de control se repartió.
+    expect(academia(m)).toEqual(["Calendario", "Estudiantes", "Cobranza", "Docentes", "Supervisión", "Reportes", "Configuración"]);
     expect(bloque(m, "vender")).toEqual(["Punto de venta", "Caja"]);
     // Sin el grupo "Más" (26-oct): con el título del bloque encima era un
     // click de más.
@@ -284,20 +279,18 @@ describe("menú de ACADEMIA", () => {
     expect(miNegocio(conQr)).toEqual(["Personal", "Usuarios", "Roles", "QR de cobro"]);
     const nombres = todos(m);
     // Cursos, sedes y ajustes son pestañas de Configuración, no renglones del
-    // menú (26-oct); las sedes tampoco se repiten en Inventario. La planilla
-    // volvió al menú como «Pagos a docentes» (rediseño de noviembre).
-    for (const no of ["Cuentas por cobrar", "Mesas del salón", "Insumos", "Billar", "Grupos", "Mis clases de hoy",
+    // menú (26-oct); las sedes tampoco se repiten en Inventario.
+    for (const no of ["Inscripciones online", "Pagos a docentes", "Panel de control", "Cuentas por cobrar", "Mesas del salón", "Insumos", "Billar", "Grupos", "Mis clases de hoy",
       "Hoy", "Cursos", "Sedes", "Almacenes", "Planilla docentes", "Ajustes", "Más", "Equipo"]) {
       expect(nombres).not.toContain(no);
     }
   });
 
-  it("el grupo Academia lleva a su primera pantalla y se abre estando en cualquiera de las suyas", () => {
+  it("sin el desplegable «Academia»: cada opción del instituto está a un toque (7-dic)", () => {
     const m = menuDe("ADMIN");
-    const grupo = m[0].nodos[0];
-    expect(grupo.item.a).toBe("/academia/calendario");
-    expect(caminoA(m.flatMap((b) => b.nodos), "/academia/planilla")).toEqual([grupo.id]);
-    expect(caminoA(m.flatMap((b) => b.nodos), "/configuracion/carreras")).toEqual([grupo.id]);
+    expect(m[0].nodos[0].item.a).toBe("/academia/calendario");
+    for (const n of m[0].nodos) expect(n.hijos).toEqual([]);
+    expect(todos(m)).not.toContain("Academia");
   });
 
   it("Configuración se enciende en cualquiera de sus pestañas, también en las sedes", () => {
@@ -308,22 +301,38 @@ describe("menú de ACADEMIA", () => {
       expect(esActivo(config.item, ruta), ruta).toBe(true);
       expect(tituloDe(planos, ruta), ruta).toBe("Configuración");
     }
-    // La planilla ya no es una pestaña: es «Pagos a docentes», en la misma ruta, con el detalle de cada docente.
-    const pagos = planos.find((n) => n.item.label === "Pagos a docentes")!;
     expect(esActivo(config.item, "/academia/planilla")).toBe(false);
-    expect(esActivo(pagos.item, "/academia/planilla")).toBe(true);
-    expect(esActivo(pagos.item, "/academia/planilla/195")).toBe(true);
-    expect(tituloDe(planos, "/academia/planilla")).toBe("Pagos a docentes");
-    expect(tituloDe(planos, "/academia/docentes")).toBe("Docentes");
   });
 
-  it("el docente ve sólo sus clases, dentro de Academia (sin «Mi planilla»: es del admin, D1 del 22-oct)", () => {
+  it("lo que ahora es pestaña enciende su entrada: pagos en Docentes, inscripciones y fotos en Estudiantes (7-dic)", () => {
+    const planos = aplanar(menuDe("ADMIN").flatMap((b) => b.nodos));
+    const docentes = planos.find((n) => n.item.label === "Docentes")!;
+    for (const ruta of ["/academia/docentes", "/academia/planilla", "/academia/planilla/195"]) {
+      expect(esActivo(docentes.item, ruta), ruta).toBe(true);
+      expect(tituloDe(planos, ruta), ruta).toBe("Docentes");
+    }
+    const estudiantes = planos.find((n) => n.item.label === "Estudiantes")!;
+    for (const ruta of ["/academia/alumnos", "/academia/preinscripciones", "/academia/fotos"]) {
+      expect(esActivo(estudiantes.item, ruta), ruta).toBe(true);
+    }
+    // El número de lo que espera en la bandeja sigue a la vista en el menú.
+    expect(estudiantes.item.cuenta).toBe("academia_preinscripciones");
+  });
+
+  it("quien sólo paga a los docentes, sin ver Personal, entra directo a los pagos", () => {
+    const c = { permisos: ["planilla.ver", "academia.ver"], permisosPropios: [], rubro: "ACADEMIA", features: SOLO_ACADEMIA };
+    const planos = aplanar(construirMenu((s) => puedeVer(c, s), "ACADEMIA").flatMap((b) => b.nodos));
+    expect(planos.find((n) => n.item.label === "Docentes")!.item.a).toBe("/academia/planilla");
+  });
+
+  it("el docente ve sólo sus clases (sin «Mi planilla»: es del admin, D1 del 22-oct)", () => {
     const m = menuDe("PROFESIONAL");
-    // M6: sin "Mi negocio" (es del administrador); el docente cierra en Academia.
+    // M6: sin "Mi negocio" (es del administrador); el docente cierra en lo del instituto.
     expect(m.map((b) => b.bloque)).toEqual(["instituto"]);
     expect(todos(m)).not.toContain("Mi negocio");
     // Rediseño de noviembre: «Pasar lista» se pasa desde cada clase y «Mis clases» también muestra las próximas.
-    expect(academia(m)).toEqual(["Mis clases", "Notas"]);
+    // 3-dic: sus estudiantes (con el uniforme) y el QR con el que le pagan.
+    expect(academia(m)).toEqual(["Mis clases", "Mis estudiantes", "Notas", "Mi QR"]);
     expect(todos(m)).not.toContain("Docentes");
     expect(todos(m)).not.toContain("Pagos a docentes");
     expect(m[0].nodos[0].item.a).toBe("/academia/mis-clases");

@@ -9,6 +9,7 @@ import { tituloMes } from "../../../lib/academia/calendario";
 import { nombreDe } from "../../../lib/academia/formato";
 import type { AgruparReporte, EstudiantesAcademia, FilaSedeAcademia, ReportesAcademia, TramoEstudiantes } from "../../../lib/academia/tipos";
 import { useFiltroSede } from "../../../lib/academia/useFiltroSede";
+import { useControlaAsistencia } from "../../../lib/academia/useControlaAsistencia";
 import { usePalabras } from "../../../lib/academia/usePalabras";
 import { fmtMoney } from "../../../lib/format";
 import { useApi } from "../../../lib/useApi";
@@ -59,6 +60,7 @@ function agruparPorDefecto(p: Periodo): AgruparReporte {
  * por día, semana o mes. Cada tarjeta tiene su "Cómo se calcula".
  */
 export default function Reportes() {
+  const conAsistencia = useControlaAsistencia();
   const p = usePalabras();
   const { puede, rubro, negocio, usuario, incluye } = useAuth();
   const sede = useFiltroSede();
@@ -198,14 +200,16 @@ export default function Reportes() {
             </Tarjeta>
 
             <div className="min-w-0 space-y-5 lg:space-y-6">
-              <Tarjeta
-                id="t-asis"
-                titulo="Asistencia promedio"
-                acciones={<AyudaCalculo titulo="Asistencia promedio" ayuda={ayuda.asistencia} compacto />}
-                sinRelleno={!!d.asistenciaPorGrupo?.length}
-              >
-                <Asistencia d={d} />
-              </Tarjeta>
+              {conAsistencia && (
+                <Tarjeta
+                  id="t-asis"
+                  titulo="Asistencia promedio"
+                  acciones={<AyudaCalculo titulo="Asistencia promedio" ayuda={ayuda.asistencia} compacto />}
+                  sinRelleno={!!d.asistenciaPorGrupo?.length}
+                >
+                  <Asistencia d={d} />
+                </Tarjeta>
+              )}
 
               <Tarjeta
                 id="t-mora"
@@ -247,6 +251,7 @@ export default function Reportes() {
 /** Lo de un vistazo: cuántos ingresaron, lo cobrado en clases, la mora de hoy y la asistencia. */
 function Resumen({ d, e }: { d: ReportesAcademia; e: EstudiantesAcademia | null }) {
   const p = usePalabras();
+  const conAsistencia = useControlaAsistencia();
   const asis = d.asistenciaPromedioPct;
   const m = d.morosidad;
   const cobrado = e?.totales.cobradoClases;
@@ -265,13 +270,15 @@ function Resumen({ d, e }: { d: ReportesAcademia; e: EstudiantesAcademia | null 
         tono={m.estudiantes > 0 ? "urgente" : "normal"}
         icono="alert"
       />
-      <KpiTarjeta
-        etiqueta="Asistencia promedio"
-        valor={asis != null ? `${Math.round(asis)} %` : "—"}
-        pie="del período"
-        tono={asis != null && asis < 80 ? "ambar" : "normal"}
-        icono="checkCirculo"
-      />
+      {conAsistencia && (
+        <KpiTarjeta
+          etiqueta="Asistencia promedio"
+          valor={asis != null ? `${Math.round(asis)} %` : "—"}
+          pie="del período"
+          tono={asis != null && asis < 80 ? "ambar" : "normal"}
+          icono="checkCirculo"
+        />
+      )}
     </GrillaKpi>
   );
 }

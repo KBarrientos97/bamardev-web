@@ -17,6 +17,7 @@ import {
   textoModulosDeCuota,
 } from "../../lib/academia/formato";
 import type { AlumnoDetalle, Cuota, InscripcionDetalle } from "../../lib/academia/tipos";
+import { useControlaAsistencia } from "../../lib/academia/useControlaAsistencia";
 import { usePalabras } from "../../lib/academia/usePalabras";
 import { abrirWhatsapp, nombreCuota, rutaCobroInscripcion, textoCuota, textoEstadoInscripcion, textoEvento } from "../../lib/academia/vista";
 import { enlaceWhatsApp } from "../../lib/agenda/recordatorio";
@@ -26,7 +27,12 @@ import { veMontosAcademia } from "../../lib/permisosAcademia";
 import { useApi } from "../../lib/useApi";
 import { useAuth } from "../../store/AuthContext";
 import PedirMotivo from "../agenda/PedirMotivo";
+import { MOTIVOS_CONGELAR } from "../../lib/academia/vista";
 import FotosAlumno from "./FotosAlumno";
+import MarcaUniforme from "./MarcaUniforme";
+import Descongelar from "./Descongelar";
+import MoverModulos from "./MoverModulos";
+import RetirarEstudiante from "./RetirarEstudiante";
 import {
   BotonFila,
   Chip,
@@ -41,13 +47,15 @@ import {
   type TonoChip,
 } from "./piezas";
 
-const MOTIVOS_RETIRO = ["Horario", "Económico", "Cambio de ciudad", "No le gustó el curso", "Otro"] as const;
 
-/** Las vivas primero (activa o en observación); después las demás, de la más nueva. */
+/** Cursando: activa o en observación (una preinscripción todavía no se mueve ni se congela). */
+const cursando = (i: InscripcionDetalle) => ["ACTIVA", "OBSERVACION", "EN_OBSERVACION"].includes(i.estado);
+
+/** Las vivas primero (activa o en observación), después la congelada y recién las demás. */
 function inscripcionActual(a: AlumnoDetalle): InscripcionDetalle | null {
   const vivas = a.inscripciones.filter((i) => ["ACTIVA", "OBSERVACION", "EN_OBSERVACION"].includes(i.estado));
   // Una preinscripción descartada nunca fue una inscripción: no es "la actual".
-  return vivas[0] ?? a.inscripciones.find((i) => i.estado !== "DESCARTADA") ?? null;
+  return vivas[0] ?? a.inscripciones.find((i) => i.estado === "CONGELADA") ?? a.inscripciones.find((i) => i.estado !== "DESCARTADA") ?? null;
 }
 
 /**
@@ -63,6 +71,7 @@ export default function FichaAlumno() {
   const navigate = useNavigate();
   const { usuario, negocio, rubro } = useAuth();
   const p = usePalabras();
+  const conAsistencia = useControlaAsistencia();
   const ficha = useApi(() => apiAcademia.alumno(alumnoId), [alumnoId]);
   const [aviso, setAviso] = useAviso(5000);
   const [error, setError] = useState("");
@@ -76,6 +85,9 @@ export default function FichaAlumno() {
   };
   const [retirando, setRetirando] = useState<InscripcionDetalle | null>(null);
   const [cambiandoGrupo, setCambiandoGrupo] = useState<InscripcionDetalle | null>(null);
+  const [moviendoModulos, setMoviendoModulos] = useState<InscripcionDetalle | null>(null);
+  const [congelando, setCongelando] = useState<InscripcionDetalle | null>(null);
+  const [descongelando, setDescongelando] = useState<InscripcionDetalle | null>(null);
   const [cambiandoPlan, setCambiandoPlan] = useState<InscripcionDetalle | null>(null);
   const [editando, setEditando] = useState(false);
   const [agregandoTutor, setAgregandoTutor] = useState(false);
@@ -173,7 +185,7 @@ export default function FichaAlumno() {
   }
 
   const accionesFicha: AccionMenu[] = [
-    ...(sinMontos
+    ...(sinMontos || actual?.estado === "CONGELADA"
       ? []
       : [
           {
@@ -214,10 +226,17 @@ export default function FichaAlumno() {
   }
 
   const accionesInscripcion: AccionMenu[] =
-    actual && inscribe && !["RETIRADA", "CONCLUIDA"].includes(actual.estado)
+    actual && inscribe && actual.estado === "CONGELADA"
       ? [
+          { clave: "descongelar", etiqueta: "Descongelar", onClick: () => setDescongelando(actual) },
+          { clave: "retirar", etiqueta: "Retirar", onClick: () => setRetirando(actual), peligrosa: true, separar: true },
+        ]
+      : actual && inscribe && !["RETIRADA", "CONCLUIDA"].includes(actual.estado)
+      ? [
+          ...(cursando(actual) ? [{ clave: "modulos", etiqueta: `Mover ${p.materias} de grupo`, onClick: () => setMoviendoModulos(actual) }] : []),
           { clave: "grupo", etiqueta: "Cambiar de grupo", onClick: () => setCambiandoGrupo(actual) },
           { clave: "plan", etiqueta: "Cambiar de plan", onClick: () => setCambiandoPlan(actual) },
+          ...(cursando(actual) ? [{ clave: "congelar", etiqueta: "Congelar", onClick: () => setCongelando(actual), separar: true }] : []),
           { clave: "retirar", etiqueta: "Retirar", onClick: () => setRetirando(actual), peligrosa: true, separar: true },
         ]
       : [];
@@ -239,7 +258,8 @@ export default function FichaAlumno() {
         }
         acciones={
           <>
-            {cobra && !sinMontos && saldo > 0 && actual && (
+            {actual?.estado === "CONGELADA" && inscribe && <Boton onClick={() => setDescongelando(actual)}>Descongelar</Boton>}
+            {cobra && !sinMontos && saldo > 0 && actual && actual.estado !== "CONGELADA" && (
               <Boton onClick={() => navigate(rutaCobroInscripcion(actual.id, actual.grupo.sede))}>Cobrar {fmtMoney(vencido > 0 ? vencido : saldo)}</Boton>
             )}
             <MenuMas etiqueta={`Más acciones del ${p.alumno}`} acciones={accionesFicha} />
@@ -254,11 +274,38 @@ export default function FichaAlumno() {
               .filter(Boolean)
               .join(" · ")}
           </span>
+          {/* `undefined` = un backend anterior; null = todavía no lo tiene. */}
+          {a.uniforme !== undefined && (inscribe || tienePermiso(usuario, "asistencia.registrar")) && (
+            <span className="flex items-center gap-1.5">
+              <MarcaUniforme alumnoId={a.id} nombre={nombreAlumno(a)} tiene={a.uniforme != null} onCambio={() => ficha.recargar()} onError={fallo} />
+              {a.uniforme && (
+                <span className="text-[12px]">
+                  desde el {fmtFecha(a.uniforme.desde)}
+                  {a.uniforme.por ? ` · ${a.uniforme.por}` : ""}
+                </span>
+              )}
+            </span>
+          )}
         </p>
       </EncabezadoPagina>
 
       <AvisoOk>{aviso}</AvisoOk>
       <ErrorMsg onReintentar={reintento ? () => reintento() : undefined}>{error}</ErrorMsg>
+      {a.inscripciones
+        .filter((i) => i.estado === "CONGELADA" && i.id !== actual?.id)
+        .map((i) => (
+          <div key={i.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-borde bg-white px-3.5 py-2.5 text-sm text-texto-2">
+            <span>
+              También tiene congelado <b className="text-texto">{i.grupo.nombre}</b>
+              {i.congeladaEn ? ` desde el ${fmtFecha(i.congeladaEn)}` : ""}.
+            </span>
+            {inscribe && (
+              <BotonFila icono="swap" onClick={() => setDescongelando(i)}>
+                Descongelar
+              </BotonFila>
+            )}
+          </div>
+        ))}
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:gap-6">
         <div className="min-w-0 space-y-5 lg:space-y-6">
@@ -286,6 +333,21 @@ export default function FichaAlumno() {
                     .filter(Boolean)
                     .join(" · ")}
                 </p>
+                {!!actual.modulos?.length && (
+                  <p className="flex flex-wrap gap-1.5 pt-1">
+                    {actual.modulos.map((m) => (
+                      <Chip key={m.materiaOrden} tono="azul">
+                        M{m.materiaOrden} en {m.grupo.nombre}
+                      </Chip>
+                    ))}
+                  </p>
+                )}
+                {actual.estado === "CONGELADA" && (
+                  <p className="text-[13px] font-semibold text-primary-700">
+                    Congelado{actual.congeladaEn ? ` desde el ${fmtFecha(actual.congeladaEn)}` : ""}
+                    {actual.congeladaMotivo ? ` · ${actual.congeladaMotivo}` : ""}. Su deuda no se cobra hasta que vuelva.
+                  </p>
+                )}
                 {actual.estado === "RETIRADA" && (actual.retiradaEn || actual.retiroMotivo) && (
                   <p className="text-[13px] text-texto-3">
                     Retirado{actual.retiradaEn ? ` el ${fmtFecha(actual.retiradaEn)}` : ""}
@@ -390,11 +452,13 @@ export default function FichaAlumno() {
             )}
           </Tarjeta>
           {actual && (
-            <Tarjeta id="t-asistencia" titulo="Asistencia y notas">
+            <Tarjeta id="t-asistencia" titulo={conAsistencia ? "Asistencia y notas" : "Notas"}>
               <div className="flex flex-wrap gap-2">
-                <BotonFila variante="ghost" icono="check" a={`/academia/grupos/${actual.grupo.id}/lista`}>
-                  Asistencia del grupo
-                </BotonFila>
+                {conAsistencia && (
+                  <BotonFila variante="ghost" icono="check" a={`/academia/grupos/${actual.grupo.id}/lista`}>
+                    Asistencia del grupo
+                  </BotonFila>
+                )}
                 <BotonFila variante="ghost" icono="fileText" a={`/academia/grupos/${actual.grupo.id}/notas`}>
                   Notas
                 </BotonFila>
@@ -410,18 +474,55 @@ export default function FichaAlumno() {
       </div>
 
       {retirando && (
-        <PedirMotivo
-          titulo={`Retirar a ${a.nombres}`}
-          texto="Las cuotas futuras se anulan; las vencidas quedan."
-          motivos={MOTIVOS_RETIRO}
-          etiquetaOk="Retirar"
-          peligroso
-          faltaMotivo="Elegí el motivo: queda anotado en la ficha."
+        <RetirarEstudiante
+          nombre={a.nombres}
+          congelado={retirando.estado === "CONGELADA"}
           onCancelar={() => setRetirando(null)}
-          onConfirmar={async (motivo) => {
+          onConfirmar={async (motivo, cerrarVencidas) => {
             const ins = retirando;
             setRetirando(null);
-            await hacer(() => apiAcademia.retirar(ins.id, motivo), "Retirado del grupo.");
+            await hacer(() => apiAcademia.retirar(ins.id, motivo, cerrarVencidas), "Retirado del grupo.");
+          }}
+        />
+      )}
+      {congelando && (
+        <PedirMotivo
+          titulo={`Congelar a ${a.nombres}`}
+          texto="Sale de las listas y su deuda no se cobra hasta que vuelva. Lo pagado no cambia."
+          motivos={MOTIVOS_CONGELAR}
+          etiquetaOk="Congelar"
+          faltaMotivo="Elegí el motivo: queda anotado en la ficha."
+          onCancelar={() => setCongelando(null)}
+          onConfirmar={async (motivo) => {
+            const ins = congelando;
+            setCongelando(null);
+            await hacer(() => apiAcademia.congelar(ins.id, motivo), "Quedó congelado.");
+          }}
+        />
+      )}
+      {descongelando && (
+        <Descongelar
+          inscripcionId={descongelando.id}
+          nombre={nombreAlumno(a)}
+          grupoActual={descongelando.grupo.id}
+          carreraId={typeof descongelando.grupo.carrera === "string" ? undefined : descongelando.grupo.carrera.id}
+          onCerrar={() => setDescongelando(null)}
+          onHecho={(texto) => {
+            setDescongelando(null);
+            setAviso(texto);
+            ficha.recargar();
+          }}
+        />
+      )}
+      {moviendoModulos && (
+        <MoverModulos
+          inscripcionIds={[moviendoModulos.id]}
+          quien={nombreAlumno(a)}
+          onCerrar={() => setMoviendoModulos(null)}
+          onMovido={(texto) => {
+            setMoviendoModulos(null);
+            setAviso(texto);
+            ficha.recargar();
           }}
         />
       )}
@@ -590,12 +691,12 @@ function Historial({ alumno }: { alumno: AlumnoDetalle }) {
   );
 }
 
-function CambiarGrupo({
+export function CambiarGrupo({
   inscripcion,
   onCerrar,
   onCambiar,
 }: {
-  inscripcion: InscripcionDetalle;
+  inscripcion: { grupo: { id: number; nombre: string } };
   onCerrar: () => void;
   onCambiar: (grupoId: number) => void;
 }) {
