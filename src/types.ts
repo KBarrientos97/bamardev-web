@@ -2993,6 +2993,41 @@ export interface PlataformaVendida {
    */
   descuentos?: number;
   categorias: CategoriaVendida[];
+  /**
+   * Cada pedido de esa app, del más viejo al más nuevo (backend del 8-dic).
+   * Kevin, 8-dic: cada pedido con SU descuento y SU total, no sumados. Ausente
+   * en un backend anterior: la sección queda como siempre, con «Descuentos».
+   */
+  detalle?: PedidoDeApp[];
+}
+
+/** Un pedido de Yango/PedidosYa dentro de «Productos vendidos». */
+export interface PedidoDeApp {
+  id: number;
+  /** El N° de la app; null si no lo cargaron. */
+  codigoExterno: string | null;
+  /** ISO. */
+  fecha: string;
+  usuario: string | null;
+  observaciones: string | null;
+  /** = total + descuento. */
+  subtotal: number;
+  /** El de ESTE pedido; 0 si no tuvo. */
+  descuento: number;
+  /** Lo que paga la app por ESTE pedido (neto). */
+  total: number;
+  lineas: LineaDeApp[];
+}
+
+export interface LineaDeApp {
+  productoId: number | null;
+  nombre: string;
+  cantidad: number;
+  /** C/u, al precio de la app. */
+  precio: number;
+  subtotal: number;
+  /** true = topping cobrado que cuelga de otra línea. */
+  agregado: boolean;
 }
 
 /**

@@ -1,9 +1,9 @@
 import { aCentavos, esCero } from "../../lib/dinero";
-import { fmtCantidad, fmtMoney } from "../../lib/format";
+import { fmtCantidad, fmtHora, fmtMoney } from "../../lib/format";
 import type { DocumentoPdf, GrupoPdf } from "../../lib/pdf/tablaPdf";
 import { colorDePlataforma } from "../../lib/pedidosPlataforma/marca";
 import { NOMBRE_PLATAFORMA } from "../../lib/pedidosPlataforma/tipos";
-import type { FiadoDelTurno, MedioVendido, PlataformaVendida, ReporteCierreProductos } from "../../types";
+import type { FiadoDelTurno, MedioVendido, PedidoDeApp, PlataformaVendida, ReporteCierreProductos } from "../../types";
 
 /**
  * Las cuentas de la lista de lo vendido (`ListaProductosVendidos`) antes de
@@ -191,6 +191,43 @@ export function totalDePlataforma(p: Pick<PlataformaVendida, "total" | "descuent
 export const ETIQUETA_DESCUENTOS_PLATAFORMA = "Descuentos";
 
 /**
+ * Los pedidos de la app uno por uno (backend del 8-dic), o null si no vienen:
+ * un backend anterior no manda `detalle` y entonces la sección se queda como
+ * siempre, con sus categorías y el renglón «Descuentos». Un `detalle` vacío
+ * se trata igual (nada que mostrar pedido por pedido).
+ */
+export function pedidosDeLaApp(p: Pick<PlataformaVendida, "detalle">): PedidoDeApp[] | null {
+  return p.detalle && p.detalle.length > 0 ? p.detalle : null;
+}
+
+/** «Descuento» y «Total del pedido»: los renglones de cada pedido (los mismos textos en Android). */
+export const ETIQUETA_DESCUENTO_PEDIDO = "Descuento";
+export const ETIQUETA_TOTAL_PEDIDO = "Total del pedido";
+
+/**
+ * «N° 2351234567 · 7:12 p. m.»; sin el N° de la app, «Pedido #41 · …». Kevin,
+ * 8-dic: cada pedido se ve por separado, con el número con el que la app lo
+ * liquida para poder cruzarlos.
+ */
+export function tituloDePedidoApp(pd: Pick<PedidoDeApp, "id" | "codigoExterno" | "fecha">): string {
+  const codigo = pd.codigoExterno?.trim();
+  const base = codigo ? `N° ${codigo}` : `Pedido #${pd.id}`;
+  const hora = fmtHora(pd.fecha);
+  return hora === "—" ? base : `${base} · ${hora}`;
+}
+
+/** «Obs.: sin ají», o null si el pedido no tiene nota. */
+export function textoObservacionesDePedido(pd: Pick<PedidoDeApp, "observaciones">): string | null {
+  const o = pd.observaciones?.trim();
+  return o ? `Obs.: ${o}` : null;
+}
+
+/** «Total que paga PedidosYa»: el cierre de la sección con 2 o más pedidos. */
+export function textoTotalQuePaga(p: Pick<PlataformaVendida, "plataforma">): string {
+  return `Total que paga ${NOMBRE_PLATAFORMA[p.plataforma] ?? p.plataforma}`;
+}
+
+/**
  * «Yango · 3 pedidos · 5 unidades · Bs 85,00»: el encabezado de la sección de
  * una plataforma, con lo que paga la app (ya sin sus descuentos).
  */
@@ -319,6 +356,47 @@ export function documentoProductosVendidos(
     }));
   const seccionesDePlataforma: GrupoPdf[] = plataformas.flatMap((p) => {
     const descuentos = descuentosDePlataforma(p);
+    const pedidos = pedidosDeLaApp(p);
+    if (pedidos) {
+      // Kevin, 8-dic: cada pedido con su descuento y su total, no sumados al
+      // final. Un grupo por pedido; la fila «Descuento» sólo si tuvo. Guion
+      // común y no «−»: la Helvetica del PDF no lo tiene.
+      return [
+        {
+          titulo: textoEncabezadoPlataforma(p),
+          color: colorDePlataforma(p.plataforma),
+          aclaracion: "",
+          celdas: [],
+          filas: [],
+        },
+        ...pedidos.map((pd): GrupoPdf => {
+          const obs = textoObservacionesDePedido(pd);
+          return {
+            titulo: tituloDePedidoApp(pd),
+            // Un subgrupo bajo la sección de la app, como las categorías: el
+            // título tal cual (en mayúsculas el «p. m.» se rompe) y la «Obs.:»
+            // en gris debajo. Lo mismo que cada pedido del PDF del reporte.
+            tituloTalCual: true,
+            nota: obs ?? undefined,
+            celdas: [],
+            filas: [
+              ...pd.lineas.map((l) => ({
+                nombre: l.agregado ? `+ ${l.nombre}` : l.nombre,
+                detalle: `${fmtMoney(l.precio)} c/u`,
+                celdas: [{ texto: fmtCantidad(l.cantidad) }, { texto: fmtMoney(l.subtotal) }],
+              })),
+              ...(pd.descuento > 0
+                ? [{ nombre: ETIQUETA_DESCUENTO_PEDIDO, celdas: [{ texto: "" }, { texto: `-${fmtMoney(pd.descuento)}` }] }]
+                : []),
+              { nombre: ETIQUETA_TOTAL_PEDIDO, celdas: [{ texto: "" }, { texto: fmtMoney(pd.total) }] },
+            ],
+          };
+        }),
+        ...(pedidos.length > 1
+          ? [{ titulo: textoTotalQuePaga(p), celdas: [{ texto: "" }, { texto: fmtMoney(totalDePlataforma(p)) }], filas: [] } satisfies GrupoPdf]
+          : []),
+      ];
+    }
     return [
       {
         titulo: textoEncabezadoPlataforma(p),

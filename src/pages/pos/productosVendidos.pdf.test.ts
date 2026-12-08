@@ -263,3 +263,67 @@ describe("el PDF por forma de pago se dibuja entero", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("los pedidos de la app, uno por uno, en el PDF (Kevin, 8-dic)", () => {
+  const hora = (h: number, m: number) => new Date(2026, 11, 5, h, m).toISOString();
+  const pedido = (id: number, codigo: string | null, h: number, m: number, cant: number, descuento: number, obs: string | null) => ({
+    id,
+    codigoExterno: codigo,
+    fecha: hora(h, m),
+    usuario: null,
+    observaciones: obs,
+    subtotal: cant * 32,
+    descuento,
+    total: cant * 32 - descuento,
+    lineas: [{ productoId: 7, nombre: "Brasa cuarto", cantidad: cant, precio: 32, subtotal: cant * 32, agregado: false }],
+  });
+  const CON_DETALLE: ReporteCierreProductos = {
+    ...TURNO,
+    plataformas: [
+      {
+        plataforma: "PEDIDOS_YA",
+        pedidos: 2,
+        unidades: 6,
+        total: 192,
+        descuentos: 55,
+        categorias: [{ nombre: "POLLOS", unidades: 6, total: 192, items: [{ productoId: 7, nombre: "Brasa cuarto", cantidad: 6, precio: 32, total: 192 }] }],
+        detalle: [pedido(41, "2351234567", 19, 12, 2, 20, "sin ají"), pedido(42, null, 19, 40, 4, 35, null)],
+      },
+    ],
+  };
+
+  it("un grupo por pedido con su descuento (guion común) y su total, y cierra con lo que paga la app; sin «Descuentos» sumado", () => {
+    const despues = documentoProductosVendidos(CON_DETALLE, { subtitulo: "Turno #12" }).despuesDelTotal ?? [];
+    expect(despues[0].titulo).toBe("PedidosYa · 2 pedidos · 6 unidades · Bs 137,00");
+    expect(despues[1].titulo).toMatch(/^N° 2351234567 · /);
+    expect(despues[1].tituloTalCual).toBe(true);
+    expect(despues[1].nota).toBe("Obs.: sin ají");
+    expect(despues[2].nota).toBeUndefined();
+    expect(despues[1].filas.map((f) => [f.nombre, f.celdas.map((c) => c.texto)])).toEqual([
+      ["Brasa cuarto", ["2", "Bs 64,00"]],
+      ["Descuento", ["", "-Bs 20,00"]],
+      ["Total del pedido", ["", "Bs 44,00"]],
+    ]);
+    expect(despues[1].filas[0].detalle).toBe("Bs 32,00 c/u");
+    expect(despues[2].titulo).toMatch(/^Pedido #42 · /);
+    expect(despues[2].filas.map((f) => f.nombre)).toEqual(["Brasa cuarto", "Descuento", "Total del pedido"]);
+    expect(despues[3]).toEqual({ titulo: "Total que paga PedidosYa", celdas: [{ texto: "" }, { texto: "Bs 137,00" }], filas: [] });
+    expect(despues.map((g) => g.titulo)).not.toContain("Descuentos");
+  });
+
+  it("un pedido sin descuento no lleva la fila «Descuento», y con uno solo no hay «Total que paga»", () => {
+    const uno: ReporteCierreProductos = {
+      ...CON_DETALLE,
+      plataformas: [{ ...CON_DETALLE.plataformas![0], descuentos: 0, detalle: [pedido(42, null, 19, 40, 4, 0, null)] }],
+    };
+    const despues = documentoProductosVendidos(uno, { subtitulo: "Turno #12" }).despuesDelTotal ?? [];
+    expect(despues).toHaveLength(2);
+    expect(despues[1].filas.map((f) => f.nombre)).toEqual(["Brasa cuarto", "Total del pedido"]);
+  });
+
+  it("sin detalle el PDF es el de hoy, con su «Descuentos»", () => {
+    const { detalle: _d, ...viejo } = CON_DETALLE.plataformas![0];
+    const despues = documentoProductosVendidos({ ...CON_DETALLE, plataformas: [viejo] }, { subtitulo: "Turno #12" }).despuesDelTotal ?? [];
+    expect(despues.map((g) => g.titulo)).toEqual(["PedidosYa · 2 pedidos · 6 unidades · Bs 137,00", "POLLOS", "Descuentos"]);
+  });
+});

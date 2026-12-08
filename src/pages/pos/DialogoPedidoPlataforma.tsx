@@ -143,11 +143,21 @@ export default function DialogoPedidoPlataforma({
   // precio quedan en una misma columna, uno debajo del otro.
   const hayCadaUno = lineas.some((l) => l.cantidad !== 1);
 
-  // «Mismo precio»: todos los campos con el precio del local de su producto,
-  // pisando lo que hubiera. Quedan como escritos (viajan con `precioApp`, igual
-  // que si el cajero los tipeara) y cada uno se puede corregir después.
+  // «Mismo precio»: SÓLO los campos vacíos toman el precio del local de su
+  // producto; uno con algo escrito no se toca. Kevin, 8-dic: escribía 32 en el
+  // cuarto, tocaba «Mismo precio» para la Coca y el cuarto volvía a 28. Lo que
+  // se llena queda como escrito (viaja con `precioApp`, igual que si el cajero
+  // lo tipeara) y se puede corregir después.
   function ponerMismoPrecio() {
-    setTextos(Object.fromEntries(lineas.map((l) => [String(l.clave), comoLoEscribiria(l.precioLocal)])));
+    setTextos((previos) =>
+      Object.fromEntries(
+        lineas.map((l) => {
+          const clave = String(l.clave);
+          const escrito = previos[clave];
+          return [clave, escrito != null && escrito.trim() !== "" ? escrito : comoLoEscribiria(l.precioLocal)];
+        }),
+      ),
+    );
   }
   // Vacío (o sólo un punto a medio escribir) = sin descuento.
   const descuento = centavos(Math.max(0, parsearMonto(textoDescuento) ?? 0));
@@ -224,7 +234,7 @@ export default function DialogoPedidoPlataforma({
               variante="ghost"
               onClick={ponerMismoPrecio}
               disabled={enviando}
-              title="Poner en todos el precio del local"
+              title="Poner el precio del local en los campos vacíos"
               className="shrink-0 whitespace-nowrap !px-3 !py-1.5 text-[13px]"
             >
               Mismo precio

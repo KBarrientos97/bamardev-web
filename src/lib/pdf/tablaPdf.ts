@@ -43,6 +43,14 @@ export interface GrupoPdf {
    */
   aclaracion?: string;
   color?: string;
+  /**
+   * Un subgrupo que se lee tal cual (el N° de un pedido, un nombre propio): el
+   * título no se pasa a mayúsculas y, con `nota`, lleva una línea gris debajo
+   * (Kevin, 8-dic: cada pedido con su «Obs.:»). Sin esto, nada cambia para los
+   * otros PDF.
+   */
+  tituloTalCual?: boolean;
+  nota?: string;
   /** Una por cada columna de cifras. */
   celdas: CeldaPdf[];
   filas: FilaPdf[];
@@ -83,6 +91,8 @@ const INICIO_RESTO = MARGEN + 20;
 const FIN_DE_HOJA = ALTO - MARGEN - ALTO_PIE;
 /** El encabezado de una sección (una plataforma): aire arriba, título, aclaración y raya. */
 const ALTO_SECCION = 18 + 11 + 13 + 14;
+/** La línea gris que algunos grupos llevan debajo del título. */
+const ALTO_NOTA_GRUPO = 11;
 
 const NEGRO = "#111827";
 const GRIS = "#6B7280";
@@ -304,7 +314,7 @@ function dibujar(pdf: jsPDF, doc: DocumentoPdf, marca: string, ahora: Date) {
   const renglones: Renglon[] = [];
   const sumar = (grupos: GrupoPdf[]) => {
     for (const g of grupos) {
-      renglones.push({ tipo: "grupo", alto: g.aclaracion != null ? ALTO_SECCION : 10 + F.grupo.tam + 9, grupo: g });
+      renglones.push({ tipo: "grupo", alto: g.aclaracion != null ? ALTO_SECCION : 10 + F.grupo.tam + 9 + (g.nota ? ALTO_NOTA_GRUPO : 0), grupo: g });
       for (const f of g.filas) {
         const lineas = enDosRenglones(pdf, f.nombre, anchoNombre - 8, F.texto);
         const alto = 8 + lineas.length * 13 + (f.detalle ? 11 : 0) + 4;
@@ -374,11 +384,17 @@ function dibujar(pdf: jsPDF, doc: DocumentoPdf, marca: string, ahora: Date) {
       } else if (r.tipo === "grupo") {
         const base = y + 10 + F.grupo.tam;
         usar(pdf, F.grupo, marca);
-        pdf.text(limpio(r.grupo.titulo.toLocaleUpperCase("es")), inicioTabla, base);
+        pdf.text(limpio(r.grupo.tituloTalCual ? r.grupo.titulo : r.grupo.titulo.toLocaleUpperCase("es")), inicioTabla, base);
         r.grupo.celdas.forEach((c, i) => cifra(c, i, base, F.grupo, marca));
+        let raya = base + 6;
+        if (r.grupo.nota) {
+          usar(pdf, F.detalle);
+          pdf.text(limpio(r.grupo.nota), inicioTabla, base + 11);
+          raya += ALTO_NOTA_GRUPO;
+        }
         pdf.setDrawColor(BORDE);
         pdf.setLineWidth(0.8);
-        pdf.line(inicioTabla, base + 6, ANCHO - MARGEN - RELLENO, base + 6);
+        pdf.line(inicioTabla, raya, ANCHO - MARGEN - RELLENO, raya);
       } else if (r.tipo === "fila") {
         let base = y + 8 + 10.5;
         usar(pdf, F.texto);
