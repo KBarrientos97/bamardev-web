@@ -2,7 +2,15 @@ import type { ReactNode } from "react";
 import { fmtCantidad, fmtMoney } from "../../../lib/format";
 import { textoAlFiado } from "../../pos/productosVendidos";
 import { KpiR } from "../ui";
-import { enPerdida, sinCosto, textoGanancia, type CifrasGanancia, type VentasGanancia } from "./VentasGanancia.datos";
+import {
+  cifrasEmpaque,
+  enPerdida,
+  sinCosto,
+  textoGanancia,
+  TITULO_EMPAQUES,
+  type CifrasGanancia,
+  type VentasGanancia,
+} from "./VentasGanancia.datos";
 
 /**
  * El cuadro de Ventas y ganancia, aparte de su pantalla porque también lo
@@ -60,6 +68,7 @@ export function TablaGanancia({ datos }: { datos: VentasGanancia }) {
               ))}
             </Grupo>
           ))}
+          {datos.empaques && <FilasEmpaques empaques={datos.empaques} />}
         </tbody>
         <tfoot>
           <tr className="font-extrabold">
@@ -69,6 +78,46 @@ export function TablaGanancia({ datos }: { datos: VentasGanancia }) {
         </tfoot>
       </table>
     </div>
+  );
+}
+
+/**
+ * Los empaques para llevar (7-dic): después de las categorías y antes del TOTAL.
+ * No tienen "total" (no se cobran aparte) y su ganancia es el costo en negativo,
+ * así que va en rojo: nunca en verde.
+ */
+function FilasEmpaques({ empaques }: { empaques: NonNullable<VentasGanancia["empaques"]> }) {
+  const grupo = cifrasEmpaque({ costo: empaques.costo });
+  return (
+    <>
+      <tr className="font-bold text-primary-700">
+        <td className="sticky left-0 z-10 border-b border-borde bg-card px-4 pb-1.5 pt-3 text-[12px] uppercase tracking-wider">
+          {TITULO_EMPAQUES}
+        </td>
+        <td className="border-b border-borde px-3 pb-1.5 pt-3 text-right" />
+        <td className="border-b border-borde px-3 pb-1.5 pt-3 text-right">—</td>
+        <td className="border-b border-borde px-3 pb-1.5 pt-3 text-right">{grupo.costo}</td>
+        <td className={`border-b border-borde px-4 pb-1.5 pt-3 text-right ${grupo.perdida ? "text-rose-700" : ""}`}>
+          {grupo.ganancia}
+        </td>
+      </tr>
+      {empaques.items.map((e, i) => {
+        const c = cifrasEmpaque(e);
+        return (
+          <tr key={`${e.nombre}-${i}`}>
+            <td className="sticky left-0 z-10 bg-card px-4 py-2 text-texto">{e.nombre}</td>
+            <td className="px-3 py-2 text-right font-bold text-texto">{c.cantidad}</td>
+            <td className="px-3 py-2 text-right font-bold text-texto">—</td>
+            <td className={`px-3 py-2 text-right ${c.sinCosto ? "font-normal text-texto-3" : "font-bold text-texto"}`}>
+              {c.sinCosto ? "Sin costo" : c.costo}
+            </td>
+            <td className={`px-4 py-2 text-right ${c.perdida ? "font-bold text-rose-700" : "font-normal text-texto-3"}`}>
+              {c.ganancia}
+            </td>
+          </tr>
+        );
+      })}
+    </>
   );
 }
 

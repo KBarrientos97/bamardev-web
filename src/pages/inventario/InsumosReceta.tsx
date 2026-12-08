@@ -14,6 +14,7 @@ import {
   PALABRAS_BASE,
   baseDeUnidad,
   elBulto,
+  enBultos,
   formaCompra,
   redondear3,
   resumenInsumo,
@@ -67,6 +68,9 @@ export function TarjetaInsumoReceta({
 }) {
   const r = resumenInsumo(i);
   const unidad = i.unidad?.abreviatura ?? i.unidad?.nombre ?? "";
+  // «100 unidades · 1 paquete» (7-dic): lo que queda también en el bulto con que
+  // se compra. Sin forma de compra (o con un bulto de 1) no suma nada.
+  const enBulto = enBultos(i.stock, i.compraUnidad, i.compraContenido);
   const comoLoCompra = [r.compra, r.rinde].filter(Boolean).join(" · ");
   const costoDeCada = r.configurado ? r.costoPorcion : r.costoBase;
 
@@ -104,6 +108,7 @@ export function TarjetaInsumoReceta({
             <p className="text-[11px] font-semibold uppercase text-texto-4">{i.seCuenta ? "Queda" : "Debería quedar"}</p>
             <p className="text-sm font-bold text-texto">
               {fmtCantidad(i.stock)} {unidad}
+              {enBulto && ` · ${enBulto.texto}`}
             </p>
             {r.porciones != null && <p className="text-xs text-texto-3">{textoPorciones(r.porciones, r.porcion)}</p>}
           </div>
@@ -376,6 +381,12 @@ export function FormInsumoReceta({
     esEdicion && insumo.unidadMedidaId != null && unidadFinal != null && unidadFinal.id !== insumo.unidadMedidaId;
 
   const contenidoNum = forma ? (forma.esLaBase ? 1 : parsearMonto(contenido)) : 1;
+  // Lo que escribe en «Avisarme cuando queden menos de», dicho en el bulto con
+  // que se compra (7-dic, en vivo): «Equivale a 1 paquete.». Sin forma de compra
+  // con contenido mayor a 1, o con el campo vacío, no hay ayuda.
+  const minimoEscritoAhora = minimo.trim() === "" ? null : parsearMonto(minimo);
+  const minimoEnBultos =
+    forma && minimoEscritoAhora != null && minimoEscritoAhora > 0 ? enBultos(minimoEscritoAhora, forma.nombre, contenidoNum) : null;
   const rc = rindeCantidad.trim() === "" ? 1 : parsearMonto(rindeCantidad);
   const rp = rindePorciones.trim() === "" ? null : parsearMonto(rindePorciones);
   const rindeOk = rc != null && rc > 0 && rp != null && rp > 0;
@@ -771,6 +782,7 @@ export function FormInsumoReceta({
                 {unidadDelMinimo && <span className="min-w-0 text-sm text-texto-2">{unidadDelMinimo}</span>}
               </div>
               <p className="mt-1 text-xs text-texto-4">Opcional: vacío, no avisa.</p>
+              {minimoEnBultos && <p className="mt-0.5 text-xs text-texto-3">Equivale a {minimoEnBultos.texto}.</p>}
             </div>
           )}
         </Bloque>

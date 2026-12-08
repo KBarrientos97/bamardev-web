@@ -1,5 +1,5 @@
 import { fmtCantidad, fmtNum } from "../format";
-import { PALABRAS_BASE, baseDeNombre, pluralPorcion } from "../recetas/unidades";
+import { PALABRAS_BASE, baseDeNombre, enBultos, pluralPorcion } from "../recetas/unidades";
 import type { ParaReponer, PlatoQueNoAlcanza, RenglonReponer } from "./tipos";
 
 /**
@@ -70,22 +70,38 @@ export function cantidadQueQueda(r: Pick<RenglonReponer, "stock" | "motivo" | "m
 
 /** Lo que queda: «Sin stock», «Quedan 0,6 unidades (5 presas)», «Queda 1 kilo», «Quedan 0,95 litros». */
 export function textoQueda(
-  r: Pick<RenglonReponer, "stock" | "unidad" | "porciones" | "porcionNombre" | "motivo" | "minimo">,
+  r: Pick<RenglonReponer, "stock" | "unidad" | "porciones" | "porcionNombre" | "motivo" | "minimo"> &
+    Partial<Pick<RenglonReponer, "compraUnidad" | "compraContenido">>,
 ): string {
   if (r.stock <= 0) return "Sin stock";
   const cantidad = cantidadQueQueda(r);
   const uno = cantidad === "1";
   const porcion = r.porcionNombre?.trim();
-  const porciones =
-    r.porciones != null && porcion ? `(${fmtNum(r.porciones)} ${r.porciones === 1 ? porcion : pluralPorcion(porcion)})` : "";
+  const porcionesTexto =
+    r.porciones != null && porcion ? `${fmtNum(r.porciones)} ${r.porciones === 1 ? porcion : pluralPorcion(porcion)}` : "";
+  // En el bulto con que se compra (7-dic): «Queda 1 paquete (100 unidades)».
+  // Lo de siempre va entre paréntesis, con las porciones si las había. Sin
+  // forma de compra (o con un bulto de 1), la frase es la de antes.
+  const bultos = enBultos(r.stock, r.compraUnidad, r.compraContenido);
+  if (bultos) {
+    const base = [cantidad, nombreUnidad(r.unidad, uno)].filter(Boolean).join(" ");
+    return `${bultos.singular ? "Queda" : "Quedan"} ${bultos.texto} (${[base, porcionesTexto].filter(Boolean).join(", ")})`;
+  }
+  const porciones = porcionesTexto ? `(${porcionesTexto})` : "";
   return [uno ? "Queda" : "Quedan", cantidad, nombreUnidad(r.unidad, uno), porciones].filter(Boolean).join(" ");
 }
 
 /** Por qué: «No llega a mañana», «Mínimo 5 unidades». Sin stock no hace falta decir más (null). */
-export function textoPorque(r: Pick<RenglonReponer, "motivo" | "minimo" | "unidad">): string | null {
+export function textoPorque(
+  r: Pick<RenglonReponer, "motivo" | "minimo" | "unidad"> & Partial<Pick<RenglonReponer, "compraUnidad" | "compraContenido">>,
+): string | null {
   if (r.motivo === "SE_ACABA") return "No llega a mañana";
   if (r.motivo === "BAJO_MINIMO") {
     const minimo = fmtCantidad(r.minimo);
+    // «Mínimo 1 paquete (100 unidades)»: sólo si el mínimo llega a un bulto
+    // entero; un mínimo de media caja se deja en unidades, como siempre.
+    const bultos = r.minimo >= (r.compraContenido ?? Infinity) ? enBultos(r.minimo, r.compraUnidad, r.compraContenido) : null;
+    if (bultos) return `Mínimo ${bultos.texto} (${[minimo, nombreUnidad(r.unidad, minimo === "1")].filter(Boolean).join(" ")})`;
     return ["Mínimo", minimo, nombreUnidad(r.unidad, minimo === "1")].filter(Boolean).join(" ");
   }
   return null;
