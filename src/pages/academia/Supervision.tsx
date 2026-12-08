@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Icon } from "../../components/Icon";
 import { Paginacion } from "../../components/Paginacion";
 import { Cargando, ErrorMsg, Vacio } from "../../components/ui";
@@ -15,11 +16,16 @@ import { useApi } from "../../lib/useApi";
 import { useAuth } from "../../store/AuthContext";
 import { ChipsFiltro, EncabezadoPagina, PaginaAcademia, Tarjeta } from "./piezas";
 
+const Pendientes = lazy(() => import("./control/Pendientes"));
+
+type Pestana = "grupos" | "docentes" | "control";
+
 /**
  * Supervisión (rehecha el 7-dic): lo que el dueño mira de un vistazo, sólo
  * lectura. Cada pantalla habla de una sola cosa, para no mezclar números:
  *   · «Grupos»: los números de todo el instituto y una tarjeta por grupo.
  *   · «Docentes»: cada docente con los grupos que lleva.
+ *   · «Control»: lo que conviene mirar en el mes (venía del Panel de control).
  *   · Un grupo (al tocarlo): sus números y sus estudiantes en «En deuda» y
  *     «Al día», con la marca del uniforme y dónde estaban antes.
  *
@@ -28,10 +34,15 @@ import { ChipsFiltro, EncabezadoPagina, PaginaAcademia, Tarjeta } from "./piezas
  */
 export default function Supervision() {
   const p = usePalabras();
-  const { usuario } = useAuth();
+  const { usuario, puede } = useAuth();
   const sede = useFiltroSede();
-  const datos = useApi(() => apiAcademia.supervision(sede.sucursalId), [sede.sucursalId]);
-  const [pestana, setPestana] = useState<"grupos" | "docentes">("grupos");
+  // Un rol armado a mano puede tener sólo una de las dos cosas.
+  const mira = puede("academia_supervision");
+  const controla = puede("academia_control");
+  const datos = useApi(() => (mira ? apiAcademia.supervision(sede.sucursalId) : Promise.resolve(null)), [sede.sucursalId, mira]);
+  const [params] = useSearchParams();
+  const [elegida, setPestana] = useState<Pestana>(params.get("ver") === "control" ? "control" : "grupos");
+  const pestana: Pestana = !mira ? "control" : elegida === "control" && !controla ? "grupos" : elegida;
   const [grupoId, setGrupoId] = useState<number | null>(null);
   const d = datos.datos;
   // Sin permiso de montos el backend manda `pagaron`/`deben` en null: no se muestra «Pagó» a medias.
@@ -52,21 +63,28 @@ export default function Supervision() {
         <>
           <EncabezadoPagina titulo="Supervisión" bajada={d ? capitalizar(fechaLarga(d.fecha)) : "Hoy"} />
           {sede.selector}
-          {datos.error && !d ? (
+          {mira && (
+            <ChipsFiltro<Pestana>
+              etiqueta="Qué mirar"
+              valor={pestana}
+              onChange={setPestana}
+              opciones={[
+                { clave: "grupos", label: "Grupos", n: d?.grupos.length },
+                { clave: "docentes", label: `${p.Docente}s` },
+                ...(controla ? [{ clave: "control" as const, label: "Control" }] : []),
+              ]}
+            />
+          )}
+          {pestana === "control" ? (
+            <Suspense fallback={<Cargando />}>
+              <Pendientes sucursalId={sede.sucursalId} variasSedes={!!sede.variasSedes} />
+            </Suspense>
+          ) : datos.error && !d ? (
             <ErrorMsg onReintentar={datos.recargar}>{datos.error}</ErrorMsg>
           ) : !d ? (
             <Cargando />
           ) : (
             <>
-              <ChipsFiltro<"grupos" | "docentes">
-                etiqueta="Qué mirar"
-                valor={pestana}
-                onChange={setPestana}
-                opciones={[
-                  { clave: "grupos", label: "Grupos", n: d.grupos.length },
-                  { clave: "docentes", label: `${p.Docente}s` },
-                ]}
-              />
               {pestana === "grupos" ? (
                 <>
                   <Numeros>

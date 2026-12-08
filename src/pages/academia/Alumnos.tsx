@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { Icon } from "../../components/Icon";
 import { Paginacion } from "../../components/Paginacion";
 import { AvisoOk, Boton, Cargando, ErrorMsg, Vacio, useAviso } from "../../components/ui";
@@ -22,7 +22,6 @@ import Inscribir from "./Inscribir";
 import {
   BotonFila,
   Chip,
-  claseBotonFila,
   EncabezadoPagina,
   FiltrosConteo,
   LISTA,
@@ -31,13 +30,15 @@ import {
   Tarjeta,
   type TonoChip,
 } from "./piezas";
+import { BotonCompartirInscripcion } from "./CompartirInscripcion";
 
 type Vista = "todos" | "deben" | "congelados" | "retirados" | "faltanFotos" | "porRevisar" | "observadas";
 
 /**
- * L9 (28-oct): las pestañas de quien revisa fotos (`academia.fotos`). Con el
- * permiso que le da el administrador, la recepción tiene su cola acá: el
- * Panel de control, donde estaba, pide otro permiso (el de la plata).
+ * L9 (28-oct): los filtros de quien revisa fotos (`academia.fotos`). Con el
+ * permiso que le da el administrador, la recepción tiene su cola acá: la
+ * pestaña «Fotos» pide otro permiso (el de la plata), y quien la tiene no
+ * necesita además estos filtros.
  */
 const VISTAS_DE_FOTOS: Vista[] = ["porRevisar", "observadas"];
 
@@ -47,7 +48,7 @@ const FILTRO_VISTA: Record<Vista, Pick<FiltroAlumnos, "estado" | "debe" | "fotos
   deben: { debe: true },
   congelados: { estado: "CONGELADA" },
   retirados: { estado: "RETIRADA" },
-  // Sólo se ofrece si hay alguno (U4): las demás fotos se miran en la ficha y en el panel de control.
+  // Sólo se ofrece si hay alguno (U4): las demás fotos se miran en la ficha y en la pestaña «Fotos».
   faltanFotos: { fotos: "FALTAN" },
   porRevisar: { fotos: "POR_REVISAR" },
   observadas: { fotos: "OBSERVADAS" },
@@ -81,7 +82,7 @@ export default function Alumnos() {
   const [inscribiendo, setInscribiendo] = useState(false);
   const [aviso, setAviso] = useAviso(8000);
   const pideFotos = usePideFotos();
-  const revisaFotos = tienePermiso(usuario, "academia.fotos") && pideFotos;
+  const revisaFotos = tienePermiso(usuario, "academia.fotos") && pideFotos && !puede("academia_control");
   // Sin el permiso no se piden los conteos de sus pestañas: no se ofrecen.
   const vistas = (Object.keys(FILTRO_VISTA) as Vista[]).filter((v) => revisaFotos || !VISTAS_DE_FOTOS.includes(v));
 
@@ -103,14 +104,6 @@ export default function Alumnos() {
       ).then((pares) => Object.fromEntries(pares) as Record<Vista, number | null>),
     [buscado, sede.sucursalId, revisaFotos],
   );
-  const preinscripciones = useApi(
-    () =>
-      puede("academia_preinscripciones")
-        ? // Con una sede elegida el número es el de esa sede; el del menú suma todas las que ve.
-          apiAcademia.preinscripciones({ pageSize: 1, sede: sede.sucursalId }).then((r) => r.total).catch(() => 0)
-        : Promise.resolve(0),
-    [sede.sucursalId],
-  );
   const inscribe = tienePermiso(usuario, "academia.inscribir");
   const hayFiltros = !!buscado || vista !== "todos";
   const nombreSede = sede.nombre || usuario?.sucursal || "";
@@ -127,15 +120,7 @@ export default function Alumnos() {
         bajada={[nombreSede, n("todos") != null ? `${n("todos")} ${n("todos") === 1 ? p.alumno : p.alumnos}` : null].filter(Boolean).join(" · ")}
         acciones={
           <>
-            {puede("academia_preinscripciones") && (
-              <Link to="/academia/preinscripciones" className={claseBotonFila("ghost")}>
-                <Icon name="bell" size={15} />
-                Inscripciones online
-                {(preinscripciones.datos ?? 0) > 0 && (
-                  <span className="rounded-full bg-primary-50 px-1.5 text-[12px] tabular-nums text-primary-700">{preinscripciones.datos}</span>
-                )}
-              </Link>
-            )}
+            {puede("academia_preinscripciones") && <BotonCompartirInscripcion />}
             {inscribe && (
               <Boton icono="plus" onClick={() => setInscribiendo(true)}>
                 Inscribir {p.alumno}

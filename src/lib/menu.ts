@@ -52,6 +52,13 @@ export interface ItemNav {
    */
   rutas?: readonly string[];
   /**
+   * A dónde lleva el ítem para quien no tiene `seccion` pero sí una de las
+   * otras (el que paga a los docentes sin ver Personal entra a los pagos).
+   */
+  alternativas?: readonly { seccion: Seccion; a: string }[];
+  /** El número que va al lado es el de otra sección, que ahora es su pestaña. */
+  cuenta?: Seccion;
+  /**
    * Rutas que cuelgan de este ítem pero tienen su propia entrada en el menú:
    * ahí el ítem NO se enciende (sólo se enciende la otra). Ej.: «Seguimiento»
    * no se enciende en «/seguimiento/pagos», que es «Pagos pendientes».
@@ -643,14 +650,12 @@ const ITEMS_ACADEMIA: (ItemNav & { bloque: Bloque })[] = [
         etiqueta: (palabra) => conMayuscula(palabra("clientes")),
         icono: "users",
         seccion: "academia_alumnos",
-      },
-      // E20, con su contador (ver MenuLateral). Al lado de Estudiantes y no
-      // dentro: un tercer nivel en un grupo tan largo no se encontraba.
-      {
-        a: "/academia/preinscripciones",
-        label: "Inscripciones online",
-        icono: "bell",
-        seccion: "academia_preinscripciones",
+        // Las inscripciones online (E20) y las fotos son pestañas desde el
+        // 7-dic: el número de lo que espera sigue acá, en el menú.
+        tambien: ["academia_preinscripciones"],
+        alternativas: [{ seccion: "academia_preinscripciones", a: "/academia/preinscripciones" }],
+        rutas: ["/academia/preinscripciones", "/academia/fotos"],
+        cuenta: "academia_preinscripciones",
       },
       // Una sola entrada para la plata de los estudiantes (dueño, 26-oct):
       // Cobranza es quién debe y desde ahí se cobra. "Cobrar a estudiante"
@@ -665,15 +670,10 @@ const ITEMS_ACADEMIA: (ItemNav & { bloque: Bloque })[] = [
         etiqueta: (palabra) => `${conMayuscula(palabra("profesional"))}s`,
         icono: "users",
         seccion: "personal",
-      },
-      // La planilla salió de Configuración (rediseño de noviembre): pagarles es
-      // de todos los meses, no algo que se configura una vez. Misma ruta.
-      {
-        a: "/academia/planilla",
-        label: "Pagos a docentes",
-        etiqueta: (palabra) => `Pagos a ${palabra("profesional")}s`,
-        icono: "billetera",
-        seccion: "academia_planilla",
+        // Pagarles es una pestaña (7-dic), en la misma ruta de la planilla.
+        tambien: ["academia_planilla"],
+        alternativas: [{ seccion: "academia_planilla", a: "/academia/planilla" }],
+        rutas: ["/academia/planilla"],
       },
       // Las del docente (su planilla ya no: sólo el admin la ve, D1 del 22-oct).
       // «Pasar lista» salió del menú (rediseño de noviembre): se pasa desde cada
@@ -683,10 +683,9 @@ const ITEMS_ACADEMIA: (ItemNav & { bloque: Bloque })[] = [
       { a: "/academia/mis-alumnos", label: "Mis estudiantes", etiqueta: (palabra) => `Mis ${palabra("clientes")}`,icono: "users", seccion: "academia_mis_alumnos" },
       { a: "/academia/notas", label: "Notas", icono: "edit", seccion: "academia_notas" },
       { a: "/academia/mi-qr", label: "Mi QR", icono: "qr", seccion: "academia_mi_qr" },
-      // El día de hoy, de un vistazo (3-dic).
-      { a: "/academia/supervision", label: "Supervisión", icono: "ojo", seccion: "academia_supervision" },
-      // El control del dueño.
-      { a: "/academia/control", label: "Panel de control", icono: "tablero", seccion: "academia_control" },
+      // El día de hoy, de un vistazo (3-dic). Lo que había en el Panel de
+      // control del dueño es su pestaña «Control» (7-dic).
+      { a: "/academia/supervision", label: "Supervisión", icono: "ojo", seccion: "academia_supervision", tambien: ["academia_control"] },
       { a: "/academia/reportes", label: "Reportes", icono: "chart", seccion: "academia_reportes" },
       // Lo que no se usa todos los días, en UNA entrada con pestañas (dueño,
       // 26-oct): cursos, sedes, la planilla de los docentes y los ajustes. Se
@@ -786,11 +785,13 @@ function filtrar(
       salida.push(...hijos);
       continue;
     }
-    const item: ItemNav = i.termino
+    const nombrado: ItemNav = i.termino
       ? { ...i, label: termino(rubro, i.termino, vocabulario) }
       : i.etiqueta
         ? { ...i, label: i.etiqueta((clave) => termino(rubro, clave, vocabulario)) }
         : i;
+    const otra = puede(i.seccion) ? undefined : i.alternativas?.find((x) => puede(x.seccion));
+    const item: ItemNav = otra ? { ...nombrado, a: otra.a } : nombrado;
     const id = `${i.seccion}:${i.a}`;
 
     // Un grupo de un solo hijo es un clic de más para llegar a una sola

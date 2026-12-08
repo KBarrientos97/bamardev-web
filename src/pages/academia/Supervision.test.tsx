@@ -18,7 +18,7 @@ vi.mock("../../lib/academia/useFiltroSede", () => ({ useFiltroSede: () => ({ suc
 
 vi.mock("../../lib/academia/apiAcademia", async (importOriginal) => {
   const real = await importOriginal<typeof import("../../lib/academia/apiAcademia")>();
-  return { ...real, apiAcademia: { supervision: vi.fn(), grupo: vi.fn(), alumnosDelGrupo: vi.fn() } };
+  return { ...real, apiAcademia: { supervision: vi.fn(), grupo: vi.fn(), alumnosDelGrupo: vi.fn(), control: vi.fn() } };
 });
 
 import { apiAcademia } from "../../lib/academia/apiAcademia";
@@ -154,5 +154,24 @@ describe("Supervisión", () => {
     fireEvent.click(screen.getByRole("button", { name: /Tatuaje · 28/ }));
     await screen.findByRole("region", { name: "En deuda" });
     expect(apiAcademia.alumnosDelGrupo).toHaveBeenCalledWith(8, "todos", expect.anything());
+  });
+
+  it("la pestaña Control trae lo que estaba en el Panel de control", async () => {
+    vi.mocked(apiAcademia.control).mockResolvedValue({
+      fotosPorRevisar: [],
+      sobrecupos: [],
+      gruposSinDocente: [],
+      asistenSinPagar: [{ alumno: { id: 1, nombre: "Camila Rek" }, grupo: "Barbería", asistencias: 4, estadoPago: "SIN_PAGAR", inscritoPor: "Recepción" }],
+      pagaronNoVienen: [],
+      descuentosConPin: [],
+      ventasAnuladas: [],
+      inscripcionesPorUsuario: [],
+    } as never);
+    montar();
+    await screen.findByText("56");
+    fireEvent.click(screen.getByRole("button", { name: "Control" }));
+    expect(await screen.findByText("Camila Rek")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Inscripciones por persona/ })).toBeInTheDocument();
+    expect(screen.queryByText("56")).toBeNull();
   });
 });

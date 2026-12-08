@@ -10,6 +10,7 @@ import AtajaErrores from "./components/AtajaErrores";
 import Layout from "./components/Layout";
 import { RUTA_CAJA, RUTA_COBRAR, RUTA_CONFIG_RAPIDA, RUTA_SEDES } from "./lib/academia/vista";
 import { ConPestanasConfig, InicioConfig } from "./pages/academia/config/ConfigAcademia";
+import { ConPestanasDocentes, ConPestanasEstudiantes } from "./pages/academia/Pestanas";
 import { RUTA_AGENDA_PRONTO, rutaInicial, veReportes, veSoloSuAgenda, type Seccion } from "./lib/permisos";
 import { RUTA_CONFIGURACION, veConfiguracion } from "./lib/configuracion";
 import { esBelleza, esFarmacia, esPasteleria } from "./lib/rubro";
@@ -123,7 +124,7 @@ const NotasAcademia = lazy(() => import("./pages/academia/Notas"));
 const PlanillaMes = lazy(() => import("./pages/academia/planilla/PlanillaMes"));
 const PlanillaDocente = lazy(() => import("./pages/academia/planilla/PlanillaDocente"));
 const DocentesAcademia = lazy(() => import("./pages/academia/Docentes"));
-const ControlAcademia = lazy(() => import("./pages/academia/control/Control"));
+const FotosAcademia = lazy(() => import("./pages/academia/control/Fotos"));
 const ReportesAcademia = lazy(() => import("./pages/academia/control/Reportes"));
 const GrupoAcademia = lazy(() => import("./pages/academia/Grupo"));
 const AlumnosAcademia = lazy(() => import("./pages/academia/Alumnos"));
@@ -175,6 +176,16 @@ function PosSegunRubro() {
 }
 
 /** Una pantalla de la academia: con su sección y bajada aparte. */
+/** Supervisión se abre con cualquiera de sus dos permisos; cada pestaña pide el suyo. */
+function SupervisionDelInstituto() {
+  const { puede } = useAuth();
+  return (
+    <Academia seccion={puede("academia_supervision") ? "academia_supervision" : "academia_control"}>
+      <SupervisionAcademia />
+    </Academia>
+  );
+}
+
 function Academia({ seccion, children }: { seccion: Seccion; children: React.ReactNode }) {
   return (
     <Protegida seccion={seccion}>
@@ -1228,17 +1239,19 @@ function Rutas() {
         <Route path="/academia/lista" element={<Academia seccion="academia_lista"><PasarLista /></Academia>} />
         <Route path="/academia/notas" element={<Academia seccion="academia_notas"><NotasAcademia /></Academia>} />
         {/* Control (el dueño). */}
-        <Route path="/academia/planilla" element={<Academia seccion="academia_planilla"><PlanillaMes /></Academia>} />
-        <Route path="/academia/docentes" element={<Academia seccion="personal"><DocentesAcademia /></Academia>} />
+        <Route path="/academia/planilla" element={<Academia seccion="academia_planilla"><ConPestanasDocentes><PlanillaMes /></ConPestanasDocentes></Academia>} />
+        <Route path="/academia/docentes" element={<Academia seccion="personal"><ConPestanasDocentes><DocentesAcademia /></ConPestanasDocentes></Academia>} />
         <Route path="/academia/planilla/:id" element={<Academia seccion="academia_planilla"><PlanillaDocente /></Academia>} />
-        <Route path="/academia/control" element={<Academia seccion="academia_control"><ControlAcademia /></Academia>} />
-        <Route path="/academia/supervision" element={<Academia seccion="academia_supervision"><SupervisionAcademia /></Academia>} />
+        {/* El Panel de control se repartió el 7-dic: los enlaces viejos siguen andando. */}
+        <Route path="/academia/control" element={<Navigate to="/academia/supervision?ver=control" replace />} />
+        <Route path="/academia/fotos" element={<Academia seccion="academia_control"><ConPestanasEstudiantes><FotosAcademia /></ConPestanasEstudiantes></Academia>} />
+        <Route path="/academia/supervision" element={<SupervisionDelInstituto />} />
         <Route path="/academia/reportes" element={<Academia seccion="academia_reportes"><ReportesAcademia /></Academia>} />
-        <Route path="/academia/alumnos" element={<Academia seccion="academia_alumnos"><AlumnosAcademia /></Academia>} />
+        <Route path="/academia/alumnos" element={<Academia seccion="academia_alumnos"><ConPestanasEstudiantes><AlumnosAcademia /></ConPestanasEstudiantes></Academia>} />
         <Route path="/academia/alumnos/:id" element={<Academia seccion="academia_alumnos"><FichaAlumno /></Academia>} />
         <Route
           path="/academia/preinscripciones"
-          element={<Academia seccion="academia_preinscripciones"><Preinscripciones /></Academia>}
+          element={<Academia seccion="academia_preinscripciones"><ConPestanasEstudiantes><Preinscripciones /></ConPestanasEstudiantes></Academia>}
         />
         <Route path="/academia/cobranza" element={<Academia seccion="academia_cobranza"><CobranzaAcademia /></Academia>} />
         <Route path={RUTA_COBRAR} element={<Academia seccion="academia_cobrar"><CobrarAcademia /></Academia>} />

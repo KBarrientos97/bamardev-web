@@ -1170,14 +1170,14 @@ export function rutaInicial(ctx: ContextoPermisos): string {
  */
 const ORDEN_INICIO: [Seccion, string][] = [
   // El instituto empieza el día donde está la tarea de cada rol (D8, 27-oct):
-  // el administrador, en el Panel de control (lo que pide su atención: sobrecupos,
-  // descuentos, quién asiste sin pagar); la recepción y la coordinación, en el
+  // el administrador, en Supervisión (que desde el 7-dic tiene lo del viejo Panel
+  // de control: sobrecupos, descuentos, quién asiste sin pagar); la recepción y la coordinación, en el
   // Calendario (desde el 26-oct, con las clases de hoy arriba: "Hoy" salió del
   // menú); el docente, en sus clases de hoy (ronda 2). Es por PERMISO, no por
-  // el nombre del rol: quien tiene `academia.control` va primero al Panel, y un
+  // el nombre del rol: quien tiene `academia.control` va primero a Supervisión, y un
   // rol armado a mano sin él sigue de largo hasta una pantalla que sí puede ver.
   // Sin la feature `academia` no existen y la lista sigue como siempre.
-  ["academia_control", "/academia/control"],
+  ["academia_control", "/academia/supervision"],
   ["academia_calendario", "/academia/calendario"],
   ["academia_mis_clases", "/academia/mis-clases"],
   // Sin entrada para `academia_grupos`: "/academia/grupos" redirige al
@@ -1252,7 +1252,7 @@ const ORDEN_INICIO: [Seccion, string][] = [
   ["academia_lista", "/academia/lista"],
   ["academia_notas", "/academia/notas"],
   ["academia_planilla", "/academia/planilla"],
-  ["academia_control", "/academia/control"],
+  ["academia_control", "/academia/supervision"],
   ["academia_reportes", "/academia/reportes"],
   ["salon", "/salon"],
   ["reparto", "/reparto"],
