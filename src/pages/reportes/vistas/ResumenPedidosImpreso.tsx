@@ -1,14 +1,18 @@
-import { fmtFechaHora, fmtMoney } from "../../../lib/format";
+import { fmtCantidad, fmtFechaHora, fmtMoney } from "../../../lib/format";
 import {
   NOMBRE_PLATAFORMA,
+  descuentoDelPedido,
+  subtotalDelPedido,
   type PedidoPlataforma,
   type ReportePedidosPlataforma,
 } from "../../../lib/pedidosPlataforma/tipos";
 import {
   descuentosDelReporte,
   diaCorto,
+  enOrdenCronologico,
+  lineasDelPedido,
+  sumasDelPeriodo,
   textoAnulado,
-  textoDescuentoDelPedido,
   textoObservacionesDelPedido,
 } from "./PedidosPlataforma.datos";
 
@@ -63,6 +67,12 @@ const CSS_IMPRESION = `
   /* El descuento y la nota del pedido, cada uno en su renglón debajo del N°: la nota entera, sin cortar. */
   .resumen-plataforma .extra { display: block; font-size: 8pt; overflow-wrap: anywhere; }
   .resumen-plataforma tfoot th { border-top: 1pt solid #000; }
+  /* La tabla de pedidos lleva ocho columnas en A4 vertical: letra un punto más chica, y la
+     suma del pie se imprime una sola vez, al final (por defecto el tfoot se repite en cada hoja). */
+  .resumen-plataforma .pedidos { font-size: 8pt; }
+  .resumen-plataforma .pedidos tfoot { display: table-row-group; }
+  .resumen-plataforma .pedidos .producto { display: block; overflow-wrap: anywhere; }
+  .resumen-plataforma .pedidos .agregado { padding-left: 6pt; }
   .resumen-plataforma .nota { margin-top: 3mm; font-size: 8.5pt; font-style: italic; }
 }
 `;
@@ -89,6 +99,7 @@ export default function ResumenPedidosImpreso({
   // Lo que descontaron las apps (19-nov). Los días y el total ya son netos:
   // el renglón dice cuánto se restó, para cuadrar con la liquidación.
   const descuentos = descuentosDelReporte(reporte);
+  const sumas = sumasDelPeriodo(reporte.pedidos);
   return (
     <section className="resumen-plataforma hidden" aria-hidden="true">
       <style>{CSS_IMPRESION}</style>
@@ -138,21 +149,34 @@ export default function ResumenPedidosImpreso({
       )}
 
       <h2>Pedidos</h2>
-      <table>
+      {/* Kevin, 8-dic: del más viejo al más nuevo, con lo que llevó cada pedido, su descuento y su total;
+          el pie suma el período (sin anulados) para cuadrar contra lo que liquida la app. */}
+      <table className="pedidos">
         <thead>
           <tr>
             <th>Fecha</th>
             <th>N° de pedido</th>
             {variasSucursales && <th>Sucursal</th>}
             <th>Registró</th>
+            <th>Productos</th>
+            <th className="num">Subtotal</th>
+            <th className="num">Descuento</th>
             <th className="num">Total</th>
           </tr>
         </thead>
         <tbody>
-          {reporte.pedidos.map((p) => (
+          {enOrdenCronologico(reporte.pedidos).map((p) => (
             <FilaPedido key={p.id} p={p} conSucursal={variasSucursales} />
           ))}
         </tbody>
+        <tfoot>
+          <tr>
+            <th colSpan={variasSucursales ? 5 : 4}>Total del período</th>
+            <th className="num">{fmtMoney(sumas.subtotal)}</th>
+            <th className="num">{sumas.descuento > 0 ? fmtMoney(sumas.descuento) : "—"}</th>
+            <th className="num">{fmtMoney(sumas.total)}</th>
+          </tr>
+        </tfoot>
       </table>
     </section>
   );
@@ -161,21 +185,28 @@ export default function ResumenPedidosImpreso({
 function FilaPedido({ p, conSucursal }: { p: PedidoPlataforma; conSucursal: boolean }) {
   // Un anulado va tachado, menos su marca «Anulado: motivo».
   const t = (x: string) => (p.anuladoEn ? <span className="tachado">{x}</span> : x);
-  // Debajo del N° (22-nov), cada cosa en su renglón y sólo si existe: lo que
-  // descontó la app y la nota del cajero. El total de la fila ya es el neto.
-  const descuento = textoDescuentoDelPedido(p);
+  // La nota del cajero sigue debajo del N°. El descuento ya tiene su columna.
   const obs = textoObservacionesDelPedido(p);
+  const descuento = descuentoDelPedido(p);
   return (
     <tr className={p.anuladoEn ? "anulado" : undefined}>
       <td>{t(fmtFechaHora(p.fecha))}</td>
       <td>
         {t(p.codigoExterno ?? "—")}
-        {descuento && <span className="extra">{t(descuento)}</span>}
         {obs && <span className="extra">{t(obs)}</span>}
         {p.anuladoEn && <span className="marca">{textoAnulado(p)}</span>}
       </td>
       {conSucursal && <td>{t(p.almacen.nombre)}</td>}
       <td>{t(p.usuario?.nombre ?? "—")}</td>
+      <td>
+        {lineasDelPedido(p).map((l, i) => (
+          <span key={i} className={l.agregado ? "producto agregado" : "producto"}>
+            {t(`${l.agregado ? "+ " : ""}${fmtCantidad(l.cantidad)} × ${l.nombre} · ${fmtMoney(l.precio)} c/u`)}
+          </span>
+        ))}
+      </td>
+      <td className="num">{t(fmtMoney(subtotalDelPedido(p)))}</td>
+      <td className="num">{t(descuento > 0 ? fmtMoney(descuento) : "—")}</td>
       <td className="num">{t(fmtMoney(p.total))}</td>
     </tr>
   );

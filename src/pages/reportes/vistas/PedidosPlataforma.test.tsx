@@ -80,9 +80,20 @@ const CON_DESCUENTOS: ReportePedidosPlataforma = {
   ],
   porSucursal: [{ almacenId: 1, nombre: "Principal", cantidad: 2, total: 113 }],
   pedidos: [
-    pedido(31, { total: 73, subtotal: 80, descuento: 7, observaciones: "sin ají, extra servilletas y el cliente pide que lo dejen en portería" }),
-    pedido(32, { total: 40, subtotal: 45, descuento: 5, observaciones: null }),
+    pedido(31, {
+      detalles: [
+        { id: 1, lineaPadreId: null, productoId: 1, nombre: "Brasa económico", cantidad: 2, precio: 38, subtotal: 76 },
+        { id: 2, lineaPadreId: 1, incluido: false, productoId: 9, nombre: "Salsa extra", cantidad: 1, precio: 4, subtotal: 4 },
+        { id: 3, lineaPadreId: 1, incluido: true, productoId: 10, nombre: "Ají de la casa", cantidad: 1, precio: 0, subtotal: 0 },
+      ],
+      total: 73, subtotal: 80, descuento: 7, observaciones: "sin ají, extra servilletas y el cliente pide que lo dejen en portería" }),
+    pedido(32, {
+      fecha: "2026-11-20T18:00:00.000Z",
+      detalles: [{ id: 4, productoId: 2, nombre: "Pique para compartir", cantidad: 1, precio: 45, subtotal: 45 }],
+      total: 40, subtotal: 45, descuento: 5, observaciones: null }),
     pedido(33, {
+      fecha: "2026-11-21T15:00:00.000Z",
+      detalles: [{ id: 5, productoId: 3, nombre: "Gaseosa 1.5L", cantidad: 2, precio: 20, subtotal: 40 }],
       total: 37,
       subtotal: 40,
       descuento: 3,
@@ -145,50 +156,121 @@ describe("«Por producto» con descuentos de la app", () => {
   });
 });
 
-describe("la lista de pedidos en pantalla", () => {
-  it("el descuento y la nota del anulado van tachados como lo que llevaba; los del vivo, no", async () => {
+describe("«Pedidos por día» en pantalla (Kevin, 8-dic: cada pedido, detallado)", () => {
+  const bloque = async () => {
     montar();
     await screen.findByText("Por producto");
-    const lista = screen.getAllByText("Pedidos").find((e) => e.tagName === "H3")!.closest("section")!;
-    const vivo = within(lista).getByText(/^Descuento Bs\s7,00$/);
-    expect(vivo).not.toHaveClass("line-through");
-    expect(within(lista).getByText(/^Obs\.: sin ají, extra servilletas/)).not.toHaveClass("line-through");
-    expect(within(lista).getByText(/^Descuento Bs\s3,00$/)).toHaveClass("line-through");
-    expect(within(lista).getByText("Obs.: cargado dos veces")).toHaveClass("line-through");
-    expect(within(lista).getByText("Anulado: Error al cargar")).not.toHaveClass("line-through");
+    return screen.getByText("Pedidos por día").closest("section")!;
+  };
+
+  it("agrupa por día, del más viejo al más nuevo, con los pedidos de cada día en orden", async () => {
+    const b = await bloque();
+    const titulos = Array.from(b.querySelectorAll("li, .card > div > div:first-child > p:first-child span")).length;
+    expect(titulos).toBeGreaterThan(0);
+    const dias = Array.from(b.querySelectorAll(".space-y-4 > div")) as HTMLElement[];
+    expect(dias).toHaveLength(2);
+    expect(dias[0]).toHaveTextContent(/vie 20\/11.*2 pedidos · Bs\s113,00/);
+    // El 21 sólo tiene un anulado: se ve, pero no suma en el día.
+    expect(dias[1]).toHaveTextContent(/sáb 21\/11.*0 pedidos · Bs\s0,00/);
+    const ordenDia1 = Array.from(dias[0].querySelectorAll(".card > div")).map((d) => d.textContent ?? "");
+    expect(ordenDia1[0]).toContain("N31");
+    expect(ordenDia1[1]).toContain("N32");
+  });
+
+  it("muestra los productos con «2 × Bs 38,00» y el subtotal, el topping cobrado con «+ » y no el incluido", async () => {
+    const b = await bloque();
+    const a = within(b).getByText("N° N31").closest(".px-4") as HTMLElement;
+    expect(a).toHaveTextContent("Brasa económico");
+    expect(a).toHaveTextContent(/2 × Bs\s38,00/);
+    expect(a).toHaveTextContent(/Bs\s76,00/);
+    expect(a).toHaveTextContent("+ Salsa extra");
+    expect(a).not.toHaveTextContent("Ají de la casa");
+  });
+
+  it("un pedido con descuento dice Subtotal, Descuento −Bs X y Total; uno sin descuento, sólo Total", async () => {
+    const b = await bloque();
+    const a = within(b).getByText("N° N31").closest(".px-4") as HTMLElement;
+    expect(a).toHaveTextContent(/Subtotal\s*Bs\s80,00/);
+    expect(a).toHaveTextContent(/Descuento\s*−Bs\s7,00/);
+    expect(a).toHaveTextContent(/Total\s*Bs\s73,00/);
+    expect(a).toHaveTextContent("Obs.: sin ají, extra servilletas");
+
+    reporte.mockResolvedValue({
+      ...CON_DESCUENTOS,
+      pedidos: [pedido(40, { total: 45, detalles: [{ id: 9, productoId: 2, nombre: "Pique", cantidad: 1, precio: 45, subtotal: 45 }] })],
+    });
+    cleanup();
+    const sin = await bloque();
+    const t = within(sin).getByText("N° N40").closest(".px-4") as HTMLElement;
+    expect(t).toHaveTextContent(/Total\s*Bs\s45,00/);
+    expect(t).not.toHaveTextContent("Subtotal");
+    expect(t).not.toHaveTextContent("Descuento");
+  });
+
+  it("el anulado va tachado, con «Anulado: motivo» sin tachar y sin botón Anular; el vivo tiene su botón", async () => {
+    const b = await bloque();
+    const c = within(b).getByText("N° N33").closest(".px-4") as HTMLElement;
+    expect(within(c).getByText("Gaseosa 1.5L")).toHaveClass("line-through");
+    expect(within(c).getByText("Obs.: cargado dos veces")).toHaveClass("line-through");
+    expect(within(c).getByText("Anulado: Error al cargar")).not.toHaveClass("line-through");
+    expect(within(c).queryByRole("button", { name: /Anular/ })).toBeNull();
+  });
+
+  it("tiene el botón «Descargar PDF» al lado de «Imprimir resumen»", async () => {
+    await bloque();
+    expect(screen.getByRole("button", { name: "Descargar PDF" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /Imprimir resumen/ })).toBeInTheDocument();
   });
 });
 
-describe("el resumen impreso: el descuento y la nota de cada pedido", () => {
-  const filaDe = (container: HTMLElement, n: string) => {
-    const papel = container.querySelector(".resumen-plataforma") as HTMLElement;
-    const celda = within(papel).getByText(n).closest("td")!;
-    return { celda, fila: celda.closest("tr")! };
+describe("el resumen impreso: pedido por pedido", () => {
+  const papel = async () => {
+    const { container } = montar();
+    await screen.findByText("Por producto");
+    return container.querySelector(".resumen-plataforma") as HTMLElement;
   };
 
-  it("debajo del N°: «Descuento Bs X» y «Obs.: …», cada uno en su renglón y sólo si existe", async () => {
-    const { container } = montar();
-    await screen.findByText("Por producto");
-    const a = filaDe(container, "N31");
-    const extras = Array.from(a.celda.querySelectorAll(".extra")).map((e) => e.textContent);
-    expect(extras).toHaveLength(2);
-    expect(extras[0]).toMatch(/^Descuento Bs\s7,00$/);
-    expect(extras[1]).toBe("Obs.: sin ají, extra servilletas y el cliente pide que lo dejen en portería");
-    // El total de la fila es el neto.
-    expect(a.fila.querySelector(".num")).toHaveTextContent(/Bs\s73,00/);
-
-    const b = filaDe(container, "N32");
-    expect(Array.from(b.celda.querySelectorAll(".extra")).map((e) => e.textContent)).toEqual([expect.stringMatching(/^Descuento Bs\s5,00$/)]);
+  it("la tabla de pedidos lleva Productos, Subtotal, Descuento y Total, en orden cronológico", async () => {
+    const p = await papel();
+    const tabla = p.querySelector("table.pedidos")!;
+    const cab = Array.from(tabla.querySelectorAll("thead th")).map((t) => t.textContent);
+    expect(cab).toEqual(["Fecha", "N° de pedido", "Registró", "Productos", "Subtotal", "Descuento", "Total"]);
+    const filas = Array.from(tabla.querySelectorAll("tbody tr"));
+    expect(filas.map((f) => f.children[1].textContent)).toEqual([
+      expect.stringContaining("N31"),
+      expect.stringContaining("N32"),
+      expect.stringContaining("N33"),
+    ]);
+    const a = filas[0];
+    expect(a.children[3]).toHaveTextContent(/2 × Brasa económico · Bs\s38,00 c\/u/);
+    expect(a.children[3]).toHaveTextContent(/\+ 1 × Salsa extra · Bs\s4,00 c\/u/);
+    expect(a.children[3]).not.toHaveTextContent("Ají de la casa");
+    expect(a.children[4]).toHaveTextContent(/Bs\s80,00/);
+    expect(a.children[5]).toHaveTextContent(/Bs\s7,00/);
+    expect(a.children[6]).toHaveTextContent(/Bs\s73,00/);
+    // Obs. debajo del N°, como antes.
+    expect(a.children[1].querySelector(".extra")).toHaveTextContent("Obs.: sin ají");
   });
 
-  it("en un anulado, el descuento y la nota van tachados como el resto; la marca no", async () => {
-    const { container } = montar();
-    await screen.findByText("Por producto");
-    const c = filaDe(container, "N33");
-    const extras = Array.from(c.celda.querySelectorAll(".extra"));
-    expect(extras).toHaveLength(2);
-    for (const e of extras) expect(e.querySelector(".tachado")).not.toBeNull();
-    expect(c.celda.querySelector(".marca")).toHaveTextContent("Anulado: Error al cargar");
-    expect(c.celda.querySelector(".marca .tachado")).toBeNull();
+  it("el pie «Total del período» suma sin los anulados", async () => {
+    const p = await papel();
+    const pie = p.querySelector("table.pedidos tfoot tr")!;
+    expect(pie.children[0]).toHaveTextContent("Total del período");
+    expect(pie.children[1]).toHaveTextContent(/Bs\s125,00/);
+    expect(pie.children[2]).toHaveTextContent(/Bs\s12,00/);
+    expect(pie.children[3]).toHaveTextContent(/Bs\s113,00/);
+  });
+
+  it("un pedido sin descuento lleva «—» en esa columna; el anulado va tachado y con su motivo", async () => {
+    reporte.mockResolvedValue({
+      ...CON_DESCUENTOS,
+      pedidos: [pedido(40, { total: 45, detalles: [{ id: 9, productoId: 2, nombre: "Pique", cantidad: 1, precio: 45, subtotal: 45 }] }), CON_DESCUENTOS.pedidos[2]],
+    });
+    const p = await papel();
+    const filas = Array.from(p.querySelectorAll("table.pedidos tbody tr"));
+    expect(filas[0].children[5].textContent).toBe("—");
+    const anulada = filas[1];
+    expect(anulada.querySelector(".marca")).toHaveTextContent("Anulado: Error al cargar");
+    expect(anulada.children[5].querySelector(".tachado")).not.toBeNull();
   });
 });

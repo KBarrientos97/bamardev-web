@@ -1,15 +1,19 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Icon } from "../../../components/Icon";
 import { AvisoOk, Boton, useAviso } from "../../../components/ui";
 import { api } from "../../../lib/api";
-import { fmtCantidad, fmtFechaHora, fmtMoney } from "../../../lib/format";
+import { fmtCantidad, fmtMoney } from "../../../lib/format";
 import { plataformasQueVe, puedeAnularPedidos } from "../../../lib/pedidosPlataforma/acceso";
 import {
   NOMBRE_PLATAFORMA,
   PERIODO_MAS_VIEJO,
   type PedidoPlataforma,
   type Plataforma,
+  type ReportePedidosPlataforma,
+  descuentoDelPedido,
+  observacionesDelPedido,
+  subtotalDelPedido,
 } from "../../../lib/pedidosPlataforma/tipos";
 import { tienePermiso } from "../../../lib/permisos";
 import { useApi } from "../../../lib/useApi";
@@ -17,19 +21,24 @@ import { useAuth } from "../../../store/AuthContext";
 import { useReporte } from "../contexto";
 import { plural } from "../formato";
 import type { ReactNode } from "react";
+import { bajarPdf } from "../../../lib/pdf/tablaPdf";
 import { Cargador, Chip, FilaLista, KpiR, Lista, Nota, Segmentos } from "../ui";
 import DialogoAnularPedido from "./DialogoAnularPedido";
 import {
   descuentosDelReporte,
   diaCorto,
-  resumenDeLineas,
+  horaDelPedido,
+  lineasDelPedido,
+  nombreDelPdf,
+  pedidosPorDia,
   textoAnulado,
   textoAnulados,
+  textoCantidadPorPrecio,
   textoDelPeriodo,
-  textoDescuentoDelPedido,
   textoDescuentos,
-  textoObservacionesDelPedido,
+  tituloDelPedido,
 } from "./PedidosPlataforma.datos";
+import { documentoPedidosPlataforma } from "./PedidosPlataforma.pdf";
 import ResumenPedidosImpreso from "./ResumenPedidosImpreso";
 
 /**
@@ -146,15 +155,29 @@ export default function PedidosPlataforma() {
           <Icon name="arrowRight" size={18} />
         </button>
         </div>
-        <Boton
-          variante="ghost"
-          icono="printer"
-          onClick={imprimir}
-          disabled={!datos.datos}
-          className="mt-3 w-full sm:mt-0 sm:w-auto"
-        >
-          Imprimir resumen
-        </Boton>
+        <div className="mt-3 flex flex-wrap gap-2 sm:mt-0">
+          <Boton
+            variante="ghost"
+            icono="printer"
+            onClick={imprimir}
+            disabled={!datos.datos}
+            className="min-w-0 flex-1 sm:flex-none"
+          >
+            Imprimir resumen
+          </Boton>
+          {/* Kevin, 8-dic: «descargar por PDF, así como imprimirlo». */}
+          <BotonPdf
+            disabled={!datos.datos}
+            nombre={datos.datos ? nombreDelPdf(plataforma, datos.datos.periodo) : "pedidos.pdf"}
+            armar={() =>
+              documentoPedidosPlataforma(datos.datos!, {
+                negocio: negocio?.nombre,
+                sucursal: sucursalDe(datos.datos!, almacenId),
+                pagaEl: diaCorto(datos.datos!.periodo.pagaEl),
+              })
+            }
+          />
+        </div>
       </section>
 
       <AvisoOk>{aviso}</AvisoOk>
@@ -236,24 +259,40 @@ export default function PedidosPlataforma() {
             )}
 
             {r.pedidos.length > 0 && (
-              <Bloque titulo="Pedidos" subtitulo="Con el N° de la app, para cruzarlos con su liquidación">
-                <Lista>
-                  {r.pedidos.map((p) => (
-                    <FilaPedido
-                      key={p.id}
-                      p={p}
-                      conSucursal={r.porSucursal.length > 1}
-                      onAnular={puedeAnularPedidos(usuario) && !p.anuladoEn ? () => setAnulando(p) : undefined}
-                    />
+              <Bloque
+                titulo="Pedidos por día"
+                subtitulo="Cada pedido con lo que llevó, su descuento y lo que paga la app. Con el N° de la app, para cruzarlos con su liquidación."
+              >
+                <div className="space-y-4">
+                  {pedidosPorDia(r.pedidos).map((dia) => (
+                    <div key={dia.fecha}>
+                      {/* El número de la derecha es el neto sin anulados: el mismo de «Por día». */}
+                      <div className="mb-1.5 flex items-baseline justify-between gap-3 px-1">
+                        <span className="text-[14px] font-extrabold text-texto">{diaCorto(dia.fecha)}</span>
+                        <span className="text-right text-[13px] font-bold tabular-nums text-texto-2">
+                          {plural(dia.cantidad, "pedido", "pedidos")} · {fmtMoney(dia.total)}
+                        </span>
+                      </div>
+                      <Lista>
+                        {dia.pedidos.map((p) => (
+                          <FilaPedido
+                            key={p.id}
+                            p={p}
+                            conSucursal={r.porSucursal.length > 1}
+                            onAnular={puedeAnularPedidos(usuario) && !p.anuladoEn ? () => setAnulando(p) : undefined}
+                          />
+                        ))}
+                      </Lista>
+                    </div>
                   ))}
-                </Lista>
+                </div>
               </Bloque>
             )}
 
             <ResumenPedidosImpreso
               reporte={r}
               negocio={negocio?.nombre ?? ""}
-              sucursal={almacenId != null ? (r.porSucursal.find((s) => s.almacenId === almacenId)?.nombre ?? "") : ""}
+              sucursal={sucursalDe(r, almacenId) ?? ""}
               impresoPor={usuario?.nombre ?? usuario?.username ?? ""}
               impresoEn={impresoEn ?? new Date()}
             />
@@ -278,7 +317,11 @@ export default function PedidosPlataforma() {
   );
 }
 
-/** Una fila de la lista: el N° de la app, quién y cuándo, lo que llevaba y el total. */
+/**
+ * La tarjeta de un pedido (Kevin, 8-dic): el N° de la app, quién y cuándo, cada
+ * producto con su precio, el descuento de ESTE pedido y lo que paga la app por
+ * él. Un pedido anulado va todo tachado, menos el motivo, y no suma en el día.
+ */
 function FilaPedido({
   p,
   conSucursal,
@@ -289,64 +332,58 @@ function FilaPedido({
   onAnular?: () => void;
 }) {
   const anulado = !!p.anuladoEn;
-  // Lo de la app (19-nov), cada cosa en su renglón: el descuento que hizo y la
-  // nota del cajero. El valor de la fila es el total neto, el que paga la app.
-  const descuento = textoDescuentoDelPedido(p);
-  const obs = textoObservacionesDelPedido(p);
-  // En un anulado van tachados como lo que llevaba (22-nov: igual que en
-  // Supervisión y en el resumen impreso); el motivo de la anulación, no.
   const tachar = anulado ? " line-through" : "";
-  const extras = (
-    <>
-      {descuento && <span className={`block${tachar}`}>{descuento}</span>}
-      {obs && <span className={`block${tachar}`}>{obs}</span>}
-    </>
-  );
+  const descuento = descuentoDelPedido(p);
+  const obs = observacionesDelPedido(p);
   return (
-    <div>
-      <FilaLista
-        icono="bolsa"
-        tono={anulado ? "rosa" : "verde"}
-        titulo={p.codigoExterno ? `N° ${p.codigoExterno}` : `Pedido #${p.id}`}
-        tachado={anulado}
-        chip={
-          <>
-            {anulado && <Chip tono="rojo">Anulado</Chip>}
-            {/* Discreto: salió sin respaldo en el inventario (ya no había stock cargado). */}
-            {p.sinStock && !anulado && (
-              <span className="text-[11.5px] font-semibold text-amber-700" title="Alguna línea dejó el stock en negativo">
-                sin stock
-              </span>
-            )}
-          </>
-        }
-        linea={[
-          fmtFechaHora(p.fecha),
-          conSucursal ? p.almacen.nombre : null,
-          p.usuario?.nombre ?? null,
-        ]
+    <div className="px-4 py-3 sm:px-5">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+        <span className={`break-all text-[14.5px] font-bold text-texto${tachar}`}>{tituloDelPedido(p)}</span>
+        {anulado && <Chip tono="rojo">Anulado</Chip>}
+        {/* Discreto: salió sin respaldo en el inventario (ya no había stock cargado). */}
+        {p.sinStock && !anulado && (
+          <span className="text-[11.5px] font-semibold text-amber-700" title="Alguna línea dejó el stock en negativo">
+            sin stock
+          </span>
+        )}
+      </div>
+      <p className={`mt-0.5 text-[12.5px] text-texto-3${tachar}`}>
+        {[horaDelPedido(p.fecha), conSucursal ? p.almacen.nombre : null, p.usuario?.nombre ?? null]
           .filter(Boolean)
           .join(" · ")}
-        // El anulado también dice qué llevaba (tachado) además de por qué se anuló.
-        linea2={
-          anulado ? (
-            <>
-              <span className="line-through">{resumenDeLineas(p)}</span>
-              {extras}
-              <span className="block">{textoAnulado(p)}</span>
-            </>
-          ) : (
-            <>
-              {resumenDeLineas(p)}
-              {extras}
-            </>
-          )
-        }
-        valor={fmtMoney(p.total)}
-        ajustar
-      />
+      </p>
+
+      <ul className="mt-2 space-y-1.5">
+        {lineasDelPedido(p).map((l, i) => (
+          <li key={i} className={`flex items-start justify-between gap-3${l.agregado ? " pl-4" : ""}`}>
+            <div className="min-w-0">
+              <p className={`break-words text-[13.5px] leading-snug text-texto${tachar}`}>
+                {l.agregado ? "+ " : ""}
+                {l.nombre}
+              </p>
+              <p className={`text-[12px] tabular-nums text-texto-3${tachar}`}>{textoCantidadPorPrecio(l)}</p>
+            </div>
+            <span className={`shrink-0 text-[13.5px] font-semibold tabular-nums text-texto${tachar}`}>
+              {fmtMoney(l.subtotal)}
+            </span>
+          </li>
+        ))}
+      </ul>
+
+      <div className="mt-2.5 space-y-0.5 border-t border-borde-soft pt-2 text-[13px]">
+        {descuento > 0 && (
+          <>
+            <FilaMonto etiqueta="Subtotal" valor={fmtMoney(subtotalDelPedido(p))} tachar={anulado} />
+            <FilaMonto etiqueta="Descuento" valor={`−${fmtMoney(descuento)}`} tachar={anulado} />
+          </>
+        )}
+        <FilaMonto etiqueta="Total" valor={fmtMoney(p.total)} tachar={anulado} fuerte />
+      </div>
+
+      {obs && <p className={`mt-2 break-words text-[12.5px] text-texto-3${tachar}`}>Obs.: {obs}</p>}
+      {anulado && <p className="mt-1.5 break-words text-[12.5px] font-semibold text-danger-text">{textoAnulado(p)}</p>}
       {onAnular && (
-        <div className="-mt-1.5 flex justify-end px-4 pb-3 sm:px-5">
+        <div className="mt-2 flex justify-end">
           <button
             type="button"
             onClick={onAnular}
@@ -358,6 +395,61 @@ function FilaPedido({
         </div>
       )}
     </div>
+  );
+}
+
+function FilaMonto({ etiqueta, valor, tachar, fuerte = false }: { etiqueta: string; valor: string; tachar: boolean; fuerte?: boolean }) {
+  return (
+    <div className={`flex items-baseline justify-between gap-3 ${fuerte ? "text-[14.5px] font-extrabold text-texto" : "text-texto-2"}`}>
+      <span>{etiqueta}</span>
+      <span className={`tabular-nums${tachar ? " line-through" : ""}`}>{valor}</span>
+    </div>
+  );
+}
+
+/** La sucursal que filtra el selector de arriba, por nombre; null si son todas. */
+function sucursalDe(r: ReportePedidosPlataforma, almacenId: number | null): string | null {
+  return almacenId != null ? (r.porSucursal.find((s) => s.almacenId === almacenId)?.nombre ?? "") : null;
+}
+
+/**
+ * «Descargar PDF» (Kevin, 8-dic): el mismo papel que manda la app. Un toque a
+ * la vez, porque armarlo tarda un instante y un segundo toque lo bajaba dos
+ * veces; si falla, se dice (no queda un botón que no hace nada).
+ */
+function BotonPdf({
+  nombre,
+  armar,
+  disabled,
+}: {
+  nombre: string;
+  armar: () => Parameters<typeof bajarPdf>[1];
+  disabled: boolean;
+}) {
+  const [armando, setArmando] = useState(false);
+  const [error, setError] = useState(false);
+  const enCurso = useRef(false);
+  async function descargar() {
+    if (enCurso.current) return;
+    enCurso.current = true;
+    setArmando(true);
+    setError(false);
+    try {
+      await bajarPdf(nombre, armar());
+    } catch {
+      setError(true);
+    } finally {
+      enCurso.current = false;
+      setArmando(false);
+    }
+  }
+  return (
+    <>
+      <Boton variante="soft" icono="download" onClick={descargar} disabled={disabled || armando} className="min-w-0 flex-1 sm:flex-none">
+        {armando ? "Armando el PDF…" : "Descargar PDF"}
+      </Boton>
+      {error && <p className="basis-full text-[12px] font-bold text-rose-700">No se pudo armar el PDF. Probá de nuevo.</p>}
+    </>
   );
 }
 
