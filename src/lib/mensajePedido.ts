@@ -86,6 +86,7 @@ const EMOJI_VARIANTE: Record<string, string> = {
   REGALOS: "🎁",
   COSMETICOS: "💄",
   FLORERIA: "💐",
+  ROPA: "👕",
   MATERIALES: "🧱",
 };
 
