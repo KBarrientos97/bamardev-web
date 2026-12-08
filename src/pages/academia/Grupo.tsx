@@ -11,6 +11,7 @@ import { avisoFotosPendientes, avisoInscripcionHecha } from "../../lib/academia/
 import { etiquetaParentesco, fechaCorta, horarioGrupo, horasEntre, nombreAlumno, nombreDe, SEMANA, textosMovidos } from "../../lib/academia/formato";
 import { useChoques } from "../../lib/academia/choques";
 import type { AlumnoDelGrupo, ConsultaChoques, Docente, FiltroAlumnosGrupo, GrupoDetalle } from "../../lib/academia/tipos";
+import { useControlaAsistencia } from "../../lib/academia/useControlaAsistencia";
 import { usePalabras } from "../../lib/academia/usePalabras";
 import { abrirWhatsapp, rutaCobroInscripcion, textoFormaPago } from "../../lib/academia/vista";
 import { enlaceWhatsApp } from "../../lib/agenda/recordatorio";
@@ -67,6 +68,7 @@ export default function Grupo() {
   const { state } = useLocation() as { state?: { avisos?: string[] } | null };
   const { usuario, negocio, rubro } = useAuth();
   const p = usePalabras();
+  const conAsistencia = useControlaAsistencia();
   const [filtro, setFiltro] = useState<FiltroAlumnosGrupo>("todos");
   const [elegido, setElegido] = useState<AlumnoDelGrupo | null>(null);
   /** B9: el diálogo del enlace de preinscripción de este grupo. */
@@ -161,7 +163,9 @@ export default function Grupo() {
     .join(" · ");
 
   const acciones: AccionMenu[] = [
-    { clave: "lista", etiqueta: "Pasar lista", icono: "lista", onClick: () => navigate(`/academia/grupos/${grupoId}/lista`) },
+    ...(conAsistencia
+      ? [{ clave: "lista", etiqueta: "Pasar lista", icono: "lista" as const, onClick: () => navigate(`/academia/grupos/${grupoId}/lista`) }]
+      : []),
     // Quien no carga notas (recepción) las puede mirar, pero el menú no le
     // promete cargarlas: el servidor se lo rechazaba (QA ronda 2, B-05).
     {
@@ -293,9 +297,11 @@ export default function Grupo() {
         sinRelleno
         acciones={
           <nav aria-label="Más del grupo" className="flex flex-wrap gap-2">
-            <BotonFila variante="ghost" icono="lista" a={`/academia/grupos/${grupoId}/lista`}>
-              Asistencia
-            </BotonFila>
+            {conAsistencia && (
+              <BotonFila variante="ghost" icono="lista" a={`/academia/grupos/${grupoId}/lista`}>
+                Asistencia
+              </BotonFila>
+            )}
             <BotonFila variante="ghost" icono="edit" a={`/academia/grupos/${grupoId}/notas`}>
               Notas
             </BotonFila>
@@ -543,14 +549,21 @@ function TablaAlumnos({
   onCobrar: (a: AlumnoDelGrupo) => void;
 }) {
   const p = usePalabras();
+  const conAsistencia = useControlaAsistencia();
   const conCobrar = !sinMontos && !conPanel;
   // L6: la columna Cuotas del docente lleva "Debe, pasó la espera" entero (≈160 px); con
   // 140 se desbordaba sobre la asistencia.
   const columnas = sinMontos
-    ? "grid-cols-[minmax(180px,2fr)_184px_96px] gap-x-6"
+    ? conAsistencia
+      ? "grid-cols-[minmax(180px,2fr)_184px_96px] gap-x-6"
+      : "grid-cols-[minmax(180px,2fr)_184px] gap-x-6"
     : conCobrar
-      ? "grid-cols-[minmax(200px,2fr)_110px_120px_90px_110px_96px]"
-      : "grid-cols-[minmax(180px,2fr)_100px_110px_80px_100px]";
+      ? conAsistencia
+        ? "grid-cols-[minmax(200px,2fr)_110px_120px_90px_110px_96px]"
+        : "grid-cols-[minmax(200px,2fr)_110px_120px_110px_96px]"
+      : conAsistencia
+        ? "grid-cols-[minmax(180px,2fr)_100px_110px_80px_100px]"
+        : "grid-cols-[minmax(180px,2fr)_100px_110px_100px]";
   return (
     <>
       <div className="hidden md:block">
@@ -558,7 +571,7 @@ function TablaAlumnos({
           <span>{p.Alumno}</span>
           {sinMontos ? <span>Cuotas</span> : <span>Forma de pago</span>}
           {!sinMontos && <span>Pagos</span>}
-          <span>Asistencia</span>
+          {conAsistencia && <span>Asistencia</span>}
           {!sinMontos && <span className="text-right">Debe</span>}
           {conCobrar && <span />}
         </div>
@@ -598,7 +611,7 @@ function TablaAlumnos({
                       <PuntosPago pagos={a.pagos} />
                     </>
                   )}
-                  <span className="text-sm tabular-nums text-texto-2">{a.asistenciaPct != null ? `${Math.round(a.asistenciaPct)} %` : "—"}</span>
+                  {conAsistencia && <span className="text-sm tabular-nums text-texto-2">{a.asistenciaPct != null ? `${Math.round(a.asistenciaPct)} %` : "—"}</span>}
                   {!sinMontos && (
                     <span className={`text-right text-sm font-semibold tabular-nums ${a.vencido ? "text-danger-text" : "text-texto-2"}`}>
                       {(a.saldo ?? 0) > 0 ? fmtMoney(a.saldo) : ""}
@@ -644,7 +657,7 @@ function TablaAlumnos({
                     )}
                   </span>
                   <span className="truncate">
-                    {[sinMontos ? null : textoFormaPago(a.formaPago, a.plan?.nombre), a.asistenciaPct != null ? `${Math.round(a.asistenciaPct)} %` : null, subtituloFila(a, sinMontos)]
+                    {[sinMontos ? null : textoFormaPago(a.formaPago, a.plan?.nombre), conAsistencia && a.asistenciaPct != null ? `${Math.round(a.asistenciaPct)} %` : null, subtituloFila(a, sinMontos)]
                       .filter(Boolean)
                       .join(" · ")}
                   </span>
@@ -692,6 +705,7 @@ export function PanelAlumno({
 }) {
   const navigate = useNavigate();
   const p = usePalabras();
+  const conAsistencia = useControlaAsistencia();
   const alumnoId = fila?.alumno.id ?? null;
   const ficha = useApi(() => (alumnoId ? apiAcademia.alumno(alumnoId) : Promise.resolve(null)), [alumnoId]);
   const [error, setError] = useState("");
@@ -792,12 +806,14 @@ export function PanelAlumno({
               </span>
             </div>
           )}
-          <div className="min-w-0">
-            <span className="block text-[11px] font-semibold uppercase tracking-wide text-texto-4">Asistencia</span>
-            <span className="mt-0.5 block text-lg font-bold tabular-nums text-texto">
-              {fila.asistenciaPct != null ? `${Math.round(fila.asistenciaPct)} %` : "—"}
-            </span>
-          </div>
+          {conAsistencia && (
+            <div className="min-w-0">
+              <span className="block text-[11px] font-semibold uppercase tracking-wide text-texto-4">Asistencia</span>
+              <span className="mt-0.5 block text-lg font-bold tabular-nums text-texto">
+                {fila.asistenciaPct != null ? `${Math.round(fila.asistenciaPct)} %` : "—"}
+              </span>
+            </div>
+          )}
         </ResumenPanel>
         {fila.uniforme != null && fila.estado !== "RETIRADA" && (
           <div className="flex items-center justify-between gap-3 rounded-xl border border-borde-soft px-4 py-2">

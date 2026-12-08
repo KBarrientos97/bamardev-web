@@ -67,4 +67,11 @@ describe("Clases de hoy y la llegada del docente", () => {
     expect(screen.queryByText(/llegada|llegó|Tolerancia/i)).toBeNull();
     expect(screen.getByText("Marco Rojas")).toBeInTheDocument();
   });
+
+  it("sin asistencia de estudiantes: ni «Pasar lista» ni la cuenta de la lista", async () => {
+    montar({ marcaAsistencia: false });
+    expect(await screen.findByText("Marco Rojas")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Pasar lista/ })).toBeNull();
+    expect(screen.queryByText(/Lista —/)).toBeNull();
+  });
 });

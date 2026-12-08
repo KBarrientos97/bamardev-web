@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Boton, Campo, ErrorMsg, Input, InputPassword, Select } from "../../components/ui";
 import { cargoDeDocente, esUsuarioValido, usuarioSugerido } from "../../lib/academia/docentes";
 import type { Docente } from "../../lib/academia/tipos";
+import { useControlaAsistencia } from "../../lib/academia/useControlaAsistencia";
 import { usePalabras } from "../../lib/academia/usePalabras";
 import { api } from "../../lib/api";
 import { apiPersonal } from "../../lib/personal";
@@ -49,6 +50,7 @@ export function NuevoDocenteRapido({
   onCerrar: () => void;
 }) {
   const p = usePalabras();
+  const conAsistencia = useControlaAsistencia();
   const { usuario } = useAuth();
   // El cargo es un rol del negocio (PLAN-ROLES-NEGOCIO): el del docente, por
   // sus permisos (un «Profesor» también sirve, revisión del 08-nov).
@@ -172,7 +174,7 @@ export function NuevoDocenteRapido({
         <Interruptor
           activo={conAcceso}
           onCambiar={setConAcceso}
-          etiqueta="Que pueda entrar al sistema (pasar lista y notas)"
+          etiqueta={conAsistencia ? "Que pueda entrar al sistema (pasar lista y notas)" : "Que pueda entrar al sistema (sus clases y notas)"}
           detalle="Desde su celular. Ocupa un lugar del cupo de usuarios."
         />
       </div>

@@ -17,6 +17,7 @@ import {
   textoModulosDeCuota,
 } from "../../lib/academia/formato";
 import type { AlumnoDetalle, Cuota, InscripcionDetalle } from "../../lib/academia/tipos";
+import { useControlaAsistencia } from "../../lib/academia/useControlaAsistencia";
 import { usePalabras } from "../../lib/academia/usePalabras";
 import { abrirWhatsapp, nombreCuota, rutaCobroInscripcion, textoCuota, textoEstadoInscripcion, textoEvento } from "../../lib/academia/vista";
 import { enlaceWhatsApp } from "../../lib/agenda/recordatorio";
@@ -70,6 +71,7 @@ export default function FichaAlumno() {
   const navigate = useNavigate();
   const { usuario, negocio, rubro } = useAuth();
   const p = usePalabras();
+  const conAsistencia = useControlaAsistencia();
   const ficha = useApi(() => apiAcademia.alumno(alumnoId), [alumnoId]);
   const [aviso, setAviso] = useAviso(5000);
   const [error, setError] = useState("");
@@ -450,11 +452,13 @@ export default function FichaAlumno() {
             )}
           </Tarjeta>
           {actual && (
-            <Tarjeta id="t-asistencia" titulo="Asistencia y notas">
+            <Tarjeta id="t-asistencia" titulo={conAsistencia ? "Asistencia y notas" : "Notas"}>
               <div className="flex flex-wrap gap-2">
-                <BotonFila variante="ghost" icono="check" a={`/academia/grupos/${actual.grupo.id}/lista`}>
-                  Asistencia del grupo
-                </BotonFila>
+                {conAsistencia && (
+                  <BotonFila variante="ghost" icono="check" a={`/academia/grupos/${actual.grupo.id}/lista`}>
+                    Asistencia del grupo
+                  </BotonFila>
+                )}
                 <BotonFila variante="ghost" icono="fileText" a={`/academia/grupos/${actual.grupo.id}/notas`}>
                   Notas
                 </BotonFila>

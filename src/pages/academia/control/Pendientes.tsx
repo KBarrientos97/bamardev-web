@@ -5,6 +5,7 @@ import { apiAcademia } from "../../../lib/academia/apiAcademia";
 import { mesDe, sumarMeses, tituloMes } from "../../../lib/academia/calendario";
 import { fechaCorta, horarioGrupo, nombreDe } from "../../../lib/academia/formato";
 import type { PanelControl } from "../../../lib/academia/tipos";
+import { useControlaAsistencia } from "../../../lib/academia/useControlaAsistencia";
 import { usePalabras } from "../../../lib/academia/usePalabras";
 import { fmtFecha, fmtMoney } from "../../../lib/format";
 import { useApi } from "../../../lib/useApi";
@@ -144,12 +145,19 @@ function GruposSinDocente({ filas, total }: { filas: NonNullable<PanelControl["g
 
 function ParaMirar({ d, mirar, onMirar }: { d: PanelControl; mirar: Mirar; onMirar: (m: Mirar) => void }) {
   const p = usePalabras();
+  // Sin control de asistencia, las dos que salen de las listas no existen.
+  const conAsistencia = useControlaAsistencia();
+  const viendo: Mirar = !conAsistencia && (mirar === "asistenSinPagar" || mirar === "pagaronNoVienen") ? "descuentosConPin" : mirar;
   // El backend manda todas las becas y promociones del mes (cambio #28): acá,
   // las que autorizó otra persona con su PIN.
   const conPin = d.descuentosConPin.filter((x) => x.conPin !== false);
   const pestanas: { clave: Mirar; label: string; n: number; urgente?: boolean }[] = [
-    { clave: "asistenSinPagar", label: "Vienen a clase pero no pagaron", n: d.asistenSinPagar.length, urgente: true },
-    { clave: "pagaronNoVienen", label: "Pagaron pero nunca vinieron", n: d.pagaronNoVienen.length },
+    ...(conAsistencia
+      ? [
+          { clave: "asistenSinPagar" as const, label: "Vienen a clase pero no pagaron", n: d.asistenSinPagar.length, urgente: true },
+          { clave: "pagaronNoVienen" as const, label: "Pagaron pero nunca vinieron", n: d.pagaronNoVienen.length },
+        ]
+      : []),
     { clave: "descuentosConPin", label: "Descuentos con PIN", n: conPin.length },
     { clave: "ventasAnuladas", label: "Ventas anuladas", n: d.ventasAnuladas.length },
   ];
@@ -203,8 +211,8 @@ function ParaMirar({ d, mirar, onMirar }: { d: PanelControl; mirar: Mirar; onMir
       })),
     },
   };
-  const t = tablas[mirar];
-  const elegida = pestanas.find((x) => x.clave === mirar);
+  const t = tablas[viendo];
+  const elegida = pestanas.find((x) => x.clave === viendo);
   // Una sola estructura para escritorio y celular: en escritorio es una
   // grilla de columnas; en el celular los tres datos bajan a un renglón
   // (`md:contents` los devuelve a sus columnas desde md).
@@ -220,7 +228,7 @@ function ParaMirar({ d, mirar, onMirar }: { d: PanelControl; mirar: Mirar; onMir
               etiqueta={x.label}
               valor={x.n}
               tono={x.n > 0 ? (x.urgente ? "urgente" : "ambar") : "normal"}
-              seleccionado={mirar === x.clave}
+              seleccionado={viendo === x.clave}
               onClick={() => onMirar(x.clave)}
             />
           ))}

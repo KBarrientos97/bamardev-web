@@ -31,6 +31,7 @@ export default function ClasesDelGrupo({ g }: { g: GrupoDetalle }) {
   const clases = datos.datos?.clases ?? [];
   // Apagado, no se habla de llegadas ni de atrasos (un backend anterior no lo manda: prendido).
   const marcaLlegada = datos.datos?.marcaLlegada !== false;
+  const marcaAsistencia = datos.datos?.marcaAsistencia !== false;
   const hoy = datos.datos?.hoy ?? "";
   const modulos = [...new Set(clases.map((c) => c.materia.orden))].sort((a, b) => a - b);
   // El módulo de hoy; si no, el último que ya tuvo clases; si no, el primero.
@@ -58,7 +59,7 @@ export default function ClasesDelGrupo({ g }: { g: GrupoDetalle }) {
       id="t-clases-grupo"
       titulo="Clases"
       contador={delModulo.length}
-      bajada={`Tocá «Lista» para ver o corregir la de cualquier día.`}
+      bajada={marcaAsistencia ? "Tocá «Lista» para ver o corregir la de cualquier día." : undefined}
       sinRelleno
       barra={
         modulos.length > 1 ? (
@@ -73,7 +74,7 @@ export default function ClasesDelGrupo({ g }: { g: GrupoDetalle }) {
     >
       <ul aria-label="Clases del grupo" className={LISTA.lista}>
         {delModulo.map((c) => (
-          <FilaClase key={c.sesionId} c={c} marcaLlegada={marcaLlegada} hoy={hoy} grupoId={g.id} sedeId={g.sede.id} pasaLista={pasaLista} onCambio={datos.recargar} />
+          <FilaClase key={c.sesionId} c={c} marcaLlegada={marcaLlegada} hoy={hoy} grupoId={g.id} sedeId={g.sede.id} pasaLista={marcaAsistencia && pasaLista} marcaAsistencia={marcaAsistencia} onCambio={datos.recargar} />
         ))}
       </ul>
     </Tarjeta>
@@ -87,6 +88,7 @@ function FilaClase({
   grupoId,
   sedeId,
   pasaLista,
+  marcaAsistencia,
   onCambio,
 }: {
   c: ClaseDelGrupo;
@@ -95,12 +97,13 @@ function FilaClase({
   grupoId: number;
   sedeId: number;
   pasaLista: boolean;
+  marcaAsistencia: boolean;
   onCambio: () => void;
 }) {
   const suspendida = estaSuspendida(c);
   const futura = c.fecha > hoy;
   const atraso = marcaLlegada && c.llegadaEn ? minutosDeAtraso(c) : 0;
-  const lista = c.lista.pasada ? `Lista ${c.lista.presentes}/${c.lista.total}` : futura ? null : "Sin lista";
+  const lista = !marcaAsistencia ? null : c.lista.pasada ? `Lista ${c.lista.presentes}/${c.lista.total}` : futura ? null : "Sin lista";
   const llegada = !marcaLlegada ? null : c.llegadaEn ? `Llegó ${fmtHora(c.llegadaEn)}${atraso > 0 ? ` · ${atraso} min tarde` : ""}` : futura || suspendida ? null : "Sin llegada";
   return (
     <li className={`grid gap-x-4 gap-y-2 ${LISTA.itemHover} sm:grid-cols-[96px_minmax(0,1fr)_auto] sm:items-center ${c.fecha === hoy ? "bg-primary-50/40" : ""}`}>

@@ -94,8 +94,7 @@ export interface ItemNav {
 export type Bloque = "agenda" | "vender" | "pantallas" | "stock" | "administracion" | "instituto";
 
 export const TITULO_BLOQUE: Record<Bloque, string> = {
-  // El del instituto (ver `ITEMS_ACADEMIA`): ningún otro rubro lo usa. No se
-  // llama "Academia" por lo mismo que Stock: adentro vive el grupo Academia.
+  // El del instituto (ver `ITEMS_ACADEMIA`): ningún otro rubro lo usa.
   instituto: "Instituto",
   // Sólo belleza con la feature `agenda` y el consultorio de nutrición (la
   // evaluación de pacientes): en los demás rubros no hay ningún ítem en este
@@ -615,11 +614,11 @@ function general(a: string, cambios: Partial<ItemNav> = {}): ItemNav {
  * El menú del instituto: uno por rol, armado con las mismas reglas de siempre
  * (cada ítem pide su sección).
  *
- *   INSTITUTO       un solo grupo "Academia" con TODO lo que es sólo del
- *                   instituto (dueño, 26-oct: ningún otro rubro lo tiene, y
- *                   repartido en cuatro bloques se mezclaba con lo general):
- *                   lo del día, cobrar, las clases del docente, el control
- *                   del dueño y lo que se configura una vez.
+ *   INSTITUTO       TODO lo que es sólo del instituto, junto bajo su título
+ *                   (ningún otro rubro lo tiene): lo del día, cobrar, las
+ *                   clases del docente, el control del dueño y lo que se
+ *                   configura una vez. Sueltos, sin el desplegable «Academia»
+ *                   que tenían encima (dueño, 7-dic: era un toque de más).
  *   VENDER          Punto de venta · Caja
  *   ADMINISTRACIÓN  "Mi negocio" (la gente: personal, usuarios y roles) y los
  *                   módulos generales que el dueño ya tenía: inventario,
@@ -633,72 +632,65 @@ function general(a: string, cambios: Partial<ItemNav> = {}): ItemNav {
  * `ITEMS`, sin enterarse.
  */
 const ITEMS_ACADEMIA: (ItemNav & { bloque: Bloque })[] = [
+  // Primero el Calendario: es la pantalla del instituto y arriba trae las
+  // clases de hoy ("Hoy" salió del menú el 26-oct, lo más sencillo posible).
+  { a: "/academia/calendario", label: "Calendario", icono: "calendar", seccion: "academia_calendario", bloque: "instituto" },
   {
-    // Sin sección: el nombre lleva al primer hijo que se ve (Hoy para la
-    // recepción y el dueño, Mis clases para el docente).
-    a: "/academia/hoy",
-    label: "Academia",
-    icono: "birrete",
+    a: "/academia/alumnos",
     bloque: "instituto",
-    hijos: [
-      // Primero el Calendario: es la pantalla del instituto y arriba trae las
-      // clases de hoy ("Hoy" salió del menú el 26-oct, lo más sencillo posible).
-      { a: "/academia/calendario", label: "Calendario", icono: "calendar", seccion: "academia_calendario" },
-      {
-        a: "/academia/alumnos",
-        label: "Estudiantes",
-        etiqueta: (palabra) => conMayuscula(palabra("clientes")),
-        icono: "users",
-        seccion: "academia_alumnos",
-        // Las inscripciones online (E20) y las fotos son pestañas desde el
-        // 7-dic: el número de lo que espera sigue acá, en el menú.
-        tambien: ["academia_preinscripciones"],
-        alternativas: [{ seccion: "academia_preinscripciones", a: "/academia/preinscripciones" }],
-        rutas: ["/academia/preinscripciones", "/academia/fotos"],
-        cuenta: "academia_preinscripciones",
-      },
-      // Una sola entrada para la plata de los estudiantes (dueño, 26-oct):
-      // Cobranza es quién debe y desde ahí se cobra. "Cobrar a estudiante"
-      // (A1: las cuotas ya no se cobran en el POS) cuelga de su ruta, así que
-      // estando ahí Cobranza queda encendida.
-      { a: "/academia/cobranza", label: "Cobranza", icono: "coins", seccion: "academia_cobranza" },
-      // Los docentes del instituto (rediseño de noviembre): la gente de Personal
-      // con el cargo de docente, con su acceso y sus grupos. Pide lo de Personal.
-      {
-        a: "/academia/docentes",
-        label: "Docentes",
-        etiqueta: (palabra) => `${conMayuscula(palabra("profesional"))}s`,
-        icono: "users",
-        seccion: "personal",
-        // Pagarles es una pestaña (7-dic), en la misma ruta de la planilla.
-        tambien: ["academia_planilla"],
-        alternativas: [{ seccion: "academia_planilla", a: "/academia/planilla" }],
-        rutas: ["/academia/planilla"],
-      },
-      // Las del docente (su planilla ya no: sólo el admin la ve, D1 del 22-oct).
-      // «Pasar lista» salió del menú (rediseño de noviembre): se pasa desde cada
-      // clase de Mis clases, que también muestra las próximas (por eso ya no
-      // dice «de hoy»). La ruta sigue.
-      { a: "/academia/mis-clases", label: "Mis clases", icono: "birrete", seccion: "academia_mis_clases" },
-      { a: "/academia/mis-alumnos", label: "Mis estudiantes", etiqueta: (palabra) => `Mis ${palabra("clientes")}`,icono: "users", seccion: "academia_mis_alumnos" },
-      { a: "/academia/notas", label: "Notas", icono: "edit", seccion: "academia_notas" },
-      { a: "/academia/mi-qr", label: "Mi QR", icono: "qr", seccion: "academia_mi_qr" },
-      // El día de hoy, de un vistazo (3-dic). Lo que había en el Panel de
-      // control del dueño es su pestaña «Control» (7-dic).
-      { a: "/academia/supervision", label: "Supervisión", icono: "ojo", seccion: "academia_supervision", tambien: ["academia_control"] },
-      { a: "/academia/reportes", label: "Reportes", icono: "chart", seccion: "academia_reportes" },
-      // Lo que no se usa todos los días, en UNA entrada con pestañas (dueño,
-      // 26-oct): cursos, sedes, la planilla de los docentes y los ajustes. Se
-      // ve con cualquiera de esas secciones; adentro, cada pestaña pide la suya.
-      {
-        a: "/academia/configuracion",
-        label: "Configuración",
-        icono: "settings",
-        seccion: "academia_ajustes",
-        tambien: ["academia_carreras"],
-        rutas: PESTANAS_CONFIG_ACADEMIA.map((t) => t.a),
-      },
-    ],
+    label: "Estudiantes",
+    etiqueta: (palabra) => conMayuscula(palabra("clientes")),
+    icono: "users",
+    seccion: "academia_alumnos",
+    // Las inscripciones online (E20) y las fotos son pestañas desde el
+    // 7-dic: el número de lo que espera sigue acá, en el menú.
+    tambien: ["academia_preinscripciones"],
+    alternativas: [{ seccion: "academia_preinscripciones", a: "/academia/preinscripciones" }],
+    rutas: ["/academia/preinscripciones", "/academia/fotos"],
+    cuenta: "academia_preinscripciones",
+  },
+  // Una sola entrada para la plata de los estudiantes (dueño, 26-oct):
+  // Cobranza es quién debe y desde ahí se cobra. "Cobrar a estudiante"
+  // (A1: las cuotas ya no se cobran en el POS) cuelga de su ruta, así que
+  // estando ahí Cobranza queda encendida.
+  { a: "/academia/cobranza", label: "Cobranza", icono: "coins", seccion: "academia_cobranza", bloque: "instituto" },
+  // Los docentes del instituto (rediseño de noviembre): la gente de Personal
+  // con el cargo de docente, con su acceso y sus grupos. Pide lo de Personal.
+  {
+    a: "/academia/docentes",
+    bloque: "instituto",
+    label: "Docentes",
+    etiqueta: (palabra) => `${conMayuscula(palabra("profesional"))}s`,
+    icono: "users",
+    seccion: "personal",
+    // Pagarles es una pestaña (7-dic), en la misma ruta de la planilla.
+    tambien: ["academia_planilla"],
+    alternativas: [{ seccion: "academia_planilla", a: "/academia/planilla" }],
+    rutas: ["/academia/planilla"],
+  },
+  // Las del docente (su planilla ya no: sólo el admin la ve, D1 del 22-oct).
+  // «Pasar lista» salió del menú (rediseño de noviembre): se pasa desde cada
+  // clase de Mis clases, que también muestra las próximas (por eso ya no
+  // dice «de hoy»). La ruta sigue.
+  { a: "/academia/mis-clases", label: "Mis clases", icono: "birrete", seccion: "academia_mis_clases", bloque: "instituto" },
+  { a: "/academia/mis-alumnos", label: "Mis estudiantes", etiqueta: (palabra) => `Mis ${palabra("clientes")}`,icono: "users", seccion: "academia_mis_alumnos", bloque: "instituto" },
+  { a: "/academia/notas", label: "Notas", icono: "edit", seccion: "academia_notas", bloque: "instituto" },
+  { a: "/academia/mi-qr", label: "Mi QR", icono: "qr", seccion: "academia_mi_qr", bloque: "instituto" },
+  // El día de hoy, de un vistazo (3-dic). Lo que había en el Panel de
+  // control del dueño es su pestaña «Control» (7-dic).
+  { a: "/academia/supervision", label: "Supervisión", icono: "ojo", seccion: "academia_supervision", tambien: ["academia_control"], bloque: "instituto" },
+  { a: "/academia/reportes", label: "Reportes", icono: "chart", seccion: "academia_reportes", bloque: "instituto" },
+  // Lo que no se usa todos los días, en UNA entrada con pestañas (dueño,
+  // 26-oct): cursos, sedes, la planilla de los docentes y los ajustes. Se
+  // ve con cualquiera de esas secciones; adentro, cada pestaña pide la suya.
+  {
+    a: "/academia/configuracion",
+    bloque: "instituto",
+    label: "Configuración",
+    icono: "settings",
+    seccion: "academia_ajustes",
+    tambien: ["academia_carreras"],
+    rutas: PESTANAS_CONFIG_ACADEMIA.map((t) => t.a),
   },
   { a: "/pos", label: "Punto de venta", icono: "cart", seccion: "pos", bloque: "vender", exacto: true },
   // La caja del turno: el historial del POS, con el cierre. Es el mismo POS en
@@ -710,7 +702,7 @@ const ITEMS_ACADEMIA: (ItemNav & { bloque: Bloque })[] = [
   // la recepción y el docente no ven el grupo ni entran por la URL. Los avisos
   // y la contraseña, que los usa cualquier rol, volvieron al menú de usuario
   // (el pie de la barra), como en los demás rubros. Lo propio del instituto
-  // (cursos, sedes, ajustes) sigue en Academia → Configuración.
+  // (cursos, sedes, ajustes) sigue en Configuración, bajo «Instituto».
   {
     a: "/personal",
     label: "Mi negocio",
@@ -720,7 +712,7 @@ const ITEMS_ACADEMIA: (ItemNav & { bloque: Bloque })[] = [
       ...(general("/personal").hijos ?? []).filter((h) => ["/personal", "/usuarios", "/roles"].includes(h.a)),
       // Drick, 08-nov: el instituto no lo tenía en ningún lado del menú (sólo
       // desde la apertura de caja o Configuración rápida). Es del negocio, no
-      // de un curso: va acá y no en Academia → Configuración.
+      // de un curso: va acá y no en la Configuración del instituto.
       general("/configuracion/qr-cobro"),
     ],
   },

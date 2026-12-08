@@ -99,7 +99,7 @@ export function datosClases(c: ResumenClasesDocente | null | undefined): { titul
   if (!c || (c.programadas === 0 && c.comoReemplazo === 0)) return null;
   const datos: DatoClases[] = [];
   if (c.programadas > 0) {
-    datos.push({ texto: `${c.conLista} con lista`, tono: "normal" });
+    if (c.marcaAsistencia !== false) datos.push({ texto: `${c.conLista} con lista`, tono: "normal" });
     // Sin marcar la llegada del docente (Drick), «0 con llegada» sería ruido.
     if (c.marcaLlegada !== false) datos.push({ texto: `${c.conLlegada} con llegada`, tono: "normal" });
     if (c.sinLista) datos.push({ texto: `${c.sinLista} sin lista`, tono: "aviso" });
