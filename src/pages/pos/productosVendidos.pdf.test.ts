@@ -307,7 +307,7 @@ describe("los pedidos de la app, uno por uno, en el PDF (Kevin, 8-dic)", () => {
     expect(despues[1].filas[0].detalle).toBe("Bs 32,00 c/u");
     expect(despues[2].titulo).toMatch(/^Pedido #42 · /);
     expect(despues[2].filas.map((f) => f.nombre)).toEqual(["Brasa cuarto", "Descuento", "Total del pedido"]);
-    expect(despues[3]).toEqual({ titulo: "Total que paga PedidosYa", celdas: [{ texto: "" }, { texto: "Bs 137,00" }], filas: [] });
+    expect(despues[3]).toEqual({ titulo: "Total que paga PedidosYa", celdas: [{ texto: "" }, { texto: "Bs 137,00" }], filas: [], pegadoAlAnterior: true });
     expect(despues.map((g) => g.titulo)).not.toContain("Descuentos");
   });
 

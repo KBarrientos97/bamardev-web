@@ -58,6 +58,12 @@ export interface GrupoPdf {
    * eran. Igual que `GrupoPdf.sinPartir` de Android.
    */
   sinPartir?: boolean;
+  /**
+   * El grupo viaja con lo que tiene arriba: «Total que paga PedidosYa» cierra
+   * los pedidos de la app y, suelto, arrancaba la hoja siguiente sin ellos
+   * (visto en QA, 8-dic). Igual que `GrupoPdf.pegadoAlAnterior` de Android.
+   */
+  pegadoAlAnterior?: boolean;
   /** Una por cada columna de cifras. */
   celdas: CeldaPdf[];
   filas: FilaPdf[];
@@ -135,6 +141,7 @@ export function repartirEnHojas(renglones: Renglon[], disponible: (hoja: number)
     if (r.tipo === "total" && anterior) anterior.push(r);
     // El encabezado de una sección no queda solo al pie: su primera categoría baja con él.
     else if (r.tipo === "grupo" && soloEncabezado) anterior.push(r);
+    else if (r.tipo === "grupo" && r.grupo.pegadoAlAnterior === true && anterior) anterior.push(r);
     else if (r.tipo === "fila" && ultimoDelAnterior?.tipo === "grupo") anterior.push(r);
     else if (r.tipo === "fila" && sinPartir) anterior.push(r);
     else bloques.push([r]);

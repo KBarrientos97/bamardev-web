@@ -40,6 +40,17 @@ describe("dónde se corta la hoja del PDF", () => {
     ]);
   });
 
+  it("un grupo pegadoAlAnterior («Total que paga») no arranca una hoja solo: baja con el último pedido", () => {
+    // Visto en QA (8-dic): «Total que paga PedidosYa» quedaba solo en la hoja 2.
+    const pedido = (t: string): Renglon => ({ tipo: "grupo", alto: 20, grupo: { titulo: t, celdas: [], filas: [], sinPartir: true } });
+    const quePaga: Renglon = { tipo: "grupo", alto: 20, grupo: { titulo: "Paga", celdas: [], filas: [], pegadoAlAnterior: true } };
+    const hojas = repartirEnHojas([pedido("N° 1"), fila("a"), pedido("N° 2"), fila("b"), fila("Total del pedido"), quePaga], () => 100);
+    expect(hojas.map(nombres)).toEqual([
+      ["#N° 1", "a"],
+      ["#N° 2", "b", "Total del pedido", "#Paga"],
+    ]);
+  });
+
   it("el TOTAL no arranca una hoja solo: se lleva el último producto", () => {
     const hojas = repartirEnHojas([grupo("POLLOS"), fila("a"), fila("b"), fila("c"), total], () => 80);
     expect(hojas.map(nombres)).toEqual([
