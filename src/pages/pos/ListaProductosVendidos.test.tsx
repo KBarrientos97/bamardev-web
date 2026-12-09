@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ReporteCierreProductos } from "../../types";
+import type { PedidoDeApp, ReporteCierreProductos } from "../../types";
 import ListaProductosVendidos, { ListaDeProductos } from "./ListaProductosVendidos";
 
 /**
@@ -492,5 +492,106 @@ describe("por forma de pago y total de unidades (PLAN-PEDIDOS-PLATAFORMA §11 bi
     };
     render(<ListaProductosVendidos d={BILLAR_MEDIO} />);
     expect(screen.queryByRole("button", { name: "Todo junto" })).toBeNull();
+  });
+});
+
+describe("los pedidos de la app, uno por uno (Kevin, 8-dic)", () => {
+  const hora = (h: number, m: number) => new Date(2026, 11, 5, h, m).toISOString();
+  const PEDIDOS: PedidoDeApp[] = [
+    {
+      id: 41,
+      codigoExterno: "2351234567",
+      fecha: hora(19, 12),
+      usuario: "darwin",
+      observaciones: "sin ají",
+      subtotal: 64,
+      descuento: 20,
+      total: 44,
+      lineas: [{ productoId: 7, nombre: "Brasa cuarto", cantidad: 2, precio: 32, subtotal: 64, agregado: false }],
+    },
+    {
+      id: 42,
+      codigoExterno: null,
+      fecha: hora(19, 40),
+      usuario: null,
+      observaciones: null,
+      subtotal: 128,
+      descuento: 0,
+      total: 128,
+      lineas: [{ productoId: 7, nombre: "Brasa cuarto", cantidad: 4, precio: 32, subtotal: 128, agregado: false }],
+    },
+  ];
+  // Cada pedido con su descuento: 64 − 20 = 44 y 128 − 35 = 93 (la captura de Omar).
+  const DOS: PedidoDeApp[] = [
+    PEDIDOS[0],
+    { ...PEDIDOS[1], codigoExterno: "2351239999", descuento: 35, total: 93 },
+  ];
+  const conDetalle = (detalle?: PedidoDeApp[], descuentos = 55): ReporteCierreProductos => ({
+    ...RESTAURANTE,
+    plataformas: [
+      {
+        plataforma: "PEDIDOS_YA",
+        pedidos: 2,
+        unidades: 6,
+        total: 192,
+        descuentos,
+        categorias: [{ nombre: "Pollos", unidades: 6, total: 192, items: [item(7, "Brasa cuarto", 6, 32)] }],
+        ...(detalle ? { detalle } : {}),
+      },
+    ],
+  });
+  const seccion = () => document.querySelector('[data-plataforma-seccion="PEDIDOS_YA"]') as HTMLElement;
+
+  it("con dos pedidos se ve cada uno con su descuento y su total, y el total que paga la app", () => {
+    render(<ListaProductosVendidos d={conDetalle(DOS)} />);
+    const s = seccion();
+    // La cabecera de hoy, neta: 192 − 55.
+    expect(s).toHaveTextContent("2 pedidos · 6 unidades");
+    expect(s.querySelector("[data-pedido-app='41']")).toHaveTextContent(/N° 2351234567 · /);
+    expect(s.querySelector("[data-pedido-app='41'] [data-descuento-pedido]")).toHaveTextContent("−Bs 20,00");
+    expect(s.querySelector("[data-pedido-app='41'] [data-total-pedido]")).toHaveTextContent("Total del pedidoBs 44,00");
+    expect(s.querySelector("[data-pedido-app='42'] [data-descuento-pedido]")).toHaveTextContent("−Bs 35,00");
+    expect(s.querySelector("[data-pedido-app='42'] [data-total-pedido]")).toHaveTextContent("Total del pedidoBs 93,00");
+    expect(s.querySelector("[data-total-plataforma]")).toHaveTextContent("Total que paga PedidosYaBs 137,00");
+    // Lo sumado, que se leía como un error, ya no está.
+    expect(s).not.toHaveTextContent("Descuentos");
+    expect(s).not.toHaveTextContent("−Bs 55,00");
+    expect(s.querySelector("[data-descuentos-plataforma]")).toBeNull();
+    expect(screen.getByText("Obs.: sin ají")).toBeInTheDocument();
+    // La última columna se rotula Subtotal.
+    expect(screen.getByText("Subtotal")).toBeInTheDocument();
+  });
+
+  it("un pedido sin código ni descuento: «Pedido #id», sin renglón de descuento, y sin «Total que paga» (hay uno solo)", () => {
+    render(<ListaProductosVendidos d={conDetalle([PEDIDOS[1]], 0)} />);
+    const s = seccion();
+    expect(s).toHaveTextContent(/Pedido #42 · /);
+    expect(s.querySelector("[data-descuento-pedido]")).toBeNull();
+    expect(s.querySelector("[data-total-pedido]")).toHaveTextContent("Total del pedidoBs 128,00");
+    expect(s.querySelector("[data-total-plataforma]")).toBeNull();
+    expect(s).not.toHaveTextContent("Obs.");
+  });
+
+  it("un topping cobrado va debajo de su línea, con «+ »", () => {
+    const conTopping: PedidoDeApp = {
+      ...PEDIDOS[0],
+      descuento: 0,
+      total: 69,
+      subtotal: 69,
+      lineas: [
+        { productoId: 7, nombre: "Brasa cuarto", cantidad: 2, precio: 32, subtotal: 64, agregado: false },
+        { productoId: 9, nombre: "Salsa extra", cantidad: 1, precio: 5, subtotal: 5, agregado: true },
+      ],
+    };
+    render(<ListaProductosVendidos d={conDetalle([conTopping], 0)} />);
+    expect(screen.getByText("+ Salsa extra")).toBeInTheDocument();
+    expect(screen.getByText("Brasa cuarto")).toBeInTheDocument();
+  });
+
+  it("sin detalle (backend anterior) la sección queda como hoy, con su renglón «Descuentos»", () => {
+    render(<ListaProductosVendidos d={conDetalle(undefined)} />);
+    const s = seccion();
+    expect(s.querySelector("[data-descuentos-plataforma]")).toHaveTextContent("Descuentos−Bs 55,00");
+    expect(s.querySelector("[data-pedido-app]")).toBeNull();
   });
 });

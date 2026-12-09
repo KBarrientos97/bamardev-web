@@ -247,3 +247,64 @@ describe("montoTicket", () => {
     expect(montoTicket(-5)).toBe("-5.00");
   });
 });
+
+describe("los pedidos de la app, uno por uno, en el ticket (Kevin, 8-dic)", () => {
+  const pedido = (id: number, codigo: string | null, h: number, m: number, cant: number, descuento: number) => ({
+    id,
+    codigoExterno: codigo,
+    fecha: new Date(2026, 11, 5, h, m).toISOString(),
+    usuario: null,
+    observaciones: null,
+    subtotal: cant * 32,
+    descuento,
+    total: cant * 32 - descuento,
+    lineas: [{ productoId: 7, nombre: "Brasa cuarto", cantidad: cant, precio: 32, subtotal: cant * 32, agregado: false }],
+  });
+  const conDetalle = (detalle: ReturnType<typeof pedido>[], descuentos: number): ReporteCierreProductos => ({
+    ...VENDIDO,
+    plataformas: [
+      {
+        plataforma: "PEDIDOS_YA",
+        pedidos: detalle.length,
+        unidades: 6,
+        total: 192,
+        descuentos,
+        categorias: [{ nombre: "Pollos", unidades: 6, total: 192, items: [item("Brasa cuarto", 6, 192, 7)] }],
+        detalle,
+      },
+    ],
+  });
+
+  it("cada pedido con su descuento y su total, y «Paga PedidosYa» con dos o más", () => {
+    const lineas = lineasTicketCierre(conDetalle([pedido(41, "2351234567", 19, 12, 2, 20), pedido(42, "2351239999", 19, 40, 4, 35)], 55), DATOS);
+    const desde = lineas.indexOf("PEDIDOSYA 2 ped");
+    expect(lineas.slice(desde, desde + 9)).toEqual([
+      "PEDIDOSYA 2 ped",
+      "N° 2351234567 19:12",
+      // La cantidad toma el ancho de la más larga del papel (el «12» de Chubi), como los demás renglones.
+      "  2 Brasa cuarto           64.00",
+      " Descuento                -20.00",
+      " Total pedido              44.00",
+      "N° 2351239999 19:40",
+      "  4 Brasa cuarto          128.00",
+      " Descuento                -35.00",
+      " Total pedido              93.00",
+    ]);
+    expect(lineas[desde + 9]).toBe("Paga PedidosYa            137.00");
+    expect(lineas.filter((l) => l.startsWith("Descuentos"))).toHaveLength(0);
+    for (const l of lineas) expect(l.length).toBeLessThanOrEqual(COLUMNAS_TICKET);
+  });
+
+  it("un pedido sin código ni descuento: «Pedido #id», sin renglón «Descuento» y sin «Paga»", () => {
+    const lineas = lineasTicketCierre(conDetalle([pedido(42, null, 9, 5, 4, 0)], 0), DATOS);
+    const desde = lineas.indexOf("PEDIDOSYA 1 ped");
+    expect(lineas[desde + 1]).toBe("Pedido #42 09:05");
+    expect(lineas.slice(desde, desde + 4).some((l) => l.includes("Descuento"))).toBe(false);
+    expect(lineas.some((l) => l.startsWith("Paga"))).toBe(false);
+  });
+
+  it("el N° largo que no entra se recorta a 32 columnas", () => {
+    const lineas = lineasTicketCierre(conDetalle([pedido(42, "9".repeat(40), 9, 5, 4, 0)], 0), DATOS);
+    for (const l of lineas) expect(l.length).toBeLessThanOrEqual(COLUMNAS_TICKET);
+  });
+});
