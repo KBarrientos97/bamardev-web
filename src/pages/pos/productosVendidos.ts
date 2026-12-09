@@ -378,6 +378,7 @@ export function documentoProductosVendidos(
             // en gris debajo. Lo mismo que cada pedido del PDF del reporte.
             tituloTalCual: true,
             nota: obs ?? undefined,
+            sinPartir: true,
             celdas: [],
             filas: [
               ...pd.lineas.map((l) => ({

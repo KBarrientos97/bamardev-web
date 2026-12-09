@@ -51,6 +51,13 @@ export interface GrupoPdf {
    */
   tituloTalCual?: boolean;
   nota?: string;
+  /**
+   * El grupo entero va en una misma hoja si entra (un pedido de la app, 8-dic):
+   * sin esto quedaban al pie el título y el primer producto, y el «Descuento» y
+   * el «Total del pedido» arrancaban la hoja siguiente sin decir de qué pedido
+   * eran. Igual que `GrupoPdf.sinPartir` de Android.
+   */
+  sinPartir?: boolean;
   /** Una por cada columna de cifras. */
   celdas: CeldaPdf[];
   filas: FilaPdf[];
@@ -122,10 +129,14 @@ export function repartirEnHojas(renglones: Renglon[], disponible: (hoja: number)
     const anterior = bloques[bloques.length - 1];
     const ultimoDelAnterior = anterior?.[anterior.length - 1];
     const soloEncabezado = anterior?.length === 1 && anterior[0].tipo === "grupo" && anterior[0].grupo.aclaracion != null;
+    // El último grupo del bloque: si es de los que no se parten, sus filas viajan con él.
+    const grupoDelBloque = anterior ? [...anterior].reverse().find((x) => x.tipo === "grupo") : undefined;
+    const sinPartir = grupoDelBloque?.tipo === "grupo" && grupoDelBloque.grupo.sinPartir === true;
     if (r.tipo === "total" && anterior) anterior.push(r);
     // El encabezado de una sección no queda solo al pie: su primera categoría baja con él.
     else if (r.tipo === "grupo" && soloEncabezado) anterior.push(r);
     else if (r.tipo === "fila" && ultimoDelAnterior?.tipo === "grupo") anterior.push(r);
+    else if (r.tipo === "fila" && sinPartir) anterior.push(r);
     else bloques.push([r]);
   }
   // El total se lleva la última fila: si el bloque anterior al total quedó con
