@@ -86,6 +86,7 @@ export function documentoPedidosPlataforma(
         titulo: [tituloDelPedido(p), horaDelPedido(p.fecha), p.usuario?.nombre].filter(Boolean).join(" · "),
         tituloTalCual: true,
         nota: obs ? `Obs.: ${obs}` : undefined,
+        sinPartir: true,
         celdas: [],
         filas,
       });
