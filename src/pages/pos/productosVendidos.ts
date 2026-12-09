@@ -394,7 +394,7 @@ export function documentoProductosVendidos(
           };
         }),
         ...(pedidos.length > 1
-          ? [{ titulo: textoTotalQuePaga(p), celdas: [{ texto: "" }, { texto: fmtMoney(totalDePlataforma(p)) }], filas: [] } satisfies GrupoPdf]
+          ? [{ titulo: textoTotalQuePaga(p), celdas: [{ texto: "" }, { texto: fmtMoney(totalDePlataforma(p)) }], filas: [], pegadoAlAnterior: true } satisfies GrupoPdf]
           : []),
       ];
     }
