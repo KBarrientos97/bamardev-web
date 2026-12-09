@@ -1,4 +1,5 @@
-import type { Armado, GuarnicionPos, PiezaPollo, Producto, RecetaPlatoPos, SesionRecetas } from "../../types";
+import type { AlTocarPlato } from "../configPos";
+import type { Armado, GuarnicionPos, PiezaPollo, Producto, RecetaPlatoPos } from "../../types";
 
 /**
  * El armado de un plato con receta en el punto de venta (CONTRATO-recetas-plato
@@ -144,15 +145,17 @@ export function admitePresa(receta: RecetaPlatoPos | null | undefined): boolean 
 }
 
 /**
- * Si tocar el plato abre la hoja de la presa (§4.2): el plato tiene presa y el
- * local pidió que el punto de venta pregunte cuál (Configuración). Si no, el
- * plato se agrega directo, como siempre.
+ * Si tocar el plato abre su hoja antes de agregarlo (Configuración › Punto de
+ * venta › «Al tocar un plato», CONTRATO-plato-por-plato §3.2): DIRECTO nunca
+ * (un toque y entra); PRESA sólo si el plato tiene presa que preguntar (lo que
+ * antes era «Preguntar la presa»); HOJA en todo plato con algo para marcar, sea
+ * la presa o la guarnición. Es lo que decide el alta; al editar una línea del
+ * pedido la hoja se abre siempre que haya algo que marcar (`tieneQueElegir`).
  */
-export function pideLaPresa(
-  receta: RecetaPlatoPos | null | undefined,
-  sesion: Pick<SesionRecetas, "elegirPresa"> | null | undefined,
-): boolean {
-  return admitePresa(receta) && sesion?.elegirPresa === true;
+export function abreLaHoja(receta: RecetaPlatoPos | null | undefined, modo: AlTocarPlato): boolean {
+  if (modo === "HOJA") return tieneQueElegir(receta);
+  if (modo === "PRESA") return admitePresa(receta);
+  return false;
 }
 
 /**

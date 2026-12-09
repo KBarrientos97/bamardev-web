@@ -27,6 +27,14 @@ export type VistaPos = "TARJETAS" | "COLUMNAS";
 /** Dónde se cobra: en la pantalla de cobro (lo de siempre) o al lado de los productos. */
 export type CobroPos = "APARTE" | "EN_VENTA";
 
+/**
+ * Qué pasa al tocar un plato con receta en el punto de venta
+ * (CONTRATO-plato-por-plato §3): entra directo, pregunta la presa (lo de antes
+ * con «Preguntar la presa» prendido) o abre la hoja de presa y guarnición.
+ */
+export type AlTocarPlato = "DIRECTO" | "PRESA" | "HOJA";
+const AL_TOCAR_PLATO: readonly AlTocarPlato[] = ["DIRECTO", "PRESA", "HOJA"];
+
 export interface ConfigPos {
   vista: VistaPos;
   cobro: CobroPos;
@@ -62,6 +70,19 @@ export interface ConfigPos {
    * Siempre pasa por `limpiarNotasRapidas`.
    */
   notasRapidas: string[];
+  /**
+   * Configuración › Punto de venta › «Al tocar un plato» (9-dic). De fábrica
+   * entra directo; el backend lo deja en lo que el negocio ya tenía (el viejo
+   * «Preguntar la presa» prendido pasa a PRESA), así nadie ve un cambio al
+   * actualizar. Si un backend todavía no lo manda se deduce de
+   * `negocio.recetas.elegirPresa` (`alTocarDeLaSesion`).
+   */
+  alTocarPlato: AlTocarPlato;
+}
+
+/** Lo que dice la sesión de las recetas cuando el backend no manda `alTocarPlato`: preguntar la presa, o directo. */
+export function alTocarDeLaSesion(recetas: { elegirPresa?: boolean } | null | undefined): AlTocarPlato {
+  return recetas?.elegirPresa === true ? "PRESA" : "DIRECTO";
 }
 
 /*
@@ -83,6 +104,7 @@ export const CONFIG_POS_DE_SIEMPRE: Readonly<ConfigPos> = {
   imprimirPlataformas: false,
   rendirRepartidores: false,
   notasRapidas: [],
+  alTocarPlato: "DIRECTO",
 };
 
 /**
@@ -91,9 +113,9 @@ export const CONFIG_POS_DE_SIEMPRE: Readonly<ConfigPos> = {
  * roto no tira abajo a los otros: si mañana el backend manda una vista nueva
  * que esta versión no conoce, el cobro elegido sigue valiendo.
  */
-export function normalizarConfigPos(crudo: unknown): ConfigPos {
+export function normalizarConfigPos(crudo: unknown, alTocarSinDato: AlTocarPlato = "DIRECTO"): ConfigPos {
   const d = CONFIG_POS_DE_SIEMPRE;
-  if (!crudo || typeof crudo !== "object") return { ...d, ordenCategorias: [], notasRapidas: [] };
+  if (!crudo || typeof crudo !== "object") return { ...d, ordenCategorias: [], notasRapidas: [], alTocarPlato: alTocarSinDato };
   const c = crudo as Record<string, unknown>;
   return {
     vista: c.vista === "COLUMNAS" || c.vista === "TARJETAS" ? c.vista : d.vista,
@@ -111,6 +133,9 @@ export function normalizarConfigPos(crudo: unknown): ConfigPos {
     rendirRepartidores: c.rendirRepartidores === true,
     // Un `pos` de antes no la trae: sin frases, la nota de la línea es la de siempre.
     notasRapidas: limpiarNotasRapidas(c.notasRapidas),
+    // Lo que no sea uno de los tres (o no venga) vale lo deducido de la sesión:
+    // sin eso, un backend viejo dejaría en «directo» a quien tenía la presa prendida.
+    alTocarPlato: AL_TOCAR_PLATO.find((v) => v === c.alTocarPlato) ?? alTocarSinDato,
   };
 }
 
@@ -131,9 +156,9 @@ export function rubroConConfigPos(tipoNegocio: string | null | undefined): boole
  * sigue siendo el de siempre: la farmacia arma su catálogo aparte y el salón de
  * belleza cobra con sus propinas y sus vales, y ninguno de los dos pidió esto.
  */
-export function configPosDe(negocio: Pick<SesionNegocio, "pos" | "tipoNegocio"> | null | undefined): ConfigPos {
+export function configPosDe(negocio: Pick<SesionNegocio, "pos" | "tipoNegocio" | "recetas"> | null | undefined): ConfigPos {
   if (!rubroConConfigPos(negocio?.tipoNegocio)) return normalizarConfigPos(null);
-  return normalizarConfigPos(negocio?.pos);
+  return normalizarConfigPos(negocio?.pos, alTocarDeLaSesion(negocio?.recetas));
 }
 
 // ── Lo propio de cada cajero (18-nov) ─────────────────────────────────────
@@ -145,8 +170,9 @@ export function configPosDe(negocio: Pick<SesionNegocio, "pos" | "tipoNegocio"> 
  * cada cajero lo apagara, el cierre no cuadraría). Los billetes de Configuración
  * › Caja, tampoco: los dos quedan del negocio, sólo el dueño. Ni las notas
  * rápidas (1-dic): son las frases del local, una sola lista para todas las cajas.
+ * «Al tocar un plato» (9-dic) sí es del cajero: es la comodidad de su caja.
  */
-export const CAMPOS_PROPIOS = ["vista", "cobro", "iconos", "filtros", "ordenCategorias", "imprimirPlataformas"] as const;
+export const CAMPOS_PROPIOS = ["vista", "cobro", "iconos", "filtros", "ordenCategorias", "imprimirPlataformas", "alTocarPlato"] as const;
 export type CampoPropio = (typeof CAMPOS_PROPIOS)[number];
 
 /**
@@ -167,12 +193,12 @@ export interface MiConfigPos {
 }
 
 /** Lee la respuesta de `/pos/config/mia` como `normalizarConfigPos`: lo que no se entiende no rompe nada. */
-export function normalizarMiConfigPos(crudo: unknown): MiConfigPos {
+export function normalizarMiConfigPos(crudo: unknown, alTocarSinDato: AlTocarPlato = "DIRECTO"): MiConfigPos {
   const c = crudo && typeof crudo === "object" ? (crudo as Record<string, unknown>) : {};
   const esDelNegocio = c.esDelNegocio === true;
   const lista = Array.isArray(c.propios) ? c.propios : [];
   return {
-    config: normalizarConfigPos(c.config),
+    config: normalizarConfigPos(c.config, alTocarSinDato),
     // En el orden fijo y sin lo que esta versión no conoce: un campo que el
     // backend sume mañana no aparece como «tuyo» en una pantalla que no lo muestra.
     propios: esDelNegocio ? [] : CAMPOS_PROPIOS.filter((campo) => lista.includes(campo)),
@@ -209,6 +235,7 @@ export function mismaConfigPos(a: ConfigPos, b: ConfigPos): boolean {
     a.billetesAlCerrar === b.billetesAlCerrar &&
     a.imprimirPlataformas === b.imprimirPlataformas &&
     a.rendirRepartidores === b.rendirRepartidores &&
+    a.alTocarPlato === b.alTocarPlato &&
     a.ordenCategorias.length === b.ordenCategorias.length &&
     a.ordenCategorias.every((id, i) => id === b.ordenCategorias[i]) &&
     // Las frases en el mismo orden: es el orden en que el POS las dibuja.

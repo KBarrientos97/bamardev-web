@@ -96,14 +96,13 @@ describe("apagadas (de fábrica)", () => {
     expect(within(ajustes).getByText("% o más")).toBeInTheDocument();
     expect(within(ajustes).getByRole("radio", { name: "La última compra" })).toHaveAttribute("aria-checked", "true");
     expect(within(ajustes).getByRole("radio", { name: "El promedio de las últimas 3" })).toHaveAttribute("aria-checked", "false");
-    // Punto de venta rápido (1-dic): el nombre dice cuándo pregunta, y el detalle,
-    // que apagado la presa igual se marca a pedido desde el botón de la línea.
-    expect(within(ajustes).getByRole("switch", { name: "Preguntar la presa al tocar el plato" })).toHaveAttribute("aria-checked", "false");
+    // 9-dic: el interruptor «Preguntar la presa» ya no está acá; se elige en
+    // Configuración › Punto de venta («Al tocar un plato»), y la tarjeta manda para allá.
+    expect(within(ajustes).queryByRole("switch", { name: "Preguntar la presa al tocar el plato" })).not.toBeInTheDocument();
     expect(
-      within(ajustes).getByText(
-        "Prendido: cada plato de 1 o 2 presas abre la hoja para elegir cuál salió (un toque más por venta). Apagado, lo más rápido: el plato entra con un toque y la presa se marca sólo si el cliente pide una, desde el botón «Presa y guarnición» del pedido.",
-      ),
+      within(ajustes).getByText(/Qué pasa al tocar un plato en el punto de venta/),
     ).toBeInTheDocument();
+    expect(within(ajustes).getByRole("link", { name: "Configuración › Punto de venta" })).toHaveAttribute("href", "/configuracion/punto-de-venta");
     expect(within(ajustes).queryByText(/Elegir la presa al vender/)).not.toBeInTheDocument();
     expect(within(ajustes).getByRole("radio", { name: "Descuenta doble porción" })).toHaveAttribute("aria-checked", "true");
     expect(within(ajustes).getByRole("radio", { name: "Descuenta la misma porción" })).toHaveAttribute("aria-checked", "false");
@@ -151,13 +150,6 @@ describe("prendidas: cada ajuste se guarda al tocarlo", () => {
     vi.mocked(api.cambiarConfigRecetas).mockClear();
     fireEvent.click(screen.getByRole("radio", { name: "El promedio de las últimas 3" }));
     expect(api.cambiarConfigRecetas).not.toHaveBeenCalled();
-  });
-
-  it("preguntar la presa al tocar el plato llega a la sesión (lo lee el punto de venta)", async () => {
-    await abrir();
-    fireEvent.click(screen.getByRole("switch", { name: "Preguntar la presa al tocar el plato" }));
-    await waitFor(() => expect(api.cambiarConfigRecetas).toHaveBeenCalledWith({ elegirPresa: true }));
-    expect(sesion.fijarRecetas).toHaveBeenLastCalledWith({ activas: true, elegirPresa: true, puroDoble: true });
   });
 
   it("«puro» que descuenta la misma porción", async () => {
@@ -251,7 +243,7 @@ describe("«Preparaciones y producción» (29-nov)", () => {
     await abrir();
     expect(screen.queryByRole("switch", { name: "Preparaciones y producción" })).not.toBeInTheDocument();
     // Y la sesión no recibe un dato que no llegó.
-    fireEvent.click(screen.getByRole("switch", { name: "Preguntar la presa al tocar el plato" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Descuenta la misma porción" }));
     await waitFor(() => expect(sesion.fijarRecetas).toHaveBeenCalled());
     expect(sesion.fijarRecetas.mock.lastCall?.[0]).not.toHaveProperty("produccion");
   });

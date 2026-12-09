@@ -22,8 +22,9 @@ import TarjetaPlegable from "./TarjetaPlegable";
  * elaborados de costo a mano.
  *
  * Con las recetas prendidas, cuatro ajustes más: desde qué % de cambio se
- * avisa del costo de un plato, de dónde sale el costo de cada insumo, si el
- * punto de venta pregunta la presa y cuánto descuenta un «puro». Y desde el
+ * avisa del costo de un plato, de dónde sale el costo de cada insumo y cuánto
+ * descuenta un «puro». Si el punto de venta pregunta la presa o la guarnición ya
+ * no se elige acá (9-dic): es «Al tocar un plato», en Configuración › Punto de venta. Y desde el
  * 29-nov un quinto, «Preparaciones y producción» (apagado de fábrica): sólo si
  * el backend lo conoce (uno anterior no lo manda y la tarjeta queda como antes).
  * Y desde el 8-dic «Bolsa para llevar» (`BolsaPedido`), que se guarda con su
@@ -168,12 +169,17 @@ export default function TarjetaRecetas() {
                 />
               </div>
 
-              <SiNo
-                activo={datos.elegirPresa}
-                onCambiar={(v) => void cambiar({ elegirPresa: v })}
-                etiqueta="Preguntar la presa al tocar el plato"
-                detalle="Prendido: cada plato de 1 o 2 presas abre la hoja para elegir cuál salió (un toque más por venta). Apagado, lo más rápido: el plato entra con un toque y la presa se marca sólo si el cliente pide una, desde el botón «Presa y guarnición» del pedido."
-              />
+              {/* Antes acá había un interruptor «Preguntar la presa al tocar el plato». Dos
+                  lugares para lo mismo confunden (Kevin lo buscó en Punto de venta): ahora
+                  es «Al tocar un plato», por negocio y por cajero. El PATCH `elegirPresa`
+                  sigue en el backend para la app vieja. */}
+              <p className="text-[13px] text-texto-2">
+                Qué pasa al tocar un plato en el punto de venta (preguntar la presa o la guarnición) se elige en{" "}
+                <Link to="/configuracion/punto-de-venta" className="font-semibold text-primary-700 hover:underline">
+                  Configuración › Punto de venta
+                </Link>
+                .
+              </p>
 
               <div>
                 <p className="text-sm font-semibold text-texto">Cuando el cliente pide «puro» (pura papa, puro arroz)</p>

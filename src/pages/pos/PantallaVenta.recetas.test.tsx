@@ -509,3 +509,75 @@ describe("la lista por categoría del celular (2-dic): la presa y «N disp.», c
     expect(within(fila("Broaster cuarto")).getByText("120 disp.")).toBeInTheDocument();
   });
 });
+
+describe("«Al tocar un plato» (Configuración › Punto de venta, pedido de Kevin, 9-dic)", () => {
+  it("«Entra directo»: ni el cuarto ni la milanesa abren nada, y no dice «Elegí la presa»", async () => {
+    // Aunque la sesión de las recetas siga diciendo que pregunta la presa (un backend viejo): manda lo nuevo.
+    conRecetas({ activas: true, elegirPresa: true });
+    conPos({ alTocarPlato: "DIRECTO" });
+    await montar();
+    expect(screen.queryByText("Elegí la presa")).not.toBeInTheDocument();
+    tocar("Broaster cuarto");
+    tocar("Milanesa");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(carrito.lineas).toHaveLength(2);
+  });
+
+  it("«Pregunta la presa»: el cuarto abre su hoja y la milanesa entra directo", async () => {
+    conRecetas({ activas: true, elegirPresa: false });
+    conPos({ alTocarPlato: "PRESA" });
+    await montar();
+    expect(within(tarjeta("Broaster cuarto")).getByText("Elegí la presa")).toBeInTheDocument();
+    tocar("Milanesa");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    tocar("Broaster cuarto");
+    expect(screen.getByRole("dialog", { name: "Broaster cuarto" })).toBeInTheDocument();
+  });
+
+  it("«Pregunta presa y guarnición»: también la milanesa abre su hoja, con «Agregar al pedido» y sin presa", async () => {
+    conRecetas({ activas: true, elegirPresa: false });
+    conPos({ alTocarPlato: "HOJA" });
+    await montar();
+    // «Elegí la presa» sólo donde la hoja tiene presa que elegir.
+    expect(within(tarjeta("Broaster cuarto")).getByText("Elegí la presa")).toBeInTheDocument();
+    expect(within(tarjeta("Milanesa")).queryByText("Elegí la presa")).not.toBeInTheDocument();
+    expect(within(tarjeta("Gaseosa")).queryByText("Elegí la presa")).not.toBeInTheDocument();
+    tocar("Milanesa");
+    const hoja = screen.getByRole("dialog", { name: "Milanesa" });
+    expect(within(hoja).queryByText("Presa")).not.toBeInTheDocument();
+    fireEvent.click(within(hoja).getByRole("button", { name: "Papa" }));
+    fireEvent.click(within(hoja).getByRole("button", { name: "Agregar al pedido" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(carrito.lineas).toHaveLength(1);
+    expect(carrito.lineas[0].armado).toEqual({ sin: [8] });
+    // La gaseosa (sin receta) sigue entrando directo.
+    tocar("Gaseosa");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("sin el dato (un backend viejo) se deduce de la sesión: con la presa prendida, «pregunta la presa»", async () => {
+    conRecetas({ activas: true, elegirPresa: true });
+    await montar();
+    tocar("Broaster cuarto");
+    expect(screen.getByRole("dialog", { name: "Broaster cuarto" })).toBeInTheDocument();
+  });
+
+  it("editar una línea de 3 platos abre la hoja plato por plato y guarda una línea por combinación", async () => {
+    conRecetas({ activas: true, elegirPresa: false });
+    conPos({ alTocarPlato: "DIRECTO" });
+    await montar();
+    for (let i = 0; i < 3; i++) tocar("Broaster cuarto");
+    expect(carrito.lineas).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Presa y guarnición de Broaster cuarto" }));
+    fireEvent.click(screen.getByRole("button", { name: "Plato 1: Pierna (pierna y contra)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Plato 3: Fideo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar los 3 platos" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(carrito.lineas.map((l) => [l.cantidad, l.armado ?? null])).toEqual([
+      [1, { piezas: { pierna: 1, contra: 1 } }],
+      [1, null],
+      [1, { sin: [9] }],
+    ]);
+    expect(carrito.total).toBe(84);
+  });
+});
