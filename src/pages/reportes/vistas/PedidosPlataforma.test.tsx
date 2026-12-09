@@ -225,9 +225,10 @@ describe("«Pedidos por día» en pantalla (Kevin, 8-dic: cada pedido, detallado
 
 describe("el resumen impreso: pedido por pedido", () => {
   const papel = async () => {
-    const { container } = montar();
+    montar();
     await screen.findByText("Por producto");
-    return container.querySelector(".resumen-plataforma") as HTMLElement;
+    // El impreso va en un portal al body: no está dentro del container.
+    return document.querySelector(".resumen-plataforma") as HTMLElement;
   };
 
   it("la tabla de pedidos lleva Productos, Subtotal, Descuento y Total, en orden cronológico", async () => {

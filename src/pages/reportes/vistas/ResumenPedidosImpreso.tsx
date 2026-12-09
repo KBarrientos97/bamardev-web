@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { fmtCantidad, fmtFechaHora, fmtMoney } from "../../../lib/format";
 import {
   NOMBRE_PLATAFORMA,
@@ -22,21 +23,24 @@ import {
  * con el N° de cada uno para tildarla contra la liquidación de Yango o
  * PedidosYa. Un pedido anulado va en la lista, marcado, y no suma.
  *
- * Es el mismo truco del libro de controlados (`farmacia/LibroImpreso`): en
- * pantalla no se ve y, al imprimir, se esconde todo menos esto. `@page` va
- * acá y anidada en el `@media print` (ver el comentario de ese archivo: suelta
- * rompe jsdom y, en `index.css`, el navegador la descarta).
+ * En pantalla no se ve y, al imprimir, es lo único que sale. `@page` va acá y
+ * anidada en el `@media print` (ver el comentario de `farmacia/LibroImpreso`:
+ * suelta rompe jsdom y, en `index.css`, el navegador la descarta).
+ *
+ * Va montado directo en el `body` (portal) para poder sacar del papel todo lo
+ * demás con `display: none`. Antes era el truco del libro de controlados
+ * (esconder el resto con `visibility: hidden`), y lo invisible sigue ocupando
+ * lugar: con los pedidos uno por uno en pantalla (8-dic), el resumen salía en
+ * la primera hoja y detrás venían cuatro hojas en blanco.
  */
 const CSS_IMPRESION = `
 @media print {
   @page { size: A4 portrait; margin: 14mm; }
-  body * { visibility: hidden; }
+  body > *:not(.resumen-plataforma) { display: none !important; }
   .resumen-plataforma, .resumen-plataforma * { visibility: visible; }
   .resumen-plataforma {
     display: block;
-    position: absolute;
-    left: 0;
-    top: 0;
+    position: static;
     width: 100%;
     margin: 0;
     padding: 0;
@@ -100,7 +104,7 @@ export default function ResumenPedidosImpreso({
   // el renglón dice cuánto se restó, para cuadrar con la liquidación.
   const descuentos = descuentosDelReporte(reporte);
   const sumas = sumasDelPeriodo(reporte.pedidos);
-  return (
+  return createPortal(
     <section className="resumen-plataforma hidden" aria-hidden="true">
       <style>{CSS_IMPRESION}</style>
 
@@ -178,7 +182,8 @@ export default function ResumenPedidosImpreso({
           </tr>
         </tfoot>
       </table>
-    </section>
+    </section>,
+    document.body,
   );
 }
 
