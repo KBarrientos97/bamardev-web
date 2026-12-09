@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { EncabezadoPagina } from "../../components/filtros";
+import { useSearchParams } from "react-router-dom";
+import { Chips, EncabezadoPagina } from "../../components/filtros";
 import { Icon } from "../../components/Icon";
 import {
   AvisoOk,
@@ -21,6 +22,7 @@ import {
   type PreguntaAsistenteInput,
 } from "../../lib/chat/apiAsistente";
 import { useApi } from "../../lib/useApi";
+import AsistenteWhatsapp from "./AsistenteWhatsapp";
 
 /**
  * "Mi asistente": lo que el dueño hace con el asistente de su página (extra
@@ -31,6 +33,9 @@ import { useApi } from "../../lib/useApi";
  *   para convertirlo en pregunta frecuente o descartarlo.
  * · Mensajes que dejaron los visitantes cuando el asistente no pudo ayudar.
  * · Uso del mes: lo que el extra le dio.
+ *
+ * La pestaña WhatsApp (AsistenteWhatsapp) es el mismo asistente contestando
+ * desde el número del negocio.
  */
 
 const AREA =
@@ -137,6 +142,8 @@ function fechaCorta(iso: string) {
 }
 
 export default function MiAsistente() {
+  const [params, setParams] = useSearchParams();
+  const canal = params.get("canal") === "whatsapp" ? "whatsapp" : "pagina";
   const datos = useApi(() => apiAsistente.resumen(), []);
   const [editor, setEditor] = useState<{ id: number | null; inicial: PreguntaAsistenteInput } | null>(null);
   const [aBorrar, setABorrar] = useState<PreguntaAsistente | null>(null);
@@ -159,18 +166,35 @@ export default function MiAsistente() {
     <div className="mx-auto max-w-4xl space-y-4 p-4 sm:p-5">
       <EncabezadoPagina
         titulo="Mi asistente"
-        subtitulo="El chat automático de tu página: responde horarios, precios y horas libres con tus datos. Acá le enseñás lo demás."
+        subtitulo={
+          canal === "whatsapp"
+            ? "Que conteste también por WhatsApp, con los mismos datos de tu página."
+            : "El chat automático de tu página: responde horarios, precios y horas libres con tus datos. Acá le enseñás lo demás."
+        }
         volver={{ a: "/mi-pagina", etiqueta: "Volver a Mi página" }}
         accion={
-          <Boton icono="plus" onClick={() => setEditor({ id: null, inicial: { ...VACIA } })}>
-            Nueva pregunta
-          </Boton>
+          canal === "pagina" && (
+            <Boton icono="plus" onClick={() => setEditor({ id: null, inicial: { ...VACIA } })}>
+              Nueva pregunta
+            </Boton>
+          )
         }
+      />
+      <Chips
+        valor={canal}
+        envolver
+        opciones={[
+          ["pagina", "Página web"],
+          ["whatsapp", "WhatsApp"],
+        ]}
+        onChange={(c) => setParams(c === "whatsapp" ? { canal: c } : {}, { replace: true })}
       />
       <ErrorMsg>{error}</ErrorMsg>
       <AvisoOk>{aviso}</AvisoOk>
 
-      {datos.cargando && !d ? (
+      {canal === "whatsapp" ? (
+        <AsistenteWhatsapp />
+      ) : datos.cargando && !d ? (
         <Cargando />
       ) : datos.error || !d ? (
         <ErrorMsg onReintentar={datos.recargar}>{datos.error || "No se pudo cargar"}</ErrorMsg>
