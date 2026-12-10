@@ -30,7 +30,6 @@ function montar(over: Partial<React.ComponentProps<typeof HojaReceta>> = {}) {
     <HojaReceta
       producto={cuarto}
       receta={receta}
-      elegirPresa
       puroDoble
       onConfirmar={onConfirmar}
       onClose={onClose}
@@ -163,8 +162,8 @@ describe("HojaReceta · editar una línea del carrito", () => {
     expect(boton("Guardar cambios")).toBeEnabled();
   });
 
-  it("con el ajuste de preguntarla APAGADO la presa está igual, y es opcional", () => {
-    const { onConfirmar } = montar({ elegirPresa: false, inicial: {} });
+  it("al editar la presa se ofrece siempre (también con «Al tocar un plato» en «entra directo»), y es opcional", () => {
+    const { onConfirmar } = montar({ inicial: {} });
     const presa = screen.getByRole("region", { name: "Presa" });
     expect(within(presa).getByText("Sólo si el cliente pidió una")).toBeInTheDocument();
     for (const o of ["Ala (pecho y ala)", "Pierna (pierna y contra)"]) expect(boton(o)).toHaveAttribute("aria-pressed", "false");
@@ -174,8 +173,8 @@ describe("HojaReceta · editar una línea del carrito", () => {
     expect(onConfirmar).toHaveBeenCalledWith(undefined, "");
   });
 
-  it("con el ajuste apagado se marca la presa a pedido y viaja con lo demás", () => {
-    const { onConfirmar } = montar({ elegirPresa: false, inicial: {} });
+  it("sin que el local la pregunte se marca la presa a pedido y viaja con lo demás", () => {
+    const { onConfirmar } = montar({ inicial: {} });
     fireEvent.click(boton("Pierna (pierna y contra)"));
     expect(onConfirmar).not.toHaveBeenCalled();
     expect(screen.getByText("Tocá otra para cambiarla, o la misma para quitarla")).toBeInTheDocument();
@@ -194,12 +193,20 @@ describe("HojaReceta · editar una línea del carrito", () => {
   });
 
   it("con una presa también: la marcada otra vez se quita", () => {
-    const { onConfirmar } = montar({ receta: { ...receta, presas: 1 }, elegirPresa: false, inicial: { piezas: { contra: 1 } } });
+    const { onConfirmar } = montar({ receta: { ...receta, presas: 1 }, inicial: { piezas: { contra: 1 } } });
     expect(boton("Contra")).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(boton("Contra"));
     expect(boton("Contra")).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(boton("Guardar cambios"));
     expect(onConfirmar).toHaveBeenCalledWith(undefined, "");
+  });
+
+  it("un alta de un plato sin presa (la hoja de «presa y guarnición»): sólo la guarnición y «Agregar al pedido»", () => {
+    const { onConfirmar } = montar({ receta: { ...receta, presas: 0, partes: null } });
+    expect(screen.queryByRole("region", { name: "Presa" })).not.toBeInTheDocument();
+    fireEvent.click(boton("Fideo"));
+    fireEvent.click(boton("Agregar al pedido"));
+    expect(onConfirmar).toHaveBeenCalledWith({ sin: [9] });
   });
 
   it("«Otra combinación» a medias no guarda; con ninguna o con todas, sí", () => {
@@ -263,7 +270,7 @@ describe("HojaReceta · la nota para la cocina, al editar", () => {
   });
 
   it("la nota vuelve en `onConfirmar`, recortada, junto con el armado", () => {
-    const { onConfirmar } = montar({ elegirPresa: false, inicial: {}, notasRapidas: ATAJOS });
+    const { onConfirmar } = montar({ inicial: {}, notasRapidas: ATAJOS });
     fireEvent.click(boton("Pierna (pierna y contra)"));
     fireEvent.click(boton("Extra ají"));
     expect(campo()).toHaveValue("Extra ají");
@@ -295,70 +302,173 @@ describe("HojaReceta · la nota para la cocina, al editar", () => {
   });
 });
 
-describe("HojaReceta · «¿Cuántos van así?» (pedido de Kevin, 8-dic)", () => {
-  // El bug: 4 cuartos en una línea y lo marcado le caía a los 4.
-  const filaCuantos = () => screen.queryByText("¿Cuántos van así?");
+describe("HojaReceta · plato por plato (pedido de Kevin, 9-dic)", () => {
+  // El bug: 4 cuartos en una línea y lo marcado le caía a los 4. «¿Cuántos van
+  // así?» obligaba a abrir la hoja una vez por combinación; ahora hay un renglón
+  // por plato y se marca todo en una sola hoja.
+  const platos = (over: Partial<React.ComponentProps<typeof HojaReceta>> = {}) => {
+    const onConfirmarPlatos = vi.fn();
+    const m = montar({ inicial: {}, cantidad: 4, enMesa: 4, onConfirmarPlatos, ...over });
+    return { ...m, onConfirmarPlatos };
+  };
+  const grupo = (n: number) => screen.getByRole("group", { name: `Plato ${n}` });
 
-  it("la fila sólo aparece al editar una línea de más de una unidad", () => {
-    const { hoja } = montar({ inicial: {}, cantidad: 4 });
-    expect(within(hoja).getByText("¿Cuántos van así?")).toBeInTheDocument();
-    expect(within(hoja).getByText("de 4")).toBeInTheDocument();
-  });
-
-  it("con una sola unidad, o en un alta, no hay fila y el botón sigue siendo el de siempre", () => {
-    const { onConfirmar, hoja } = montar({ inicial: {}, cantidad: 1 });
+  it("«¿Cuántos van así?» ya no existe: un renglón por plato, con el nombre y el subtítulo del contrato", () => {
+    const { hoja } = platos();
     expect(within(hoja).queryByText("¿Cuántos van así?")).not.toBeInTheDocument();
-    fireEvent.click(boton("Guardar cambios"));
-    // Sin tercer argumento: la hoja de una unidad no cambia lo que manda.
-    expect(onConfirmar).toHaveBeenCalledWith(undefined, "");
+    expect(screen.getByText(/Bs\s28,00 c\/u · marcá cada plato/)).toBeInTheDocument();
+    expect(screen.getByText("Tocá la presa de cada plato y, de la guarnición, lo que NO lleva.")).toBeInTheDocument();
+    for (const i of [1, 2, 3, 4]) expect(grupo(i)).toBeInTheDocument();
+    expect(screen.getByTestId("total-hoja")).toHaveTextContent(/Bs\s112/);
+    expect(boton("Guardar los 4 platos")).toBeEnabled();
   });
 
-  it("en un alta la cantidad no pesa", () => {
-    montar({ cantidad: 4 });
-    expect(filaCuantos()).not.toBeInTheDocument();
+  it("con una sola unidad la hoja es la de siempre; en un alta la cantidad no pesa", () => {
+    montar({ inicial: {}, cantidad: 1, onConfirmarPlatos: vi.fn() });
+    expect(screen.queryByRole("group", { name: "Plato 1" })).not.toBeInTheDocument();
+    expect(boton("Guardar cambios")).toBeInTheDocument();
   });
 
-  it("arranca en todos y el botón lo dice; con menos dice «K de N»", () => {
-    const { onConfirmar } = montar({ inicial: {}, cantidad: 4 });
-    expect(screen.getByLabelText("Van así: 4")).toBeInTheDocument();
-    expect(boton("Guardar para los 4")).toBeEnabled();
-    fireEvent.click(boton("Menos platos"));
-    fireEvent.click(boton("Menos platos"));
-    expect(screen.getByLabelText("Van así: 2")).toBeInTheDocument();
-    fireEvent.click(boton("Pierna (pierna y contra)"));
-    fireEvent.click(boton("Guardar para 2 de 4"));
-    expect(onConfirmar).toHaveBeenCalledWith({ piezas: { pierna: 1, contra: 1 } }, "", 2);
+  it("«Todos» sólo desde 3 platos", () => {
+    platos({ cantidad: 2, enMesa: 2 });
+    expect(screen.queryByRole("group", { name: "Todos" })).not.toBeInTheDocument();
   });
 
-  it("con todos manda N, y el stepper no baja de 1 ni sube de N", () => {
-    const { onConfirmar } = montar({ inicial: {}, cantidad: 2 });
-    expect(boton("Más platos")).toBeDisabled();
-    fireEvent.click(boton("Menos platos"));
-    expect(boton("Menos platos")).toBeDisabled();
-    expect(boton("Guardar para 1 de 2")).toBeInTheDocument();
-    fireEvent.click(boton("Más platos"));
-    fireEvent.click(boton("Guardar para los 2"));
-    expect(onConfirmar).toHaveBeenCalledWith(undefined, "", 2);
+  it("el ejemplo de Kevin: 2 pierna, 1 sin arroz, 1 sin papa, sin contar y en una sola hoja", () => {
+    const { onConfirmarPlatos } = platos();
+    fireEvent.click(boton("Plato 1: Pierna (pierna y contra)"));
+    fireEvent.click(boton("Plato 2: Pierna (pierna y contra)"));
+    fireEvent.click(boton("Plato 3: Arroz"));
+    fireEvent.click(boton("Plato 4: Papa"));
+    expect(boton("Plato 3: Arroz")).toHaveAttribute("aria-pressed", "false");
+    expect(within(grupo(3)).getByText("Sin arroz")).toBeInTheDocument();
+    expect(within(grupo(1)).getByText("Pierna y contra")).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("textbox", { name: "Nota para la cocina" }), { target: { value: " extra ají " } });
+    fireEvent.click(boton("Guardar los 4 platos"));
+    expect(onConfirmarPlatos).toHaveBeenCalledWith(
+      [
+        { armado: { piezas: { pierna: 1, contra: 1 } }, cantidad: 2, enMesa: 2 },
+        { armado: { sin: [7] }, cantidad: 1, enMesa: 1 },
+        { armado: { sin: [8] }, cantidad: 1, enMesa: 1 },
+      ],
+      "extra ají",
+    );
   });
 
-  it("«K de N» sin cambiar presa ni guarnición no guarda y dice qué falta", () => {
-    // Antes guardaba y la nota le caía a los N (el carrito separa por armado,
-    // no por nota) con el botón diciendo «para 2 de 4».
-    const { onConfirmar } = montar({ inicial: {}, cantidad: 4 });
-    fireEvent.click(boton("Menos platos"));
-    fireEvent.click(boton("Menos platos"));
-    expect(boton("Guardar para 2 de 4")).toBeDisabled();
-    expect(screen.getByText(/Para separarlos, marcá una presa o una guarnición distinta/)).toBeInTheDocument();
-    fireEvent.click(boton("Pierna (pierna y contra)"));
-    expect(boton("Guardar para 2 de 4")).toBeEnabled();
-    expect(screen.queryByText(/Para separarlos/)).not.toBeInTheDocument();
-    fireEvent.click(boton("Guardar para 2 de 4"));
-    expect(onConfirmar).toHaveBeenCalledWith({ piezas: { pierna: 1, contra: 1 } }, "", 2);
+  it("la presa marcada se quita tocándola otra vez, y cada plato lleva la suya", () => {
+    platos({ cantidad: 2, enMesa: 2 });
+    fireEvent.click(boton("Plato 1: Ala (pecho y ala)"));
+    expect(boton("Plato 1: Ala (pecho y ala)")).toHaveAttribute("aria-pressed", "true");
+    expect(boton("Plato 2: Ala (pecho y ala)")).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(boton("Plato 1: Ala (pecho y ala)"));
+    expect(boton("Plato 1: Ala (pecho y ala)")).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("no toma el foco ni abre teclado, y sus botones miden 48 px", () => {
-    const { hoja } = montar({ inicial: {}, cantidad: 3 });
-    expect(hoja.contains(document.activeElement) && document.activeElement?.tagName === "INPUT").toBe(false);
-    for (const n of ["Menos platos", "Más platos"]) expect(boton(n).className).toMatch(/h-12/);
+  it("«Todos» marca lo mismo en todos de un toque («los 6 sin fideo») y otro toque lo deshace", () => {
+    const { onConfirmarPlatos } = platos({ cantidad: 6, enMesa: 6 });
+    fireEvent.click(boton("Todos: Fideo"));
+    expect(boton("Todos: Fideo")).toHaveAttribute("aria-pressed", "false");
+    for (const i of [1, 6]) expect(boton(`Plato ${i}: Fideo`)).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(boton("Todos: Pierna (pierna y contra)"));
+    expect(boton("Todos: Pierna (pierna y contra)")).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(boton("Guardar los 6 platos"));
+    expect(onConfirmarPlatos).toHaveBeenCalledWith([{ armado: { piezas: { pierna: 1, contra: 1 }, sin: [9] }, cantidad: 6, enMesa: 6 }], "");
+    fireEvent.click(boton("Todos: Fideo"));
+    expect(boton("Plato 3: Fideo")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("la etiqueta Mesa/Llevar sólo aparece en una línea mixta, y los primeros de mesa conservan su lugar", () => {
+    const { onConfirmarPlatos } = platos({ cantidad: 3, enMesa: 1 });
+    expect(within(grupo(1)).getByText("Mesa")).toBeInTheDocument();
+    expect(within(grupo(2)).getByText("Llevar")).toBeInTheDocument();
+    fireEvent.click(boton("Plato 3: Fideo"));
+    fireEvent.click(boton("Guardar los 3 platos"));
+    expect(onConfirmarPlatos).toHaveBeenCalledWith(
+      [
+        { armado: undefined, cantidad: 2, enMesa: 1 },
+        { armado: { sin: [9] }, cantidad: 1, enMesa: 0 },
+      ],
+      "",
+    );
+  });
+
+  it("una línea toda mesa o toda llevar no lleva etiqueta", () => {
+    platos({ cantidad: 3, enMesa: 3 });
+    expect(screen.queryByText("Mesa")).not.toBeInTheDocument();
+    expect(screen.queryByText("Llevar")).not.toBeInTheDocument();
+  });
+
+  it("«Más» abre el detalle del plato en la misma hoja: «Otra combinación» y «Listo» lo pasa al plato", () => {
+    const { onConfirmarPlatos } = platos({ cantidad: 2, enMesa: 2 });
+    expect(screen.getAllByRole("button", { name: /^Más opciones del plato/ })).toHaveLength(2);
+    fireEvent.click(boton("Más opciones del plato 2"));
+    expect(screen.getByRole("dialog", { name: "Broaster cuarto · Plato 2" })).toBeInTheDocument();
+    // Una sola hoja: la lista de platos no está debajo.
+    expect(screen.queryByRole("group", { name: "Plato 1" })).not.toBeInTheDocument();
+    fireEvent.click(boton("Otra combinación (ej. contra y ala)"));
+    fireEvent.click(boton("Más contra"));
+    expect(boton("Listo")).toBeDisabled();
+    fireEvent.click(boton("Más ala"));
+    fireEvent.click(boton("Listo"));
+    expect(within(grupo(2)).getByText("Ala y contra")).toBeInTheDocument();
+    fireEvent.click(boton("Guardar los 2 platos"));
+    expect(onConfirmarPlatos).toHaveBeenCalledWith(
+      [
+        { armado: undefined, cantidad: 1, enMesa: 1 },
+        { armado: { piezas: { ala: 1, contra: 1 } }, cantidad: 1, enMesa: 1 },
+      ],
+      "",
+    );
+  });
+
+  it("«Volver» descarta lo del detalle, y un plato con una combinación de las de «Otra» lo abre con ella", () => {
+    platos({ cantidad: 2, enMesa: 2, inicial: { piezas: { ala: 1, contra: 1 } } });
+    fireEvent.click(boton("Más opciones del plato 1"));
+    expect(screen.getByText("2 de 2 presas")).toBeInTheDocument();
+    fireEvent.click(boton("Más ala"));
+    fireEvent.click(boton("Volver"));
+    expect(within(grupo(1)).getByText("Ala y contra")).toBeInTheDocument();
+  });
+
+  it("«Más» sólo aparece si hay algo que los botones del renglón no dan", () => {
+    // Con 1 presa y una sola guarnición que puede ir «puro»: nada que ofrecer.
+    platos({ receta: { ...receta, presas: 1, guarnicion: [receta.guarnicion[0]] }, cantidad: 2, enMesa: 2 });
+    expect(screen.queryByRole("button", { name: /^Más opciones/ })).not.toBeInTheDocument();
+  });
+
+  it("con 1 presa son las cuatro; el plato sin presa sólo lleva la guarnición y su ayuda lo dice", () => {
+    platos({ receta: { ...receta, presas: 1 }, cantidad: 2, enMesa: 2 });
+    for (const n of ["Ala", "Pecho", "Pierna", "Contra"]) expect(boton(`Plato 1: ${n}`)).toBeInTheDocument();
+  });
+
+  it("sin presa: la ayuda es la de la guarnición y no hay botones de presa", () => {
+    platos({ receta: { ...receta, presas: 0, partes: null }, cantidad: 2, enMesa: 2 });
+    expect(screen.getByText("Tocá en cada plato lo que NO lleva de la guarnición.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Plato 1: Ala/ })).not.toBeInTheDocument();
+  });
+
+  it("sin guarnición: la ayuda es la de la presa", () => {
+    platos({ receta: { ...receta, guarnicion: [] }, cantidad: 2, enMesa: 2 });
+    expect(screen.getByText("Tocá la presa de cada plato.")).toBeInTheDocument();
+  });
+
+  it("«puro» doble: «Papa × 2» en el plato que va «pura papa»", () => {
+    platos({ cantidad: 2, enMesa: 2, inicial: { puro: 8 } });
+    expect(within(grupo(1)).getByText("Papa × 2")).toBeInTheDocument();
+    expect(within(grupo(1)).getByText("Pura papa")).toBeInTheDocument();
+  });
+
+  it("los botones miden 44 px como mínimo, la nota no toma el foco y la hoja es más ancha", () => {
+    const { hoja } = platos({ cantidad: 3, enMesa: 3 });
+    for (const b of within(grupo(1)).getAllByRole("button")) expect(b.className).toMatch(/min-h-11|h-11/);
+    expect(screen.getByRole("textbox", { name: "Nota para la cocina" })).not.toHaveFocus();
+    expect(hoja.className).toMatch(/max-w-3xl/);
+  });
+
+  it("Cancelar cierra sin guardar", () => {
+    const { onClose, onConfirmarPlatos } = platos();
+    fireEvent.click(boton("Cancelar"));
+    expect(onClose).toHaveBeenCalled();
+    expect(onConfirmarPlatos).not.toHaveBeenCalled();
   });
 });

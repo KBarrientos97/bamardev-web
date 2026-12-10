@@ -30,7 +30,7 @@ function producto(over: Partial<Producto> = {}): Producto {
   } as Producto;
 }
 
-describe("«¿Cuántos van así?» de punta a punta: el ejemplo de Kevin (4 cuartos)", () => {
+describe("plato por plato de punta a punta: el ejemplo de Kevin (4 cuartos)", () => {
   beforeEach(() => sessionStorage.clear());
   const receta: RecetaPlatoPos = {
     presas: 2,
@@ -51,71 +51,44 @@ describe("«¿Cuántos van así?» de punta a punta: el ejemplo de Kevin (4 cuar
       <HojaReceta
         producto={cuarto}
         receta={receta}
-        elegirPresa
         puroDoble
         inicial={l.armado ?? {}}
         cantidad={l.cantidad}
+        enMesa={l.enMesa}
         notaInicial={l.nota}
         onClose={() => {}}
-        onConfirmar={(armado, nota, cuantos) => {
+        onConfirmar={(armado, nota) => {
           act(() => {
-            if (cuantos !== undefined) carrito.current.armarParte?.(clave, cuantos, armado, nota);
-            else {
-              carrito.current.setNota(clave, nota ?? "");
-              carrito.current.setArmado?.(clave, armado);
-            }
+            carrito.current.setNota(clave, nota ?? "");
+            carrito.current.setArmado?.(clave, armado);
           });
         }}
+        onConfirmarPlatos={(grupos, nota) => act(() => carrito.current.armarPorPlato?.(clave, grupos, nota))}
       />,
     );
   }
   const clic = (n: string | RegExp) => fireEvent.click(screen.getByRole("button", { name: n }));
 
-  it("2 pierna, 1 ala sin arroz y 1 ala sin papa: tres líneas, Bs 112 y tres detalles con su armado", () => {
+  it("2 pierna, 1 ala sin arroz y 1 ala sin papa: una sola hoja, tres líneas, Bs 112 y tres detalles con su armado", () => {
     const { result } = renderHook(() => useCarrito("LOCAL", [cuarto]));
     for (let i = 0; i < 4; i++) act(() => result.current.agregar(cuarto));
     expect(result.current.lineas).toHaveLength(1);
     expect(result.current.total).toBe(112);
 
-    // 1) «Pierna» para 2 de 4.
-    let v = abrirHoja(result, (l) => l.cantidad === 4);
-    expect(screen.getByText("¿Cuántos van así?")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Guardar para los 4" })).toBeInTheDocument();
-    clic("Pierna (pierna y contra)");
-    clic("Menos platos");
-    clic("Menos platos");
-    clic("Guardar para 2 de 4");
-    v.unmount();
-    expect(result.current.lineas.map((l) => [l.cantidad, l.armado ?? null])).toEqual([
-      [2, null],
-      [2, { piezas: { pierna: 1, contra: 1 } }],
-    ]);
-
-    // 2) La de ×2 sin armado: «Ala» sin arroz para 1 de 2.
-    v = abrirHoja(result, (l) => !l.armado);
-    clic("Ala (pecho y ala)");
-    clic("Arroz");
-    clic("Menos platos");
-    clic("Guardar para 1 de 2");
-    v.unmount();
-    expect(result.current.lineas.map((l) => [l.cantidad, l.armado ?? null])).toEqual([
-      [1, null],
-      [1, { piezas: { ala: 1, pecho: 1 }, sin: [7] }],
-      [2, { piezas: { pierna: 1, contra: 1 } }],
-    ]);
-
-    // 3) La que quedó sin armado es de a 1: «Ala» sin papa, «Guardar cambios».
-    v = abrirHoja(result, (l) => !l.armado);
-    expect(screen.queryByText("¿Cuántos van así?")).not.toBeInTheDocument();
-    clic("Ala (pecho y ala)");
-    clic("Papa");
-    clic("Guardar cambios");
+    // Antes eran tres vueltas por la hoja (y llevar la cuenta de cuál línea era cuál). Ahora, una.
+    const v = abrirHoja(result, (l) => l.cantidad === 4);
+    clic("Plato 1: Pierna (pierna y contra)");
+    clic("Plato 2: Pierna (pierna y contra)");
+    clic("Plato 3: Ala (pecho y ala)");
+    clic("Plato 3: Arroz");
+    clic("Plato 4: Ala (pecho y ala)");
+    clic("Plato 4: Papa");
+    clic("Guardar los 4 platos");
     v.unmount();
 
     expect(result.current.lineas).toHaveLength(3);
     expect(result.current.total).toBe(112);
     const detalles = result.current.aDetalles();
-    expect(detalles).toHaveLength(3);
     expect(detalles.map((d) => [d.cantidad, d.armado])).toEqual(
       expect.arrayContaining([
         [2, { piezas: { pierna: 1, contra: 1 } }],
@@ -124,5 +97,31 @@ describe("«¿Cuántos van así?» de punta a punta: el ejemplo de Kevin (4 cuar
       ]),
     );
     expect(detalles.reduce((s, d) => s + d.cantidad * d.precio, 0)).toBe(112);
+  });
+
+  it("volver a abrir una línea de 2: trae su armado en los dos platos, y marcar uno la parte sin tocar el otro", () => {
+    const { result } = renderHook(() => useCarrito("LOCAL", [cuarto]));
+    for (let i = 0; i < 2; i++) act(() => result.current.agregar(cuarto));
+    act(() => result.current.setArmado?.(12, { piezas: { pierna: 1, contra: 1 } }));
+    const v = abrirHoja(result, (l) => l.cantidad === 2);
+    expect(screen.getByRole("button", { name: "Plato 2: Pierna (pierna y contra)" })).toHaveAttribute("aria-pressed", "true");
+    clic("Plato 2: Papa");
+    clic("Guardar los 2 platos");
+    v.unmount();
+    expect(result.current.lineas.map((l) => [l.cantidad, l.armado])).toEqual([
+      [1, { piezas: { pierna: 1, contra: 1 } }],
+      [1, { piezas: { pierna: 1, contra: 1 }, sin: [8] }],
+    ]);
+  });
+
+  it("dejar todo como estaba y guardar sólo cambia la nota: la línea no se parte", () => {
+    const { result } = renderHook(() => useCarrito("LOCAL", [cuarto]));
+    for (let i = 0; i < 3; i++) act(() => result.current.agregar(cuarto));
+    const v = abrirHoja(result, (l) => l.cantidad === 3);
+    fireEvent.change(screen.getByRole("textbox", { name: "Nota para la cocina" }), { target: { value: "sin sal" } });
+    clic("Guardar los 3 platos");
+    v.unmount();
+    expect(result.current.lineas).toHaveLength(1);
+    expect(result.current.lineas[0]).toMatchObject({ cantidad: 3, nota: "sin sal" });
   });
 });

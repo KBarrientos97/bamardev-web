@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Producto, TipoPedido } from "../../types";
 import type { AgregadoElegido, CatalogoAgregados } from "../../lib/agregados/tipos";
-import { claveDeLinea, controlaStock, idsGuardados, paraVender, partirLineaPorArmado, topeStock, useCarrito, type LineaCarrito } from "./useCarrito";
+import { claveDeLinea, controlaStock, idsGuardados, paraVender, aplicarPorPlato, topeStock, useCarrito, type LineaCarrito } from "./useCarrito";
 
 function producto(over: Partial<Producto> = {}): Producto {
   return {
@@ -842,84 +842,104 @@ describe("useCarrito · el armado del plato con receta es parte de la línea", (
   });
 });
 
-describe("partirLineaPorArmado · «¿Cuántos van así?» (pedido de Kevin, 8-dic)", () => {
-  // El bug: se pidieron 4 cuartos y el armado de la hoja le caía a los 4. Si 2
-  // querían pierna, 1 sin arroz y 1 sin papa, no había cómo separarlos.
+describe("aplicarPorPlato · plato por plato (pedido de Kevin, 9-dic)", () => {
+  // El bug de fondo: 4 cuartos en una línea y lo marcado le caía a los 4. Antes
+  // se separaban de a una combinación con «¿Cuántos van así?»; ahora la hoja
+  // marca cada plato y entrega los grupos ya repartidos.
   const cuarto = producto({ id: 12, nombre: "Brasa cuarto", precio: 28, tipoProducto: "SERVICIO", stockTotal: 0 });
   const pierna = { piezas: { pierna: 1, contra: 1 } };
-  const alaSinArroz = { piezas: { ala: 1, pecho: 1 }, sin: [7] };
+  const sinArroz = { sin: [7] };
+  const sinPapa = { sin: [8] };
   const linea = (over: Partial<LineaCarrito> = {}): LineaCarrito => ({ producto: cuarto, cantidad: 4, enMesa: 4, nota: "", ...over });
   const resumen = (ls: LineaCarrito[]) => ls.map((l) => [l.cantidad, l.enMesa, l.armado ?? null, l.nota]);
 
-  it("parte K de N: K llevan el armado nuevo y las N − K quedan como estaban", () => {
-    const r = partirLineaPorArmado([linea({ nota: "bien cocido" })], 12, 2, pierna, "extra ají");
-    expect(resumen(r)).toEqual([
-      [2, 2, null, "bien cocido"],
+  it("una línea por combinación, en su lugar y con la misma nota", () => {
+    const otra = producto({ id: 99, nombre: "Gaseosa" });
+    const r = aplicarPorPlato(
+      [linea(), { producto: otra, cantidad: 1, enMesa: 1, nota: "" }],
+      12,
+      [
+        { armado: pierna, cantidad: 2, enMesa: 2 },
+        { armado: sinArroz, cantidad: 1, enMesa: 1 },
+        { armado: sinPapa, cantidad: 1, enMesa: 1 },
+      ],
+      " extra ají ",
+    );
+    expect(resumen(r.slice(0, 3))).toEqual([
       [2, 2, pierna, "extra ají"],
+      [1, 1, sinArroz, "extra ají"],
+      [1, 1, sinPapa, "extra ají"],
     ]);
+    expect(r[3].producto.id).toBe(99);
+    expect(r.reduce((s, l) => s + l.cantidad, 0)).toBe(5);
   });
 
-  it("con K igual a N es lo de siempre: la línea entera, nota y armado", () => {
-    const r = partirLineaPorArmado([linea()], 12, 4, pierna, "sin sal");
-    expect(resumen(r)).toEqual([[4, 4, pierna, "sin sal"]]);
-    expect(partirLineaPorArmado([linea()], 12, 9, pierna, "sin sal")).toEqual(r);
+  it("un solo grupo con el mismo armado que tenía la línea: sólo cambia la nota", () => {
+    const r = aplicarPorPlato([linea({ armado: pierna, enMesa: 1 })], claveDeLinea({ producto: cuarto, armado: pierna }), [{ armado: pierna, cantidad: 4, enMesa: 1 }], "nueva");
+    expect(resumen(r)).toEqual([[4, 1, pierna, "nueva"]]);
   });
 
-  it("se suma a la gemela que ya tiene ese armado: cantidad, mesa y las dos notas", () => {
+  it("un grupo con la clave de otra línea se suma a ella: cantidad, mesa y las dos notas", () => {
     const gemela = linea({ cantidad: 1, enMesa: 0, armado: pierna, nota: "sin sal" });
-    const r = partirLineaPorArmado([linea(), gemela], 12, 3, pierna, "extra ají");
+    const r = aplicarPorPlato(
+      [linea(), gemela],
+      12,
+      [
+        { armado: undefined, cantidad: 1, enMesa: 1 },
+        { armado: pierna, cantidad: 3, enMesa: 3 },
+      ],
+      "extra ají",
+    );
     expect(resumen(r)).toEqual([
-      [1, 1, null, ""],
+      [1, 1, null, "extra ají"],
       [4, 3, pierna, "sin sal, extra ají"],
     ]);
   });
 
-  it("mesa repartida: la parte nueva toma primero de la mesa", () => {
-    const r = partirLineaPorArmado([linea({ enMesa: 3 })], 12, 2, pierna, "");
+  it("mesa y llevar: cada grupo trae cuántos de sus platos son de mesa", () => {
+    const r = aplicarPorPlato([linea({ enMesa: 1 })], 12, [
+      { armado: pierna, cantidad: 2, enMesa: 1 },
+      { armado: undefined, cantidad: 2, enMesa: 0 },
+    ], "");
     expect(resumen(r)).toEqual([
-      [2, 1, null, ""],
-      [2, 2, pierna, ""],
-    ]);
-    const r2 = partirLineaPorArmado([linea({ enMesa: 1 })], 12, 3, pierna, "");
-    expect(resumen(r2)).toEqual([
-      [1, 0, null, ""],
-      [3, 1, pierna, ""],
+      [2, 1, pierna, ""],
+      [2, 0, null, ""],
     ]);
   });
 
-  it("toda mesa y toda llevar siguen así en las dos partes", () => {
-    expect(resumen(partirLineaPorArmado([linea({ enMesa: 0 })], 12, 1, pierna, ""))).toEqual([
-      [3, 0, null, ""],
-      [1, 0, pierna, ""],
-    ]);
-    expect(resumen(partirLineaPorArmado([linea({ enMesa: 4 })], 12, 1, pierna, ""))).toEqual([
-      [3, 3, null, ""],
-      [1, 1, pierna, ""],
-    ]);
-  });
-
-  it("los agregados van en las dos partes", () => {
+  it("los agregados van en todas las líneas nuevas", () => {
     const agregados: AgregadoElegido[] = [{ grupoId: 1, productoId: 2, cantidad: 1 }];
-    const r = partirLineaPorArmado([linea({ agregados })], claveDeLinea({ producto: cuarto, agregados }), 1, pierna, "");
-    expect(r).toHaveLength(2);
+    const r = aplicarPorPlato([linea({ agregados })], claveDeLinea({ producto: cuarto, agregados }), [
+      { armado: pierna, cantidad: 1, enMesa: 1 },
+      { armado: undefined, cantidad: 3, enMesa: 3 },
+    ], "");
     expect(r.map((l) => l.agregados)).toEqual([agregados, agregados]);
   });
 
-  it("una clave que no existe no cambia nada", () => {
+  it("una clave que no existe, o sin grupos, no cambia nada", () => {
     const antes = [linea()];
-    expect(partirLineaPorArmado(antes, 99, 2, pierna, "x")).toBe(antes);
+    expect(aplicarPorPlato(antes, 99, [{ armado: pierna, cantidad: 4, enMesa: 4 }], "x")).toBe(antes);
+    expect(aplicarPorPlato(antes, 12, [], "x")).toBe(antes);
   });
 
-  it("con el mismo armado que ya tenía no se parte (dos líneas con la misma clave se pisarían): sólo la nota", () => {
-    const r = partirLineaPorArmado([linea({ armado: pierna })], claveDeLinea({ producto: cuarto, armado: pierna }), 2, pierna, "nueva");
-    expect(resumen(r)).toEqual([[4, 4, pierna, "nueva"]]);
+  it("el total de platos no cambia ni mira el tope del conteo", () => {
+    const r = aplicarPorPlato([linea()], 12, [
+      { armado: pierna, cantidad: 1, enMesa: 1 },
+      { armado: sinArroz, cantidad: 3, enMesa: 3 },
+    ], "");
+    expect(r.reduce((s, l) => s + l.cantidad, 0)).toBe(4);
   });
 
-  it("armado vacío: las K vuelven al plato de siempre y se juntan con la gemela sin armado", () => {
-    const r = partirLineaPorArmado([linea({ cantidad: 2, enMesa: 2, armado: alaSinArroz }), linea({ cantidad: 1, enMesa: 1 })], claveDeLinea({ producto: cuarto, armado: alaSinArroz }), 1, undefined, "");
-    expect(resumen(r)).toEqual([
-      [1, 1, alaSinArroz, ""],
-      [2, 2, null, ""],
-    ]);
+  it("por el carrito: armarPorPlato reemplaza la línea y la clave nueva incluye el armado", () => {
+    const { result } = renderHook(() => useCarrito("LOCAL", [cuarto]));
+    for (let i = 0; i < 4; i++) act(() => result.current.agregar(cuarto));
+    act(() =>
+      result.current.armarPorPlato?.(12, [
+        { armado: pierna, cantidad: 2, enMesa: 2 },
+        { armado: undefined, cantidad: 2, enMesa: 2 },
+      ], "nota"),
+    );
+    expect(result.current.lineas.map((l) => claveDeLinea(l))).toEqual(["12|a:p0.0.1.1", 12]);
+    expect(result.current.total).toBe(112);
   });
 });

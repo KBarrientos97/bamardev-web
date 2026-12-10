@@ -5,6 +5,7 @@ import { Boton, Cargando, Confirmar, ErrorMsg, Input, useAviso } from "../../com
 import { api } from "../../lib/api";
 import { configuracionEnLista, VOLVER_A_CONFIGURACION } from "../../lib/configuracion";
 import {
+  alTocarDeLaSesion,
   CAMPOS_PROPIOS,
   configuraElNegocio,
   limpiarNotasRapidas,
@@ -16,11 +17,13 @@ import {
   ordenarCategorias,
   yaEstaLaNota,
   type CambiosMiConfigPos,
+  type AlTocarPlato,
   type CampoPropio,
   type CobroPos,
   type ConfigPos,
   type VistaPos,
 } from "../../lib/configPos";
+import { recetasActivas } from "../../lib/recetas/donde";
 import { plataformasPrendidas } from "../../lib/pedidosPlataforma/acceso";
 import { tieneFeature } from "../../lib/permisos";
 import { useApi } from "../../lib/useApi";
@@ -69,7 +72,7 @@ import { SiNo, Tarjeta } from "../tickets/piezas";
  */
 
 /** Dónde se dice que algo no se guardó: al lado de lo que se tocó, no arriba de todo. */
-type Seccion = "vista" | "cobro" | "mostrar" | "notas" | "orden" | "plataformas" | "repartidores" | "todo";
+type Seccion = "vista" | "cobro" | "plato" | "mostrar" | "notas" | "orden" | "plataformas" | "repartidores" | "todo";
 
 /** Lo que muestra la pantalla: la configuración y, la del cajero, qué parte es suya. */
 interface Estado {
@@ -114,11 +117,15 @@ export default function ConfigPuntoDeVenta() {
   // Yango y PedidosYa son extras explícitos (no fallan abiertos, como sus botones del POS).
   const conPlataformas = plataformasPrendidas(negocio?.features).length > 0;
   const conDelivery = tieneFeature(negocio?.features, "delivery");
+  // «Al tocar un plato» (9-dic) sólo existe con las recetas en uso.
+  const conRecetas = recetasActivas(negocio);
+  // Un backend que todavía no manda «Al tocar un plato» (9-dic): lo que ya tenía el negocio (preguntar la presa o no).
+  const alTocarSinDato = alTocarDeLaSesion(negocio?.recetas);
   const estado = useApi<Estado>(
     () =>
       delNegocio
-        ? api.configPos().then((c) => ({ config: normalizarConfigPos(c), propios: [] }))
-        : api.miConfigPos().then(normalizarMiConfigPos),
+        ? api.configPos().then((c) => ({ config: normalizarConfigPos(c, alTocarSinDato), propios: [] }))
+        : api.miConfigPos().then((c) => normalizarMiConfigPos(c, alTocarSinDato)),
     [delNegocio],
   );
   const categorias = useApi(() => api.getCategorias(false), []);
@@ -150,12 +157,12 @@ export default function ConfigPuntoDeVenta() {
     if (delNegocio) {
       // El dueño nunca manda `null`: «volver al orden de siempre» es la lista vacía.
       const delTodo = Object.fromEntries(Object.entries(cambios).filter(([, v]) => v !== null)) as Partial<ConfigPos>;
-      return { config: normalizarConfigPos(await api.guardarConfigPos(delTodo)), propios: [] };
+      return { config: normalizarConfigPos(await api.guardarConfigPos(delTodo), alTocarSinDato), propios: [] };
     }
     // El cajero, sólo lo que puede ser suyo (R3): la plata de los repartidores
     // y los billetes quedan del negocio, y esta pantalla no los muestra.
     const suyos = Object.fromEntries(Object.entries(cambios).filter(([k]) => esCampoPropio(k))) as CambiosMiConfigPos;
-    return normalizarMiConfigPos(await api.guardarMiConfigPos(suyos));
+    return normalizarMiConfigPos(await api.guardarMiConfigPos(suyos), alTocarSinDato);
   };
 
   const mensajeDe = (e: unknown) => (e instanceof Error && e.message ? e.message : "No se pudo guardar el cambio");
@@ -208,7 +215,7 @@ export default function ConfigPuntoDeVenta() {
     setGuardando(true);
     setError(null);
     try {
-      const r = normalizarMiConfigPos(await api.borrarMiConfigPos());
+      const r = normalizarMiConfigPos(await api.borrarMiConfigPos(), alTocarSinDato);
       confirmada.current = r;
       fijarConfigPos?.(r.config);
       setEnPantalla(null);
@@ -306,6 +313,53 @@ export default function ConfigPuntoDeVenta() {
             />
             {errorDe("cobro")}
           </Tarjeta>
+
+          {/* Sólo con las recetas en uso: sin ellas no hay plato que pregunte nada. */}
+          {conRecetas && (
+            <Tarjeta titulo="Platos con receta">
+              <p className="mb-3 text-sm font-semibold text-texto">Al tocar un plato</p>
+              <Opciones<AlTocarPlato>
+                etiqueta="Al tocar un plato"
+                columnas={3}
+                valor={actual.config.alTocarPlato}
+                onElegir={(alTocarPlato) =>
+                  alTocarPlato !== actual.config.alTocarPlato && guardar({ alTocarPlato }, "plato")
+                }
+                opciones={[
+                  {
+                    valor: "DIRECTO",
+                    titulo: "Entra directo",
+                    texto:
+                      "Lo más rápido: un toque y el plato entra. La presa y la guarnición se marcan después en el pedido, plato por plato.",
+                  },
+                  {
+                    valor: "PRESA",
+                    titulo: "Pregunta la presa",
+                    texto:
+                      "Los platos de 1 o 2 presas abren su hoja: tocás la presa y entra. Los demás entran directo.",
+                  },
+                  {
+                    valor: "HOJA",
+                    titulo: "Pregunta presa y guarnición",
+                    texto:
+                      "Todo plato con presa o guarnición abre su hoja antes de entrar. Un toque más por plato.",
+                  },
+                ]}
+              />
+              {/* Como el orden de las categorías: el cajero que lo cambió puede volver a lo del negocio. */}
+              {!delNegocio && actual.propios.includes("alTocarPlato") && (
+                <Boton
+                  variante="ghost"
+                  className="mt-3"
+                  disabled={guardando}
+                  onClick={() => guardar({ alTocarPlato: null }, "plato")}
+                >
+                  Volver a lo del negocio
+                </Boton>
+              )}
+              {errorDe("plato")}
+            </Tarjeta>
+          )}
 
           <Tarjeta titulo="Qué se muestra">
             <div className="divide-y divide-borde-soft">
@@ -453,7 +507,8 @@ interface Opcion<T extends string> {
   valor: T;
   titulo: string;
   texto: string;
-  dibujo: ReactNode;
+  /** Un dibujito de cómo queda; sin él, la opción es sólo texto. */
+  dibujo?: ReactNode;
 }
 
 /**
@@ -465,14 +520,17 @@ function Opciones<T extends string>({
   opciones,
   valor,
   onElegir,
+  columnas = 2,
 }: {
   etiqueta: string;
   opciones: Opcion<T>[];
   valor: T;
   onElegir: (v: T) => void;
+  /** En pantalla grande: 2 (las de siempre) o 3 (las tres de «Al tocar un plato»). */
+  columnas?: 2 | 3;
 }) {
   return (
-    <div role="radiogroup" aria-label={etiqueta} className="grid gap-3 sm:grid-cols-2">
+    <div role="radiogroup" aria-label={etiqueta} className={`grid gap-3 ${columnas === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
       {opciones.map((o) => {
         const elegida = o.valor === valor;
         return (
@@ -486,9 +544,11 @@ function Opciones<T extends string>({
               elegida ? "border-primary bg-primary-50" : "border-borde bg-white hover:border-primary-200 hover:bg-muted"
             }`}
           >
-            <span aria-hidden="true" className="shrink-0">
-              {o.dibujo}
-            </span>
+            {o.dibujo && (
+              <span aria-hidden="true" className="shrink-0">
+                {o.dibujo}
+              </span>
+            )}
             <span className="min-w-0 flex-1">
               <span className="flex items-start justify-between gap-2">
                 <span className="text-sm font-bold leading-snug text-texto">{o.titulo}</span>

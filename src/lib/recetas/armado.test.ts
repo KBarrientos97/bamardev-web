@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Producto, RecetaPlatoPos } from "../../types";
 import {
+  abreLaHoja,
   admitePresa,
   alternarGuarnicion,
   armadoDeMarcas,
@@ -11,7 +12,6 @@ import {
   nombrePuro,
   normalizarArmado,
   opcionesDePresa,
-  pideLaPresa,
   quedanPocosPlatos,
   recetaDelPlato,
   rotuloDeArmar,
@@ -180,15 +180,20 @@ describe("recetaDelPlato, la presa y «N disp.»", () => {
     });
   });
 
-  it("pregunta la presa sólo en el pollo en 8 de 1 o 2 presas y con el ajuste prendido", () => {
-    const si = { elegirPresa: true };
-    expect(pideLaPresa(cuarto, si)).toBe(true);
-    expect(pideLaPresa(economico, si)).toBe(true);
-    expect(pideLaPresa(medio, si)).toBe(false);
-    expect(pideLaPresa({ ...cuarto, partes: null }, si)).toBe(false);
-    expect(pideLaPresa(cuarto, { elegirPresa: false })).toBe(false);
-    expect(pideLaPresa(cuarto, null)).toBe(false);
-    expect(pideLaPresa(null, si)).toBe(false);
+  it("«Al tocar un plato»: directo nunca abre; presa, sólo el pollo en 8 de 1 o 2 presas; hoja, todo plato con algo que marcar", () => {
+    for (const r of [cuarto, economico, medio, null]) expect(abreLaHoja(r, "DIRECTO")).toBe(false);
+    expect(abreLaHoja(cuarto, "PRESA")).toBe(true);
+    expect(abreLaHoja(economico, "PRESA")).toBe(true);
+    expect(abreLaHoja(medio, "PRESA")).toBe(false);
+    expect(abreLaHoja({ ...cuarto, partes: null }, "PRESA")).toBe(false);
+    expect(abreLaHoja(null, "PRESA")).toBe(false);
+    // Con «presa y guarnición» también abre el que sólo tiene guarnición (la milanesa) o el que sólo tiene presa.
+    expect(abreLaHoja(cuarto, "HOJA")).toBe(true);
+    expect(abreLaHoja(medio, "HOJA")).toBe(true);
+    expect(abreLaHoja({ ...cuarto, partes: null }, "HOJA")).toBe(true);
+    expect(abreLaHoja({ ...cuarto, guarnicion: [] }, "HOJA")).toBe(true);
+    expect(abreLaHoja({ ...medio, guarnicion: [] }, "HOJA")).toBe(false);
+    expect(abreLaHoja(null, "HOJA")).toBe(false);
   });
 
   it("la presa se puede marcar en el pollo en 8 de 1 o 2 presas, esté como esté el ajuste", () => {

@@ -34,7 +34,7 @@ import {
   type Seccion,
 } from "../lib/permisos";
 import { conPerfilDelEstado } from "../lib/perfilNegocio";
-import { mismaConfigPos, normalizarConfigPos, type ConfigPos } from "../lib/configPos";
+import { alTocarDeLaSesion, mismaConfigPos, normalizarConfigPos, type ConfigPos } from "../lib/configPos";
 import { mismoConteo, normalizarConfigConteo } from "../lib/conteo";
 import { mismasRecetas, produccionPrendida, recetasActivas, sesionRecetas } from "../lib/recetas/donde";
 import type { Vocabulario } from "../lib/rubro";
@@ -370,10 +370,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    * después de un F5 lee lo mismo que la que lo recibió.
    */
   const fijarConfigPos = useCallback((pos: unknown) => {
-    const nueva = normalizarConfigPos(pos);
     setNegocio((previo) => {
       if (!previo) return previo;
-      if (previo.pos && mismaConfigPos(normalizarConfigPos(previo.pos), nueva)) return previo;
+      // Un backend que todavía no manda «Al tocar un plato» (9-dic) no debe
+      // dejarlo en «directo» al guardar: se queda con lo que dice la sesión.
+      const sinDato = alTocarDeLaSesion(previo.recetas);
+      const nueva = normalizarConfigPos(pos, sinDato);
+      if (previo.pos && mismaConfigPos(normalizarConfigPos(previo.pos, sinDato), nueva)) return previo;
       const actualizado = { ...previo, pos: nueva };
       localStorage.setItem(NEGOCIO_KEY, JSON.stringify(actualizado));
       return actualizado;
