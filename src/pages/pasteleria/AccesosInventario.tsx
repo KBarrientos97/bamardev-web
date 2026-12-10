@@ -3,6 +3,7 @@ import { Boton } from "../../components/ui";
 import { useAuth } from "../../store/AuthContext";
 
 const RUTA_PRECIOS = "/inventario/precios-por-tamano";
+const RUTA_PRODUCCION = "/inventario/cargar-produccion";
 
 /**
  * La franja de arriba en las pantallas de Inventario de la pastelería: volver a
@@ -15,7 +16,8 @@ export default function AccesosInventario() {
   const navigate = useNavigate();
   const vender = puede("pos");
   const precios = puede("precios_tamano") && pathname !== RUTA_PRECIOS;
-  if (!vender && !precios) return null;
+  const produccion = puede("cargar_produccion") && pathname !== RUTA_PRODUCCION;
+  if (!vender && !precios && !produccion) return null;
   return (
     <nav
       aria-label="Accesos rápidos"
@@ -29,6 +31,11 @@ export default function AccesosInventario() {
       {precios && (
         <Boton variante="ghost" icono="tag" onClick={() => navigate(RUTA_PRECIOS)}>
           Precios por tamaño
+        </Boton>
+      )}
+      {produccion && (
+        <Boton variante="ghost" icono="box" onClick={() => navigate(RUTA_PRODUCCION)}>
+          Cargar producción
         </Boton>
       )}
     </nav>

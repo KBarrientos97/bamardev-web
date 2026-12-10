@@ -329,7 +329,9 @@ export type Seccion =
    */
   | "ajustes_pedidos"
   /** Las listas de precios por número de personas. */
-  | "precios_tamano";
+  | "precios_tamano"
+  /** «Cargar producción» (10-dic): lo que se prepara en el local entra al stock sin ser una compra. */
+  | "cargar_produccion";
 
 /**
  * Qué pide cada sección: un permiso (o varios, con `tambien`: alcanza con
@@ -588,6 +590,8 @@ const REQUISITOS: Record<Seccion, Requisito> = {
   // listas de precios (ver `puedeVer`).
   ajustes_pedidos: { permiso: "pedidos_encargo.ver", feature: "pedidos_encargo" },
   precios_tamano: { permiso: "catalogo.editar", feature: "venta_por_tamanos" },
+  // Sumar lo que salió de la cocina es mover stock: el mismo permiso que Movimientos (el Cajero no lo tiene).
+  cargar_produccion: { permiso: "inventario.mover", feature: "inventario" },
 };
 
 /**
@@ -759,6 +763,8 @@ const SOLO_EN_RUBRO: Partial<Record<Seccion, Rubro[]>> = {
   pedidos_encargo: ["PASTELERIA"],
   ajustes_pedidos: ["PASTELERIA"],
   precios_tamano: ["PASTELERIA"],
+  // El servidor responde 400 a «Cargar producción» en cualquier otro rubro.
+  cargar_produccion: ["PASTELERIA"],
 };
 
 /**
@@ -1259,6 +1265,7 @@ const ORDEN_INICIO: [Seccion, string][] = [
   // Pastelería: un rol que sólo mira los pedidos o cambia los precios entra ahí.
   ["pedidos_encargo", "/pedidos-encargo"],
   ["precios_tamano", "/inventario/precios-por-tamano"],
+  ["cargar_produccion", "/inventario/cargar-produccion"],
 ];
 
 /**

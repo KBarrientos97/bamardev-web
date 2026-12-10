@@ -93,6 +93,19 @@ const TIPOS: Record<TipoProducto, { label: string; tono: "gris" | "verde" | "mor
  */
 const TIPO_RECETA = { label: "Con receta", tono: "marca" } as const;
 
+/**
+ * «Producción» (pastelería, 10-dic): un ALMACENABLE con `produccionPropia`. En
+ * otro rubro la marca se ignora: el tipo es el de siempre.
+ */
+const TIPO_PRODUCCION = { label: "Producción", tono: "marca" } as const;
+
+export function esProduccion(
+  p: Pick<Producto, "tipoProducto" | "produccionPropia">,
+  rubro: string | null | undefined,
+): boolean {
+  return esPasteleria(rubro) && p.tipoProducto === "ALMACENABLE" && p.produccionPropia === true;
+}
+
 /** ¿Se muestra como «Con receta»? Apagadas las recetas, nunca: es un elaborado más. */
 function esPlatoConReceta(p: Pick<Producto, "tipoProducto" | "conReceta">, recetasOn: boolean): boolean {
   return recetasOn && p.tipoProducto === "SERVICIO" && p.conReceta === true;
@@ -147,7 +160,7 @@ function muestraStock(p: Pick<Producto, "tipoProducto" | "vendeSinStock">): bool
 }
 
 type FiltroStock = "todos" | "activos" | "bajo" | "sin" | "papelera";
-type FiltroTipo = "todos" | TipoProducto | "RECETA";
+type FiltroTipo = "todos" | TipoProducto | "RECETA" | "PRODUCCION";
 
 const OPC_STOCK = [
   ["todos", "Todos"],
@@ -320,10 +333,13 @@ export default function Productos() {
       (incluye("combos") || lista.some((p) => p.tipoProducto === "COMPUESTO")
         ? OPC_TIPO
         : OPC_TIPO.filter(([k]) => k !== "COMPUESTO")
-      ).flatMap(([k, texto]) => {
+      ).flatMap(([k, texto]): (readonly [FiltroTipo, string])[] => {
         const opcion = [k, k === "todos" ? texto : etiquetaTipo(k, rubro)] as const;
         // «Con receta», al lado de «Elaborado», sólo con las recetas prendidas.
-        return recetasOn && k === "SERVICIO" ? [opcion, ["RECETA", TIPO_RECETA.label] as const] : [opcion];
+        if (recetasOn && k === "SERVICIO") return [opcion, ["RECETA", TIPO_RECETA.label] as const];
+        // «Producción» va después de «Elaborado»; sólo en la pastelería.
+        if (k === "SERVICIO" && esPasteleria(rubro)) return [opcion, ["PRODUCCION", TIPO_PRODUCCION.label] as const];
+        return [opcion];
       }),
     [incluye, lista, rubro, recetasOn],
   );
@@ -361,9 +377,13 @@ export default function Productos() {
       if (
         filtroTipo === "RECETA"
           ? !esPlatoConReceta(p, recetasOn)
-          : filtroTipo !== "todos" && p.tipoProducto !== filtroTipo
+          : filtroTipo === "PRODUCCION"
+            ? !esProduccion(p, rubro)
+            : filtroTipo !== "todos" && p.tipoProducto !== filtroTipo
       )
         return false;
+      // En la pastelería «Producto» es lo que se compra: la Producción tiene su propio filtro.
+      if (filtroTipo === "ALMACENABLE" && esProduccion(p, rubro)) return false;
       // Con las recetas prendidas, «Elaborado» es el que no tiene receta.
       if (filtroTipo === "SERVICIO" && esPlatoConReceta(p, recetasOn)) return false;
 
@@ -381,7 +401,7 @@ export default function Productos() {
       // En papelera no hay sub-filtro: la lista ya viene filtrada del backend.
       return true;
     });
-  }, [lista, q, filtroStock, filtroTipo, stockDe, recetasOn]);
+  }, [lista, q, filtroStock, filtroTipo, stockDe, recetasOn, rubro]);
 
   /**
    * Lo que se dibuja. En modo servidor ya viene filtrado y paginado de allá; en
@@ -702,6 +722,7 @@ function TarjetaProducto({ producto: p, onClick }: { producto: Producto; onClick
   const { rubro, negocio } = useAuth();
   const tipo = TIPOS[p.tipoProducto];
   const conReceta = esPlatoConReceta(p, recetasActivas(negocio));
+  const produccion = esProduccion(p, rubro);
   const conStock = muestraStock(p);
   const sinStock = conStock && p.stockTotal <= 0;
   const bajoStock = conStock && p.stockTotal > 0 && p.stockTotal <= p.stockMinimo;
@@ -772,6 +793,8 @@ function TarjetaProducto({ producto: p, onClick }: { producto: Producto; onClick
         <div className="mt-3 flex items-center justify-between">
           {conReceta ? (
             <Badge tono={TIPO_RECETA.tono}>{TIPO_RECETA.label}</Badge>
+          ) : produccion ? (
+            <Badge tono={TIPO_PRODUCCION.tono}>{TIPO_PRODUCCION.label}</Badge>
           ) : (
             <Badge tono={tipo.tono}>{etiquetaTipo(p.tipoProducto, rubro)}</Badge>
           )}
@@ -872,8 +895,8 @@ function DetalleProducto({
           <div className="min-w-0">
             <h3 className="truncate text-base font-bold text-texto">{p.nombre}</h3>
             <p className="text-[13px] text-texto-3">{p.descripcion || "Sin descripción"}</p>
-            <Badge tono={conReceta ? TIPO_RECETA.tono : tipo.tono} className="mt-1.5">
-              {conReceta ? TIPO_RECETA.label : etiquetaTipo(p.tipoProducto, rubro)}
+            <Badge tono={conReceta ? TIPO_RECETA.tono : esProduccion(p, rubro) ? TIPO_PRODUCCION.tono : tipo.tono} className="mt-1.5">
+              {conReceta ? TIPO_RECETA.label : esProduccion(p, rubro) ? TIPO_PRODUCCION.label : etiquetaTipo(p.tipoProducto, rubro)}
             </Badge>
           </div>
         </div>
@@ -1278,6 +1301,9 @@ function FormProductoCuerpo({
   const [tipo, setTipo] = useState<TipoProducto>(producto?.tipoProducto ?? "ALMACENABLE");
   const eraConReceta = !!producto && esPlatoConReceta(producto, recetasOn);
   const [conRecetaElegido, setConRecetaElegido] = useState(eraConReceta);
+  // «Producción» (pastelería): por debajo un ALMACENABLE con `produccionPropia`.
+  const conProduccion = esPasteleria(rubro);
+  const [produccion, setProduccion] = useState(!!producto && esProduccion(producto, rubro));
   /**
    * El editor de la receta va EN LUGAR de este formulario (nunca se apilan dos
    * hojas). `tras` dice a dónde se vuelve: a la lista después de un alta (el
@@ -1494,7 +1520,7 @@ function FormProductoCuerpo({
    */
   const puntoDePartida = useRef<string | null>(null);
   const huella = JSON.stringify([
-    nombre, descripcion, codBarra, tipo, conRecetaElegido, precio, costo, stockMinimo, stockEscrito,
+    nombre, descripcion, codBarra, tipo, conRecetaElegido, produccion, precio, costo, stockMinimo, stockEscrito,
     localComboElegido, categoriaId, unidadId, habilitado, soloAgregado, icono, componentes, principios,
     concentracion, formaFarmaceutica, laboratorio, registroSanitario, condicionVenta, manejaLote, controlado,
   ]);
@@ -1602,6 +1628,10 @@ function FormProductoCuerpo({
       nombre: nombre.trim(),
       unidadMedidaId: Number(unidadId),
       tipoProducto: tipo,
+      // Producción manda su marca y los otros tipos la apagan: sin el false
+      // explícito, pasar de Producción a Producto no la sacaría. Fuera de la
+      // pastelería no viaja.
+      ...(conProduccion ? { produccionPropia: produccion } : {}),
       // Un plato cuyo costo calcula la receta no lo manda (el backend ignora el
       // que llegue). Los demás, como siempre.
       ...(costoDeLaReceta ? {} : { costo: costoNum }),
@@ -1824,7 +1854,9 @@ function FormProductoCuerpo({
             hint={
               conReceta
                 ? "Con receta: al venderlo descuenta sus insumos y el sistema le calcula el costo."
-                : // Decía "El combo descuenta los ingredientes de su receta al
+                : produccion
+                ? "Lo preparás en el local. Lleva stock: lo sumás en «Cargar producción», no en Movimientos."
+                :// Decía "El combo descuenta los ingredientes de su receta al
                   // venderse", y no es así desde el 25-ago (BUG-catalogo-1).
                   esCombo
                 ? "Tiene su propio stock: los combos que armás. La receta es lo que lleva; venderlo no descuenta los ingredientes."
@@ -1839,12 +1871,16 @@ function FormProductoCuerpo({
             }
           >
             <Select
-              value={conReceta ? "RECETA" : tipo}
+              value={produccion ? "PRODUCCION" : conReceta ? "RECETA" : tipo}
               onChange={(e) => {
                 // «Con receta» es un elaborado con su receta: por debajo, SERVICIO.
+                // «Producción» es un producto con stock y la marca: ALMACENABLE.
                 const elegido = e.target.value;
                 setConRecetaElegido(elegido === "RECETA");
-                setTipo(elegido === "RECETA" ? "SERVICIO" : (elegido as TipoProducto));
+                setProduccion(elegido === "PRODUCCION");
+                setTipo(
+                  elegido === "RECETA" ? "SERVICIO" : elegido === "PRODUCCION" ? "ALMACENABLE" : (elegido as TipoProducto),
+                );
               }}
             >
               {tiposDisponibles.flatMap((t) => [
@@ -1857,7 +1893,13 @@ function FormProductoCuerpo({
                         {TIPO_RECETA.label}
                       </option>,
                     ]
-                  : []),
+                  : t === "SERVICIO" && conProduccion
+                    ? [
+                        <option key="PRODUCCION" value="PRODUCCION">
+                          {TIPO_PRODUCCION.label}
+                        </option>,
+                      ]
+                    : []),
               ])}
             </Select>
           </Campo>
@@ -2015,7 +2057,8 @@ function FormProductoCuerpo({
                 </Campo>
               </>
             ) : (
-              !esEdicion && (
+              !esEdicion &&
+              !produccion && (
                 <p className="self-end rounded-xl bg-muted px-3.5 py-2.5 text-xs text-texto-3">
                   {conFicha
                     ? conLotes
