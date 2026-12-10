@@ -430,6 +430,8 @@ const ITEMS: (ItemNav & { bloque: Bloque })[] = [
       { a: "/inventario/categorias", label: "Categorías", icono: "grid", seccion: "productos" },
       // Pastelería: las listas de precios por número de personas.
       { a: "/inventario/precios-por-tamano", label: "Precios por tamaño", icono: "tag", seccion: "precios_tamano" },
+      // Pastelería: lo que se prepara en el local entra al stock desde acá (no es una compra).
+      { a: "/inventario/cargar-produccion", label: "Cargar producción", icono: "box", seccion: "cargar_produccion" },
       // Toppings y extras (PLAN-AGREGADOS §7.6): sólo con el ajuste de
       // Configuración prendido; `puedeVer` lo apaga sin él.
       { a: "/inventario/agregados", label: "Agregados", icono: "masCuadro", seccion: "agregados" },

@@ -150,6 +150,7 @@ const DetallePedido = lazy(() => import("./pages/pasteleria/DetallePedido"));
 const EditarPedido = lazy(() => import("./pages/pasteleria/EditarPedido"));
 const AjustesPedidos = lazy(() => import("./pages/pasteleria/AjustesPedidos"));
 const PreciosPorTamano = lazy(() => import("./pages/pasteleria/PreciosPorTamano"));
+const CargarProduccion = lazy(() => import("./pages/pasteleria/Produccion"));
 
 /** Una pantalla de la pastelería: con su sección y bajada aparte. */
 function Pasteleria({ seccion, children }: { seccion: Seccion; children: React.ReactNode }) {
@@ -1310,6 +1311,7 @@ function Rutas() {
         <Route path="/pedidos-encargo/:id/editar" element={<Pasteleria seccion="pedidos_encargo"><EditarPedido /></Pasteleria>} />
         <Route path="/configuracion/pedidos" element={<Pasteleria seccion="ajustes_pedidos"><AjustesPedidos /></Pasteleria>} />
         <Route path="/inventario/precios-por-tamano" element={<Pasteleria seccion="precios_tamano"><PreciosPorTamano /></Pasteleria>} />
+        <Route path="/inventario/cargar-produccion" element={<Pasteleria seccion="cargar_produccion"><CargarProduccion /></Pasteleria>} />
 
         {/* Cualquier ruta desconocida vuelve al inicio del rol. */}
         <Route path="*" element={<Inicio />} />

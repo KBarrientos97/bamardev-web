@@ -638,6 +638,13 @@ export interface Producto extends FichaFarmaceutica {
    */
   conReceta?: boolean;
   /**
+   * «Producción» (pastelería, 10-dic): se prepara en el local y lleva stock,
+   * que se suma en «Cargar producción». Por debajo es un ALMACENABLE con esta
+   * marca (no es un valor de `TipoProducto`: hay apps viejas que lo leen). En
+   * otro rubro se ignora.
+   */
+  produccionPropia?: boolean;
+  /**
    * Un plato «Con receta» cuya receta sólo tiene empaques para llevar: su costo
    * no lo calcula la receta, se sigue cargando en el artículo (5-dic).
    */
@@ -809,6 +816,8 @@ export interface ProductoInput {
   componentes?: { ingredienteId: number; cantidad: number }[];
   /** Es un topping: no sale en la grilla del POS ni en la carta (PLAN-AGREGADOS §7.1). */
   soloAgregado?: boolean;
+  /** «Producción» (pastelería): va con `tipoProducto: "ALMACENABLE"`. En pastelería se manda siempre, también false. */
+  produccionPropia?: boolean;
   // Ficha farmacéutica: la manda el formulario de farmacia y nadie más.
   principioActivo?: string;
   concentracion?: string;
