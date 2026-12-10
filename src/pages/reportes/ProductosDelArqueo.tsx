@@ -12,7 +12,7 @@ import {
   plataformasDelTurno,
   type VistaProductos,
 } from "../pos/productosVendidos";
-import { KpisGanancia, TablaGanancia } from "./vistas/TablaGanancia";
+import { ComidaDelTurno, KpisGanancia, TablaGanancia } from "./vistas/TablaGanancia";
 import {
   armarGananciaTurno,
   avisaSinCosto,
@@ -176,6 +176,8 @@ function GananciaDelTurno({
               </Nota>
             )}
             <TablaGanancia datos={datos} />
+            {/* La comida del personal del turno y lo que queda (10-dic): sólo si hubo. */}
+            <ComidaDelTurno datos={datos} />
             {/* Lo de las apps de delivery, aparte y después: no está en la
                 ganancia de arriba (lo paga la app, no la caja). */}
             {plataformas.length > 0 && (

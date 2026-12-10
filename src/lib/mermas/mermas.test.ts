@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   MOTIVOS_MERMA,
+  MOTIVOS_MERMA_ELEGIBLES,
   UNIDAD_INICIAL_MERMA,
   costoDeMerma,
   medidaDeMerma,
@@ -32,8 +33,15 @@ describe("los motivos", () => {
       ["OTRO", "Otro"],
     ]);
     expect(nombreDelMotivo("DANADO")).toBe("Se dañó");
+    // Una merma vieja con ese motivo se sigue viendo con su texto aunque ya no se ofrezca.
+    expect(nombreDelMotivo("PERSONAL")).toBe("Comida del personal");
     // Uno que esta pantalla no conoce (un backend más nuevo), tal cual.
     expect(nombreDelMotivo("ROBO")).toBe("ROBO");
+  });
+
+  it("«Comida del personal» ya no se ofrece como motivo (Kevin, 10-dic) pero el backend lo sigue aceptando", () => {
+    expect(MOTIVOS_MERMA_ELEGIBLES.map(([m]) => m)).toEqual(["VENCIDO", "DANADO", "PREPARACION", "ACCIDENTE", "OTRO"]);
+    expect(MOTIVOS_MERMA.some(([m]) => m === "PERSONAL")).toBe(true);
   });
 
   it("«Lo que más» es el primero del resumen, que ya viene ordenado", () => {

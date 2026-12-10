@@ -40,6 +40,10 @@ vi.mock("../../lib/mermas/api", () => ({
   apiMermas: { listar: vi.fn(), anular: vi.fn(), articulos: vi.fn(), registrar: vi.fn() },
 }));
 
+vi.mock("../../lib/comidaPersonal/api", () => ({
+  apiComidaPersonal: { listar: vi.fn(), anular: vi.fn(), cajas: vi.fn(), registrar: vi.fn() },
+}));
+
 vi.mock("../../lib/recetas/apiProduccion", () => ({
   apiProduccion: {},
   nuevaClaveDeEnvio: () => "clave-de-prueba",
@@ -47,6 +51,8 @@ vi.mock("../../lib/recetas/apiProduccion", () => ({
 
 import { api } from "../../lib/api";
 import { isoDia } from "../../lib/format";
+import { apiComidaPersonal } from "../../lib/comidaPersonal/api";
+import type { ComidaPersonal, ListaComidaPersonal } from "../../lib/comidaPersonal/tipos";
 import { apiMermas } from "../../lib/mermas/api";
 import { rangoDelPeriodo } from "../../lib/recetas/produccion";
 import Mermas from "./Mermas";
@@ -291,5 +297,116 @@ describe("Mermas · el período y la sucursal", () => {
       fireEvent.click(screen.getByRole("button", { name: "Sucursal norte" }));
     });
     expect(apiMermas.listar).toHaveBeenLastCalledWith(expect.objectContaining({ sucursalId: 2 }));
+  });
+});
+
+/**
+ * La pestaña «Comida del personal» (CONTRATO-comida-personal §2, 10-dic). Pedido de
+ * Kevin: «mermas dejarlo para producto dañado»; lo que come el personal va aparte,
+ * con su botón, sus números y su lista.
+ */
+describe("Mermas · pestaña «Comida del personal»", () => {
+  const comida = (id: number, extra: Partial<ComidaPersonal> = {}): ComidaPersonal => ({
+    id,
+    fecha: "2026-12-10T15:00:00.000Z",
+    para: "Juan",
+    nota: null,
+    registradoPor: "Omar",
+    sucursal: { id: 1, nombre: "Principal" },
+    caja: { id: 4, cajero: "Ana" },
+    costo: 15.5,
+    sinStock: false,
+    anulada: false,
+    anuladaEn: null,
+    motivoAnulacion: null,
+    lineas: [
+      { productoId: 1, nombre: "Broaster económico", cantidad: 2, armadoTexto: "sin arroz", costo: 12 },
+      { productoId: 2, nombre: "Coca-Cola 2 L", cantidad: 1, armadoTexto: null, costo: 3.5 },
+    ],
+    ...extra,
+  });
+  const LISTA_COMIDA: ListaComidaPersonal = {
+    comidas: [comida(1), comida(2, { para: null, caja: null, anulada: true, motivoAnulacion: "Se cargó dos veces" })],
+    resumen: { veces: 1, platos: 3, costo: 15.5, masSeguido: "Broaster económico" },
+  };
+
+  async function montarPersonal() {
+    render(
+      <MemoryRouter initialEntries={["/inventario/mermas?ver=personal"]}>
+        <Mermas />
+      </MemoryRouter>,
+    );
+    await screen.findByRole("region", { name: "La comida del personal" });
+    await act(async () => {});
+  }
+
+  beforeEach(() => {
+    vi.mocked(apiComidaPersonal.listar).mockResolvedValue(LISTA_COMIDA);
+    vi.mocked(apiComidaPersonal.anular).mockResolvedValue(comida(1, { anulada: true }));
+  });
+
+  it("la pestaña viene de la URL: su botón, sus tarjetas y sin pedir las mermas", async () => {
+    await montarPersonal();
+    expect(screen.getByRole("button", { name: "Registrar comida del personal" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Registrar merma" })).not.toBeInTheDocument();
+    const r = screen.getByRole("region", { name: "Resumen" });
+    expect(r).toHaveTextContent("Veces1");
+    expect(r).toHaveTextContent("CostóBs 15,50");
+    expect(r).toHaveTextContent("Lo que más saleBroaster económico3 platos");
+    expect(apiComidaPersonal.listar).toHaveBeenCalledWith({ ...rangoDelPeriodo("SEMANA", isoDia(new Date())), sucursalId: null });
+    expect(apiMermas.listar).not.toHaveBeenCalled();
+  });
+
+  it("cada comida: qué, para quién, quién la cargó, el turno y lo que costó; la anulada, tachada con su motivo", async () => {
+    await montarPersonal();
+    const lista = screen.getByRole("region", { name: "La comida del personal" });
+    const una = within(lista).getAllByText("2 × Broaster económico (sin arroz) · 1 × Coca-Cola 2 L", { selector: "p" })[0].closest("li")!;
+    expect(within(una).getByText("Para: Juan")).toBeInTheDocument();
+    expect(within(una).getByText(/Cargó: Omar · Caja de Ana/)).toBeInTheDocument();
+    expect(within(una).getByText("Bs 15,50")).toBeInTheDocument();
+    expect(within(una).getByRole("button", { name: "Anular" })).toBeInTheDocument();
+    expect(within(lista).getByText("Anulada")).toBeInTheDocument();
+    expect(within(lista).getByText("Se cargó dos veces")).toBeInTheDocument();
+    expect(within(lista).getByText(/Sin turno/)).toBeInTheDocument();
+    expect(within(lista).getAllByRole("button", { name: "Anular" })).toHaveLength(1);
+  });
+
+  it("sin «costos.ver» no hay plata", async () => {
+    sesion.permisos = ["insumos.gestionar"];
+    vi.mocked(apiComidaPersonal.listar).mockResolvedValue({
+      comidas: [comida(1, { costo: null })],
+      resumen: { veces: 1, platos: 3, costo: null, masSeguido: "Broaster económico" },
+    });
+    await montarPersonal();
+    expect(screen.getByRole("region", { name: "Resumen" })).not.toHaveTextContent("Costó");
+    expect(screen.queryByText("Bs 15,50")).not.toBeInTheDocument();
+  });
+
+  it("anular pide el motivo, no deja anular sin él y lo manda", async () => {
+    await montarPersonal();
+    fireEvent.click(screen.getByRole("button", { name: "Anular" }));
+    const dialogo = screen.getByRole("dialog", { name: "Anular la comida del personal" });
+    const anular = within(dialogo).getByRole("button", { name: "Anular" });
+    expect(within(dialogo).getByRole("textbox", { name: "Motivo" })).toHaveValue("");
+    expect(anular).toBeDisabled();
+    fireEvent.change(within(dialogo).getByRole("textbox", { name: "Motivo" }), { target: { value: "Se cargó dos veces" } });
+    await act(async () => {
+      fireEvent.click(anular);
+    });
+    expect(apiComidaPersonal.anular).toHaveBeenCalledWith(1, "Se cargó dos veces");
+    expect(apiComidaPersonal.listar).toHaveBeenCalledTimes(2);
+  });
+
+  it("cambiar de pestaña cambia la lista y la URL", async () => {
+    await montar();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Comida del personal" }));
+    });
+    expect(await screen.findByRole("region", { name: "La comida del personal" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Registrar comida del personal" })).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Mermas" }));
+    });
+    expect(await screen.findByRole("button", { name: "Registrar merma" })).toBeInTheDocument();
   });
 });

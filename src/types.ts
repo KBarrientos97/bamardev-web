@@ -3097,10 +3097,36 @@ interface CostoYGanancia {
 }
 
 /**
+ * La comida del personal de un turno (CONTRATO-comida-personal §1.5, 10-dic):
+ * las comidas NO anuladas que se registraron contra esa caja, al costo de ese
+ * momento. Sólo viaja en la ruta de la ganancia (la del dueño): la lista que ve
+ * la cajera no la trae.
+ */
+export interface ComidaPersonalDelTurno {
+  veces: number;
+  /** La suma de las cantidades de todas las comidas. */
+  platos: number;
+  costo: number;
+  comidas: {
+    id: number;
+    /** ISO. */
+    fecha: string;
+    para: string | null;
+    lineas: { nombre: string; cantidad: number; armadoTexto: string | null }[];
+    costo: number;
+  }[];
+}
+
+/**
  * Lo mismo que `ReporteCierreProductos`, en el mismo orden, con costo y
  * ganancia. Sólo con rentabilidad: es lo que el dueño no le muestra a la cajera.
  */
 export interface ReporteCierreGanancia extends Omit<ReporteCierreProductos, "categorias">, CostoYGanancia {
+  /**
+   * La comida del personal del turno. NO está dentro de `costo` ni de `ganancia`: la pantalla la
+   * muestra debajo y calcula «Queda». Ausente con un backend anterior.
+   */
+  comidaPersonal?: ComidaPersonalDelTurno;
   categorias: (Omit<ReporteCierreProductos["categorias"][number], "items"> &
     CostoYGanancia & {
       items: (ReporteCierreProductos["categorias"][number]["items"][number] &

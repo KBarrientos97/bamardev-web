@@ -1,12 +1,16 @@
 import type { ReactNode } from "react";
-import { fmtCantidad, fmtMoney } from "../../../lib/format";
+import { fmtCantidad, fmtFechaHora, fmtMoney } from "../../../lib/format";
 import { textoAlFiado } from "../../pos/productosVendidos";
 import { KpiR } from "../ui";
 import {
   enPerdida,
   sinCosto,
   textoCostoEmpaques,
+  quedaDelTurno,
+  textoComidaDelTurno,
+  textoDeUnaComida,
   textoGanancia,
+  textoQueda,
   type CifrasGanancia,
   type VentasGanancia,
 } from "./VentasGanancia.datos";
@@ -77,6 +81,40 @@ export function TablaGanancia({ datos }: { datos: VentasGanancia }) {
           </tr>
         </tfoot>
       </table>
+    </div>
+  );
+}
+
+/**
+ * «Comida del personal · N platos · − Bs X» y «Queda Bs Y» (CONTRATO-comida-personal §2, 10-dic), debajo
+ * de la tabla del turno. Pedido de Kevin: el personal que come es un gasto más y se ve al cerrar la
+ * caja. Se despliega con cada comida. Sin comida del personal no dibuja nada. Sólo lo ve el dueño: viene
+ * de la ruta de la ganancia, la que la cajera no tiene.
+ */
+export function ComidaDelTurno({ datos }: { datos: VentasGanancia }) {
+  const resumen = textoComidaDelTurno(datos);
+  const queda = quedaDelTurno(datos);
+  const comidas = datos.comidaPersonal?.comidas ?? [];
+  if (!resumen || queda == null) return null;
+  return (
+    <div className="card space-y-2 px-4 py-3 text-[13px]">
+      <details>
+        <summary className="cursor-pointer select-none font-bold text-texto">{resumen}</summary>
+        {comidas.length > 0 && (
+          <ul className="mt-2 space-y-1.5 border-t border-borde-soft pt-2">
+            {comidas.map((c) => (
+              <li key={c.id} className="flex flex-wrap justify-between gap-x-3 text-texto-2">
+                <span className="min-w-0 break-words">
+                  <span className="text-texto-3">{fmtFechaHora(c.fecha)} · </span>
+                  {textoDeUnaComida(c)}
+                </span>
+                <span className="tabular-nums">−{fmtMoney(c.costo)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </details>
+      <p className={`font-extrabold tabular-nums ${queda < 0 ? "text-rose-700" : "text-primary-700"}`}>{textoQueda(queda)}</p>
     </div>
   );
 }

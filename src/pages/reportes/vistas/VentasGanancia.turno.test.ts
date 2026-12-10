@@ -4,6 +4,10 @@ import {
   armarGananciaTurno,
   documentoVentasGanancia,
   NOTAS_GANANCIA_TURNO,
+  quedaDelTurno,
+  textoComidaDelTurno,
+  textoDeUnaComida,
+  textoQueda,
   sinCosto,
   textoSinCosto,
   veGananciaDelTurno,
@@ -99,5 +103,68 @@ describe("quién ve la ganancia del turno", () => {
     expect(veGananciaDelTurno("BILLAR", true, conPermiso)).toBe(false);
     expect(veGananciaDelTurno("FARMACIA", true, conPermiso)).toBe(false);
     expect(veGananciaDelTurno(undefined, true, conPermiso)).toBe(false);
+  });
+});
+
+describe("la comida del personal del turno (CONTRATO-comida-personal §2, 10-dic)", () => {
+  const conComida = (): ReporteCierreGanancia => ({
+    ...turno(),
+    comidaPersonal: {
+      veces: 2,
+      platos: 3,
+      costo: 30,
+      comidas: [
+        {
+          id: 7,
+          fecha: "2026-12-10T15:00:00.000Z",
+          para: "Juan",
+          lineas: [
+            { nombre: "Broaster económico", cantidad: 2, armadoTexto: "sin arroz" },
+            { nombre: "Coca-Cola 2 L", cantidad: 1, armadoTexto: null },
+          ],
+          costo: 30,
+        },
+      ],
+    },
+  });
+
+  it("el renglón dice cuántos platos y cuánto costó; la ganancia del turno no se toca", () => {
+    const v = armarGananciaTurno(conComida());
+    expect(textoComidaDelTurno(v)).toMatch(/^Comida del personal · 3 platos · −Bs\s30,00$/);
+    // La ganancia que ya viajaba no cambia: «Queda» es la que lleva la resta.
+    expect(v.ganancia).toBe(59.34);
+    expect(quedaDelTurno(v)).toBe(29.34);
+  });
+
+  it("sin comida (o un backend que no la manda) el cuadro queda como siempre", () => {
+    expect(armarGananciaTurno(turno()).comidaPersonal).toBeUndefined();
+    expect(textoComidaDelTurno(armarGananciaTurno(turno()))).toBeNull();
+    expect(quedaDelTurno(armarGananciaTurno(turno()))).toBeNull();
+    const vacia = { ...turno(), comidaPersonal: { veces: 0, platos: 0, costo: 0, comidas: [] } };
+    expect(armarGananciaTurno(vacia).comidaPersonal).toBeUndefined();
+  });
+
+  it("si la comida se come la ganancia, «Queda» lo dice en negativo, no lo tapa", () => {
+    const v = armarGananciaTurno({ ...conComida(), ganancia: 10 });
+    expect(quedaDelTurno(v)).toBe(-20);
+    expect(textoQueda(-20)).toMatch(/^Queda −Bs\s20,00$/);
+    expect(textoQueda(29.34)).toMatch(/^Queda Bs\s29,34$/);
+  });
+
+  it("cada comida se dice con su armado y para quién", () => {
+    const c = conComida().comidaPersonal!.comidas[0];
+    expect(textoDeUnaComida(c)).toBe("2 × Broaster económico (sin arroz) · 1 × Coca-Cola 2 L · Para: Juan");
+    expect(textoDeUnaComida({ ...c, para: null })).toBe("2 × Broaster económico (sin arroz) · 1 × Coca-Cola 2 L");
+  });
+
+  it("el PDF lleva el renglón y «Queda» antes de las aclaraciones", () => {
+    const doc = documentoVentasGanancia(armarGananciaTurno(conComida()), { subtitulo: "Turno", notas: ["Aclaración"] });
+    expect(doc.notas?.[0]).toMatch(/^Comida del personal · 3 platos/);
+    expect(doc.notas?.[1]).toMatch(/^Queda Bs/);
+    expect(doc.notas?.[2]).toBe("Aclaración");
+    // Sin comida, las notas son las que se pidieron y nada más.
+    expect(documentoVentasGanancia(armarGananciaTurno(turno()), { subtitulo: "Turno", notas: ["Aclaración"] }).notas).toEqual([
+      "Aclaración",
+    ]);
   });
 });

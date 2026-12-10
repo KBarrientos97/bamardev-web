@@ -11,6 +11,9 @@ const REFERENCIA_LEGIBLE = new Map<string, string>([
   ["PRODUCCION_ANULADA", "Producción anulada"],
   ["MERMA", "Merma"],
   ["MERMA_ANULADA", "Merma anulada"],
+  // Comida del personal (CONTRATO-comida-personal §1.1, 10-dic): no es una merma ni una venta.
+  ["COMIDA_PERSONAL", "Comida del personal"],
+  ["COMIDA_PERSONAL_ANULADA", "Comida del personal anulada"],
 ]);
 
 /**
@@ -31,8 +34,11 @@ const REFERENCIA_LEGIBLE = new Map<string, string>([
 export function etiquetaReferenciaStock(a: {
   referenciaTipo: string | null;
   plataforma?: Plataforma | null;
+  referenciaId?: number | null;
 }): string | null {
   const legible = a.referenciaTipo ? REFERENCIA_LEGIBLE.get(a.referenciaTipo) : undefined;
+  // La comida del personal dice cuál fue («Comida del personal #12»): es un registro propio con su número.
+  if (legible && a.referenciaTipo?.startsWith("COMIDA_PERSONAL") && a.referenciaId != null) return `${legible} #${a.referenciaId}`;
   if (legible) return legible;
   if (a.referenciaTipo !== "PEDIDO_PLATAFORMA") return null;
   return a.plataforma && NOMBRE_PLATAFORMA[a.plataforma]
