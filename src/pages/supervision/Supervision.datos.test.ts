@@ -3,6 +3,7 @@ import type { Actividad, CajaSupervision, CajeroSupervision, EquipoSupervision, 
 import {
   aMs,
   buscarVentas,
+  cajasDelTurno,
   columnasDeKpis,
   bloquePlataformas,
   conteoDeBloques,
@@ -418,5 +419,38 @@ describe("Supervisión del local: la actividad", () => {
     expect(tonoDeActividad("EFECTIVO")).toBe("normal");
     expect(iconoDeActividad("PEDIDO")).toBe("truck");
     expect(iconoDeActividad("LO_QUE_SEA")).toBe("info");
+  });
+});
+
+describe("cajasDelTurno", () => {
+  const caja = (id: number, cajero: string, desde: number, hasta: number | null) => ({ id, cajero, desde, hasta });
+
+  it("trae las cajas que se cruzan con el turno, abiertas y cerradas, por hora de apertura", () => {
+    // Caja 228: abierta 36 h; Ericka abre y cierra en el medio; la de ayer ya había cerrado.
+    const cajas = [
+      caja(230, "Ericka", 5_000, 8_000),
+      caja(228, "Yessica", 1_000, null),
+      caja(200, "Marta", 100, 900),
+    ];
+    expect(cajasDelTurno(cajas, 1_000, null).map((c) => c.cajero)).toEqual(["Yessica", "Ericka"]);
+  });
+
+  it("una caja que abrió después de que el turno cerró no cuenta", () => {
+    expect(cajasDelTurno([caja(1, "A", 100, 500), caja(2, "B", 900, null)], 100, 600).map((c) => c.id)).toEqual([1]);
+  });
+
+  it("dos cajas del mismo cajero se distinguen por cuándo abrieron", () => {
+    // La caja de 36 h cruza dos turnos de la encargada: dos «Caja de Ericka»
+    // iguales no dejaban saber cuál era cuál.
+    const dia1 = new Date(2026, 11, 9, 8, 0).getTime();
+    const dia2 = new Date(2026, 11, 10, 8, 0).getTime();
+    const r = cajasDelTurno(
+      [caja(228, "Yessica", dia1 - 1_000, null), caja(230, "Ericka", dia1, dia1 + 3_600_000), caja(233, "Ericka", dia2, null)],
+      dia1 - 1_000,
+      null,
+    );
+    expect(r[0].cajero).toBe("Yessica");
+    expect(r[1].cajero).not.toBe(r[2].cajero);
+    expect(r[1].cajero.startsWith("Ericka · ")).toBe(true);
   });
 });

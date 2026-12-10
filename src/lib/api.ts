@@ -1005,8 +1005,10 @@ export const api = {
       }),
     }),
   /** «Productos vendidos» del turno que mira la Supervisión: lo mismo que el del cierre. */
-  productosDelTurnoSupervision: (cajaId: number) =>
-    request<ReporteCierreProductos>(`/supervision/turno/${cajaId}/productos`),
+  productosDelTurnoSupervision: (cajaId: number, soloCaja = false) =>
+    // Sin `soloCaja`, como siempre (el local en la ventana del turno). Con él, sólo
+    // lo cobrado en esa caja: con dos cajas superpuestas, la de una no es la de la otra.
+    request<ReporteCierreProductos>(`/supervision/turno/${cajaId}/productos${soloCaja ? "?soloCaja=true" : ""}`),
 
   // ── Recetas y costo por plato (27-nov) ─────────────────────────────────────
   /** El ajuste de Configuración › Inventario y stock (`negocio.configurar`). */
