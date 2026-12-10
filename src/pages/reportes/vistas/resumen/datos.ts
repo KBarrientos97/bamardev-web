@@ -466,6 +466,8 @@ export function filasResumen(
     /** Billar: lo que se pagó de la caja. */
     cenasPersonal?: number;
     gastosCaja?: number;
+    /** Restaurante: lo que comió el personal. */
+    comidaPersonal?: number;
   } | null,
 ): [string, number | null][] {
   const pc = pedidosPorCobrar(r);
@@ -491,6 +493,7 @@ export function filasResumen(
     ...(er
       ? ([
           ["Gastos operativos (Bs)", er.gastosOperativos],
+          ...(esPositivo(er.comidaPersonal ?? 0) ? ([["Comida del personal (Bs)", er.comidaPersonal ?? 0]] as [string, number][]) : []),
           // Billar: lo que se pagó de la caja, sólo si hubo, como en la tarjeta.
           // La ganancia real de abajo ya lo resta.
           ...(esPositivo(er.cenasPersonal ?? 0) ? ([["Cenas del personal (Bs)", er.cenasPersonal ?? 0]] as [string, number][]) : []),

@@ -393,6 +393,28 @@ describe("lo que el billar paga de la caja: cenas (24-oct) y gastos (25-oct)", (
     expect(er.utilidadNeta).toBe(380);
   });
 
+  it("la comida del personal resta en su línea, debajo de las mermas y aparte de las cenas del billar", () => {
+    // Pedido de Kevin (10-dic): «comer 1 eco todos los días durante el mes es un gasto más».
+    const er = estadoResultado({ ...financiero(520, 140), mermas: 20, comidaPersonal: 45.5 }, [gasto(250, "ALQUILER")]);
+    expect(er.comidaPersonal).toBe(45.5);
+    expect(er.mermas).toBe(20);
+    expect(er.cenasPersonal).toBe(0);
+    // 380 − 20 − 45,50 − 250.
+    expect(er.utilidadOperativa).toBe(64.5);
+    expect(er.utilidadNeta).toBe(64.5);
+  });
+
+  it("un backend que no manda la comida del personal se comporta como antes", () => {
+    const er = estadoResultado(financiero(520, 140), [gasto(250, "ALQUILER")]);
+    expect(er.comidaPersonal).toBe(0);
+    expect(er.utilidadNeta).toBe(130);
+  });
+
+  it("la comida del personal negativa no suma plata a la ganancia, y sola el período no está vacío", () => {
+    expect(estadoResultado({ ...financiero(520, 140), comidaPersonal: -10 }, []).utilidadNeta).toBe(380);
+    expect(estadoResultado({ ...financiero(0, 0), comidaPersonal: 30 }, []).vacio).toBe(false);
+  });
+
   it("con sólo cenas o sólo gastos de la caja el período no está vacío", () => {
     expect(estadoResultado(financiero(0, 0), [], caja(40)).vacio).toBe(false);
     expect(estadoResultado(financiero(0, 0), [], caja(0, 15)).vacio).toBe(false);

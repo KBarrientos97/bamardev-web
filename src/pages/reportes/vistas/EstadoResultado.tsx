@@ -403,6 +403,17 @@ function Contenido({
                 onClick={ir("mermas") ?? (() => setDetalle({ tipo: "mermas" }))}
               />
             )}
+            {/* Pedido de Kevin (10-dic): lo que come el personal es un gasto más y
+                se ve con su nombre, no escondido en las mermas. Sólo si hubo. */}
+            {esPositivo(er.comidaPersonal) && (
+              <Paso
+                signo="−"
+                titulo="Comida del personal"
+                detalle="Lo que comió el personal, al costo"
+                valor={bsResta(er.comidaPersonal)}
+                resta
+              />
+            )}
             <Paso
               signo="−"
               titulo="Gastos del local"
@@ -1486,6 +1497,7 @@ function hojasExcel(
     [perfil.costoTitulo, -er.costoVentas],
     [`${perfil.gananciaTitulo} (utilidad bruta)`, er.utilidadBruta],
     ...(esPositivo(er.mermas) ? ([["Mermas", -er.mermas]] as [string, number][]) : []),
+    ...(esPositivo(er.comidaPersonal) ? ([["Comida del personal", -er.comidaPersonal]] as [string, number][]) : []),
     ["Gastos del local", -aCentavos(er.gastosOperativos - sueldos)],
     ...(academia ? ([["Sueldos docentes (pagados)", -sueldos]] as [string, number][]) : []),
     ...(esPositivo(er.cenasPersonal) ? ([["Cenas del personal", -er.cenasPersonal]] as [string, number][]) : []),

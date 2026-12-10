@@ -355,6 +355,12 @@ describe("la bitácora de stock dice de qué pedido salió", () => {
     expect(etiquetaReferenciaStock({ referenciaTipo: "PRODUCCION_ANULADA" })).toBe("Producción anulada");
     expect(etiquetaReferenciaStock({ referenciaTipo: "MERMA" })).toBe("Merma");
     expect(etiquetaReferenciaStock({ referenciaTipo: "MERMA_ANULADA" })).toBe("Merma anulada");
+    // Comida del personal (10-dic): con el número del registro cuando viene.
+    expect(etiquetaReferenciaStock({ referenciaTipo: "COMIDA_PERSONAL", referenciaId: 12 })).toBe("Comida del personal #12");
+    expect(etiquetaReferenciaStock({ referenciaTipo: "COMIDA_PERSONAL_ANULADA", referenciaId: 12 })).toBe(
+      "Comida del personal anulada #12",
+    );
+    expect(etiquetaReferenciaStock({ referenciaTipo: "COMIDA_PERSONAL" })).toBe("Comida del personal");
     // Un nombre que sólo existe en los objetos de JavaScript no es un origen.
     expect(etiquetaReferenciaStock({ referenciaTipo: "toString" })).toBeNull();
   });

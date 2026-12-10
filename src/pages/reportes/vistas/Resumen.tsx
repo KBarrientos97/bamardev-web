@@ -181,6 +181,7 @@ function ResumenFinanciero({ d, res }: { d: Datos; res: ResumenApi }) {
       {er ? (
         <>
           {esPositivo(er.mermas) && <Renglon etiqueta="− Mermas" valor={bsResta(er.mermas)} resta />}
+          {esPositivo(er.comidaPersonal) && <Renglon etiqueta="− Comida del personal" valor={bsResta(er.comidaPersonal)} resta />}
           <Renglon etiqueta="− Gastos operativos" valor={bsResta(er.gastosOperativos)} resta apagado={esCero(er.gastosOperativos)} />
           {/* Billar: lo que se pagó de la caja, sólo si hubo. Ya está restado en
               la ganancia de abajo; sin el renglón, la cuenta no cerraba a la vista. */}
