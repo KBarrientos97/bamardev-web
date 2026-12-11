@@ -18,13 +18,21 @@ const sesion = vi.hoisted(() => ({
   features: [] as string[],
   /** Cuántas sucursales tiene el negocio (`negocio.sucursalesActivas` del login). */
   locales: undefined as number | undefined,
+  /** Lo que dice la sesión del punto de venta (`negocio.pos`): lo efectivo del usuario. */
+  pos: undefined as Record<string, unknown> | undefined,
 }));
 
 vi.mock("../../store/AuthContext", async () => {
   const { puede } = await import("../../lib/permisos");
   return {
     useAuth: () => ({
-      negocio: { nombre: "Negocio de prueba", sucursalesActivas: sesion.locales, features: sesion.features },
+      negocio: {
+        nombre: "Negocio de prueba",
+        tipoNegocio: sesion.rubro,
+        sucursalesActivas: sesion.locales,
+        features: sesion.features,
+        pos: sesion.pos,
+      },
       usuario: { sucursalId: null },
       rubro: sesion.rubro,
       incluye: (c: Parameters<typeof puede>[1]) =>
@@ -100,6 +108,7 @@ function dibujar(v: Venta, extra: { reimpresion?: boolean } = {}) {
 beforeEach(() => {
   sesion.features = [];
   sesion.locales = undefined;
+  sesion.pos = undefined;
 });
 
 describe("bamardev-restaurant: marcas de mesa y llevar en el ticket", () => {
@@ -981,6 +990,29 @@ describe("imprimir solo al cobrar: cada papel por su lado (29-oct)", () => {
       vi.advanceTimersByTime(300);
     });
     expect(impresos).toEqual([undefined]);
+  });
+
+  it("el cajero que apagó «Imprimir al cobrar» no recibe papel solo, aunque el negocio lo tenga prendido (Kevin, 11-dic)", () => {
+    sesion.pos = { imprimirAlCobrar: false };
+    alCobrar(true, true, true);
+    dibujar(conNumero());
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(impresos).toEqual([]);
+    // A mano sigue funcionando: el botón no pasa por la impresión automática.
+    fireEvent.click(screen.getByRole("button", { name: /Imprimir recibo y comanda/ }));
+    expect(impresos).toEqual([undefined]);
+  });
+
+  it("con la capa del cajero sin tocar (true) sale lo que eligió el negocio", () => {
+    sesion.pos = { imprimirAlCobrar: true };
+    alCobrar(false, true, true);
+    dibujar(conNumero());
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(impresos).toEqual(["comanda"]);
   });
 
   it("sin nada elegido no imprime solo", () => {

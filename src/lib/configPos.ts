@@ -78,6 +78,15 @@ export interface ConfigPos {
    * `negocio.recetas.elegirPresa` (`alTocarDeLaSesion`).
    */
   alTocarPlato: AlTocarPlato;
+  /**
+   * Configuración › Punto de venta › «Impresión» (Kevin, 11-dic): si al cobrar
+   * el papel sale solo. Es sólo una capa del cajero: el negocio no tiene este
+   * ajuste (decide en «Ticket y recibo» qué sale, `alCobrar`) y su valor es
+   * siempre `true`. `false` = a este cajero no le sale nada solo; imprime a
+   * mano desde el recibo. No toca `impresionDirecta`: eso dice CÓMO sale el
+   * papel (en una Sunmi, sin el diálogo del navegador), no CUÁNDO.
+   */
+  imprimirAlCobrar: boolean;
 }
 
 /** Lo que dice la sesión de las recetas cuando el backend no manda `alTocarPlato`: preguntar la presa, o directo. */
@@ -105,6 +114,7 @@ export const CONFIG_POS_DE_SIEMPRE: Readonly<ConfigPos> = {
   rendirRepartidores: false,
   notasRapidas: [],
   alTocarPlato: "DIRECTO",
+  imprimirAlCobrar: true,
 };
 
 /**
@@ -136,6 +146,9 @@ export function normalizarConfigPos(crudo: unknown, alTocarSinDato: AlTocarPlato
     // Lo que no sea uno de los tres (o no venga) vale lo deducido de la sesión:
     // sin eso, un backend viejo dejaría en «directo» a quien tenía la presa prendida.
     alTocarPlato: AL_TOCAR_PLATO.find((v) => v === c.alTocarPlato) ?? alTocarSinDato,
+    // Sólo un `false` explícito apaga la impresión (Kevin, 11-dic): un backend
+    // viejo o un `null` dejan el papel saliendo como lo eligió el negocio.
+    imprimirAlCobrar: c.imprimirAlCobrar !== false,
   };
 }
 
@@ -171,8 +184,18 @@ export function configPosDe(negocio: Pick<SesionNegocio, "pos" | "tipoNegocio" |
  * › Caja, tampoco: los dos quedan del negocio, sólo el dueño. Ni las notas
  * rápidas (1-dic): son las frases del local, una sola lista para todas las cajas.
  * «Al tocar un plato» (9-dic) sí es del cajero: es la comodidad de su caja.
+ * «Imprimir al cobrar» (Kevin, 11-dic) también: si no quiere papel, no lo quiere.
  */
-export const CAMPOS_PROPIOS = ["vista", "cobro", "iconos", "filtros", "ordenCategorias", "imprimirPlataformas", "alTocarPlato"] as const;
+export const CAMPOS_PROPIOS = [
+  "vista",
+  "cobro",
+  "iconos",
+  "filtros",
+  "ordenCategorias",
+  "imprimirPlataformas",
+  "alTocarPlato",
+  "imprimirAlCobrar",
+] as const;
 export type CampoPropio = (typeof CAMPOS_PROPIOS)[number];
 
 /**
@@ -190,6 +213,11 @@ export interface MiConfigPos {
   propios: CampoPropio[];
   /** Tiene `negocio.configurar`: no tiene capa propia, lo suyo es lo del negocio. */
   esDelNegocio: boolean;
+  /**
+   * El servidor mandó `imprimirAlCobrar` en `config`. Un backend de antes no lo
+   * conoce y guardarlo daría 400: la pantalla esconde el interruptor.
+   */
+  conImprimirAlCobrar: boolean;
 }
 
 /** Lee la respuesta de `/pos/config/mia` como `normalizarConfigPos`: lo que no se entiende no rompe nada. */
@@ -203,6 +231,11 @@ export function normalizarMiConfigPos(crudo: unknown, alTocarSinDato: AlTocarPla
     // backend sume mañana no aparece como «tuyo» en una pantalla que no lo muestra.
     propios: esDelNegocio ? [] : CAMPOS_PROPIOS.filter((campo) => lista.includes(campo)),
     esDelNegocio,
+    conImprimirAlCobrar:
+      !esDelNegocio &&
+      !!c.config &&
+      typeof c.config === "object" &&
+      typeof (c.config as Record<string, unknown>).imprimirAlCobrar === "boolean",
   };
 }
 
@@ -236,6 +269,7 @@ export function mismaConfigPos(a: ConfigPos, b: ConfigPos): boolean {
     a.imprimirPlataformas === b.imprimirPlataformas &&
     a.rendirRepartidores === b.rendirRepartidores &&
     a.alTocarPlato === b.alTocarPlato &&
+    a.imprimirAlCobrar === b.imprimirAlCobrar &&
     a.ordenCategorias.length === b.ordenCategorias.length &&
     a.ordenCategorias.every((id, i) => id === b.ordenCategorias[i]) &&
     // Las frases en el mismo orden: es el orden en que el POS las dibuja.

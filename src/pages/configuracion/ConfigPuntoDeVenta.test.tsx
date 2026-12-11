@@ -556,3 +556,67 @@ describe("«Al tocar un plato» (9-dic)", () => {
     expect(opcion(/Pregunta la presa/)).toHaveAttribute("aria-checked", "true");
   });
 });
+
+describe("«Imprimir al cobrar» por cajero (Kevin, 11-dic)", () => {
+  const PRENDIDO = "Al cobrar, el papel sale automáticamente, como lo eligió el negocio en «Ticket y recibo».";
+  const APAGADO = "Al cobrar no sale ningún papel. Si el cliente lo pide, imprimilo desde el recibo.";
+  let suyo: Record<string, unknown>;
+  /** `conClave`: un backend de antes no manda `imprimirAlCobrar`. */
+  const mia = (conClave = true) => ({
+    config: { vista: "TARJETAS", cobro: "APARTE", ...(conClave ? { imprimirAlCobrar: true } : {}), ...suyo },
+    propios: Object.keys(suyo),
+    esDelNegocio: false,
+  });
+
+  beforeEach(() => {
+    suyo = {};
+    vi.mocked(api.miConfigPos).mockImplementation(async () => mia());
+    vi.mocked(api.guardarMiConfigPos).mockImplementation(async (c) => {
+      for (const [campo, valor] of Object.entries(c)) {
+        if (valor === null) delete suyo[campo];
+        else suyo[campo] = valor;
+      }
+      return mia();
+    });
+  });
+
+  it("el dueño no la ve: el papel lo decide en «Ticket y recibo»", async () => {
+    await montar();
+    expect(screen.queryByText("Impresión")).not.toBeInTheDocument();
+    expect(screen.queryByRole("switch", { name: "Imprimir al cobrar" })).not.toBeInTheDocument();
+  });
+
+  it("el cajero la ve prendida, con su detalle", async () => {
+    sesion.permisos = [];
+    await montar();
+    expect(screen.getByText("Impresión")).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Imprimir al cobrar" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByText(PRENDIDO)).toBeInTheDocument();
+  });
+
+  it("si el servidor no manda la clave (backend viejo) la sección no se muestra", async () => {
+    sesion.permisos = [];
+    vi.mocked(api.miConfigPos).mockImplementation(async () => mia(false));
+    await montar();
+    expect(screen.queryByText("Impresión")).not.toBeInTheDocument();
+    expect(screen.queryByRole("switch", { name: "Imprimir al cobrar" })).not.toBeInTheDocument();
+  });
+
+  it("apagar manda false y prender manda null (vuelve a lo del negocio)", async () => {
+    sesion.permisos = [];
+    await montar();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("switch", { name: "Imprimir al cobrar" }));
+    });
+    expect(api.guardarMiConfigPos).toHaveBeenLastCalledWith({ imprimirAlCobrar: false });
+    expect(api.guardarConfigPos).not.toHaveBeenCalled();
+    expect(screen.getByRole("switch", { name: "Imprimir al cobrar" })).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByText(APAGADO)).toBeInTheDocument();
+    expect(sesion.fijarConfigPos).toHaveBeenLastCalledWith(expect.objectContaining({ imprimirAlCobrar: false }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("switch", { name: "Imprimir al cobrar" }));
+    });
+    expect(api.guardarMiConfigPos).toHaveBeenLastCalledWith({ imprimirAlCobrar: null });
+    expect(screen.getByText(PRENDIDO)).toBeInTheDocument();
+  });
+});
