@@ -1,6 +1,14 @@
 import { useState } from "react";
 import { Boton, Input, Modal } from "../../components/ui";
-import { admitePresa, armadoDeMarcas, marcasDelArmado, mismasPiezas, totalDePiezas, type MarcasHoja } from "../../lib/recetas/armado";
+import {
+  admitePresa,
+  ajustarCocciones,
+  armadoDeMarcas,
+  marcasDelArmado,
+  mismasPiezas,
+  totalDePiezas,
+  type MarcasHoja,
+} from "../../lib/recetas/armado";
 import type { Grupo } from "../../lib/recetas/porPlato";
 import { fmtMoney } from "../../lib/format";
 import { MAX_NOTA_LINEA } from "../../lib/notasRapidas";
@@ -105,17 +113,19 @@ function HojaDeUnPlato({
     // Con la presa a la vista, sólo una que calce con el plato. Sin ella (un
     // plato que no es el pollo en 8 de 1 o 2 presas, o cuya receta cambió), la
     // de la línea se conserva tal cual.
-    return conPresa && m.piezas && totalDePiezas(m.piezas) !== receta.presas ? { ...m, piezas: null } : m;
+    return conPresa && m.piezas && totalDePiezas(m.piezas) !== receta.presas ? ajustarCocciones({ ...m, piezas: null }, receta) : m;
   })());
-  const { marcas, setMarcas, otra, setOtra, armadas, presaMarcada, armado } = estado;
+  const { marcas, setMarcas, otra, setOtra, armadas, presaMarcada, armado, coccionAbierta } = estado;
   const [nota, setNota] = useState(notaInicial);
 
   // En el alta la presa es lo que agrega el plato. Al editar es opcional, pero
   // «Otra combinación» a medias («1 de 2») no se guarda: o ninguna, o todas.
   const listo = !conPresa || (otra ? armadas === receta.presas || (editando && armadas === 0) : editando || !!marcas.piezas);
   // En un alta con presa no hay botón: tocar la presa ya agrega. Al editar, con
-  // otra combinación o sin presa que elegir, sí.
-  const conBoton = editando || !conPresa || otra;
+  // otra combinación o sin presa que elegir, sí. También con la cocción abierta:
+  // tocar la presa tiene que dejar tiempo de decir cuál va de la otra cocción
+  // (pedido de Kevin, 10-dic) y recién entonces se agrega.
+  const conBoton = editando || !conPresa || otra || coccionAbierta;
   // El monto nunca se parte en dos renglones («Bs» arriba y «28,00» abajo).
   const precio = fmtMoney(producto.precio).replace(" ", ESPACIO_DURO);
 
@@ -125,9 +135,13 @@ function HojaDeUnPlato({
     else onConfirmar(armado);
   };
   const tocarPresa = (piezas: PiezasMarcadas) => {
-    if (editando) {
+    if (editando || coccionAbierta) {
       // La marcada otra vez se quita: la presa va sólo si el cliente pidió una.
-      setMarcas((m) => ({ ...m, piezas: presaMarcada && mismasPiezas(m.piezas, piezas) ? null : piezas }));
+      // Las cocciones se ajustan a la presa nueva (la contra a la brasa de una
+      // presa que ya no es contra se cae sola).
+      setMarcas((m) =>
+        ajustarCocciones({ ...m, piezas: presaMarcada && mismasPiezas(m.piezas, piezas) ? null : piezas }, receta),
+      );
       setOtra(false);
     } else {
       onConfirmar(armadoDeMarcas({ ...marcas, piezas }, receta));
@@ -138,7 +152,7 @@ function HojaDeUnPlato({
     <Modal
       abierto
       titulo={producto.nombre}
-      subtitulo={`${precio} · ${conPresa && !editando ? "tocá la presa y se agrega" : "marcá lo que cambió"}`}
+      subtitulo={`${precio} · ${conPresa && !editando && !coccionAbierta ? "tocá la presa y se agrega" : "marcá lo que cambió"}`}
       onClose={onClose}
       ancho="max-w-lg"
       cerrarAlClicAfuera={false}

@@ -1,6 +1,7 @@
 import type { Armado, GuarnicionPos, RecetaPlatoPos } from "../../types";
 import {
   admitePresa,
+  ajustarCocciones,
   alternarGuarnicion,
   armadoDeMarcas,
   firmaDeArmado,
@@ -50,11 +51,20 @@ export function platosDeLaLinea(
   enMesa: number,
 ): PlatoDeLinea[] {
   const base = marcasDelArmado(armado, receta);
-  const marcas: MarcasHoja =
-    admitePresa(receta) && base.piezas && totalDePiezas(base.piezas) !== receta.presas ? { ...base, piezas: null } : base;
+  // Las cocciones se recortan con la presa: si la presa se descarta, la contra
+  // a la brasa de un plato que ya no lleva contra se cae con ella.
+  const marcas: MarcasHoja = ajustarCocciones(
+    admitePresa(receta) && base.piezas && totalDePiezas(base.piezas) !== receta.presas ? { ...base, piezas: null } : base,
+    receta,
+  );
   const n = Math.max(1, Math.floor(cantidad));
   return Array.from({ length: n }, (_, i) => ({
-    marcas: { ...marcas, fuera: [...marcas.fuera] },
+    // Cada plato su propio array de cocciones: tocar el de un plato no mueve el de otro.
+    marcas: {
+      ...marcas,
+      fuera: [...marcas.fuera],
+      cocciones: marcas.cocciones.map((c) => ({ insumoId: c.insumoId, piezas: { ...c.piezas } })),
+    },
     mesa: i < enMesa,
   }));
 }
@@ -62,9 +72,14 @@ export function platosDeLaLinea(
 const cambiarPlato = (platos: PlatoDeLinea[], i: number, f: (m: MarcasHoja) => MarcasHoja): PlatoDeLinea[] =>
   platos.map((p, j) => (j === i ? { ...p, marcas: f(p.marcas) } : p));
 
-/** La presa del plato i: la misma que ya tenía se quita (opcional al editar); otra, se pone. */
-export function marcarPresa(platos: PlatoDeLinea[], i: number, piezas: Piezas): PlatoDeLinea[] {
-  return cambiarPlato(platos, i, (m) => ({ ...m, piezas: m.piezas && mismasPiezas(m.piezas, piezas) ? null : piezas }));
+/**
+ * La presa del plato i: la misma que ya tenía se quita (opcional al editar); otra,
+ * se pone. Las cocciones del plato se ajustan a la presa nueva (CONTRATO-coccion-presas §5.3).
+ */
+export function marcarPresa(platos: PlatoDeLinea[], i: number, piezas: Piezas, receta: RecetaPlatoPos): PlatoDeLinea[] {
+  return cambiarPlato(platos, i, (m) =>
+    ajustarCocciones({ ...m, piezas: m.piezas && mismasPiezas(m.piezas, piezas) ? null : piezas }, receta),
+  );
 }
 
 /** Tocar una guarnición del plato i: la saca o la vuelve a poner (`alternarGuarnicion`). */
@@ -80,10 +95,10 @@ export function presaDeTodos(platos: PlatoDeLinea[]): Piezas | null {
 }
 
 /** El renglón «Todos»: si ya la llevan todos, se quita en todos; si no, todos esa. */
-export function marcarPresaATodos(platos: PlatoDeLinea[], piezas: Piezas): PlatoDeLinea[] {
+export function marcarPresaATodos(platos: PlatoDeLinea[], piezas: Piezas, receta: RecetaPlatoPos): PlatoDeLinea[] {
   const comun = presaDeTodos(platos);
   const quitar = comun !== null && mismasPiezas(comun, piezas);
-  return platos.map((p) => ({ ...p, marcas: { ...p.marcas, piezas: quitar ? null : piezas } }));
+  return platos.map((p) => ({ ...p, marcas: ajustarCocciones({ ...p.marcas, piezas: quitar ? null : piezas }, receta) }));
 }
 
 /** La guarnición g está afuera en TODOS los platos. */

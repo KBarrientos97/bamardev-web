@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
-import type { Producto, RecetaPlatoPos } from "../../types";
+import type { Armado, Producto, RecetaPlatoPos } from "../../types";
 import {
   abreLaHoja,
+  admiteCoccion,
   admitePresa,
+  ajustarCocciones,
   alternarGuarnicion,
   armadoDeMarcas,
+  cambiarCoccion,
+  piezasDeCoccion,
+  textoDeCocciones,
   disponiblesDelPlato,
   elegirPuro,
   firmaDeArmado,
@@ -40,6 +45,9 @@ const cuarto: RecetaPlatoPos = {
     { insumoId: 10, nombre: "Plátano", puro: false },
   ],
   alcanza: 120,
+  // Un negocio con un solo pollo: nada de cocciones (y un backend viejo da lo mismo).
+  coccion: null,
+  otrasCocciones: [],
 };
 const economico: RecetaPlatoPos = { ...cuarto, presas: 1 };
 const medio: RecetaPlatoPos = { ...cuarto, presas: 4 };
@@ -177,6 +185,8 @@ describe("recetaDelPlato, la presa y «N disp.»", () => {
       partes: null,
       guarnicion: [{ insumoId: 7, nombre: "Arroz", puro: false }],
       alcanza: 15,
+      coccion: null,
+      otrasCocciones: [],
     });
   });
 
@@ -258,7 +268,7 @@ describe("lo marcado en la hoja", () => {
   const [arroz, papa, fideo, platano] = cuarto.guarnicion;
 
   it("arranca completa y sin presa", () => {
-    expect(vacia).toEqual({ fuera: [], puro: null, piezas: null });
+    expect(vacia).toEqual({ fuera: [], puro: null, piezas: null, cocciones: [] });
     expect(armadoDeMarcas(vacia, cuarto)).toBeUndefined();
   });
 
@@ -291,5 +301,265 @@ describe("lo marcado en la hoja", () => {
     expect(armadoDeMarcas(m, cuarto)).toEqual({ piezas: { pierna: 1, contra: 1 }, sin: [10], puro: 8 });
     // Lo que ya no está en la receta no vuelve.
     expect(marcasDelArmado({ sin: [99], puro: 98 }, cuarto)).toEqual(vacia);
+  });
+});
+
+// ── Cocción por presa (CONTRATO-coccion-presas, pedido de Kevin, 10-dic) ─────
+
+/**
+ * El Broaster cuarto de la tabla del contrato §3: la presa sale de «Pollo
+ * Broaster» (insumo 10) y la otra cocción del negocio es «Pollo Brasa» (20).
+ * Guarnición Arroz 1, Fideo 2, Papa 3.
+ */
+const broaster = { insumoId: 10, nombre: "Pollo Broaster" };
+const brasa = { insumoId: 20, nombre: "Pollo Brasa" };
+const cuartoBroaster: RecetaPlatoPos = {
+  presas: 2,
+  partes: "POLLO_8",
+  guarnicion: [
+    { insumoId: 1, nombre: "Arroz", puro: true },
+    { insumoId: 2, nombre: "Fideo", puro: true },
+    { insumoId: 3, nombre: "Papa", puro: true },
+  ],
+  alcanza: 50,
+  coccion: broaster,
+  otrasCocciones: [brasa],
+};
+const economicoBroaster: RecetaPlatoPos = { ...cuartoBroaster, presas: 1 };
+const medioBroaster: RecetaPlatoPos = { ...cuartoBroaster, presas: 4 };
+const enteroBroaster: RecetaPlatoPos = { ...cuartoBroaster, presas: 8 };
+
+describe("el texto con cocciones: la tabla del contrato (§3), letra por letra", () => {
+  const PL = { pierna: 1, contra: 1 };
+  const casos: [string, Armado | undefined, RecetaPlatoPos, string | null][] = [
+    ["1", { piezas: PL, cocciones: [{ insumoId: 20, piezas: { contra: 1 } }] }, cuartoBroaster, "Pierna y contra · Pollo Brasa: contra"],
+    ["2", { piezas: { ala: 1, pierna: 1 }, cocciones: [{ insumoId: 20, piezas: { ala: 1 } }] }, cuartoBroaster, "Ala y pierna · Pollo Brasa: ala"],
+    [
+      "3 (medio)",
+      { piezas: { ala: 1, pecho: 1, pierna: 1, contra: 1 }, cocciones: [{ insumoId: 20, piezas: { pierna: 1, contra: 1 } }] },
+      medioBroaster,
+      "Pollo Brasa: pierna y contra",
+    ],
+    [
+      "4 (entero)",
+      { piezas: { ala: 2, pecho: 2, pierna: 2, contra: 2 }, cocciones: [{ insumoId: 20, piezas: { pierna: 2, contra: 2 } }] },
+      enteroBroaster,
+      "Pollo Brasa: 2 piernas y 2 contras",
+    ],
+    ["5 (todas a la brasa)", { piezas: PL, cocciones: [{ insumoId: 20, piezas: PL }] }, cuartoBroaster, "Pierna y contra · Pollo Brasa: pierna y contra"],
+    // A propósito: una cocción que se pasa no se recorta a medias; todas afuera y el plato sale entero con su pollo.
+    ["6 (se pasa)", { piezas: PL, cocciones: [{ insumoId: 20, piezas: { contra: 2 } }] }, cuartoBroaster, "Pierna y contra"],
+    ["7 (sin presas)", { cocciones: [{ insumoId: 20, piezas: { contra: 1 } }] }, cuartoBroaster, null],
+    ["8 (su propio pollo)", { piezas: PL, cocciones: [{ insumoId: 10, piezas: { contra: 1 } }] }, cuartoBroaster, "Pierna y contra"],
+    ["9 (no es otra cocción)", { piezas: PL, cocciones: [{ insumoId: 99, piezas: { contra: 1 } }] }, cuartoBroaster, "Pierna y contra"],
+    [
+      "10 (con guarnición)",
+      { piezas: PL, cocciones: [{ insumoId: 20, piezas: { contra: 1 } }], sin: [2] },
+      cuartoBroaster,
+      "Pierna y contra · Pollo Brasa: contra · Sin fideo",
+    ],
+    ["11 (económico)", { piezas: { ala: 1 }, cocciones: [{ insumoId: 20, piezas: { ala: 1 } }] }, economicoBroaster, "Ala · Pollo Brasa: ala"],
+  ];
+  for (const [n, armado, receta, texto] of casos) {
+    it(`caso ${n}`, () => expect(textoDelArmado(armado, receta)).toBe(texto));
+  }
+
+  it("textoDeCocciones sólo dice las cocciones, con el nombre tal cual del insumo", () => {
+    expect(textoDeCocciones({ piezas: PL, cocciones: [{ insumoId: 20, piezas: { contra: 1 } }] }, cuartoBroaster)).toBe("Pollo Brasa: contra");
+    expect(textoDeCocciones({ piezas: PL }, cuartoBroaster)).toBeNull();
+  });
+
+  it("si una de las cocciones no es de las que el plato ofrece, no se dice ninguna", () => {
+    // Igual que el backend (`armadoQueVale`), que en ese caso las saca TODAS del
+    // armado: el carrito no puede decir «Pollo Brasa: contra» si el recibo no lo dice.
+    const armado = {
+      piezas: PL,
+      cocciones: [
+        { insumoId: 20, piezas: { contra: 1 } },
+        { insumoId: 99, piezas: { pierna: 1 } },
+      ],
+    };
+    expect(textoDeCocciones(armado, cuartoBroaster)).toBeNull();
+    expect(textoDelArmado(armado, cuartoBroaster)).toBe("Pierna y contra");
+  });
+});
+
+describe("normalizarArmado y la firma con cocciones", () => {
+  const PL = { pierna: 1, contra: 1 };
+
+  it("la basura se cae: no es array, insumo que no es entero, presas en 0 o en 9, sin presas", () => {
+    expect(normalizarArmado({ piezas: PL, cocciones: "x" })!.cocciones).toBeUndefined();
+    expect(normalizarArmado({ piezas: PL, cocciones: [{ insumoId: 2.5, piezas: { contra: 1 } }] })!.cocciones).toBeUndefined();
+    expect(normalizarArmado({ piezas: PL, cocciones: [{ insumoId: 20, piezas: { contra: 0 } }] })!.cocciones).toBeUndefined();
+    expect(normalizarArmado({ piezas: PL, cocciones: [{ insumoId: 20, piezas: { contra: 9 } }] })!.cocciones).toBeUndefined();
+    expect(normalizarArmado({ piezas: PL, cocciones: [{ insumoId: 20 }] })!.cocciones).toBeUndefined();
+    expect(normalizarArmado({ cocciones: [{ insumoId: 20, piezas: { contra: 1 } }] })).toBeUndefined();
+  });
+
+  it("el mismo insumo repetido se suma, van ordenadas por insumo y, si alguna presa se pasa, todas afuera", () => {
+    const piezas = { ala: 1, pecho: 1, pierna: 1, contra: 1 };
+    expect(
+      normalizarArmado({
+        piezas,
+        cocciones: [
+          { insumoId: 30, piezas: { ala: 1 } },
+          { insumoId: 20, piezas: { contra: 1 } },
+          { insumoId: 30, piezas: { pecho: 1 } },
+        ],
+      })!.cocciones,
+    ).toEqual([
+      { insumoId: 20, piezas: { contra: 1 } },
+      { insumoId: 30, piezas: { ala: 1, pecho: 1 } },
+    ]);
+    expect(
+      normalizarArmado({ piezas, cocciones: [{ insumoId: 20, piezas: { contra: 1 } }, { insumoId: 30, piezas: { contra: 1 } }] })!.cocciones,
+    ).toBeUndefined();
+  });
+
+  it("hasta 4 cocciones, ordenadas por insumo", () => {
+    const piezas = { ala: 2, pecho: 2, pierna: 2, contra: 2 };
+    const cocciones = [60, 50, 40, 30, 20].map((insumoId) => ({ insumoId, piezas: { ala: 1 } }));
+    const r = normalizarArmado({ piezas: { ala: 8 }, cocciones })!.cocciones!;
+    expect(r.map((c) => c.insumoId)).toEqual([20, 30, 40, 50]);
+    expect(normalizarArmado({ piezas, cocciones: [] })!.cocciones).toBeUndefined();
+  });
+
+  it("la firma suma una parte por cocción, después de las presas y antes de lo quitado", () => {
+    expect(firmaDeArmado({ piezas: PL, cocciones: [{ insumoId: 20, piezas: { contra: 1 } }], sin: [5] })).toBe("p0.0.1.1/c20-0.0.0.1/s5");
+    // Sin esto la contra a la brasa y la contra broaster serían la misma línea del carrito.
+    expect(firmaDeArmado({ piezas: PL })).not.toBe(firmaDeArmado({ piezas: PL, cocciones: [{ insumoId: 20, piezas: { contra: 1 } }] }));
+  });
+});
+
+describe("recetaDelPlato con cocciones", () => {
+  const plato = (receta: unknown) => ({ conReceta: true, receta }) as unknown as Producto;
+
+  it("lee la cocción y las otras; saca la propia y los repetidos", () => {
+    const r = recetaDelPlato(
+      plato({
+        presas: 2,
+        partes: "POLLO_8",
+        guarnicion: [],
+        alcanza: 1,
+        coccion: broaster,
+        otrasCocciones: [brasa, broaster, { ...brasa, nombre: "Otra vez" }, { insumoId: "x", nombre: "Roto" }, null],
+      }),
+    );
+    expect(r?.coccion).toEqual(broaster);
+    expect(r?.otrasCocciones).toEqual([brasa]);
+  });
+
+  it("un backend viejo no las manda: null y vacío", () => {
+    const r = recetaDelPlato(plato({ presas: 2, partes: "POLLO_8", guarnicion: [], alcanza: 1 }));
+    expect(r?.coccion).toBeNull();
+    expect(r?.otrasCocciones).toEqual([]);
+  });
+});
+
+describe("admiteCoccion, piezasDeCoccion y el rótulo", () => {
+  it("1, 2, 4 y 8 presas sí; 3 no; sin otra cocción o sin cocción propia, no", () => {
+    for (const n of [1, 2, 4, 8]) expect(admiteCoccion({ ...cuartoBroaster, presas: n })).toBe(true);
+    expect(admiteCoccion({ ...cuartoBroaster, presas: 3 })).toBe(false);
+    expect(admiteCoccion({ ...cuartoBroaster, presas: 0 })).toBe(false);
+    expect(admiteCoccion({ ...cuartoBroaster, otrasCocciones: [] })).toBe(false);
+    expect(admiteCoccion({ ...cuartoBroaster, coccion: null })).toBe(false);
+    expect(admiteCoccion({ ...cuartoBroaster, partes: null })).toBe(false);
+    expect(admiteCoccion(null)).toBe(false);
+  });
+
+  it("las presas de la cocción: las marcadas si suman, el reparto parejo en medio y entero, y si no, null", () => {
+    expect(piezasDeCoccion({ pierna: 1, contra: 1 }, cuartoBroaster)).toEqual({ pierna: 1, contra: 1 });
+    expect(piezasDeCoccion(null, cuartoBroaster)).toBeNull();
+    expect(piezasDeCoccion({ pierna: 1 }, cuartoBroaster)).toBeNull();
+    expect(piezasDeCoccion(null, medioBroaster)).toEqual({ ala: 1, pecho: 1, pierna: 1, contra: 1 });
+    expect(piezasDeCoccion(null, enteroBroaster)).toEqual({ ala: 2, pecho: 2, pierna: 2, contra: 2 });
+  });
+
+  it("el medio con cocción tiene qué elegir y su botón dice «Presa y guarnición»; sin guarnición, «Presa»", () => {
+    expect(tieneQueElegir(medioBroaster)).toBe(true);
+    expect(rotuloDeArmar(medioBroaster)).toBe("Presa y guarnición");
+    expect(rotuloDeArmar({ ...medioBroaster, guarnicion: [] })).toBe("Presa");
+    expect(tieneQueElegir({ ...medioBroaster, guarnicion: [] })).toBe(true);
+    // Sin otra cocción el medio sigue siendo lo de siempre.
+    expect(tieneQueElegir({ ...medioBroaster, guarnicion: [], otrasCocciones: [] })).toBe(false);
+    // Al tocar el plato en modo PRESA sólo preguntan 1 o 2 presas: el medio entra directo.
+    expect(abreLaHoja(medioBroaster, "PRESA")).toBe(false);
+    expect(abreLaHoja(medioBroaster, "HOJA")).toBe(true);
+  });
+});
+
+describe("armadoDeMarcas, ajustarCocciones y cambiarCoccion con cocciones", () => {
+  const sinMarcar = { fuera: [], puro: null, piezas: null, cocciones: [] };
+  const conPierna = { ...sinMarcar, piezas: { pierna: 1, contra: 1 } };
+
+  it("el cuarto con la contra a la brasa: presas explícitas y la cocción", () => {
+    const m = { ...conPierna, cocciones: [{ insumoId: 20, piezas: { contra: 1 } }] };
+    expect(armadoDeMarcas(m, cuartoBroaster)).toEqual({ piezas: { pierna: 1, contra: 1 }, cocciones: [{ insumoId: 20, piezas: { contra: 1 } }] });
+  });
+
+  it("el medio sin cocciones y con el reparto parejo NO manda presas (la misma firma que el plato sin tocar)", () => {
+    expect(armadoDeMarcas(sinMarcar, medioBroaster)).toBeUndefined();
+    const parejo = { ...sinMarcar, piezas: { ala: 1, pecho: 1, pierna: 1, contra: 1 } };
+    expect(armadoDeMarcas(parejo, medioBroaster)).toBeUndefined();
+  });
+
+  it("el medio con cocciones manda el reparto parejo explícito", () => {
+    const m = { ...sinMarcar, cocciones: [{ insumoId: 20, piezas: { pierna: 1, contra: 1 } }] };
+    expect(armadoDeMarcas(m, medioBroaster)).toEqual({
+      piezas: { ala: 1, pecho: 1, pierna: 1, contra: 1 },
+      cocciones: [{ insumoId: 20, piezas: { pierna: 1, contra: 1 } }],
+    });
+  });
+
+  it("sólo van las cocciones de las otras del plato y lo que cabe en las presas", () => {
+    const m = {
+      ...conPierna,
+      cocciones: [
+        { insumoId: 99, piezas: { contra: 1 } },
+        { insumoId: 20, piezas: { contra: 3, ala: 1 } },
+      ],
+    };
+    expect(armadoDeMarcas(m, cuartoBroaster)?.cocciones).toEqual([{ insumoId: 20, piezas: { contra: 1 } }]);
+    // Un plato que no ofrece cocción las ignora todas.
+    expect(armadoDeMarcas(m, cuarto)?.cocciones).toBeUndefined();
+  });
+
+  it("al cambiar la presa, lo que ya no entra se cae; sin presas, se vacían", () => {
+    const m = { ...conPierna, cocciones: [{ insumoId: 20, piezas: { contra: 1 } }] };
+    expect(ajustarCocciones({ ...m, piezas: { pierna: 1, ala: 1 } }, cuartoBroaster).cocciones).toEqual([]);
+    expect(ajustarCocciones({ ...m, piezas: null }, cuartoBroaster).cocciones).toEqual([]);
+    expect(ajustarCocciones(m, cuartoBroaster)).toBe(m);
+  });
+
+  it("cambiarCoccion suma y resta una presa, entre 0 y lo que queda de esa pieza", () => {
+    let m = cambiarCoccion(conPierna, cuartoBroaster, 20, "contra", 1);
+    expect(m.cocciones).toEqual([{ insumoId: 20, piezas: { contra: 1 } }]);
+    // El plato lleva una sola contra: no hay segunda.
+    expect(cambiarCoccion(m, cuartoBroaster, 20, "contra", 1)).toEqual(m);
+    // Una pieza que el plato no lleva tampoco.
+    expect(cambiarCoccion(m, cuartoBroaster, 20, "ala", 1)).toEqual(m);
+    m = cambiarCoccion(m, cuartoBroaster, 20, "contra", -1);
+    expect(m.cocciones).toEqual([]);
+    expect(cambiarCoccion(m, cuartoBroaster, 20, "contra", -1).cocciones).toEqual([]);
+  });
+
+  it("lo que queda de una pieza descuenta lo que llevan las otras cocciones", () => {
+    const dos = { ...cuartoBroaster, otrasCocciones: [brasa, { insumoId: 30, nombre: "Pollo Horno" }] };
+    let m = cambiarCoccion(conPierna, dos, 20, "contra", 1);
+    m = cambiarCoccion(m, dos, 30, "contra", 1);
+    expect(m.cocciones).toEqual([{ insumoId: 20, piezas: { contra: 1 } }]);
+  });
+
+  it("en el medio se elige de una, sin haber marcado presas", () => {
+    let m = cambiarCoccion(sinMarcar, medioBroaster, 20, "pierna", 1);
+    m = cambiarCoccion(m, medioBroaster, 20, "contra", 1);
+    expect(m.cocciones).toEqual([{ insumoId: 20, piezas: { pierna: 1, contra: 1 } }]);
+    expect(cambiarCoccion(m, medioBroaster, 20, "pierna", 1)).toEqual(m);
+  });
+
+  it("marcasDelArmado trae las cocciones del armado", () => {
+    const m = marcasDelArmado({ piezas: { pierna: 1, contra: 1 }, cocciones: [{ insumoId: 20, piezas: { contra: 1 } }] }, cuartoBroaster);
+    expect(m.cocciones).toEqual([{ insumoId: 20, piezas: { contra: 1 } }]);
+    expect(marcasDelArmado(undefined, cuartoBroaster).cocciones).toEqual([]);
   });
 });

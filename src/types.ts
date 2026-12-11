@@ -683,6 +683,25 @@ export interface RecetaPlatoPos {
   guarnicion: GuarnicionPos[];
   /** Para cuántos platos alcanza lo que se cuenta; null si nada se cuenta. Puede ser ≤ 0. */
   alcanza: number | null;
+  /**
+   * Cocción por presa (CONTRATO-coccion-presas §1, pedido de Kevin, 10-dic): el
+   * pollo de 8 del que sale la presa del plato («Pollo Broaster» en el Broaster
+   * cuarto). null si el plato no es el pollo en 8. Opcional en el tipo porque un
+   * backend viejo no lo manda (`recetaDelPlato` siempre lo deja puesto).
+   */
+  coccion?: CoccionPos | null;
+  /**
+   * Las demás cocciones del negocio: los otros pollos de 8 que son la presa de
+   * algún plato con receta («Pollo Brasa»). Vacío si no hay otra: el plato no
+   * ofrece cambiar de cocción.
+   */
+  otrasCocciones?: CoccionPos[];
+}
+
+/** Una cocción: el insumo del pollo de 8 del que sale la presa. */
+export interface CoccionPos {
+  insumoId: number;
+  nombre: string;
 }
 
 /** Las presas del pollo en 8 (dos de cada una). */
@@ -701,6 +720,18 @@ export interface Armado {
   sin?: number[];
   /** El insumo de la guarnición que pidió «puro». */
   puro?: number;
+  /**
+   * Presas que van con OTRA cocción (CONTRATO-coccion-presas §2): «la contra a
+   * la brasa en un cuarto broaster». Son parte de `piezas`; lo que no se
+   * nombra acá va con la cocción del plato.
+   */
+  cocciones?: CoccionDeArmado[];
+}
+
+/** Las presas que salen del pollo de 8 `insumoId` en vez del propio del plato. */
+export interface CoccionDeArmado {
+  insumoId: number;
+  piezas: Partial<Record<PiezaPollo, number>>;
 }
 
 /**
