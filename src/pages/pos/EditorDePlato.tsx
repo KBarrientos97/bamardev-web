@@ -1,5 +1,7 @@
 import { Icon } from "../../components/Icon";
 import {
+  admiteCoccion,
+  ajustarCocciones,
   alternarGuarnicion,
   elegirPuro,
   mismasPiezas,
@@ -12,6 +14,7 @@ import {
   totalDePiezas,
 } from "../../lib/recetas/armado";
 import type { PiezaPollo, RecetaPlatoPos } from "../../types";
+import CoccionDePlato from "./CoccionDePlato";
 import type { EstadoDePlato, PiezasMarcadas } from "./useEstadoDePlato";
 
 /**
@@ -20,7 +23,8 @@ import type { EstadoDePlato, PiezasMarcadas } from "./useEstadoDePlato";
  * contador. Es el cuerpo de la hoja de un plato (`HojaReceta`) y, desde el
  * 9-dic, también el «Más» de un plato dentro de la hoja plato por plato
  * (`HojaPorPlato`): los dos tienen que verse y comportarse igual, por eso es
- * uno solo. No lleva la nota ni nada de cantidades.
+ * uno solo. No lleva la nota ni nada de cantidades. Desde el 10-dic suma la
+ * «Cocción» (`CoccionDePlato`) debajo de la presa.
  */
 
 export default function EditorDePlato({
@@ -40,7 +44,10 @@ export default function EditorDePlato({
   puroDoble: boolean;
   onTocarPresa: (piezas: PiezasMarcadas) => void;
 }) {
-  const { marcas, setMarcas, otra, setOtra, armadas, presaMarcada } = estado;
+  const { marcas, setMarcas, otra, setOtra, armadas, presaMarcada, coccionAbierta } = estado;
+  // Con la cocción abierta, tocar una presa sólo la marca (como al editar): el
+  // cajero todavía tiene que decir cuál va de la otra cocción.
+  const soloMarca = editando || coccionAbierta;
   const opciones = conPresa ? opcionesDePresa(receta.presas) : [];
   const cambioGuarnicion = textoDeGuarnicion(estado.armado, receta);
   const fuera = new Set(marcas.fuera);
@@ -48,7 +55,8 @@ export default function EditorDePlato({
 
   const abrirOtra = () => {
     setOtra(true);
-    setMarcas((m) => ({ ...m, piezas: null }));
+    // Las cocciones se calculan sobre las presas que van: sin ellas, se vacían.
+    setMarcas((m) => ajustarCocciones({ ...m, piezas: null }, receta));
   };
   const cambiarPieza = (k: PiezaPollo, d: number) =>
     setMarcas((m) => {
@@ -56,7 +64,7 @@ export default function EditorDePlato({
       const n = Math.max(0, (piezas[k] ?? 0) + d);
       if (n > 0) piezas[k] = n;
       else delete piezas[k];
-      return { ...m, piezas: totalDePiezas(piezas) > 0 ? piezas : null };
+      return ajustarCocciones({ ...m, piezas: totalDePiezas(piezas) > 0 ? piezas : null }, receta);
     });
 
   return (
@@ -124,7 +132,7 @@ export default function EditorDePlato({
           <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
             <h3 className="text-[13px] font-bold text-texto">Presa</h3>
             <p className="text-[12px] text-texto-3">
-              {!editando
+              {!soloMarca
                 ? "Tocá una y se agrega al pedido"
                 : presaMarcada
                   ? "Tocá otra para cambiarla, o la misma para quitarla"
@@ -213,6 +221,8 @@ export default function EditorDePlato({
             ))}
         </section>
       )}
+
+      {admiteCoccion(receta) && <CoccionDePlato receta={receta} estado={estado} />}
     </div>
   );
 }
