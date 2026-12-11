@@ -340,6 +340,11 @@ export interface FilaPorSucursal {
   margenBrutoPct: number | null;
   ventasSinCosto: number;
   mermas: number;
+  /**
+   * Lo que comió el personal, al costo (CONTRATO-comida-personal, 10-dic): resta de la utilidad
+   * operativa junto a las mermas. Ausente con un backend anterior: se lee como 0.
+   */
+  comidaPersonal?: number;
   gastosOperativos: number;
   /** Impuestos y gastos financieros: debajo de la utilidad operativa, informativo. */
   bajoLaLinea: number;

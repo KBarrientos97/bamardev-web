@@ -17,6 +17,8 @@ export interface LineaPedido {
   cantidad: number;
   /** Indicación para cocina: "sin cebolla". */
   nota?: string;
+  /** Se la lleva: al cobrar descuenta los empaques de la receta. */
+  paraLlevar?: boolean;
 }
 
 /**
@@ -29,7 +31,6 @@ export const INDICACIONES = [
   "Sin cebolla",
   "Sin sal",
   "Sin picante",
-  "Para llevar",
   "Poco cocido",
   "Bien cocido",
   "Aderezo aparte",
@@ -51,6 +52,9 @@ export function cantidadDeProducto(lineas: LineaPedido[], productoId: number): n
     .reduce((a, l) => a + l.cantidad, 0);
 }
 
+/** Sin indicación ni «Para llevar»: la línea a la que se suma al tocar el producto. */
+const esLisa = (l: LineaPedido) => !l.nota && !l.paraLlevar;
+
 /**
  * Suma uno de un producto.
  *
@@ -64,7 +68,7 @@ export function agregar(
   producto: { id: number; nombre: string; precio: number },
   siguienteId: number,
 ): LineaPedido[] {
-  const i = lineas.findIndex((l) => l.productoId === producto.id && !l.nota);
+  const i = lineas.findIndex((l) => l.productoId === producto.id && esLisa(l));
   if (i >= 0) {
     const copia = [...lineas];
     copia[i] = { ...copia[i], cantidad: copia[i].cantidad + 1 };
@@ -90,7 +94,7 @@ export function agregar(
  * y borrar esa antes que la genérica sería tirar el dato que costó anotar.
  */
 export function quitarUno(lineas: LineaPedido[], productoId: number): LineaPedido[] {
-  const sinNota = lineas.findIndex((l) => l.productoId === productoId && !l.nota);
+  const sinNota = lineas.findIndex((l) => l.productoId === productoId && esLisa(l));
   let i = sinNota;
   if (i < 0) {
     for (let k = lineas.length - 1; k >= 0; k--) {
@@ -137,11 +141,18 @@ export function setNotaLinea(
   });
 }
 
+/** Marca o desmarca «Para llevar» en UNA línea. */
+export function alternarParaLlevar(lineas: LineaPedido[], id: number): LineaPedido[] {
+  return lineas.map((l) => (l.id === id ? { ...l, paraLlevar: !l.paraLlevar } : l));
+}
+
 /** Lo que viaja al backend al mandar la comanda. */
 export function aItemsDeComanda(lineas: LineaPedido[]) {
   return lineas.map((l) => ({
     productoId: l.productoId,
     cantidad: l.cantidad,
     ...(l.nota ? { nota: l.nota } : {}),
+    // Sin marcar no viaja: así un «para llevar» escrito a mano sigue valiendo.
+    ...(l.paraLlevar ? { paraLlevar: true } : {}),
   }));
 }

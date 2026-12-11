@@ -3,7 +3,7 @@ import { fmtCantidad, fmtMoney } from "../../../lib/format";
 import type { CeldaPdf, DocumentoPdf } from "../../../lib/pdf/tablaPdf";
 import type { HojaNueva } from "../../../lib/planilla";
 import { esBelleza, esBillar } from "../../../lib/rubro";
-import type { ReporteCierreGanancia } from "../../../types";
+import type { ComidaPersonalDelTurno, ReporteCierreGanancia } from "../../../types";
 import type { TopProductoApi } from "../api";
 import { textoAlFiado, textoCobrosDeFiado, textoFiadoDelTurno } from "../../pos/productosVendidos";
 import { hoja } from "../contexto";
@@ -40,6 +40,12 @@ export interface ProductoGanancia extends CifrasGanancia {
   nombre: string;
   /** De `unidades`, lo que salió al fiado (sólo en el cuadro de un turno, 11-nov). */
   fiado?: number;
+  /**
+   * De `costo`, lo que fue de empaques para llevar (sólo el cuadro de un turno). Es un «de los cuales»:
+   * ya está dentro del costo y no se suma. Kevin, 8-dic: el empaque va dentro del plato, y esta línea
+   * explica por qué cuesta un poco más.
+   */
+  costoEmpaques?: number;
 }
 
 export interface CategoriaGanancia extends CifrasGanancia {
@@ -54,6 +60,11 @@ export interface VentasGanancia extends CifrasGanancia {
   productos: number;
   /** Lo vendido de productos sin costo cargado (no se resta de nada: ver `sinCosto`). */
   ventasSinCosto: number;
+  /**
+   * Sólo el cuadro de un turno (10-dic): lo que comió el personal. Va aparte, debajo de la tabla: no
+   * está en `costo` ni en `ganancia` (el cierre de la cajera no cambia) y «Queda» lo resta.
+   */
+  comidaPersonal?: ComidaPersonalDelTurno;
 }
 
 /** Las cantidades son piezas o kilos, no plata: a milésimas, sin el ruido de sumar decimales. */
@@ -147,6 +158,7 @@ export function armarGananciaTurno(g: ReporteCierreGanancia): VentasGanancia {
         costo: i.costo,
         ganancia: i.ganancia,
         ...(i.fiado ? { fiado: i.fiado } : {}),
+        ...(i.costoEmpaques && esPositivo(i.costoEmpaques) ? { costoEmpaques: i.costoEmpaques } : {}),
       })),
     }),
   );
@@ -158,7 +170,41 @@ export function armarGananciaTurno(g: ReporteCierreGanancia): VentasGanancia {
     ganancia: g.ganancia,
     productos: g.lineas,
     ventasSinCosto: sumarPlata(categorias.flatMap((c) => c.productos).filter(sinCosto).map((p) => p.total)),
+    // Sin comidas (o un backend que no la manda) no se agrega nada: el cuadro queda como siempre.
+    ...(g.comidaPersonal && g.comidaPersonal.veces > 0 ? { comidaPersonal: g.comidaPersonal } : {}),
   };
+}
+
+/**
+ * «Comida del personal · 3 platos · − Bs 30,00»: el renglón de lo que comió el personal en el turno.
+ * Null si no hubo. Pedido de Kevin: comer un económico todos los días es un gasto más y el dueño lo ve
+ * al cerrar la caja.
+ */
+export function textoComidaDelTurno(v: Pick<VentasGanancia, "comidaPersonal">): string | null {
+  const c = v.comidaPersonal;
+  if (!c || c.veces <= 0) return null;
+  return `Comida del personal · ${plural(c.platos, "plato", "platos")} · −${fmtMoney(c.costo)}`;
+}
+
+/**
+ * Lo que queda del turno después de la comida del personal: la ganancia menos lo que costó. Null si no
+ * hubo comida (no hay nada que restar). Puede dar negativo: se dice, no se tapa.
+ */
+export function quedaDelTurno(v: Pick<VentasGanancia, "ganancia" | "comidaPersonal">): number | null {
+  const c = v.comidaPersonal;
+  if (!c || c.veces <= 0) return null;
+  return aCentavos(v.ganancia - c.costo);
+}
+
+/** «Queda Bs 120,00» (o «Queda −Bs 5,00» si la comida se comió la ganancia). */
+export function textoQueda(n: number): string {
+  return n < -TOLERANCIA ? `Queda −${fmtMoney(-n)}` : `Queda ${fmtMoney(n)}`;
+}
+
+/** Una comida del desplegable: «2 × Broaster económico (sin arroz) · 1 × Coca-Cola · Para: Juan». */
+export function textoDeUnaComida(c: ComidaPersonalDelTurno["comidas"][number]): string {
+  const platos = c.lineas.map((l) => `${fmtCantidad(l.cantidad)} × ${l.nombre}${l.armadoTexto ? ` (${l.armadoTexto})` : ""}`).join(" · ");
+  return c.para ? `${platos} · Para: ${c.para}` : platos;
 }
 
 /**
@@ -250,6 +296,16 @@ export function hojaVentasGanancia(v: VentasGanancia, cajero?: string | null): H
   return h;
 }
 
+/** «Incluye Bs 2,90 de empaques para llevar»: la línea chica debajo del plato que se llevó. */
+export function textoCostoEmpaques(p: ProductoGanancia): string | null {
+  return p.costoEmpaques && esPositivo(p.costoEmpaques) ? `Incluye ${fmtMoney(p.costoEmpaques)} de empaques para llevar` : null;
+}
+
+function detalleDelProducto(p: ProductoGanancia): { detalle?: string } {
+  const partes = [p.fiado ? textoAlFiado(p.fiado) : null, textoCostoEmpaques(p)].filter((t): t is string => !!t);
+  return partes.length ? { detalle: partes.join(" · ") } : {};
+}
+
 /** El PDF, igual al de la app: PRODUCTO · CANT. · TOTAL · COSTO · GANANCIA. */
 export function documentoVentasGanancia(
   v: VentasGanancia,
@@ -280,21 +336,28 @@ export function documentoVentasGanancia(
     subtitulo: o.subtitulo,
     resumen: resumenVentasGanancia(v, o.cajero),
     columnas: ["PRODUCTO", "CANT.", "TOTAL", "COSTO", "GANANCIA"],
-    grupos: v.categorias.map((c) => ({
-      titulo: c.nombre,
-      celdas: celdas(c, false),
-      filas: c.productos.map((p) => ({
-        nombre: p.nombre,
-        // Lo fiado del renglón, como en el PDF de la cajera.
-        ...(p.fiado ? { detalle: textoAlFiado(p.fiado) } : {}),
-        celdas: celdas(p, true),
+    grupos: [
+      ...v.categorias.map((c) => ({
+        titulo: c.nombre,
+        celdas: celdas(c, false),
+        filas: c.productos.map((p) => ({
+          nombre: p.nombre,
+          // Lo fiado y lo de empaques del renglón, como en la pantalla.
+          ...detalleDelProducto(p),
+          celdas: celdas(p, true),
+        })),
       })),
-    })),
+    ],
     // "TOTAL" aunque dé pérdida: es el total de todas las columnas, y la
     // pérdida ya sale en rojo en la suya.
     total: { etiqueta: "TOTAL", celdas: celdas(v, false) },
-    notas: o.notas ?? [
-      "Los montos son antes de promos y cupones: es lo vendido a precio de lista, así que puede dar más que lo cobrado. La ganancia es antes de gastos: el alquiler y los sueldos se restan en Finanzas.",
+    notas: [
+      // La comida del personal y lo que queda, antes de las aclaraciones (sólo el cuadro de un turno).
+      ...(textoComidaDelTurno(v) ? [textoComidaDelTurno(v) as string] : []),
+      ...(quedaDelTurno(v) != null ? [textoQueda(quedaDelTurno(v) as number)] : []),
+      ...(o.notas ?? [
+        "Los montos son antes de promos y cupones: es lo vendido a precio de lista, así que puede dar más que lo cobrado. La ganancia es antes de gastos: el alquiler y los sueldos se restan en Finanzas.",
+      ]),
     ],
   };
 }

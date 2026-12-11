@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  alTocarDeLaSesion,
   CAMPOS_PROPIOS,
   CONFIG_POS_DE_SIEMPRE,
   configPosDe,
@@ -34,6 +35,8 @@ const DE_SIEMPRE = {
   rendirRepartidores: false,
   // Punto de venta rápido (1-dic): sin notas rápidas, la nota de la línea es la de siempre.
   notasRapidas: [],
+  // «Al tocar un plato» (9-dic): el plato entra directo, como siempre.
+  alTocarPlato: "DIRECTO",
 };
 
 describe("normalizarConfigPos", () => {
@@ -302,9 +305,9 @@ describe("notas rápidas en la configuración del punto de venta (1-dic)", () =>
     ]);
   });
 
-  it("es la última clave, como en el backend", () => {
-    expect(Object.keys(normalizarConfigPos(null)).at(-1)).toBe("notasRapidas");
-    expect(Object.keys(normalizarConfigPos({ notasRapidas: ["Sin sal"] })).at(-1)).toBe("notasRapidas");
+  it("viene antes de «Al tocar un plato», la última clave del backend", () => {
+    expect(Object.keys(normalizarConfigPos(null)).at(-2)).toBe("notasRapidas");
+    expect(Object.keys(normalizarConfigPos({ notasRapidas: ["Sin sal"] })).at(-1)).toBe("alTocarPlato");
   });
 
   it("cuenta para saber si dos configuraciones son la misma: mismo largo, mismas frases, mismo orden", () => {
@@ -330,5 +333,44 @@ describe("notas rápidas en la configuración del punto de venta (1-dic)", () =>
   it("sólo el restaurante: en otro rubro, vacía aunque llegue", () => {
     expect(configPosDe({ tipoNegocio: "RESTAURANTE", pos: { notasRapidas: ["Sin sal"] } }).notasRapidas).toEqual(["Sin sal"]);
     expect(configPosDe({ tipoNegocio: "FARMACIA", pos: { notasRapidas: ["Sin sal"] } }).notasRapidas).toEqual([]);
+  });
+});
+
+describe("«Al tocar un plato» (9-dic, CONTRATO-plato-por-plato §3.2)", () => {
+  it("de siempre entra directo, y los tres valores se leen", () => {
+    expect(CONFIG_POS_DE_SIEMPRE.alTocarPlato).toBe("DIRECTO");
+    for (const v of ["DIRECTO", "PRESA", "HOJA"]) expect(normalizarConfigPos({ alTocarPlato: v }).alTocarPlato).toBe(v);
+  });
+
+  it("lo que no es uno de los tres vale lo de la sesión (o directo)", () => {
+    for (const v of ["TODO", "presa", 1, null, undefined, true]) {
+      expect(normalizarConfigPos({ alTocarPlato: v }).alTocarPlato).toBe("DIRECTO");
+      expect(normalizarConfigPos({ alTocarPlato: v }, "PRESA").alTocarPlato).toBe("PRESA");
+    }
+    expect(normalizarConfigPos(null, "PRESA").alTocarPlato).toBe("PRESA");
+  });
+
+  it("un backend que no lo manda se deduce de la sesión: preguntar la presa prendido es «PRESA»", () => {
+    expect(alTocarDeLaSesion({ elegirPresa: true })).toBe("PRESA");
+    expect(alTocarDeLaSesion({ elegirPresa: false })).toBe("DIRECTO");
+    expect(alTocarDeLaSesion(null)).toBe("DIRECTO");
+    const pos = { vista: "COLUMNAS" as const };
+    expect(configPosDe({ tipoNegocio: "RESTAURANTE", pos, recetas: { activas: true, elegirPresa: true, puroDoble: true } }).alTocarPlato).toBe("PRESA");
+    expect(configPosDe({ tipoNegocio: "RESTAURANTE", pos }).alTocarPlato).toBe("DIRECTO");
+  });
+
+  it("si el backend lo manda, manda él (aunque la sesión diga otra cosa)", () => {
+    const recetas = { activas: true, elegirPresa: true, puroDoble: true };
+    expect(configPosDe({ tipoNegocio: "RESTAURANTE", pos: { alTocarPlato: "DIRECTO" }, recetas }).alTocarPlato).toBe("DIRECTO");
+    expect(configPosDe({ tipoNegocio: "RESTAURANTE", pos: { alTocarPlato: "HOJA" } }).alTocarPlato).toBe("HOJA");
+  });
+
+  it("es propio del cajero y cuenta para saber si dos configuraciones son la misma", () => {
+    expect(CAMPOS_PROPIOS.at(-1)).toBe("alTocarPlato");
+    const mia = normalizarMiConfigPos({ config: { alTocarPlato: "HOJA" }, propios: ["alTocarPlato", "mesas"], esDelNegocio: false });
+    expect(mia.config.alTocarPlato).toBe("HOJA");
+    expect(mia.propios).toEqual(["alTocarPlato"]);
+    expect(mismaConfigPos(normalizarConfigPos({ alTocarPlato: "HOJA" }), normalizarConfigPos({ alTocarPlato: "PRESA" }))).toBe(false);
+    expect(mismaConfigPos(normalizarConfigPos({ alTocarPlato: "HOJA" }), normalizarConfigPos({ alTocarPlato: "HOJA" }))).toBe(true);
   });
 });

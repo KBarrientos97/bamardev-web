@@ -184,6 +184,13 @@ describe("la receta", () => {
       ]),
     ).toBe("Lleva siempre Aceite y Bandeja · Guarnición: Arroz y Papa · 2 presas de Pollo para broaster");
     expect(resumenReceta([])).toBe("Todavía no lleva ningún insumo.");
+    expect(
+      resumenReceta([
+        { nombre: "Aceite", grupo: "FIJO", porciones: 1 },
+        { nombre: "Bandeja", grupo: "LLEVAR", porciones: 1 },
+        { nombre: "Bolsa", grupo: "LLEVAR", porciones: 1 },
+      ]),
+    ).toBe("Lleva siempre Aceite · Para llevar: Bandeja y Bolsa");
   });
 });
 

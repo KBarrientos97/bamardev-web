@@ -668,3 +668,32 @@ const ICONO_ACTIVIDAD: Record<string, string> = {
 export function iconoDeActividad(codigo: string): string {
   return ICONO_ACTIVIDAD[codigo] ?? "info";
 }
+
+// ── Productos vendidos de una caja sola ─────────────────────────────────────
+
+/**
+ * Las cajas entre las que se elige en «Productos vendidos»: las del local que
+ * se cruzan con la ventana del turno que se mira, abiertas y cerradas, de la
+ * más vieja a la más nueva (como las abrieron). Una caja que abrió después de
+ * que el turno terminó, o que cerró antes de que empezara, no vendió en él.
+ *
+ * Con la caja de Yessica abierta 36 h y Ericka vendiendo en el medio, sin esto
+ * el dueño sólo podía ver lo de las dos juntas (caja 228, 10-dic).
+ */
+export function cajasDelTurno(
+  cajas: Pick<CajaSupervision, "id" | "cajero" | "desde" | "hasta">[],
+  desde: number,
+  hasta: number | null,
+): { id: number; cajero: string }[] {
+  const delTurno = cajas
+    .filter((c) => c.desde < (hasta ?? Infinity) && (c.hasta ?? Infinity) > desde)
+    .sort((a, b) => a.desde - b.desde);
+  // Dos «Caja de Ericka» no se distinguen (la caja de 36 h cruza dos turnos
+  // de la encargada): si un cajero se repite, cada chip lleva cuándo abrió.
+  const veces = new Map<string, number>();
+  for (const c of delTurno) veces.set(c.cajero, (veces.get(c.cajero) ?? 0) + 1);
+  return delTurno.map((c) => ({
+    id: c.id,
+    cajero: (veces.get(c.cajero) ?? 0) > 1 ? `${c.cajero} · ${diaYHora(c.desde)}` : c.cajero,
+  }));
+}

@@ -1,7 +1,13 @@
 import { aCentavos } from "../../lib/dinero";
 import { NOMBRE_PLATAFORMA } from "../../lib/pedidosPlataforma/tipos";
-import type { CategoriaVendida, ReporteCierreProductos } from "../../types";
-import { descuentosDePlataforma, ETIQUETA_DESCUENTOS_PLATAFORMA, redondearCantidad } from "./productosVendidos";
+import type { CategoriaVendida, PedidoDeApp, ReporteCierreProductos } from "../../types";
+import {
+  descuentosDePlataforma,
+  ETIQUETA_DESCUENTOS_PLATAFORMA,
+  pedidosDeLaApp,
+  redondearCantidad,
+  totalDePlataforma,
+} from "./productosVendidos";
 
 /**
  * El «Ticket de cierre» de 58 mm (PLAN-ELGANADERO-16NOV §4.2): lo vendido en
@@ -154,6 +160,27 @@ function renglonDeProducto(p: Consolidado, ancho: number): string {
 }
 
 /**
+ * Los renglones de un pedido de app (Kevin, 8-dic: cada pedido con su descuento
+ * y su total, no sumados): su título con la hora en 24 h, sus productos (el
+ * topping cobrado con «+ »), «Descuento» sólo si tuvo y «Total pedido» siempre.
+ * El título que no entra se recorta, como los nombres de producto.
+ */
+function renglonesDePedido(pd: PedidoDeApp, ancho: number): string[] {
+  const codigo = pd.codigoExterno?.trim();
+  const fecha = aDate(pd.fecha);
+  const titulo = `${codigo ? `N° ${codigo}` : `Pedido #${pd.id}`}${fecha ? ` ${hora(fecha)}` : ""}`;
+  return [
+    recortar(titulo, COLUMNAS_TICKET),
+    ...pd.lineas.map((l) => {
+      const cant = cantidadTicket(l.cantidad).padStart(ancho);
+      return renglon(` ${cant} ${l.agregado ? "+ " : ""}${l.nombre}`, montoTicket(l.subtotal));
+    }),
+    ...(pd.descuento > 0 ? [renglon(" Descuento", `-${montoTicket(pd.descuento)}`)] : []),
+    renglon(" Total pedido", montoTicket(pd.total)),
+  ];
+}
+
+/**
  * Los renglones del ticket, uno por elemento (sin saltos de línea). Sin
  * `porMedio` ni `plataformas` (un backend anterior) salen sólo los productos
  * y el total.
@@ -162,8 +189,12 @@ export function lineasTicketCierre(d: ReporteCierreProductos, o: DatosTicketCier
   const productos = consolidarProductos(d.categorias);
   const plataformas = (d.plataformas ?? [])
     .filter((p) => p.pedidos > 0 || p.unidades > 0)
-    .map((p) => ({ p, items: consolidarProductos(p.categorias) }));
-  const ancho = anchoCantidad([productos, ...plataformas.map((x) => x.items)]);
+    .map((p) => ({ p, items: consolidarProductos(p.categorias), pedidos: pedidosDeLaApp(p) }));
+  // Las cantidades de los pedidos cuentan para el ancho igual que las de los productos.
+  const deLosPedidos = plataformas.flatMap((x) =>
+    (x.pedidos ?? []).map((pd) => pd.lineas.map((l) => ({ nombre: l.nombre, cantidad: l.cantidad, total: l.subtotal }))),
+  );
+  const ancho = anchoCantidad([productos, ...plataformas.map((x) => x.items), ...deLosPedidos]);
 
   const lineas: string[] = [];
   // Lo de arriba del papel no se corta: lo que no entra sigue abajo.
@@ -185,9 +216,17 @@ export function lineasTicketCierre(d: ReporteCierreProductos, o: DatosTicketCier
   lineas.push(RAYA);
 
   // Lo de las apps no está en la caja: van bajo su propio nombre, aparte de lo vendido.
-  plataformas.forEach(({ p, items }) => {
+  plataformas.forEach(({ p, items, pedidos }) => {
     const nombre = (NOMBRE_PLATAFORMA[p.plataforma] ?? p.plataforma).toUpperCase();
     lineas.push(recortar(`${nombre} ${cantidadTicket(p.pedidos)} ped`, COLUMNAS_TICKET));
+    if (pedidos) {
+      for (const pd of pedidos) lineas.push(...renglonesDePedido(pd, ancho));
+      // Con un solo pedido su «Total pedido» ya es lo que paga la app.
+      if (pedidos.length > 1) {
+        lineas.push(renglon(`Paga ${NOMBRE_PLATAFORMA[p.plataforma] ?? p.plataforma}`, montoTicket(totalDePlataforma(p))));
+      }
+      return;
+    }
     for (const it of items) lineas.push(renglonDeProducto(it, ancho));
     // Los renglones van al precio de la app; lo que descontó, al final y sólo si
     // hubo (22-nov): así el papel suma lo que paga la app. Igual que Android.

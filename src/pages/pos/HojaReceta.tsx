@@ -1,26 +1,13 @@
 import { useState } from "react";
-import { Icon } from "../../components/Icon";
 import { Boton, Input, Modal } from "../../components/ui";
-import {
-  admitePresa,
-  alternarGuarnicion,
-  armadoDeMarcas,
-  elegirPuro,
-  marcasDelArmado,
-  mismasPiezas,
-  NOMBRE_PIEZA,
-  nombrePuro,
-  opcionesDePresa,
-  pideLaPresa,
-  PIEZAS,
-  textoDeGuarnicion,
-  textoVaCompleta,
-  totalDePiezas,
-  type MarcasHoja,
-} from "../../lib/recetas/armado";
+import { admitePresa, armadoDeMarcas, marcasDelArmado, mismasPiezas, totalDePiezas, type MarcasHoja } from "../../lib/recetas/armado";
+import type { Grupo } from "../../lib/recetas/porPlato";
 import { fmtMoney } from "../../lib/format";
 import { MAX_NOTA_LINEA } from "../../lib/notasRapidas";
-import type { Armado, PiezaPollo, Producto, RecetaPlatoPos } from "../../types";
+import type { Armado, Producto, RecetaPlatoPos } from "../../types";
+import EditorDePlato from "./EditorDePlato";
+import { useEstadoDePlato, type PiezasMarcadas } from "./useEstadoDePlato";
+import HojaPorPlato from "./HojaPorPlato";
 import NotasRapidas from "./NotasRapidas";
 
 /** El espacio que no se parte: «Bs 28,00» queda en un renglón. */
@@ -33,37 +20,28 @@ const ESPACIO_DURO = String.fromCharCode(0xa0);
  *
  * Pensada para marcar rápido: en un alta con presa, tocar la presa agrega el
  * plato y cierra la hoja (dos toques por venta: el plato y la presa). La
- * guarnición sale completa y sólo se marca lo que cambió.
+ * guarnición sale completa y sólo se marca lo que cambió. En un alta de un plato
+ * sin presa (con «Al tocar un plato» en «presa y guarnición») la hoja trae su
+ * botón «Agregar al pedido».
  *
  * Al editar una línea del carrito (CONTRATO-pos-rapido §5.4) se hace todo ahí:
  * la presa, la guarnición y la nota para la cocina con sus atajos. La presa se
- * ofrece siempre que el plato la tenga, también con el ajuste de preguntarla
- * apagado, y es opcional: el local que no la pregunta al vender la marca sólo
- * cuando el cliente pide una, y sin marcar el plato sale «de la que haya»,
+ * ofrece siempre que el plato la tenga, también con «Al tocar un plato» en
+ * «entra directo», y es opcional: sin marcar el plato sale «de la que haya»,
  * como cuando entra directo. Tocar una presa sólo la marca (la marcada otra
  * vez la quita) y todo se guarda con «Guardar cambios».
+ *
+ * Con una línea de 2 o más platos la hoja es otra, `HojaPorPlato` («plato por
+ * plato», pedido de Kevin, 9-dic): reemplazó a «¿Cuántos van así?», que obligaba
+ * a abrir la hoja una vez por cada combinación y a llevar la cuenta de cuál
+ * línea era cuál.
  *
  * Nunca frena una venta: no dice «Agotado» ni apaga nada por el stock de un
  * insumo (puede quedar en negativo).
  */
-export default function HojaReceta({
-  producto,
-  receta,
-  elegirPresa,
-  puroDoble,
-  inicial,
-  notasRapidas = [],
-  notaInicial = "",
-  onConfirmar,
-  onClose,
-}: {
+export default function HojaReceta(props: {
   producto: Producto;
   receta: RecetaPlatoPos;
-  /**
-   * El local pidió que el punto de venta pregunte la presa (Configuración). Sólo
-   * pesa en el alta: al editar, la presa se ofrece igual si el plato la tiene.
-   */
-  elegirPresa: boolean;
   /** «Pura papa» descuenta doble porción: el botón lo dice («Papa × 2»). */
   puroDoble: boolean;
   /** El armado de la línea que se edita (vacío si no tenía); sin esto, un alta. */
@@ -73,36 +51,65 @@ export default function HojaReceta({
   /** Al editar: la nota que ya tenía la línea, o lo que el cajero estaba escribiendo en ella. */
   notaInicial?: string;
   /**
+   * Al editar: cuántas unidades tiene la línea. Con 2 o más la hoja es la de
+   * plato por plato y `onConfirmarPlatos` reemplaza a `onConfirmar`.
+   */
+  cantidad?: number;
+  /** Al editar: cuántas de esas unidades son de mesa (el resto se lleva); la hoja lo conserva por plato. */
+  enMesa?: number;
+  /**
    * Lo marcado; `undefined` = el plato de siempre. Al editar, también la nota
    * (recortada; vacía = sin nota). En un alta no hay nota: no llega.
    */
   onConfirmar: (armado: Armado | undefined, nota?: string) => void;
+  /** Plato por plato: los platos ya agrupados por armado y la nota de la línea. */
+  onConfirmarPlatos?: (grupos: Grupo[], nota: string) => void;
   onClose: () => void;
 }) {
+  const platos = props.inicial !== undefined ? Math.floor(props.cantidad ?? 1) : 1;
+  if (platos >= 2 && props.onConfirmarPlatos) {
+    return (
+      <HojaPorPlato
+        producto={props.producto}
+        receta={props.receta}
+        puroDoble={props.puroDoble}
+        inicial={props.inicial}
+        cantidad={platos}
+        enMesa={props.enMesa ?? 0}
+        notasRapidas={props.notasRapidas}
+        notaInicial={props.notaInicial}
+        onConfirmar={props.onConfirmarPlatos}
+        onClose={props.onClose}
+      />
+    );
+  }
+  return <HojaDeUnPlato {...props} />;
+}
+
+function HojaDeUnPlato({
+  producto,
+  receta,
+  puroDoble,
+  inicial,
+  notasRapidas = [],
+  notaInicial = "",
+  onConfirmar,
+  onClose,
+}: Parameters<typeof HojaReceta>[0]) {
   const editando = inicial !== undefined;
-  const conPresa = editando ? admitePresa(receta) : pideLaPresa(receta, { elegirPresa });
-  const opciones = conPresa ? opcionesDePresa(receta.presas) : [];
-  const [marcas, setMarcas] = useState<MarcasHoja>(() => {
-    const m = marcasDelArmado(inicial, receta);
+  // Si la hoja se abrió, la presa va siempre que el plato la tenga: en un alta
+  // de un plato sin presa (la hoja de «presa y guarnición») sólo hay guarnición.
+  const conPresa = admitePresa(receta);
+  const estado = useEstadoDePlato(receta, conPresa, (() => {
+    const m: MarcasHoja = marcasDelArmado(inicial, receta);
     // Con la presa a la vista, sólo una que calce con el plato. Sin ella (un
     // plato que no es el pollo en 8 de 1 o 2 presas, o cuya receta cambió), la
     // de la línea se conserva tal cual.
     return conPresa && m.piezas && totalDePiezas(m.piezas) !== receta.presas ? { ...m, piezas: null } : m;
-  });
-  // «Otra combinación» abierta de entrada al editar una que no es ninguna de
-  // las de siempre («contra y ala»).
-  const [otra, setOtra] = useState(
-    () => conPresa && receta.presas === 2 && !!marcas.piezas && !opciones.some((o) => mismasPiezas(o.piezas, marcas.piezas)),
-  );
+  })());
+  const { marcas, setMarcas, otra, setOtra, armadas, presaMarcada, armado } = estado;
   const [nota, setNota] = useState(notaInicial);
 
-  const armado = armadoDeMarcas(marcas, receta);
-  const cambioGuarnicion = textoDeGuarnicion(armado, receta);
-  const fuera = new Set(marcas.fuera);
-  const puros = receta.guarnicion.filter((g) => g.puro);
-  const armadas = otra ? totalDePiezas(marcas.piezas) : 0;
-  /** Una de las presas de la hoja está marcada (en «Otra combinación» no hay ninguna «misma» que tocar). */
-  const presaMarcada = !otra && !!marcas.piezas;
   // En el alta la presa es lo que agrega el plato. Al editar es opcional, pero
   // «Otra combinación» a medias («1 de 2») no se guarda: o ninguna, o todas.
   const listo = !conPresa || (otra ? armadas === receta.presas || (editando && armadas === 0) : editando || !!marcas.piezas);
@@ -117,7 +124,7 @@ export default function HojaReceta({
     if (editando) onConfirmar(armado, nota.trim());
     else onConfirmar(armado);
   };
-  const tocarPresa = (piezas: Partial<Record<PiezaPollo, number>>) => {
+  const tocarPresa = (piezas: PiezasMarcadas) => {
     if (editando) {
       // La marcada otra vez se quita: la presa va sólo si el cliente pidió una.
       setMarcas((m) => ({ ...m, piezas: presaMarcada && mismasPiezas(m.piezas, piezas) ? null : piezas }));
@@ -126,18 +133,6 @@ export default function HojaReceta({
       onConfirmar(armadoDeMarcas({ ...marcas, piezas }, receta));
     }
   };
-  const abrirOtra = () => {
-    setOtra(true);
-    setMarcas((m) => ({ ...m, piezas: null }));
-  };
-  const cambiarPieza = (k: PiezaPollo, d: number) =>
-    setMarcas((m) => {
-      const piezas = { ...(m.piezas ?? {}) };
-      const n = Math.max(0, (piezas[k] ?? 0) + d);
-      if (n > 0) piezas[k] = n;
-      else delete piezas[k];
-      return { ...m, piezas: totalDePiezas(piezas) > 0 ? piezas : null };
-    });
 
   return (
     <Modal
@@ -162,12 +157,7 @@ export default function HojaReceta({
               Cancelar
             </Boton>
             {conBoton && (
-              <Boton
-                icono="check"
-                onClick={confirmar}
-                disabled={!listo}
-                className="min-h-12"
-              >
+              <Boton icono="check" onClick={confirmar} disabled={!listo} className="min-h-12">
                 {editando ? "Guardar cambios" : "Agregar al pedido"}
               </Boton>
             )}
@@ -176,158 +166,14 @@ export default function HojaReceta({
       }
     >
       <div className="space-y-5">
-        {receta.guarnicion.length > 0 && (
-          <section aria-label="Guarnición">
-            <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-              <h3 className="text-[13px] font-bold text-texto">Guarnición</h3>
-              <p className="text-[12px] text-texto-3">Sólo si el cliente quita algo</p>
-            </div>
-            <p
-              aria-live="polite"
-              data-testid="estado-guarnicion"
-              className={`mb-2 rounded-xl px-3 py-2 text-[13px] font-semibold ${
-                cambioGuarnicion ? "bg-warning-bg text-warning-text" : "bg-primary-50 text-primary-700"
-              }`}
-            >
-              {cambioGuarnicion ?? textoVaCompleta(receta)}
-            </p>
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(6rem,1fr))] gap-2">
-              {receta.guarnicion.map((g) => {
-                const puesta = !fuera.has(g.insumoId);
-                return (
-                  <button
-                    key={g.insumoId}
-                    type="button"
-                    aria-pressed={puesta}
-                    onClick={() => setMarcas((m) => alternarGuarnicion(m, g))}
-                    className={`min-h-12 min-w-0 break-words rounded-xl border-2 px-2 py-1.5 text-sm font-semibold transition-colors ${
-                      puesta ? "border-primary bg-primary-50 text-texto" : "border-borde bg-white text-texto-4 line-through"
-                    }`}
-                  >
-                    {g.nombre}
-                    {puroDoble && marcas.puro === g.insumoId ? " × 2" : ""}
-                  </button>
-                );
-              })}
-            </div>
-            {/* Los atajos sólo tienen sentido con dos o más que pueden ir puro. */}
-            {puros.length > 1 && (
-              <div className="mt-2 flex flex-wrap gap-2">
-                {puros.map((g) => {
-                  const activo = marcas.puro === g.insumoId;
-                  return (
-                    <button
-                      key={g.insumoId}
-                      type="button"
-                      aria-pressed={activo}
-                      onClick={() => setMarcas((m) => elegirPuro(m, g, receta))}
-                      className={`min-h-12 min-w-0 flex-1 basis-24 rounded-full border px-3 text-[13px] font-semibold transition-colors ${
-                        activo ? "border-primary-boton bg-primary-boton text-white" : "border-borde bg-white text-texto-2 hover:bg-muted"
-                      }`}
-                    >
-                      {nombrePuro(g.nombre)}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-        )}
-
-        {conPresa && (
-          <section aria-label="Presa">
-            <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-              <h3 className="text-[13px] font-bold text-texto">Presa</h3>
-              <p className="text-[12px] text-texto-3">
-                {!editando
-                  ? "Tocá una y se agrega al pedido"
-                  : presaMarcada
-                    ? "Tocá otra para cambiarla, o la misma para quitarla"
-                    : "Sólo si el cliente pidió una"}
-              </p>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {opciones.map((o) => {
-                const elegida = !otra && !!marcas.piezas && mismasPiezas(o.piezas, marcas.piezas);
-                return (
-                  <button
-                    key={o.nombre}
-                    type="button"
-                    aria-pressed={elegida}
-                    aria-label={o.detalle ? `${o.nombre} (${o.detalle})` : o.nombre}
-                    onClick={() => tocarPresa(o.piezas)}
-                    className={`flex min-h-16 min-w-0 flex-col justify-center rounded-xl border-2 px-3 py-2 text-left transition-colors ${
-                      elegida ? "border-primary bg-primary-50" : "border-borde bg-white hover:bg-muted"
-                    }`}
-                  >
-                    <span className="text-base font-bold text-texto">{o.nombre}</span>
-                    {o.detalle && <span className="text-xs text-texto-2">{o.detalle}</span>}
-                  </button>
-                );
-              })}
-            </div>
-            {receta.presas === 2 &&
-              (otra ? (
-                <div className="mt-2 overflow-hidden rounded-xl border border-borde">
-                  <div className="flex flex-wrap items-center justify-between gap-2 bg-muted px-3 py-2">
-                    <span className="text-[13px] font-semibold text-texto">Armá las presas una por una</span>
-                    <span
-                      aria-live="polite"
-                      className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                        armadas === receta.presas ? "bg-primary-50 text-primary-700" : "bg-warning-bg text-warning-text"
-                      }`}
-                    >
-                      {armadas} de {receta.presas} presas
-                    </span>
-                  </div>
-                  <ul className="divide-y divide-borde-soft">
-                    {PIEZAS.map((k) => {
-                      const n = marcas.piezas?.[k] ?? 0;
-                      const nombre = NOMBRE_PIEZA[k].una;
-                      return (
-                        <li key={k} className="flex items-center gap-2 py-1 pl-3 pr-1.5">
-                          <span className="min-w-0 flex-1 text-sm font-semibold text-texto">
-                            {nombre.charAt(0).toUpperCase() + nombre.slice(1)}
-                          </span>
-                          <div className="flex items-center gap-1 rounded-lg border border-borde">
-                            <button
-                              type="button"
-                              onClick={() => cambiarPieza(k, -1)}
-                              disabled={n === 0}
-                              aria-label={`Menos ${nombre}`}
-                              className="flex h-12 w-12 items-center justify-center text-texto-2 hover:bg-muted disabled:opacity-30 disabled:hover:bg-transparent"
-                            >
-                              <Icon name="minus" size={16} />
-                            </button>
-                            <span className="min-w-6 text-center text-sm font-bold" aria-label={`${nombre}: ${n}`}>
-                              {n}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => cambiarPieza(k, 1)}
-                              disabled={armadas >= receta.presas}
-                              aria-label={`Más ${nombre}`}
-                              className="flex h-12 w-12 items-center justify-center text-texto-2 hover:bg-muted disabled:opacity-30 disabled:hover:bg-transparent"
-                            >
-                              <Icon name="plus" size={16} />
-                            </button>
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={abrirOtra}
-                  className="mt-2 min-h-12 w-full rounded-xl border border-dashed border-borde bg-white px-3 text-[13px] font-semibold text-texto-2 hover:bg-muted"
-                >
-                  Otra combinación (ej. contra y ala)
-                </button>
-              ))}
-          </section>
-        )}
+        <EditorDePlato
+          receta={receta}
+          estado={estado}
+          conPresa={conPresa}
+          editando={editando}
+          puroDoble={puroDoble}
+          onTocarPresa={tocarPresa}
+        />
 
         {/* La nota de la línea, acá también (CONTRATO-pos-rapido §5.4): quien
             abrió la hoja para la presa o la guarnición termina el pedido de

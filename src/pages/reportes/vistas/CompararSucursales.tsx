@@ -86,7 +86,7 @@ function Contenido({ d, elegida, rotulo }: { d: PorSucursalApi; elegida: boolean
           etiqueta="Utilidad operativa"
           valor={bsSubtotal(d.total.utilidadOperativa)}
           tono={d.total.utilidadOperativa < 0 ? "alerta" : "marca"}
-          pie="después de costo, mermas y gastos"
+          pie="después de costo, mermas, comida del personal y gastos"
         />
         {mejor && (
           <KpiR
@@ -109,16 +109,17 @@ function Contenido({ d, elegida, rotulo }: { d: PorSucursalApi; elegida: boolean
                 <th className={`${TH} text-right`}>Costo</th>
                 <th className={`${TH} text-right`}>Utilidad bruta</th>
                 {cols.mermas && <th className={`${TH} text-right`}>Mermas</th>}
+                {cols.comida && <th className={`${TH} text-right`}>Comida del personal</th>}
                 <th className={`${TH} text-right`}>Gastos</th>
                 <th className={`${TH} text-right`}>Utilidad operativa</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-borde-soft">
               {locales.map((f) => (
-                <FilaTabla key={f.sucursalId ?? "x"} f={f} mermas={cols.mermas} />
+                <FilaTabla key={f.sucursalId ?? "x"} f={f} mermas={cols.mermas} comida={cols.comida} />
               ))}
-              {general && <FilaTabla f={general} mermas={cols.mermas} />}
-              <FilaTabla f={d.total} mermas={cols.mermas} total />
+              {general && <FilaTabla f={general} mermas={cols.mermas} comida={cols.comida} />}
+              <FilaTabla f={d.total} mermas={cols.mermas} comida={cols.comida} total />
             </tbody>
           </table>
         </div>
@@ -126,10 +127,10 @@ function Contenido({ d, elegida, rotulo }: { d: PorSucursalApi; elegida: boolean
         {/* En el celular, una tarjeta por local con sus números en grilla. */}
         <ul className="divide-y divide-borde-soft md:hidden">
           {locales.map((f) => (
-            <TarjetaLocal key={f.sucursalId ?? "x"} f={f} mermas={cols.mermas} />
+            <TarjetaLocal key={f.sucursalId ?? "x"} f={f} mermas={cols.mermas} comida={cols.comida} />
           ))}
-          {general && <TarjetaLocal f={general} mermas={cols.mermas} />}
-          <TarjetaLocal f={d.total} mermas={cols.mermas} total />
+          {general && <TarjetaLocal f={general} mermas={cols.mermas} comida={cols.comida} />}
+          <TarjetaLocal f={d.total} mermas={cols.mermas} comida={cols.comida} total />
         </ul>
       </Tarjeta>
 
@@ -174,7 +175,17 @@ function NombreFila({ f, total }: { f: FilaPorSucursal; total: boolean }): React
   );
 }
 
-function FilaTabla({ f, mermas, total = false }: { f: FilaPorSucursal; mermas: boolean; total?: boolean }) {
+function FilaTabla({
+  f,
+  mermas,
+  comida,
+  total = false,
+}: {
+  f: FilaPorSucursal;
+  mermas: boolean;
+  comida: boolean;
+  total?: boolean;
+}) {
   const margen = fraccion(f.margenBrutoPct);
   return (
     <tr className={total ? "bg-slate-50 font-extrabold" : ""}>
@@ -191,13 +202,24 @@ function FilaTabla({ f, mermas, total = false }: { f: FilaPorSucursal; mermas: b
         {margen != null && <span className="block text-[11.5px] font-normal text-texto-3">{pct(margen)} de las ventas</span>}
       </td>
       {mermas && <td className={TD}>{fmtMoney(f.mermas)}</td>}
+      {comida && <td className={TD}>{fmtMoney(f.comidaPersonal ?? 0)}</td>}
       <td className={TD}>{fmtMoney(f.gastosOperativos)}</td>
       <td className={`${TD} font-extrabold ${claseUtilidad(f.utilidadOperativa)}`}>{bsSubtotal(f.utilidadOperativa)}</td>
     </tr>
   );
 }
 
-function TarjetaLocal({ f, mermas, total = false }: { f: FilaPorSucursal; mermas: boolean; total?: boolean }) {
+function TarjetaLocal({
+  f,
+  mermas,
+  comida,
+  total = false,
+}: {
+  f: FilaPorSucursal;
+  mermas: boolean;
+  comida: boolean;
+  total?: boolean;
+}) {
   const margen = fraccion(f.margenBrutoPct);
   return (
     <li className={`px-4 py-3.5 ${total ? "bg-slate-50" : ""}`}>
@@ -218,6 +240,7 @@ function TarjetaLocal({ f, mermas, total = false }: { f: FilaPorSucursal; mermas
         <Dato etiqueta="Costo" valor={fmtMoney(f.costoVentas)} />
         <Dato etiqueta="Utilidad bruta" valor={`${bsSubtotal(f.utilidadBruta)}${margen != null ? ` · ${pct(margen)}` : ""}`} />
         {mermas && <Dato etiqueta="Mermas" valor={fmtMoney(f.mermas)} />}
+        {comida && <Dato etiqueta="Comida del personal" valor={fmtMoney(f.comidaPersonal ?? 0)} />}
         <Dato etiqueta="Gastos" valor={fmtMoney(f.gastosOperativos)} />
       </dl>
     </li>

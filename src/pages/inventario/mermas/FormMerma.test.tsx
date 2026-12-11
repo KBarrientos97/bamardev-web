@@ -140,7 +140,7 @@ describe("Registrar merma", () => {
     const { buscador } = await montar();
     expect(screen.getByRole("dialog", { name: "Registrar merma" })).toBeInTheDocument();
     expect(
-      screen.getByText("Lo que se echó a perder, se cayó o se comió el personal. Se descuenta del stock."),
+      screen.getByText("Lo que se echó a perder o se cayó. Se descuenta del stock."),
     ).toBeInTheDocument();
     expect(screen.getByText("¿Qué se perdió?")).toBeInTheDocument();
     expect(buscador).toHaveAttribute("placeholder", "Buscá qué se perdió…");
@@ -153,9 +153,10 @@ describe("Registrar merma", () => {
       "Se dañó",
       "Se desperdició al preparar",
       "Se cayó o se quemó",
-      "Comida del personal",
       "Otro",
     ]);
+    // Kevin (10-dic): «mermas dejarlo para producto dañado». Lo que comió el personal tiene su propio registro.
+    expect(screen.queryByRole("button", { name: "Comida del personal" })).not.toBeInTheDocument();
     for (const c of chips) expect(c).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByRole("textbox", { name: "Nota (opcional)" })).toHaveValue("");
     expect(document.activeElement?.tagName).not.toBe("INPUT");

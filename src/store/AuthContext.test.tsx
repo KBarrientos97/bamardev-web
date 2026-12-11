@@ -293,6 +293,7 @@ describe("Configuración › Punto de venta: negocio.pos sigue al estado de la l
               imprimirPlataformas: false,
               rendirRepartidores: false,
               notasRapidas: [],
+              alTocarPlato: "DIRECTO",
             })
           }
         >
@@ -330,6 +331,8 @@ describe("Configuración › Punto de venta: negocio.pos sigue al estado de la l
       rendirRepartidores: false,
       // Punto de venta rápido (1-dic): sin notas rápidas, vacía.
       notasRapidas: [],
+      // «Al tocar un plato» (9-dic): sin el dato, entra directo (no hay recetas que lo deduzcan).
+      alTocarPlato: "DIRECTO",
     });
   });
 

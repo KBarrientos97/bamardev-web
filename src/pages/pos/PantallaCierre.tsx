@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Chips } from "../../components/filtros";
 import CorteDeCaja from "../../components/CorteDeCaja";
 import InputMonto from "../../components/InputMonto";
 import { esCero, esPositivo } from "../../lib/dinero";
@@ -1473,6 +1474,8 @@ export function ProductosDelTurno({
   productos,
   ticket,
   cargar,
+  cajas,
+  cargarCaja,
   onClose,
 }: {
   cajaId: number;
@@ -1496,11 +1499,29 @@ export function ProductosDelTurno({
    * qué tener Reportes, y la ruta del cierre le daría 403.
    */
   cargar?: () => Promise<ReporteCierreProductos>;
+  /**
+   * Sólo desde la Supervisión (10-dic): las cajas del turno, para ver una sola.
+   * «Todo el local» es lo de siempre; elegir una pide `cargarCaja` con su id.
+   * En el cierre del cajero no se pasa y el modal es exactamente el de antes.
+   * Nació de la caja 228 de una pastelería: abierta 36 h con otra cajera
+   * vendiendo en el medio, «Productos vendidos» le ponía a una lo de las dos.
+   */
+  cajas?: { id: number; cajero: string }[];
+  cargarCaja?: (cajaId: number) => Promise<ReporteCierreProductos>;
   onClose: () => void;
 }) {
+  // null = todo el local.
+  const [cajaElegida, setCajaElegida] = useState<number | null>(null);
+  const cajaVista = cajaElegida != null && cargarCaja ? (cajas?.find((c) => c.id === cajaElegida) ?? null) : null;
   const remoto = useApi(
-    () => (productos ? Promise.resolve(null) : (cargar ?? (() => api.reporteCierreProductos(cajaId)))()),
-    [cajaId, productos != null],
+    () =>
+      productos
+        ? Promise.resolve(null)
+        : cajaVista && cargarCaja
+          ? cargarCaja(cajaVista.id)
+          : (cargar ?? (() => api.reporteCierreProductos(cajaId)))(),
+    [cajaId, productos != null, cajaVista?.id ?? null],
+    { clave: cajaVista?.id ?? null },
   );
   const d = productos ?? remoto.datos;
   const cargando = !productos && remoto.cargando;
@@ -1527,7 +1548,7 @@ export function ProductosDelTurno({
         `productos-vendidos-turno-${cajaId}.pdf`,
         documentoProductosVendidos(d, {
           negocio: negocio?.nombre,
-          subtitulo: `Turno #${cajaId}${sede ? ` · ${sede}` : ""}`,
+          subtitulo: `Turno #${cajaId}${sede ? ` · ${sede}` : ""}${cajaVista ? ` · Caja de ${cajaVista.cajero}` : ""}`,
           vista,
         }),
       );
@@ -1556,6 +1577,21 @@ export function ProductosDelTurno({
       }
     >
       <div className="space-y-3">
+        {cajas && cajas.length > 0 && cargarCaja && (
+          <div className="space-y-1.5">
+            <Chips
+              valor={cajaVista ? String(cajaVista.id) : ""}
+              opciones={[["", "Todo el local"] as const, ...cajas.map((c) => [String(c.id), `Caja de ${c.cajero}`] as const)]}
+              onChange={(v) => setCajaElegida(v ? Number(v) : null)}
+              envolver
+            />
+            <p className="text-[12px] text-texto-3">
+              {cajaVista
+                ? `Sólo lo que se cobró en la caja de ${cajaVista.cajero}.`
+                : "Lo que vendió todo el local en este turno, de todas las cajas."}
+            </p>
+          </div>
+        )}
         <ErrorMsg>{error}</ErrorMsg>
         {errorPdf && <ErrorMsg>No se pudo armar el PDF. Probá de nuevo.</ErrorMsg>}
         {/* Con error, sólo el error: "no se vendió nada" sería falso. */}

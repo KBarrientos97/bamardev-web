@@ -3,12 +3,15 @@ import { Icon, type NombreIcono } from "../../components/Icon";
 import MarcaPlataforma from "../../components/MarcaPlataforma";
 import { aCentavos } from "../../lib/dinero";
 import { fmtCantidad, fmtMoney } from "../../lib/format";
-import type { MedioVendido, PlataformaVendida, ReporteCierreProductos } from "../../types";
+import type { MedioVendido, PedidoDeApp, PlataformaVendida, ReporteCierreProductos } from "../../types";
 import {
   descuentosDePlataforma,
+  ETIQUETA_DESCUENTO_PEDIDO,
   ETIQUETA_DESCUENTOS_PLATAFORMA,
+  ETIQUETA_TOTAL_PEDIDO,
   LEYENDA_FIADO,
   mediosDelTurno,
+  pedidosDeLaApp,
   plataformasDelTurno,
   redondearCantidad,
   renglonesVisibles,
@@ -21,9 +24,12 @@ import {
   textoEncabezadoPlataforma,
   textoFiadoDelTurno,
   textoMesasCobradas,
+  textoObservacionesDePedido,
   textoPedidos,
   textoProductos,
   textoTotalDeUnidades,
+  textoTotalQuePaga,
+  tituloDePedidoApp,
   textoUnidades,
   textoUnidadesPorCategoria,
   textoVentas,
@@ -235,7 +241,11 @@ export function SeccionPlataforma({ p, limite }: { p: PlataformaVendida; limite?
   // la tabla termina con un renglón «Descuentos»: renglones − descuentos =
   // encabezado. Sin descuentos, todo como siempre.
   const descuentos = descuentosDePlataforma(p);
-  const tabla = p.categorias.length > 0 && (
+  // Kevin, 8-dic: cada pedido con SU descuento y SU total, no sumados en un
+  // renglón «Descuentos −55» que se leía como un error. Con `detalle` la tabla
+  // es pedido por pedido; sin él (backend anterior) queda la de siempre.
+  const pedidos = pedidosDeLaApp(p);
+  const tabla = !pedidos && p.categorias.length > 0 && (
     <TablaDeProductos
       limite={limite}
       grupos={p.categorias.map((c) => ({
@@ -260,7 +270,9 @@ export function SeccionPlataforma({ p, limite }: { p: PlataformaVendida; limite?
           <span className="shrink-0 font-bold tabular-nums text-texto">{fmtMoney(totalDePlataforma(p))}</span>
         </div>
       </div>
-      {descuentos > 0 ? (
+      {pedidos ? (
+        <TablaDePedidos p={p} pedidos={pedidos} />
+      ) : descuentos > 0 ? (
         <div>
           {tabla}
           {/* Con ancho, la cifra cae en la columna «Total», como la de cada producto. */}
@@ -278,6 +290,87 @@ export function SeccionPlataforma({ p, limite }: { p: PlataformaVendida; limite?
         tabla
       )}
     </section>
+  );
+}
+
+/**
+ * Los pedidos de una app uno debajo de otro (Kevin, 8-dic): título con el N° de
+ * la app y la hora, sus productos, «Descuento» sólo si tuvo y «Total del
+ * pedido» siempre; con 2 o más, cierra con lo que paga la app. Misma grilla
+ * (`COLUMNAS`) que la tabla de productos: en el celular quedan el nombre y el
+ * importe, con «2 u × Bs 32,00» abajo; con ancho, Producto · Cant. · Precio ·
+ * Subtotal. La última columna se llama «Subtotal» porque acá el total es el del
+ * pedido, que ya trae el descuento.
+ */
+function TablaDePedidos({ p, pedidos }: { p: PlataformaVendida; pedidos: PedidoDeApp[] }) {
+  return (
+    <div data-pedidos-plataforma={p.plataforma}>
+      <div
+        aria-hidden
+        className={`hidden ${COLUMNAS} mb-1.5 border-b border-borde-soft pb-1.5 text-[11px] font-bold uppercase tracking-wider text-texto-3 @md:grid`}
+      >
+        <span>Producto</span>
+        <span className="text-right">Cant.</span>
+        <span className="text-right">Precio</span>
+        <span className="text-right">Subtotal</span>
+      </div>
+      <div className="space-y-3">
+        {pedidos.map((pd) => (
+          <PedidoDeLaApp key={pd.id} pd={pd} />
+        ))}
+      </div>
+      {pedidos.length > 1 && (
+        <div data-total-plataforma className={`grid ${COLUMNAS} mt-2 items-baseline border-t border-borde pt-2 text-[13px]`}>
+          <span className="min-w-0 font-bold text-texto">{textoTotalQuePaga(p)}</span>
+          <span aria-hidden className="hidden @md:block" />
+          <span aria-hidden className="hidden @md:block" />
+          <span className="text-right font-bold tabular-nums text-texto">{fmtMoney(totalDePlataforma(p))}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PedidoDeLaApp({ pd }: { pd: PedidoDeApp }) {
+  const obs = textoObservacionesDePedido(pd);
+  return (
+    <div data-pedido-app={pd.id}>
+      <h4 className="border-b border-borde-soft pb-1 text-[13px] font-bold text-texto">{tituloDePedidoApp(pd)}</h4>
+      <ul className="divide-y divide-borde-soft">
+        {pd.lineas.map((l, n) => (
+          <li key={n} className={`grid ${COLUMNAS} items-baseline py-1.5 text-[13px]`}>
+            <div className={`min-w-0 ${l.agregado ? "pl-3" : ""}`}>
+              <p className="line-clamp-2 break-words text-texto-2" title={l.nombre}>
+                {l.agregado ? `+ ${l.nombre}` : l.nombre}
+              </p>
+              <p className="text-[12px] tabular-nums text-texto-3 @md:sr-only">{textoCantidadPorPrecio(l.cantidad, l.precio)}</p>
+            </div>
+            <span aria-hidden className="hidden text-right tabular-nums text-texto-2 @md:block">
+              {fmtCantidad(l.cantidad)}
+            </span>
+            <span aria-hidden className="hidden text-right tabular-nums text-texto-3 @md:block">
+              {fmtMoney(l.precio)}
+            </span>
+            <span className="text-right font-bold tabular-nums text-texto">{fmtMoney(l.subtotal)}</span>
+          </li>
+        ))}
+      </ul>
+      {pd.descuento > 0 && (
+        <div data-descuento-pedido className={`grid ${COLUMNAS} items-baseline py-1 text-[13px]`}>
+          <span className="min-w-0 text-texto-2">{ETIQUETA_DESCUENTO_PEDIDO}</span>
+          <span aria-hidden className="hidden @md:block" />
+          <span aria-hidden className="hidden @md:block" />
+          <span className="text-right font-semibold tabular-nums text-texto-2">−{fmtMoney(pd.descuento)}</span>
+        </div>
+      )}
+      <div data-total-pedido className={`grid ${COLUMNAS} items-baseline border-t border-borde-soft py-1 text-[13px]`}>
+        <span className="min-w-0 font-bold text-texto">{ETIQUETA_TOTAL_PEDIDO}</span>
+        <span aria-hidden className="hidden @md:block" />
+        <span aria-hidden className="hidden @md:block" />
+        <span className="text-right font-bold tabular-nums text-texto">{fmtMoney(pd.total)}</span>
+      </div>
+      {obs && <p className="break-words text-[12px] text-texto-3">{obs}</p>}
+    </div>
   );
 }
 

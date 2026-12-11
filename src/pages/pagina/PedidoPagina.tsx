@@ -33,6 +33,17 @@ export const FAMILIA = "Roboto, system-ui, sans-serif";
 // El pedido «al sistema» (pedidos web, 13-nov) vive en su propio pedazo: la
 // página con carrito de WhatsApp no baja nada de esto.
 const PanelSistema = lazy(() => import("./PanelSistema"));
+// El pedido como imagen (8-dic): el dibujo se baja recién al querer enviar.
+const HojaImagenPedido = lazy(() => import("./HojaImagenPedido"));
+
+/** Sin canvas no hay imagen: el botón abre WhatsApp con el texto, como siempre. */
+function puedeDibujar(): boolean {
+  try {
+    return !!document.createElement("canvas").getContext("2d");
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Con `pedidosSistema` el carrito no abre WhatsApp: manda el pedido al
@@ -149,6 +160,7 @@ const ICONO_BOLSA = "M6 8h12l-1 12H7L6 8Zm3 0V6a3 3 0 0 1 6 0v2";
 export default function PedidoPagina({
   negocio,
   color,
+  logoUrl,
   destinos,
   pedido,
   sucursal,
@@ -162,6 +174,8 @@ export default function PedidoPagina({
 }: {
   negocio: string;
   color: string;
+  /** Para el encabezado de la imagen del pedido. */
+  logoUrl?: string | null;
   /**
    * A qué WhatsApp puede ir el pedido (sin ninguno, no hay carrito). Con uno,
    * directo; con varios (sucursales con su número, 13-oct), el cliente elige.
@@ -194,6 +208,7 @@ export default function PedidoPagina({
     leerDatos(subdominio),
   );
   const [intento, setIntento] = useState(false);
+  const [conImagen, setConImagen] = useState(false);
   const barra = useRef<HTMLButtonElement>(null);
   const cerrar = useRef<HTMLButtonElement>(null);
   const ancho = useAncho(720);
@@ -225,7 +240,9 @@ export default function PedidoPagina({
     if (!abierto) return;
     cerrar.current?.focus();
     const alTecla = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setAbierto(false);
+      if (e.key !== "Escape") return;
+      setConImagen(false);
+      setAbierto(false);
     };
     document.addEventListener("keydown", alTecla);
     // Que la página de atrás no se mueva mientras se arma el pedido.
@@ -769,6 +786,9 @@ export default function PedidoPagina({
               if (bloqueado) {
                 e.preventDefault();
                 setIntento(true);
+              } else if (puedeDibujar()) {
+                e.preventDefault();
+                setConImagen(true);
               }
             }}
             style={{
@@ -804,11 +824,28 @@ export default function PedidoPagina({
               textAlign: "center",
             }}
           >
-            Se abre WhatsApp con tu pedido escrito: el negocio te confirma el
-            total y la entrega.
+            Se manda a su WhatsApp: el negocio te confirma el total y la
+            entrega.
           </p>
         </footer>
       </section>
+      {conImagen && url && (
+        <Suspense fallback={null}>
+          <HojaImagenPedido
+            pedido={{
+              negocio,
+              color,
+              logoUrl,
+              lineas,
+              datos,
+              sucursal: sucursalMensaje,
+              etiquetaSucursal: conMayuscula(palabraSucursal),
+            }}
+            urlChat={url}
+            onCerrar={() => setConImagen(false)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

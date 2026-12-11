@@ -4,6 +4,7 @@ import { agregadosParaEnviar, firmaDeAgregados, vistaDeAgregados, type VistaAgre
 import type { AgregadoElegido, CatalogoAgregados } from "../../lib/agregados/tipos";
 import { juntarNotas } from "../../lib/notasRapidas";
 import { firmaDeArmado, normalizarArmado } from "../../lib/recetas/armado";
+import type { Grupo } from "../../lib/recetas/porPlato";
 import {
   entraOtra,
   gastoPorUnidad,
@@ -68,6 +69,93 @@ export function claveDeLinea(l: Pick<LineaCarrito, "producto" | "agregados" | "a
 
 const mismaClave = (a: ClaveLinea, b: ClaveLinea) => String(a) === String(b);
 
+/**
+ * Cambia el armado (y, si viene, la nota) de una línea entera. Si queda igual a
+ * otra línea del mismo plato se juntan en vez de repetirse, con las dos notas
+ * (CONTRATO-pos-rapido): la hoja guarda la nota y el armado en el mismo
+ * «Guardar cambios», y quedarse con una sola (`gemela.nota || linea.nota`)
+ * borraba sin aviso lo recién escrito cuando la otra línea ya tenía nota.
+ */
+export function aplicarArmado(
+  lineas: LineaCarrito[],
+  clave: ClaveLinea,
+  armado: Armado | undefined,
+  nota?: string,
+): LineaCarrito[] {
+  const linea = lineas.find((l) => mismaClave(claveDeLinea(l), clave));
+  if (!linea) return lineas;
+  const limpio = normalizarArmado(armado);
+  const nueva: LineaCarrito = { ...linea, armado: limpio, ...(nota !== undefined ? { nota } : {}) };
+  if (!limpio) delete nueva.armado;
+  const claveNueva = claveDeLinea(nueva);
+  const gemela = lineas.find((l) => l !== linea && mismaClave(claveDeLinea(l), claveNueva));
+  if (!gemela) return lineas.map((l) => (l === linea ? nueva : l));
+  const juntas: LineaCarrito = {
+    ...gemela,
+    cantidad: gemela.cantidad + nueva.cantidad,
+    enMesa: gemela.enMesa + nueva.enMesa,
+    nota: juntarNotas(gemela.nota, nueva.nota),
+  };
+  return lineas.filter((l) => l !== linea).map((l) => (l === gemela ? juntas : l));
+}
+
+/**
+ * «Plato por plato» (Kevin, 9-dic; antes «¿Cuántos van así?», 8-dic): la hoja
+ * muestra un renglón por plato y devuelve los platos ya agrupados por armado
+ * (`repartir`). La línea editada se reemplaza, EN SU LUGAR, por una línea por
+ * grupo, cada una con su armado, su cantidad, cuántas son de mesa y la nota
+ * (recortada; vacía = sin nota). Los toppings y lo demás de la línea se copian.
+ *
+ * - Un grupo con la clave de OTRA línea que ya estaba en el carrito (mismo
+ *   plato, mismos toppings, mismo armado) se suma a esa línea: cantidad, mesa y
+ *   las dos notas juntas, como `aplicarArmado`.
+ * - Un solo grupo con el mismo armado que tenía la línea no mueve nada: sólo
+ *   cambia la nota.
+ * - No mira el tope del conteo: pasa unidades entre líneas del MISMO plato, el
+ *   total no cambia.
+ * - Mesa/Llevar: cada plato conserva lo que era. Los grupos traen cuántos de
+ *   sus platos son de mesa y el resto se lleva.
+ */
+export function aplicarPorPlato(lineas: LineaCarrito[], clave: ClaveLinea, grupos: Grupo[], nota: string): LineaCarrito[] {
+  const linea = lineas.find((l) => mismaClave(claveDeLinea(l), clave));
+  if (!linea || grupos.length === 0) return lineas;
+  const limpia = nota.trim();
+
+  if (grupos.length === 1 && firmaDeArmado(grupos[0].armado) === firmaDeArmado(linea.armado)) {
+    return lineas.map((l) => (l === linea ? { ...l, nota: limpia } : l));
+  }
+
+  /** Las líneas que ya estaban y reciben platos (una sola vez cada una, con todo lo sumado). */
+  const sumadas = new Map<LineaCarrito, LineaCarrito>();
+  const nuevas: LineaCarrito[] = [];
+  for (const g of grupos) {
+    const armado = normalizarArmado(g.armado);
+    const nueva: LineaCarrito = {
+      ...linea,
+      cantidad: g.cantidad,
+      enMesa: Math.min(Math.max(g.enMesa, 0), g.cantidad),
+      nota: limpia,
+      armado,
+    };
+    if (!armado) delete nueva.armado;
+    const claveNueva = claveDeLinea(nueva);
+    const gemela = lineas.find((l) => l !== linea && mismaClave(claveDeLinea(l), claveNueva));
+    if (!gemela) {
+      nuevas.push(nueva);
+      continue;
+    }
+    const previa = sumadas.get(gemela) ?? gemela;
+    sumadas.set(gemela, {
+      ...previa,
+      cantidad: previa.cantidad + nueva.cantidad,
+      enMesa: previa.enMesa + nueva.enMesa,
+      nota: juntarNotas(previa.nota, nueva.nota),
+    });
+  }
+  // Las nuevas quedan pegadas donde estaba la original: se lee que vienen del mismo plato.
+  return lineas.flatMap((l) => (l === linea ? nuevas : [sumadas.get(l) ?? l]));
+}
+
 export interface Carrito {
   lineas: LineaCarrito[];
   unidades: number;
@@ -97,6 +185,12 @@ export interface Carrito {
    * los envoltorios) no lo necesitan, y sin él la línea no se edita.
    */
   setArmado?: (clave: ClaveLinea, armado: Armado | undefined) => void;
+  /**
+   * «Plato por plato» (pedido de Kevin, 9-dic): reemplaza la línea por una por
+   * cada armado distinto que marcó la hoja (`aplicarPorPlato`). Opcional por lo
+   * mismo que `setArmado`.
+   */
+  armarPorPlato?: (clave: ClaveLinea, grupos: Grupo[], nota: string) => void;
   setCantidad: (clave: ClaveLinea, cantidad: number) => void;
   setNota: (clave: ClaveLinea, nota: string) => void;
   setEnMesa: (clave: ClaveLinea, enMesa: number) => void;
@@ -440,28 +534,11 @@ export function useCarrito(
 
   /** Lo mismo que `setAgregados`, para el armado del plato con receta. */
   const setArmado = useCallback((id: ClaveLinea, armado: Armado | undefined) => {
-    setLineas((prev) => {
-      const linea = prev.find((l) => mismaClave(claveDeLinea(l), id));
-      if (!linea) return prev;
-      const limpio = normalizarArmado(armado);
-      const nueva: LineaCarrito = { ...linea, armado: limpio };
-      if (!limpio) delete nueva.armado;
-      const claveNueva = claveDeLinea(nueva);
-      const gemela = prev.find((l) => l !== linea && mismaClave(claveDeLinea(l), claveNueva));
-      if (!gemela) return prev.map((l) => (l === linea ? nueva : l));
-      // Quedó igual a otra línea del mismo plato: se juntan en vez de repetirse.
-      // Con las dos notas (CONTRATO-pos-rapido): la hoja del plato guarda la
-      // nota y el armado en el mismo «Guardar cambios», y quedarse con una sola
-      // (`gemela.nota || linea.nota`) borraba sin aviso lo recién escrito en la
-      // hoja cuando la otra línea ya tenía nota.
-      const juntas: LineaCarrito = {
-        ...gemela,
-        cantidad: gemela.cantidad + linea.cantidad,
-        enMesa: gemela.enMesa + linea.enMesa,
-        nota: juntarNotas(gemela.nota, linea.nota),
-      };
-      return prev.filter((l) => l !== linea).map((l) => (l === gemela ? juntas : l));
-    });
+    setLineas((prev) => aplicarArmado(prev, id, armado));
+  }, []);
+
+  const armarPorPlato = useCallback((id: ClaveLinea, grupos: Grupo[], nota: string) => {
+    setLineas((prev) => aplicarPorPlato(prev, id, grupos, nota));
   }, []);
 
   const setNota = useCallback((id: ClaveLinea, nota: string) => {
@@ -566,6 +643,7 @@ export function useCarrito(
     agregar,
     setAgregados,
     setArmado,
+    armarPorPlato,
     setCantidad,
     setNota,
     setEnMesa,

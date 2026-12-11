@@ -277,12 +277,32 @@ export interface ConfigRecetas {
    * anterior no lo manda: ahí el ajuste no se ofrece.
    */
   produccion?: boolean;
+  /**
+   * «Una sola bolsa por pedido» (CONTRATO-bolsa-del-pedido §1.4, 8-dic): las
+   * bolsas del negocio y cuántos platos le entran a cada una, ordenadas por
+   * `hasta`. Vacía = apagado. Un backend anterior no lo manda: ahí el bloque
+   * no se ofrece.
+   */
+  bolsas?: BolsaConfigRecetas[];
   /** El rubro es RESTAURANTE: en otro el backend no deja prenderlas. */
   sePuede: boolean;
 }
 
-/** `PATCH /recetas-plato/config`: parcial, lo que se manda es lo que cambia. */
-export type CambioConfigRecetas = Partial<Omit<ConfigRecetas, "sePuede">>;
+/** Una bolsa de la lista, como la devuelve el GET (con el nombre del insumo). */
+export interface BolsaConfigRecetas {
+  insumoId: number;
+  nombre: string;
+  /** Cuántos platos le entran. */
+  hasta: number;
+}
+
+/**
+ * `PATCH /recetas-plato/config`: parcial, lo que se manda es lo que cambia.
+ * `bolsas` REEMPLAZA la lista entera y va sin el nombre; `[]` la apaga.
+ */
+export type CambioConfigRecetas = Partial<Omit<ConfigRecetas, "sePuede" | "bolsas">> & {
+  bolsas?: { insumoId: number; hasta: number }[];
+};
 
 export interface LoginResponse {
   accessToken: string;
@@ -618,6 +638,18 @@ export interface Producto extends FichaFarmaceutica {
    */
   conReceta?: boolean;
   /**
+   * «Producción» (pastelería, 10-dic): se prepara en el local y lleva stock,
+   * que se suma en «Cargar producción». Por debajo es un ALMACENABLE con esta
+   * marca (no es un valor de `TipoProducto`: hay apps viejas que lo leen). En
+   * otro rubro se ignora.
+   */
+  produccionPropia?: boolean;
+  /**
+   * Un plato «Con receta» cuya receta sólo tiene empaques para llevar: su costo
+   * no lo calcula la receta, se sigue cargando en el artículo (5-dic).
+   */
+  costoAMano?: boolean;
+  /**
    * Lo que el punto de venta sabe de la receta de un plato «Con receta»
    * (CONTRATO-recetas-plato §4.1), sin costos. Igual que `conReceta`, el
    * backend lo manda SÓLO con las recetas prendidas. Se lee con
@@ -784,6 +816,8 @@ export interface ProductoInput {
   componentes?: { ingredienteId: number; cantidad: number }[];
   /** Es un topping: no sale en la grilla del POS ni en la carta (PLAN-AGREGADOS §7.1). */
   soloAgregado?: boolean;
+  /** «Producción» (pastelería): va con `tipoProducto: "ALMACENABLE"`. En pastelería se manda siempre, también false. */
+  produccionPropia?: boolean;
   // Ficha farmacéutica: la manda el formulario de farmacia y nadie más.
   principioActivo?: string;
   concentracion?: string;
@@ -1781,9 +1815,8 @@ export interface Venta {
   /** Lo mismo en el listado `GET /ventas`, que no trae el resto. */
   pedidoEncargoId?: number;
   /**
-   * Lleva platos con receta (`GET /ventas/:id`, 2-dic): no se modifica, se
-   * anula y se carga de nuevo. Un backend anterior no lo manda (ver
-   * `tienePlatosConReceta`).
+   * Lleva platos con receta (`GET /ventas/:id`, 2-dic). Desde el 8-dic ya no
+   * impide modificarla; queda como dato. Un backend anterior no lo manda.
    */
   conRecetas?: boolean;
   /**
@@ -2969,6 +3002,41 @@ export interface PlataformaVendida {
    */
   descuentos?: number;
   categorias: CategoriaVendida[];
+  /**
+   * Cada pedido de esa app, del más viejo al más nuevo (backend del 8-dic).
+   * Kevin, 8-dic: cada pedido con SU descuento y SU total, no sumados. Ausente
+   * en un backend anterior: la sección queda como siempre, con «Descuentos».
+   */
+  detalle?: PedidoDeApp[];
+}
+
+/** Un pedido de Yango/PedidosYa dentro de «Productos vendidos». */
+export interface PedidoDeApp {
+  id: number;
+  /** El N° de la app; null si no lo cargaron. */
+  codigoExterno: string | null;
+  /** ISO. */
+  fecha: string;
+  usuario: string | null;
+  observaciones: string | null;
+  /** = total + descuento. */
+  subtotal: number;
+  /** El de ESTE pedido; 0 si no tuvo. */
+  descuento: number;
+  /** Lo que paga la app por ESTE pedido (neto). */
+  total: number;
+  lineas: LineaDeApp[];
+}
+
+export interface LineaDeApp {
+  productoId: number | null;
+  nombre: string;
+  cantidad: number;
+  /** C/u, al precio de la app. */
+  precio: number;
+  subtotal: number;
+  /** true = topping cobrado que cuelga de otra línea. */
+  agregado: boolean;
 }
 
 /**
@@ -3038,12 +3106,47 @@ interface CostoYGanancia {
 }
 
 /**
+ * La comida del personal de un turno (CONTRATO-comida-personal §1.5, 10-dic):
+ * las comidas NO anuladas que se registraron contra esa caja, al costo de ese
+ * momento. Sólo viaja en la ruta de la ganancia (la del dueño): la lista que ve
+ * la cajera no la trae.
+ */
+export interface ComidaPersonalDelTurno {
+  veces: number;
+  /** La suma de las cantidades de todas las comidas. */
+  platos: number;
+  costo: number;
+  comidas: {
+    id: number;
+    /** ISO. */
+    fecha: string;
+    para: string | null;
+    lineas: { nombre: string; cantidad: number; armadoTexto: string | null }[];
+    costo: number;
+  }[];
+}
+
+/**
  * Lo mismo que `ReporteCierreProductos`, en el mismo orden, con costo y
  * ganancia. Sólo con rentabilidad: es lo que el dueño no le muestra a la cajera.
  */
 export interface ReporteCierreGanancia extends Omit<ReporteCierreProductos, "categorias">, CostoYGanancia {
+  /**
+   * La comida del personal del turno. NO está dentro de `costo` ni de `ganancia`: la pantalla la
+   * muestra debajo y calcula «Queda». Ausente con un backend anterior.
+   */
+  comidaPersonal?: ComidaPersonalDelTurno;
   categorias: (Omit<ReporteCierreProductos["categorias"][number], "items"> &
-    CostoYGanancia & { items: (ReporteCierreProductos["categorias"][number]["items"][number] & CostoYGanancia)[] })[];
+    CostoYGanancia & {
+      items: (ReporteCierreProductos["categorias"][number]["items"][number] &
+        CostoYGanancia & {
+          /**
+           * De `costo`, lo que fue de empaques para llevar (8-dic). Sólo viene si es mayor a 0 y ya está
+           * incluido en `costo`: es un «de los cuales», no se suma.
+           */
+          costoEmpaques?: number;
+        })[];
+    })[];
 }
 
 

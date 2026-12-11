@@ -21,6 +21,15 @@ export const MOTIVOS_MERMA: readonly (readonly [MotivoMerma, string])[] = [
   ["OTRO", "Otro"],
 ];
 
+/**
+ * Los motivos que se ofrecen en «¿Por qué?»: todos menos «Comida del personal».
+ * Kevin (10-dic): «mermas dejarlo para producto dañado». Lo que comió el personal
+ * tiene su propio registro (Mermas → «Comida del personal»). El motivo se queda
+ * en `MOTIVOS_MERMA` porque el backend lo sigue aceptando (APKs viejos) y hay
+ * mermas viejas con `PERSONAL` que se tienen que seguir viendo con su texto.
+ */
+export const MOTIVOS_MERMA_ELEGIBLES = MOTIVOS_MERMA.filter(([m]) => m !== "PERSONAL");
+
 /** El motivo con palabras («Se venció»). Uno que esta pantalla no conoce (un backend más nuevo), tal cual llega. */
 export function nombreDelMotivo(motivo: string): string {
   return MOTIVOS_MERMA.find(([m]) => m === motivo)?.[1] ?? motivo;

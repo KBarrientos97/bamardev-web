@@ -96,6 +96,9 @@ export const FORMAS_COMPRA: readonly FormaCompra[] = [
   { nombre: "Bidón", femenino: false, base: null, baseSugerida: "LITRO", contenido: null, esLaBase: false },
   { nombre: "Unidad", femenino: true, base: "UNIDAD", baseSugerida: "UNIDAD", contenido: 1, esLaBase: true },
   { nombre: "Paquete", femenino: false, base: null, baseSugerida: "UNIDAD", contenido: null, esLaBase: false },
+  // Jaba y caja (4-dic): como el paquete, cuánto trae lo escribe quien carga («Cada jaba trae 400 unidades»).
+  { nombre: "Jaba", femenino: true, base: null, baseSugerida: "UNIDAD", contenido: null, esLaBase: false },
+  { nombre: "Caja", femenino: true, base: null, baseSugerida: "UNIDAD", contenido: null, esLaBase: false },
 ];
 
 /** El chip de un `compraUnidad` guardado («quintal», «Bidon» también valen). Null si no es ninguno. */
@@ -178,6 +181,37 @@ export function textoCompra(
   if (forma?.esLaBase) return `Por ${forma.nombre.toLowerCase()}`;
   if (!compraContenido || !(compraContenido > 0)) return nombre;
   return `${nombre} de ${cantidadConUnidad(compraContenido, baseDeUnidad(unidad), unidad?.abreviatura ?? unidad?.nombre ?? "")}`;
+}
+
+/** Una cantidad dicha en el bulto en que se compra: «1,3 paquetes». */
+export interface EnBultos {
+  texto: string;
+  /** El bulto es uno solo («1 paquete», «menos de 1 jaba»): lo que sigue concuerda en singular. */
+  singular: boolean;
+}
+
+/**
+ * La cantidad en base dicha en el bulto con que se compra (7-dic): «sólo
+ * queda 1 paquete de bolsas» dice más que «100 unidades» a quien tiene que ir
+ * a comprar. Null si no hay nada que agregar: sin forma de compra, un bulto
+ * que trae 1 (Kilo, Litro, Unidad: decirlo en bultos repetiría la cantidad) o
+ * nada en stock. Se redondea hacia abajo con un decimal, nunca de más: decir
+ * «2 paquetes» cuando hay 1,96 es prometer lo que no hay.
+ */
+export function enBultos(
+  cantidad: number,
+  compraUnidad: string | null | undefined,
+  compraContenido: number | null | undefined,
+): EnBultos | null {
+  const nombre = compraUnidad?.trim().replace(/\s+/g, " ").toLowerCase();
+  if (!nombre || compraContenido == null || !(compraContenido > 1) || !(cantidad > 0)) return null;
+  const n = cantidad / compraContenido;
+  if (n < 1) return { texto: `menos de 1 ${nombre}`, singular: true };
+  const k = Math.round(n);
+  if (Math.abs(n - k) < 0.001) return { texto: `${fmtCantidad(k)} ${k === 1 ? nombre : pluralPorcion(nombre)}`, singular: k === 1 };
+  const d = Math.floor(n * 10) / 10;
+  const singular = d === 1;
+  return { texto: `${fmtCantidad(d, 1)} ${singular ? nombre : pluralPorcion(nombre)}`, singular };
 }
 
 /** «1 kg rinde 12 porciones», o null si el rinde no está completo. */

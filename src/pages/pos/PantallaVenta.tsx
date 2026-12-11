@@ -29,8 +29,9 @@ import NotasRapidas from "./NotasRapidas";
 import { MAX_NOTA_LINEA } from "../../lib/notasRapidas";
 import { recetasActivas, recetasDe } from "../../lib/recetas/donde";
 import {
+  abreLaHoja,
+  admitePresa,
   disponiblesDelPlato,
-  pideLaPresa,
   quedanPocosPlatos,
   recetaDelPlato,
   rotuloDeArmar,
@@ -452,8 +453,8 @@ export default function PantallaVenta({
   /**
    * Los platos con receta (CONTRATO-recetas-plato §4.2): sólo en el
    * restaurante con el ajuste prendido, y no al modificar una venta ya cobrada
-   * (una venta con platos con receta no se modifica: se anula y se carga de
-   * nuevo). Sin esto —el ajuste apagado, que es casi todo negocio— el POS es
+   * (ahí el armado viaja como lo trajo la venta, sin hoja para cambiarlo).
+   * Sin esto —el ajuste apagado, que es casi todo negocio— el POS es
    * el de siempre: ni la hoja de la presa, ni «Presa y guarnición» en la línea,
    * ni «N disp.».
    */
@@ -461,13 +462,22 @@ export default function PantallaVenta({
   /** La receta del plato para la hoja. Un plato con toppings no la usa: gana la hoja de toppings. */
   const recetaParaHoja = (p: Producto): RecetaPlatoPos | null =>
     sesionRecetas && gruposDelProducto(catalogoAgregados, p.id).length === 0 ? recetaDelPlato(p) : null;
-  /** Tocar el plato pregunta la presa (el pollo de 1 o 2 presas, si el local lo pidió). */
-  const preguntaLaPresa = (p: Producto) => pideLaPresa(recetaParaHoja(p), sesionRecetas);
+  /**
+   * Tocar el plato abre su hoja antes de agregarlo, según «Al tocar un plato»
+   * de Configuración › Punto de venta (propio de cada cajero): directo, la presa
+   * del pollo de 1 o 2 presas, o la presa y la guarnición.
+   */
+  const abreLaHojaDe = (p: Producto) => abreLaHoja(recetaParaHoja(p), config.alTocarPlato);
   /** «N disp.» del plato: cuántos salen con lo que se cuenta, siempre que algo se cuente. Nunca frena. */
   const disponiblesDe = (p: Producto) => (sesionRecetas ? disponiblesDelPlato(recetaDelPlato(p)) : null);
-  /** «Incluye 2 toppings», o «Elegí la presa» cuando tocarlo abre la hoja de la presa. */
+  /**
+   * «Incluye 2 toppings», o «Elegí la presa» cuando tocarlo abre una hoja que
+   * tiene presa. Un plato sin presa que abre su hoja por la guarnición no lo
+   * dice: ahí no hay presa que elegir.
+   */
   const rotuloDe = (p: Producto) =>
-    textoIncluyeDe(catalogoAgregados, p.id) ?? (preguntaLaPresa(p) ? "Elegí la presa" : undefined);
+    textoIncluyeDe(catalogoAgregados, p.id) ??
+    (abreLaHojaDe(p) && admitePresa(recetaParaHoja(p)) ? "Elegí la presa" : undefined);
   const productosPorId = useMemo(() => new Map(productos.map((p) => [p.id, p])), [productos]);
   /**
    * La hoja de la presa: el plato que se arma y, si se edita una línea del
@@ -479,6 +489,10 @@ export default function PantallaVenta({
     receta: RecetaPlatoPos;
     clave?: ClaveLinea;
     inicial?: Armado;
+    /** Las unidades de la línea que se edita: con 2 o más, la hoja es la de plato por plato. */
+    cantidad?: number;
+    /** Cuántas de esas unidades son de mesa: cada plato conserva si es de mesa o de llevar. */
+    enMesa?: number;
     nota?: string;
     volverAlCarrito?: boolean;
   } | null>(null);
@@ -492,10 +506,10 @@ export default function PantallaVenta({
       setHojaAgregados({ producto: p });
       return;
     }
-    // El plato con receta de 1 o 2 presas pregunta cuál (§4.2); cualquier otro
+    // Lo que `config.alTocarPlato` pide preguntar abre la hoja; todo lo demás
     // entra directo, como siempre.
     const receta = recetaParaHoja(p);
-    if (receta && pideLaPresa(receta, sesionRecetas)) setHojaReceta({ producto: p, receta });
+    if (receta && abreLaHoja(receta, config.alTocarPlato)) setHojaReceta({ producto: p, receta });
     else carrito.agregar(p);
   };
   /**
@@ -597,6 +611,8 @@ export default function PantallaVenta({
         receta,
         clave,
         inicial: l.armado ?? {},
+        cantidad: l.cantidad,
+        enMesa: l.enMesa,
         nota,
         volverAlCarrito: enLaHoja,
       });
@@ -961,9 +977,10 @@ export default function PantallaVenta({
         <HojaReceta
           producto={hojaReceta.producto}
           receta={hojaReceta.receta}
-          elegirPresa={sesionRecetas.elegirPresa}
           puroDoble={sesionRecetas.puroDoble}
           inicial={hojaReceta.clave !== undefined ? (hojaReceta.inicial ?? {}) : undefined}
+          cantidad={hojaReceta.clave !== undefined ? hojaReceta.cantidad : undefined}
+          enMesa={hojaReceta.enMesa}
           notasRapidas={config.notasRapidas}
           notaInicial={hojaReceta.nota}
           onClose={cerrarHojaReceta}
@@ -977,6 +994,19 @@ export default function PantallaVenta({
             } else carrito.agregar(hojaReceta.producto, undefined, armado);
             cerrarHojaReceta();
           }}
+          onConfirmarPlatos={
+            // Sin `armarPorPlato` en el carrito la hoja de platos no podría
+            // guardar nada: queda la de un plato, que sí guarda.
+            carrito.armarPorPlato
+              ? (grupos, nota) => {
+                  // Plato por plato: la línea se reemplaza por una por cada armado
+                  // distinto. La nota viaja junto: guardarla aparte con `setNota` se
+                  // la pondría a la línea vieja, que ya no existe después del reparto.
+                  if (hojaReceta.clave !== undefined) carrito.armarPorPlato?.(hojaReceta.clave, grupos, nota);
+                  cerrarHojaReceta();
+                }
+              : undefined
+          }
         />
       )}
 
@@ -1850,6 +1880,7 @@ function carritoQuieto(c: Carrito): Carrito {
     agregar: nada,
     setAgregados: nada,
     setArmado: nada,
+    armarPorPlato: nada,
     setCantidad: nada,
     setNota: nada,
     setEnMesa: nada,

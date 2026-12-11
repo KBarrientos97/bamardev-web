@@ -81,7 +81,7 @@ export interface FormaDeLinea {
 const BULTOS: Record<"KILO" | "LITRO" | "UNIDAD", readonly string[]> = {
   KILO: ["Quintal", "Arroba", "Bolsa"],
   LITRO: ["Bidón"],
-  UNIDAD: ["Paquete", "Caja"],
+  UNIDAD: ["Paquete", "Caja", "Jaba"],
 };
 
 const mismo = (a: string, b: string) => normalizar(a.trim()) === normalizar(b.trim());

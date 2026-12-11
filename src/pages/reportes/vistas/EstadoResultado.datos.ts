@@ -387,6 +387,7 @@ export function explicarResultado(
   const restas = (
     [
       [er.mermas, "las mermas"],
+      [er.comidaPersonal, "la comida del personal"],
       [local, "los gastos del local"],
       [sueldos, "los sueldos docentes"],
       [er.cenasPersonal, "las cenas del personal"],

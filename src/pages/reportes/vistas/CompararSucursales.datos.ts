@@ -27,10 +27,14 @@ export function filaGeneral(d: Pick<PorSucursalApi, "filas">): FilaPorSucursal |
  * Qué columnas opcionales llegaron con algo: las mermas y el banco/impuestos
  * sólo se dibujan si alguna fila los tiene (una columna de ceros es ruido).
  */
-export function columnasConDatos(d: Pick<PorSucursalApi, "filas" | "total">): { mermas: boolean; bajoLaLinea: boolean } {
+export function columnasConDatos(
+  d: Pick<PorSucursalApi, "filas" | "total">,
+): { mermas: boolean; comida: boolean; bajoLaLinea: boolean } {
   const todas = [...d.filas, d.total];
   return {
     mermas: todas.some((f) => esPositivo(f.mermas)),
+    // Un backend anterior no manda el campo: la columna no aparece, como antes.
+    comida: todas.some((f) => esPositivo(f.comidaPersonal ?? 0)),
     bajoLaLinea: todas.some((f) => esPositivo(f.bajoLaLinea)),
   };
 }
@@ -66,6 +70,9 @@ export function hojaComparativo(d: PorSucursalApi, rotulo = "Sucursal"): HojaNue
       ["Utilidad bruta (Bs)", (f) => f.utilidadBruta],
       ["Margen bruto (%)", (f) => f.margenBrutoPct],
       ...(cols.mermas ? [["Mermas (Bs)", (f: FilaPorSucursal) => f.mermas] as [string, (f: FilaPorSucursal) => number]] : []),
+      ...(cols.comida
+        ? [["Comida del personal (Bs)", (f: FilaPorSucursal) => f.comidaPersonal ?? 0] as [string, (f: FilaPorSucursal) => number]]
+        : []),
       ["Gastos (Bs)", (f) => f.gastosOperativos],
       ["Utilidad operativa (Bs)", (f) => f.utilidadOperativa],
       ...(cols.bajoLaLinea

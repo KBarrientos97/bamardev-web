@@ -447,3 +447,34 @@ describe("la ficha del insumo: salir sin guardar y la porción (2-dic)", () => {
     });
   });
 });
+
+describe("la ayuda del mínimo en el bulto con que se compra (7-dic)", () => {
+  const paquete = (extra: Partial<Insumo> = {}) =>
+    insumo(20, "Bolsas", {
+      unidad: { id: 3, nombre: "Unidad", abreviatura: "und" },
+      unidadMedidaId: 3,
+      compraUnidad: "Paquete",
+      compraContenido: 100,
+      ...extra,
+    });
+
+  it("dice a cuánto equivale lo que se escribe, en vivo", () => {
+    montarForm({ insumo: paquete() });
+    const form = screen.getByRole("dialog", { name: "Editar insumo" });
+    expect(within(form).queryByText(/^Equivale a/)).not.toBeInTheDocument();
+    fireEvent.change(campoMinimo(form), { target: { value: "100" } });
+    expect(within(form).getByText("Equivale a 1 paquete.")).toBeInTheDocument();
+    fireEvent.change(campoMinimo(form), { target: { value: "30" } });
+    expect(within(form).getByText("Equivale a menos de 1 paquete.")).toBeInTheDocument();
+    fireEvent.change(campoMinimo(form), { target: { value: "250" } });
+    expect(within(form).getByText("Equivale a 2,5 paquetes.")).toBeInTheDocument();
+    fireEvent.change(campoMinimo(form), { target: { value: "" } });
+    expect(within(form).queryByText(/^Equivale a/)).not.toBeInTheDocument();
+  });
+
+  it("con un insumo que se compra por kilo no agrega nada: la ficha queda como siempre", () => {
+    montarForm({ insumo: insumo(10, "Arroz", { puntoReorden: 10 }) });
+    const form = screen.getByRole("dialog", { name: "Editar insumo" });
+    expect(within(form).queryByText(/^Equivale a/)).not.toBeInTheDocument();
+  });
+});

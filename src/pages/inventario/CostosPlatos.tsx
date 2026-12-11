@@ -154,10 +154,13 @@ function Tablero({
   onVisto: () => void;
   onIrAInsumos: () => void;
 }) {
-  const ordenados = ordenarPorLoQueDeja(t.platos);
+  // Un plato que sólo lleva empaques y todavía no tiene costo en su artículo no
+  // «cuesta 0»: con eso aparecía dejando el 100 % y subía el promedio.
+  const platos = t.platos.map((p) => (p.costoAMano && !((p.costo ?? 0) > 0) ? { ...p, costo: null } : p));
+  const ordenados = ordenarPorLoQueDeja(platos);
   const peor = ordenados.find((p) => margenDe(p.precio, p.costo) != null);
   const gananciaPeor = peor ? round2(peor.precio! - peor.costo!) : 0;
-  const promedio = promedioQueQueda(t.platos);
+  const promedio = promedioQueQueda(platos);
   const total = t.platos.length + t.sinReceta.length;
   // El gráfico arranca en el primero del aviso o, si no hay, en el que menos deja.
   const delAviso = t.aviso.platos.find((a) => t.platos.some((p) => p.id === a.id));
@@ -434,6 +437,14 @@ function FilaPlato({ plato: p, onAbrir }: { plato: CostoDePlato; onAbrir?: () =>
         <span className="text-xs text-texto-2">
           Costo {p.costo != null ? fmtMoney(p.costo) : "—"} · {p.precio != null ? `Precio ${fmtMoney(p.precio)}` : "Sin precio"}
         </span>
+        {p.costoAMano && (
+          <span className="text-xs text-texto-3">
+            {p.costo != null ? "El costo es el del artículo: la receta sólo tiene empaques" : "Sin costo: cargalo en el artículo"}
+          </span>
+        )}
+        {p.costoLlevar != null && (
+          <span className="text-xs text-texto-3">Para llevar + {fmtMoney(p.costoLlevar)}</span>
+        )}
       </span>
       <span className="flex flex-[1_1_140px] flex-col text-right">
         {ganancia != null && (

@@ -281,7 +281,7 @@ describe("el precio de la app (escrito a mano, 20-nov), el descuento y las obser
     it("está a la vista, dice «Mismo precio» y tocarlo no registra ni cierra", () => {
       const a = montar({ plataforma: "PEDIDOS_YA", lineas: TRES });
       expect(boton()).toHaveTextContent("Mismo precio");
-      expect(boton()).toHaveAttribute("title", "Poner en todos el precio del local");
+      expect(boton()).toHaveAttribute("title", "Poner el precio del local en los campos vacíos");
       expect(boton()).toHaveAttribute("type", "button");
       fireEvent.click(boton());
       expect(a.onRegistrar).not.toHaveBeenCalled();
@@ -300,13 +300,18 @@ describe("el precio de la app (escrito a mano, 20-nov), el descuento y las obser
       expect(total()).toMatch(/Bs.87,50/);
     });
 
-    it("pisa un precio ya escrito", () => {
+    it("no pisa un precio ya escrito: llena sólo los vacíos", () => {
+      // Kevin, 8-dic: escribía 32 en el cuarto, tocaba «Mismo precio» para la
+      // Coca y el cuarto volvía al del local.
       montar({ plataforma: "PEDIDOS_YA", lineas: TRES });
-      fireEvent.change(precio("Brasa económico"), { target: { value: "21" } });
-      expect(total()).toMatch(/Bs.96,50/);
+      fireEvent.change(precio("Brasa económico"), { target: { value: "32" } });
+      expect(total()).toMatch(/Bs.129,50/);
       fireEvent.click(boton());
-      expect(precio("Brasa económico")).toHaveValue("18");
-      expect(total()).toMatch(/Bs.87,50/);
+      expect(precio("Brasa económico")).toHaveValue("32");
+      expect(precio("Cuarto pierna broaster")).toHaveValue("18");
+      expect(precio("Refresco de durazno")).toHaveValue("12.50");
+      // 3 × 32 + 21 + 12,50 = 129,50
+      expect(total()).toMatch(/Bs.129,50/);
     });
 
     it("registrado así, lleva precioApp en todos los renglones y el mismo total que dejándolos vacíos", async () => {

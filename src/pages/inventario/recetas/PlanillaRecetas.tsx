@@ -17,6 +17,7 @@ import {
   cambiados,
   cambiarUnidadDeFila,
   claveFila,
+  costoLlevarDelPlato,
   cuentaDelPlato,
   cuerpoDe,
   escribirCelda,
@@ -91,6 +92,7 @@ const TITULO_PARTE: Record<GrupoReceta, string> = {
   FIJO: "Lo que lleva siempre",
   GUARNICION: "Guarnición o ingredientes que se pueden quitar",
   PRESA: "Presas",
+  LLEVAR: "Sólo para llevar",
 };
 /** Con más platos que éstos aparece «Buscar plato». */
 const CON_BUSCADOR = 12;
@@ -413,7 +415,7 @@ export default function PlanillaRecetas({
                         <div className="sticky left-0 max-w-[100cqw] px-3 py-2.5">
                           <Agregar
                             abierto={agregandoEn === g}
-                            etiqueta="Agregar un insumo"
+                            etiqueta={g === "LLEVAR" ? "Agregar un empaque" : "Agregar un insumo"}
                             opciones={opcionesDe(g)}
                             cargando={false}
                             onAbrir={() => setAgregandoEn(g)}
@@ -743,7 +745,11 @@ function Pie({
   filas: FilaPlanilla[];
   insumos: Map<number, InsumoDePlanilla>;
 }) {
-  const cuentas = recetas.map((r) => ({ r, ...cuentaDelPlato(filas, r.platoId, insumos) }));
+  const cuentas = recetas.map((r) => ({
+    r,
+    ...cuentaDelPlato(filas, r.platoId, insumos, r.costoFicha),
+    llevar: costoLlevarDelPlato(filas, r.platoId, insumos),
+  }));
   const rotulo = `${COLUMNA_INSUMO} bg-muted px-3 text-left text-[13px]`;
   const celda = "bg-muted px-1.5 text-center align-top";
   return (
@@ -763,6 +769,19 @@ function Pie({
           </td>
         ))}
       </tr>
+      {/* El total de arriba es el del plato en mesa: los empaques van aparte, sólo si algún plato los lleva. */}
+      {cuentas.some((c) => c.llevar != null) && (
+        <tr>
+          <th scope="row" className={`${rotulo} py-1.5 font-medium text-texto-2`}>
+            Para llevar
+          </th>
+          {cuentas.map(({ r, llevar }) => (
+            <td key={r.platoId} className={`${celda} whitespace-nowrap py-1.5 text-texto-2`}>
+              {llevar != null ? `+ ${fmtMoney(llevar)}` : ""}
+            </td>
+          ))}
+        </tr>
+      )}
       <tr>
         <th scope="row" className={`${rotulo} py-1.5 font-medium text-texto-2`}>
           Precio de venta

@@ -3,7 +3,7 @@ import { Icon } from "../../../components/Icon";
 import { Boton, Campo, Confirmar, ErrorMsg, Input, Modal, Select } from "../../../components/ui";
 import { apiMermas } from "../../../lib/mermas/api";
 import {
-  MOTIVOS_MERMA,
+  MOTIVOS_MERMA_ELEGIBLES,
   UNIDAD_INICIAL_MERMA,
   costoDeMerma,
   medidaDeMerma,
@@ -28,7 +28,7 @@ import { textoHayDe, textoPerdes, textoSeDescuenta } from "./textos";
 
 /**
  * «Registrar merma» (CONTRATO-produccion-mermas §4.2, 29-nov): lo que se echó a
- * perder, se cayó o se comió el personal sale del stock con su motivo y deja el
+ * perder o se cayó sale del stock con su motivo y deja el
  * costo de lo perdido (`POST /mermas`).
  *
  * Qué se perdió (insumos, preparados y artículos con stock), cuánto —con
@@ -177,7 +177,7 @@ export default function FormMerma({
     <Modal
       abierto
       titulo="Registrar merma"
-      subtitulo="Lo que se echó a perder, se cayó o se comió el personal. Se descuenta del stock."
+      subtitulo="Lo que se echó a perder o se cayó. Se descuenta del stock."
       ancho="max-w-xl"
       cerrarAlClicAfuera={false}
       onClose={cerrar}
@@ -262,7 +262,7 @@ export default function FormMerma({
             ¿Por qué?
           </h3>
           <div role="group" aria-labelledby={idPorQue} className="flex flex-wrap gap-2">
-            {MOTIVOS_MERMA.map(([m, texto]) => (
+            {MOTIVOS_MERMA_ELEGIBLES.map(([m, texto]) => (
               <button
                 key={m}
                 type="button"

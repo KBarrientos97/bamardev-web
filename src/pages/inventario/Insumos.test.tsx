@@ -625,7 +625,8 @@ describe("Restaurante con las recetas del plato prendidas (27-nov)", { timeout: 
     expect(within(arroz).getByText("Quintal de 46 kg · 1 kg rinde 12 porciones")).toBeInTheDocument();
     // Lo que se estima «debería quedar»; lo que se cuenta, «queda».
     expect(within(arroz).getByText("Debería quedar")).toBeInTheDocument();
-    expect(within(arroz).getByText("46 kg")).toBeInTheDocument();
+    // Y en el bulto con que se compra (7-dic): 46 kg es justo un quintal.
+    expect(within(arroz).getByText("46 kg · 1 quintal")).toBeInTheDocument();
     expect(within(arroz).getByText("552 porciones")).toBeInTheDocument();
     expect(within(arroz).getByText("Cada porción")).toBeInTheDocument();
     expect(within(arroz).getByText(fmtMoney(0.525))).toBeInTheDocument();
@@ -759,6 +760,25 @@ describe("Restaurante con las recetas del plato prendidas (27-nov)", { timeout: 
       compraUnidad: "Bolsa",
       compraContenido: 5,
     });
+  });
+
+  it("Jaba y Caja son chips como Paquete: «Cada jaba trae» a mano, en unidades (4-dic)", async () => {
+    const form = await nuevo("Plato con tapa");
+    const chips = within(comoLoCompra(form));
+    expect(chips.getByRole("button", { name: "Caja" })).toBeInTheDocument();
+    fireEvent.click(chips.getByRole("button", { name: "Jaba" }));
+    const trae = within(form).getByRole("textbox", { name: "Cada jaba trae" });
+    expect(trae).toHaveValue("");
+    expect(within(form).getByRole("combobox", { name: "En qué viene la jaba" })).toHaveValue("UNIDAD");
+
+    fireEvent.click(within(form).getByRole("button", { name: "Guardar" }));
+    expect(await within(form).findByText("Escribí cuánto trae cada jaba.")).toBeInTheDocument();
+    expect(api.crearInsumo).not.toHaveBeenCalled();
+
+    fireEvent.change(trae, { target: { value: "400" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(api.crearInsumo).toHaveBeenCalled());
+    expect(vi.mocked(api.crearInsumo).mock.calls[0][0]).toMatchObject({ compraUnidad: "Jaba", compraContenido: 400 });
   });
 
   it("un pollo entero: una unidad que sirve 8 presas ofrece la casilla y manda POLLO_8", async () => {

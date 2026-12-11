@@ -43,6 +43,27 @@ export interface GrupoPdf {
    */
   aclaracion?: string;
   color?: string;
+  /**
+   * Un subgrupo que se lee tal cual (el N° de un pedido, un nombre propio): el
+   * título no se pasa a mayúsculas y, con `nota`, lleva una línea gris debajo
+   * (Kevin, 8-dic: cada pedido con su «Obs.:»). Sin esto, nada cambia para los
+   * otros PDF.
+   */
+  tituloTalCual?: boolean;
+  nota?: string;
+  /**
+   * El grupo entero va en una misma hoja si entra (un pedido de la app, 8-dic):
+   * sin esto quedaban al pie el título y el primer producto, y el «Descuento» y
+   * el «Total del pedido» arrancaban la hoja siguiente sin decir de qué pedido
+   * eran. Igual que `GrupoPdf.sinPartir` de Android.
+   */
+  sinPartir?: boolean;
+  /**
+   * El grupo viaja con lo que tiene arriba: «Total que paga PedidosYa» cierra
+   * los pedidos de la app y, suelto, arrancaba la hoja siguiente sin ellos
+   * (visto en QA, 8-dic). Igual que `GrupoPdf.pegadoAlAnterior` de Android.
+   */
+  pegadoAlAnterior?: boolean;
   /** Una por cada columna de cifras. */
   celdas: CeldaPdf[];
   filas: FilaPdf[];
@@ -83,6 +104,8 @@ const INICIO_RESTO = MARGEN + 20;
 const FIN_DE_HOJA = ALTO - MARGEN - ALTO_PIE;
 /** El encabezado de una sección (una plataforma): aire arriba, título, aclaración y raya. */
 const ALTO_SECCION = 18 + 11 + 13 + 14;
+/** La línea gris que algunos grupos llevan debajo del título. */
+const ALTO_NOTA_GRUPO = 11;
 
 const NEGRO = "#111827";
 const GRIS = "#6B7280";
@@ -112,10 +135,15 @@ export function repartirEnHojas(renglones: Renglon[], disponible: (hoja: number)
     const anterior = bloques[bloques.length - 1];
     const ultimoDelAnterior = anterior?.[anterior.length - 1];
     const soloEncabezado = anterior?.length === 1 && anterior[0].tipo === "grupo" && anterior[0].grupo.aclaracion != null;
+    // El último grupo del bloque: si es de los que no se parten, sus filas viajan con él.
+    const grupoDelBloque = anterior ? [...anterior].reverse().find((x) => x.tipo === "grupo") : undefined;
+    const sinPartir = grupoDelBloque?.tipo === "grupo" && grupoDelBloque.grupo.sinPartir === true;
     if (r.tipo === "total" && anterior) anterior.push(r);
     // El encabezado de una sección no queda solo al pie: su primera categoría baja con él.
     else if (r.tipo === "grupo" && soloEncabezado) anterior.push(r);
+    else if (r.tipo === "grupo" && r.grupo.pegadoAlAnterior === true && anterior) anterior.push(r);
     else if (r.tipo === "fila" && ultimoDelAnterior?.tipo === "grupo") anterior.push(r);
+    else if (r.tipo === "fila" && sinPartir) anterior.push(r);
     else bloques.push([r]);
   }
   // El total se lleva la última fila: si el bloque anterior al total quedó con
@@ -304,7 +332,7 @@ function dibujar(pdf: jsPDF, doc: DocumentoPdf, marca: string, ahora: Date) {
   const renglones: Renglon[] = [];
   const sumar = (grupos: GrupoPdf[]) => {
     for (const g of grupos) {
-      renglones.push({ tipo: "grupo", alto: g.aclaracion != null ? ALTO_SECCION : 10 + F.grupo.tam + 9, grupo: g });
+      renglones.push({ tipo: "grupo", alto: g.aclaracion != null ? ALTO_SECCION : 10 + F.grupo.tam + 9 + (g.nota ? ALTO_NOTA_GRUPO : 0), grupo: g });
       for (const f of g.filas) {
         const lineas = enDosRenglones(pdf, f.nombre, anchoNombre - 8, F.texto);
         const alto = 8 + lineas.length * 13 + (f.detalle ? 11 : 0) + 4;
@@ -374,11 +402,17 @@ function dibujar(pdf: jsPDF, doc: DocumentoPdf, marca: string, ahora: Date) {
       } else if (r.tipo === "grupo") {
         const base = y + 10 + F.grupo.tam;
         usar(pdf, F.grupo, marca);
-        pdf.text(limpio(r.grupo.titulo.toLocaleUpperCase("es")), inicioTabla, base);
+        pdf.text(limpio(r.grupo.tituloTalCual ? r.grupo.titulo : r.grupo.titulo.toLocaleUpperCase("es")), inicioTabla, base);
         r.grupo.celdas.forEach((c, i) => cifra(c, i, base, F.grupo, marca));
+        let raya = base + 6;
+        if (r.grupo.nota) {
+          usar(pdf, F.detalle);
+          pdf.text(limpio(r.grupo.nota), inicioTabla, base + 11);
+          raya += ALTO_NOTA_GRUPO;
+        }
         pdf.setDrawColor(BORDE);
         pdf.setLineWidth(0.8);
-        pdf.line(inicioTabla, base + 6, ANCHO - MARGEN - RELLENO, base + 6);
+        pdf.line(inicioTabla, raya, ANCHO - MARGEN - RELLENO, raya);
       } else if (r.tipo === "fila") {
         let base = y + 8 + 10.5;
         usar(pdf, F.texto);

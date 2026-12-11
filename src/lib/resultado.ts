@@ -66,6 +66,13 @@ export interface FinancieroBase {
    * y entonces no resta nada, como antes.
    */
   mermas?: number | null;
+  /**
+   * Lo que comió el personal del restaurante (CONTRATO-comida-personal, 10-dic):
+   * las comidas registradas en Mermas → «Comida del personal» más las mermas
+   * viejas con motivo PERSONAL, al costo de ese momento. Ausente con un backend
+   * anterior: entonces no resta nada, como antes.
+   */
+  comidaPersonal?: number | null;
   compras?: { total?: number; insumos?: number; productos?: number } | null;
   numCompras?: number | null;
 }
@@ -133,6 +140,13 @@ export interface EstadoResultado {
   /** Mercadería perdida: resta debajo de la bruta. Cero si no hubo. */
   mermas: number;
   /**
+   * Restaurante (10-dic): lo que comió el personal, al costo. Pedido de Kevin:
+   * «comer 1 eco todos los días durante el mes es un gasto más». Va en su propio
+   * renglón junto a las mermas (no es producto dañado) y no es la «cena del
+   * personal» del billar, que es plata que sale de la caja. Cero si no hubo.
+   */
+  comidaPersonal: number;
+  /**
    * Billar (24-oct): lo que salió de la caja en cenas del personal. Es un gasto
    * del local con su propia línea (no se mezcla con los sueldos ni con los
    * gastos cargados) y resta de la utilidad operativa. Cero si no hubo: la
@@ -175,7 +189,8 @@ export interface EstadoResultado {
  * La cascada del pizarrón:
  *
  *     Ventas − Costo de ventas          = Utilidad bruta
- *     − Mermas − Gastos operativos      = Utilidad operativa
+ *     − Mermas − Comida del personal
+ *     − Gastos operativos               = Utilidad operativa
  *     − Gastos financieros              = Utilidad antes de impuestos
  *     − Impuestos                       = Utilidad neta
  *
@@ -208,11 +223,13 @@ export function estadoResultado(fin: FinancieroBase, gastos: Gasto[], caja?: Gas
   const ventas = fin.ventas ?? 0;
   const utilidadBruta = fin.utilidadBruta ?? 0;
   const mermas = aCentavos(fin.mermas ?? 0);
+  // Nunca por debajo de cero, por lo mismo que las cenas (más abajo).
+  const comidaPersonal = aCentavos(Math.max(0, fin.comidaPersonal ?? 0));
   // Nunca por debajo de cero: lo anulado ya viene descontado del backend, y un
   // monto negativo restado le sumaría a la ganancia plata que no entró.
   const cenasPersonal = aCentavos(Math.max(0, caja?.cenas ?? 0));
   const gastosCaja = aCentavos(Math.max(0, caja?.gastos ?? 0));
-  const utilidadOperativa = aCentavos(utilidadBruta - mermas - gastosOperativos - cenasPersonal - gastosCaja);
+  const utilidadOperativa = aCentavos(utilidadBruta - mermas - comidaPersonal - gastosOperativos - cenasPersonal - gastosCaja);
   const antesDeImpuestos = aCentavos(utilidadOperativa - financieros);
   const utilidadNeta = aCentavos(antesDeImpuestos - impuestos);
   const ventasSinCosto = fin.ventasSinCosto ?? 0;
@@ -226,6 +243,7 @@ export function estadoResultado(fin: FinancieroBase, gastos: Gasto[], caja?: Gas
     ventasSinCosto,
     utilidadBruta,
     mermas,
+    comidaPersonal,
     cenasPersonal,
     gastosCaja,
     gastosOperativos,
@@ -248,6 +266,7 @@ export function estadoResultado(fin: FinancieroBase, gastos: Gasto[], caja?: Gas
       esCero(ventas) &&
       esCero(fin.costoVentas ?? 0) &&
       esCero(mermas) &&
+      esCero(comidaPersonal) &&
       esCero(cenasPersonal) &&
       esCero(gastosCaja) &&
       esCero(comprasTotal) &&

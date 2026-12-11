@@ -1,11 +1,16 @@
 import { fmtCantidad, fmtMoney } from "../../../lib/format";
 import {
+  NOMBRE_PLATAFORMA,
   descuentoDelPedido,
   observacionesDelPedido,
+  subtotalDelPedido,
   type PedidoPlataforma,
+  type Plataforma,
   type PeriodoLiquidacion,
   type ReportePedidosPlataforma,
 } from "../../../lib/pedidosPlataforma/tipos";
+import { agruparHijas } from "../../../lib/agregados/hijas";
+import { paraArchivo } from "../contexto";
 import { aDia } from "../periodo";
 
 /**
@@ -83,4 +88,143 @@ export function textoDescuentoDelPedido(p: Pick<PedidoPlataforma, "descuento">):
 export function textoObservacionesDelPedido(p: Pick<PedidoPlataforma, "observaciones">): string | null {
   const o = observacionesDelPedido(p);
   return o ? `Obs.: ${o}` : null;
+}
+
+// ── Pedido por pedido (Kevin, 8-dic: cada pedido del día, detallado, y el PDF) ──
+
+/** Los días y las horas del reporte son los del negocio, no los del equipo que mira. */
+const ZONA = "America/La_Paz";
+
+/** El día (yyyy-MM-dd) en que se tomó el pedido, en hora de Bolivia: el mismo corte que «Por día». */
+export function diaDelPedido(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso.slice(0, 10);
+  return d.toLocaleDateString("en-CA", { timeZone: ZONA });
+}
+
+/** «7:12 p. m.» en hora de Bolivia. */
+export function horaDelPedido(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleTimeString("es-BO", { hour: "numeric", minute: "2-digit", timeZone: ZONA });
+}
+
+/** «N° 2351234567», o «Pedido #12» si no cargaron el de la app. */
+export function tituloDelPedido(p: Pick<PedidoPlataforma, "id" | "codigoExterno">): string {
+  return p.codigoExterno ? `N° ${p.codigoExterno}` : `Pedido #${p.id}`;
+}
+
+/** Del más viejo al más nuevo (a igual hora, el que se cargó antes). No muta el arreglo. */
+export function enOrdenCronologico<T extends Pick<PedidoPlataforma, "id" | "fecha">>(pedidos: T[]): T[] {
+  return [...pedidos].sort((a, b) => {
+    const d = new Date(a.fecha).getTime() - new Date(b.fecha).getTime();
+    return d !== 0 && !Number.isNaN(d) ? d : a.id - b.id;
+  });
+}
+
+const centavos = (n: number) => Math.round(n * 100) / 100;
+
+export interface LineaVista {
+  nombre: string;
+  cantidad: number;
+  /** Precio de UNA unidad, al precio de la app. */
+  precio: number;
+  subtotal: number;
+  /** Topping cobrado que cuelga de otra línea: va sangrado, con «+ ». */
+  agregado: boolean;
+}
+
+/**
+ * Lo que llevó el pedido, listo para dibujar: cada vaso con sus toppings
+ * cobrados debajo. Los toppings incluidos (Bs 0, van dentro del precio) no se
+ * muestran: serían renglones en cero que se leen como un error (igual que en
+ * «Productos vendidos»).
+ */
+export function lineasDelPedido(p: Pick<PedidoPlataforma, "detalles">): LineaVista[] {
+  const salida: LineaVista[] = [];
+  const vista = (d: PedidoPlataforma["detalles"][number], agregado: boolean): LineaVista => ({
+    nombre: d.nombre,
+    cantidad: d.cantidad,
+    precio: d.precio,
+    subtotal: d.subtotal,
+    agregado,
+  });
+  for (const { linea, hijas } of agruparHijas(p.detalles)) {
+    if (linea.incluido) continue;
+    salida.push(vista(linea, false));
+    for (const h of hijas) if (!h.incluido) salida.push(vista(h, true));
+  }
+  return salida;
+}
+
+/** «2 × Bs 32,00». */
+export function textoCantidadPorPrecio(l: Pick<LineaVista, "cantidad" | "precio">): string {
+  return `${fmtCantidad(l.cantidad)} × ${fmtMoney(l.precio)}`;
+}
+
+export interface DiaDePedidos {
+  /** yyyy-MM-dd */
+  fecha: string;
+  /** Pedidos vivos del día (los anulados se ven, pero no cuentan). */
+  cantidad: number;
+  /** Neto de los vivos: lo que paga la app ese día. */
+  total: number;
+  /** Todos, anulados incluidos, del más viejo al más nuevo. */
+  pedidos: PedidoPlataforma[];
+}
+
+/**
+ * Los pedidos agrupados por día, del más viejo al más nuevo, sólo los días que
+ * tienen alguno (Kevin, 8-dic: «Por día» ya muestra los días en cero; acá
+ * cada día es una tarjeta con sus pedidos). Un día con sólo un anulado igual
+ * aparece, con 0 pedidos, para que el anulado no desaparezca de la lista.
+ */
+export function pedidosPorDia(pedidos: PedidoPlataforma[]): DiaDePedidos[] {
+  const dias = new Map<string, DiaDePedidos>();
+  for (const p of enOrdenCronologico(pedidos)) {
+    const fecha = diaDelPedido(p.fecha);
+    let dia = dias.get(fecha);
+    if (!dia) {
+      dia = { fecha, cantidad: 0, total: 0, pedidos: [] };
+      dias.set(fecha, dia);
+    }
+    dia.pedidos.push(p);
+    if (!p.anuladoEn) {
+      dia.cantidad += 1;
+      dia.total = centavos(dia.total + p.total);
+    }
+  }
+  return [...dias.values()].sort((a, b) => a.fecha.localeCompare(b.fecha));
+}
+
+/** Las sumas del pie del impreso: sólo los pedidos vivos. */
+export function sumasDelPeriodo(pedidos: PedidoPlataforma[]): { subtotal: number; descuento: number; total: number } {
+  let subtotal = 0;
+  let descuento = 0;
+  let total = 0;
+  for (const p of pedidos) {
+    if (p.anuladoEn) continue;
+    subtotal += subtotalDelPedido(p);
+    descuento += descuentoDelPedido(p);
+    total += p.total;
+  }
+  return { subtotal: centavos(subtotal), descuento: centavos(descuento), total: centavos(total) };
+}
+
+/**
+ * «pedidos-pedidosya-2026-11-19-al-2026-11-25.pdf»: las fechas del período en
+ * el nombre, para que dos descargas no se confundan (igual que Android,
+ * `PeriodosPlataforma.nombreDelPdf`). `hasta` es exclusivo: el último día es el
+ * de un instante antes. Si no parsean, el índice del período.
+ */
+export function nombreDelPdf(
+  plataforma: Plataforma,
+  periodo: Pick<PeriodoLiquidacion, "desde" | "hasta" | "indice">,
+): string {
+  const base = `pedidos-${paraArchivo(NOMBRE_PLATAFORMA[plataforma])}`;
+  const desde = new Date(periodo.desde);
+  const hasta = new Date(new Date(periodo.hasta).getTime() - 1);
+  if (Number.isNaN(desde.getTime()) || Number.isNaN(hasta.getTime())) return `${base}-periodo${periodo.indice}.pdf`;
+  const dia = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: ZONA });
+  return `${base}-${dia(desde)}-al-${dia(hasta)}.pdf`;
 }

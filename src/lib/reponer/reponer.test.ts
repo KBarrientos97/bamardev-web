@@ -83,3 +83,39 @@ describe("«Para reponer»", () => {
     expect(textoPlato({ nombre: "Brasa entero", limite: null })).toBe("No alcanza para: Brasa entero");
   });
 });
+
+describe("«Para reponer» en el bulto con que se compra (7-dic)", () => {
+  const paquete = { compraUnidad: "Paquete", compraContenido: 100 };
+
+  it("lo que queda dice el bulto y, entre paréntesis, lo de siempre", () => {
+    expect(textoQueda(renglon(1, "Bolsas", { stock: 100, ...paquete }))).toBe("Queda 1 paquete (100 unidades)");
+    expect(textoQueda(renglon(1, "Bolsas", { stock: 130, ...paquete }))).toBe("Quedan 1,3 paquetes (130 unidades)");
+    expect(textoQueda(renglon(1, "Bandejas", { stock: 200, compraUnidad: "Jaba", compraContenido: 400 }))).toBe(
+      "Queda menos de 1 jaba (200 unidades)",
+    );
+  });
+
+  it("las porciones, si las había, van adentro del paréntesis", () => {
+    expect(textoQueda(renglon(1, "Pollo", { stock: 100, porcionNombre: "presa", porciones: 5, ...paquete }))).toBe(
+      "Queda 1 paquete (100 unidades, 5 presas)",
+    );
+  });
+
+  it("sin unidad de compra, con un bulto de 1 o sin stock, la frase es EXACTAMENTE la de antes", () => {
+    expect(textoQueda(renglon(1, "Bolsas", { stock: 100 }))).toBe("Quedan 100 unidades");
+    expect(textoQueda(renglon(1, "Bolsas", { stock: 100, compraUnidad: null, compraContenido: null }))).toBe("Quedan 100 unidades");
+    expect(textoQueda(renglon(1, "Arroz", { unidad: "Kilogramo", stock: 1, compraUnidad: "Kilo", compraContenido: 1 }))).toBe("Queda 1 kilo");
+    expect(textoQueda(renglon(1, "Bolsas", { stock: 0, ...paquete }))).toBe("Sin stock");
+  });
+
+  it("el mínimo se dice en bultos sólo si llega a uno entero", () => {
+    const bajo = { motivo: "BAJO_MINIMO", ...paquete };
+    expect(textoPorque(renglon(1, "Bolsas", { minimo: 100, ...bajo }))).toBe("Mínimo 1 paquete (100 unidades)");
+    expect(textoPorque(renglon(1, "Bolsas", { minimo: 250, ...bajo }))).toBe("Mínimo 2,5 paquetes (250 unidades)");
+    // Menos de un bulto: como siempre.
+    expect(textoPorque(renglon(1, "Bolsas", { minimo: 50, ...bajo }))).toBe("Mínimo 50 unidades");
+    // Sin forma de compra: como siempre.
+    expect(textoPorque(renglon(1, "Bolsas", { minimo: 100, motivo: "BAJO_MINIMO" }))).toBe("Mínimo 100 unidades");
+    expect(textoPorque(renglon(1, "Bolsas", { motivo: "SE_ACABA", ...paquete }))).toBe("No llega a mañana");
+  });
+});

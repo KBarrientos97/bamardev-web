@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   agregar,
   aItemsDeComanda,
+  alternarParaLlevar,
   cantidadDeProducto,
   cantidadPedido,
   quitarUno,
@@ -126,6 +127,27 @@ describe("las indicaciones", () => {
     l = setNotaLinea(l, 1, "Sin hielo");
     l = setNotaLinea(l, 1, "   ");
     expect(l[0].nota).toBeUndefined();
+  });
+});
+
+describe("para llevar en la mesa", () => {
+  it("lo marcado no se mezcla con lo que se come acá", () => {
+    let l = agregar([], BRASA, 1);
+    l = alternarParaLlevar(l, 1);
+    l = agregar(l, BRASA, 2);
+    expect(l.map((x) => [x.cantidad, x.paraLlevar ?? false])).toEqual([
+      [1, true],
+      [1, false],
+    ]);
+    // El «−» del producto saca primero la que no está marcada.
+    expect(quitarUno(l, BRASA.id).map((x) => x.id)).toEqual([1]);
+  });
+
+  it("viaja sólo cuando está marcado", () => {
+    let l = agregar([], BRASA, 1);
+    l = alternarParaLlevar(l, 1);
+    expect(aItemsDeComanda(l)).toEqual([{ productoId: 2, cantidad: 1, paraLlevar: true }]);
+    expect(aItemsDeComanda(alternarParaLlevar(l, 1))).toEqual([{ productoId: 2, cantidad: 1 }]);
   });
 });
 

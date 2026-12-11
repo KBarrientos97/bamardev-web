@@ -19,12 +19,14 @@ const sesion = vi.hoisted(() => ({
   // El dueño, de fábrica: lo de siempre. Los casos del cajero se lo sacan.
   permisos: ["negocio.configurar"] as string[],
   fijarConfigPos: vi.fn(),
+  // Las recetas en uso (sólo con ellas sale «Al tocar un plato»).
+  recetas: undefined as undefined | { activas: boolean; elegirPresa: boolean; puroDoble: boolean },
 }));
 
 vi.mock("../../store/AuthContext", () => ({
   useAuth: () => ({
     rubro: "RESTAURANTE",
-    negocio: { id: 1, nombre: "Nombre del negocio", tipoNegocio: "RESTAURANTE", features: sesion.features },
+    negocio: { id: 1, nombre: "Nombre del negocio", tipoNegocio: "RESTAURANTE", features: sesion.features, recetas: sesion.recetas },
     usuario: { id: 7, username: "quien", permisos: sesion.permisos },
     fijarConfigPos: sesion.fijarConfigPos,
   }),
@@ -57,6 +59,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   sesion.features = ["pos", "caja"];
   sesion.permisos = ["negocio.configurar"];
+  sesion.recetas = undefined;
   // Un backend de antes de estos ajustes: no los trae.
   vi.mocked(api.configPos).mockResolvedValue({ vista: "TARJETAS", cobro: "APARTE" });
   vi.mocked(api.guardarConfigPos).mockImplementation(async (c) => ({ vista: "TARJETAS", cobro: "APARTE", ...c }));
@@ -471,5 +474,85 @@ describe("«Notas rápidas del pedido» (1-dic)", () => {
       expect(sesion.fijarConfigPos).toHaveBeenLastCalledWith(expect.objectContaining({ notasRapidas: ["Extra ají", "Sin sal"] })),
     );
     expect(frasesEnPantalla()).toEqual(["Extra ají", "Sin sal"]);
+  });
+});
+
+/**
+ * «Al tocar un plato» (9-dic, pedido de Kevin): el interruptor «Preguntar la
+ * presa» de Inventario y stock pasó acá, con tres opciones y por cajero. Sólo
+ * con las recetas en uso.
+ */
+describe("«Al tocar un plato» (9-dic)", () => {
+  const RECETAS = { activas: true, elegirPresa: false, puroDoble: true };
+  const opcion = (n: RegExp) => screen.getByRole("radio", { name: n });
+
+  it("sin las recetas en uso la sección no existe", async () => {
+    await montar();
+    expect(screen.queryByText("Platos con receta")).not.toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup", { name: "Al tocar un plato" })).not.toBeInTheDocument();
+  });
+
+  it("con las recetas: tres opciones con sus textos, y de fábrica «Entra directo»", async () => {
+    sesion.recetas = RECETAS;
+    await montar();
+    expect(screen.getByText("Platos con receta")).toBeInTheDocument();
+    expect(opcion(/Entra directo/)).toHaveAttribute("aria-checked", "true");
+    expect(opcion(/Pregunta la presa/)).toHaveAttribute("aria-checked", "false");
+    expect(opcion(/Pregunta presa y guarnición/)).toHaveAttribute("aria-checked", "false");
+    expect(
+      screen.getByText("Lo más rápido: un toque y el plato entra. La presa y la guarnición se marcan después en el pedido, plato por plato."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Los platos de 1 o 2 presas abren su hoja: tocás la presa y entra. Los demás entran directo."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Todo plato con presa o guarnición abre su hoja antes de entrar. Un toque más por plato."),
+    ).toBeInTheDocument();
+  });
+
+  it("un backend que no manda el dato: se deduce de la sesión (preguntar la presa prendido = «Pregunta la presa»)", async () => {
+    sesion.recetas = { ...RECETAS, elegirPresa: true };
+    await montar();
+    expect(opcion(/Pregunta la presa/)).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("el dueño elige una: se guarda sólo ésa y la sesión se entera", async () => {
+    sesion.recetas = RECETAS;
+    await montar();
+    await act(async () => {
+      fireEvent.click(opcion(/Pregunta presa y guarnición/));
+    });
+    expect(api.guardarConfigPos).toHaveBeenLastCalledWith({ alTocarPlato: "HOJA" });
+    expect(opcion(/Pregunta presa y guarnición/)).toHaveAttribute("aria-checked", "true");
+    expect(sesion.fijarConfigPos).toHaveBeenLastCalledWith(expect.objectContaining({ alTocarPlato: "HOJA" }));
+  });
+
+  it("el cajero lo cambia para él (`/pos/config/mia`) y puede volver a lo del negocio", async () => {
+    sesion.permisos = [];
+    sesion.recetas = RECETAS;
+    let suyo: Record<string, unknown> = {};
+    const mia = () => ({
+      config: { vista: "TARJETAS", cobro: "APARTE", alTocarPlato: "PRESA", ...suyo },
+      propios: Object.keys(suyo),
+      esDelNegocio: false,
+    });
+    vi.mocked(api.miConfigPos).mockImplementation(async () => mia());
+    vi.mocked(api.guardarMiConfigPos).mockImplementation(async (c) => {
+      suyo = c.alTocarPlato === null ? {} : { ...suyo, ...c };
+      return mia();
+    });
+    await montar();
+    expect(opcion(/Pregunta la presa/)).toHaveAttribute("aria-checked", "true");
+    expect(screen.queryByRole("button", { name: "Volver a lo del negocio" })).not.toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(opcion(/Entra directo/));
+    });
+    expect(api.guardarMiConfigPos).toHaveBeenLastCalledWith({ alTocarPlato: "DIRECTO" });
+    expect(api.guardarConfigPos).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Volver a lo del negocio" }));
+    });
+    expect(api.guardarMiConfigPos).toHaveBeenLastCalledWith({ alTocarPlato: null });
+    expect(opcion(/Pregunta la presa/)).toHaveAttribute("aria-checked", "true");
   });
 });

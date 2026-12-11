@@ -27,6 +27,13 @@ export interface RenglonReponer {
   porcionNombre: string | null;
   /** Lo que queda en porciones, entero hacia abajo; null sin rinde. */
   porciones: number | null;
+  /**
+   * Cómo se compra («Paquete», «Caja»…) y cuánto trae, en la unidad base
+   * (7-dic): con eso «Para reponer» dice «1 paquete (100 unidades)». Opcionales:
+   * el backend de PROD todavía no los manda y entonces todo se dice como antes.
+   */
+  compraUnidad?: string | null;
+  compraContenido?: number | null;
   /** Sólo en los preparados (con «Preparaciones y producción» prendido): ya tiene su receta. */
   tieneReceta?: boolean;
 }

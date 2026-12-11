@@ -4,6 +4,7 @@ import { Boton } from "../../components/ui";
 import { fmtMoney, fmtNum } from "../../lib/format";
 import {
   INDICACIONES,
+  alternarParaLlevar,
   cantidadPedido,
   setCantidadLinea,
   setNotaLinea,
@@ -60,6 +61,7 @@ export default function CarritoPedido({
             linea={l}
             onCantidad={(c) => setLineas((ls) => setCantidadLinea(ls, l.id, c))}
             onNota={(n) => setLineas((ls) => setNotaLinea(ls, l.id, n))}
+            onParaLlevar={() => setLineas((ls) => alternarParaLlevar(ls, l.id))}
           />
         ))}
 
@@ -121,10 +123,12 @@ function Linea({
   linea,
   onCantidad,
   onNota,
+  onParaLlevar,
 }: {
   linea: LineaPedido;
   onCantidad: (c: number) => void;
   onNota: (n: string) => void;
+  onParaLlevar: () => void;
 }) {
   const [abierto, setAbierto] = useState(false);
 
@@ -180,13 +184,31 @@ function Linea({
         </span>
       </div>
 
-      <button
-        onClick={() => setAbierto((v) => !v)}
-        className="mt-1.5 flex items-center gap-1 text-xs font-semibold text-primary-700"
-      >
-        <Icon name="edit" size={12} />
-        Agregar indicación
-      </button>
+      <div className="mt-1.5 flex items-center justify-between gap-2">
+        <button
+          onClick={() => setAbierto((v) => !v)}
+          className="flex min-h-9 items-center gap-1 text-xs font-semibold text-primary-700"
+        >
+          <Icon name="edit" size={12} />
+          Agregar indicación
+        </button>
+        {/* Un botón y no una indicación escrita: con esto se descuentan los empaques. */}
+        <button
+          onClick={() => {
+            vibrarToque();
+            onParaLlevar();
+          }}
+          aria-pressed={linea.paraLlevar === true}
+          className={`flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors ${
+            linea.paraLlevar
+              ? "border-primary bg-primary-50 text-primary-700"
+              : "border-borde bg-white text-texto-2 hover:bg-muted"
+          }`}
+        >
+          {linea.paraLlevar && <Icon name="check" size={13} />}
+          Para llevar
+        </button>
+      </div>
 
       {/* La indicación ya elegida se ve siempre, aunque el panel esté cerrado:
           es lo que hay que revisar antes de llevar el plato a la mesa. */}

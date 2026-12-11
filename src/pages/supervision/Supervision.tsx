@@ -36,6 +36,7 @@ import {
   reinicioDeSemana,
   resumenCajeros,
   resumenPorMedio,
+  cajasDelTurno,
   situacionDelTurno,
   textoDescuentosDePlataforma,
   textoDiferencia,
@@ -373,6 +374,9 @@ export default function Supervision() {
           // La ruta propia de la Supervisión (`caja.ver_todas`): quien mira el turno
           // de otro no tiene por qué tener Reportes. Sin ticket: no es su cierre.
           cargar={() => api.productosDelTurnoSupervision(t.cajaId as number)}
+          // Una caja sola: las del local que se cruzan con este turno, abiertas y cerradas.
+          cajas={cajasDelTurno(datos.cajas, t.desde, t.hasta)}
+          cargarCaja={(id) => api.productosDelTurnoSupervision(id, true)}
           onClose={() => setViendoProductos(false)}
         />
       )}
@@ -563,9 +567,11 @@ function FilaDeCajero({ c }: { c: FilaCajero }) {
           <p className="text-[12px] text-texto-3">{c.linea}</p>
           {c.equipo && <LineaDeEquipo e={c.equipo} />}
         </div>
-        {c.abierta && (
+        {/* También con la caja ya cerrada, si vendió: al cerrar, lo de Ericka desaparecía de acá
+            y el dueño veía a la cajera sin una venta. Sin ventas, nada: un «Bs 0» no dice nada. */}
+        {(c.abierta || c.ventas > 0) && (
           <div className="flex shrink-0 flex-col items-end gap-0.5">
-            {c.olvidada && <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-amber-800">Quedó abierta</span>}
+            {c.olvidada &&<span className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-amber-800">Quedó abierta</span>}
             <span className="text-[13px] font-bold tabular-nums text-texto">{fmtMoney(c.vendido)}</span>
             <span className="text-[11px] text-texto-3">
               {plural(c.ventas, "venta", "ventas")}

@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Producto, TipoPedido } from "../../types";
 import type { AgregadoElegido, CatalogoAgregados } from "../../lib/agregados/tipos";
-import { claveDeLinea, controlaStock, idsGuardados, paraVender, topeStock, useCarrito } from "./useCarrito";
+import { claveDeLinea, controlaStock, idsGuardados, paraVender, aplicarPorPlato, topeStock, useCarrito, type LineaCarrito } from "./useCarrito";
 
 function producto(over: Partial<Producto> = {}): Producto {
   return {
@@ -839,5 +839,107 @@ describe("useCarrito · el armado del plato con receta es parte de la línea", (
     expect(tercero.result.current.lineas).toHaveLength(1);
     expect(tercero.result.current.lineas[0]).not.toHaveProperty("armado");
     expect(claveDeLinea(tercero.result.current.lineas[0])).toBe(12);
+  });
+});
+
+describe("aplicarPorPlato · plato por plato (pedido de Kevin, 9-dic)", () => {
+  // El bug de fondo: 4 cuartos en una línea y lo marcado le caía a los 4. Antes
+  // se separaban de a una combinación con «¿Cuántos van así?»; ahora la hoja
+  // marca cada plato y entrega los grupos ya repartidos.
+  const cuarto = producto({ id: 12, nombre: "Brasa cuarto", precio: 28, tipoProducto: "SERVICIO", stockTotal: 0 });
+  const pierna = { piezas: { pierna: 1, contra: 1 } };
+  const sinArroz = { sin: [7] };
+  const sinPapa = { sin: [8] };
+  const linea = (over: Partial<LineaCarrito> = {}): LineaCarrito => ({ producto: cuarto, cantidad: 4, enMesa: 4, nota: "", ...over });
+  const resumen = (ls: LineaCarrito[]) => ls.map((l) => [l.cantidad, l.enMesa, l.armado ?? null, l.nota]);
+
+  it("una línea por combinación, en su lugar y con la misma nota", () => {
+    const otra = producto({ id: 99, nombre: "Gaseosa" });
+    const r = aplicarPorPlato(
+      [linea(), { producto: otra, cantidad: 1, enMesa: 1, nota: "" }],
+      12,
+      [
+        { armado: pierna, cantidad: 2, enMesa: 2 },
+        { armado: sinArroz, cantidad: 1, enMesa: 1 },
+        { armado: sinPapa, cantidad: 1, enMesa: 1 },
+      ],
+      " extra ají ",
+    );
+    expect(resumen(r.slice(0, 3))).toEqual([
+      [2, 2, pierna, "extra ají"],
+      [1, 1, sinArroz, "extra ají"],
+      [1, 1, sinPapa, "extra ají"],
+    ]);
+    expect(r[3].producto.id).toBe(99);
+    expect(r.reduce((s, l) => s + l.cantidad, 0)).toBe(5);
+  });
+
+  it("un solo grupo con el mismo armado que tenía la línea: sólo cambia la nota", () => {
+    const r = aplicarPorPlato([linea({ armado: pierna, enMesa: 1 })], claveDeLinea({ producto: cuarto, armado: pierna }), [{ armado: pierna, cantidad: 4, enMesa: 1 }], "nueva");
+    expect(resumen(r)).toEqual([[4, 1, pierna, "nueva"]]);
+  });
+
+  it("un grupo con la clave de otra línea se suma a ella: cantidad, mesa y las dos notas", () => {
+    const gemela = linea({ cantidad: 1, enMesa: 0, armado: pierna, nota: "sin sal" });
+    const r = aplicarPorPlato(
+      [linea(), gemela],
+      12,
+      [
+        { armado: undefined, cantidad: 1, enMesa: 1 },
+        { armado: pierna, cantidad: 3, enMesa: 3 },
+      ],
+      "extra ají",
+    );
+    expect(resumen(r)).toEqual([
+      [1, 1, null, "extra ají"],
+      [4, 3, pierna, "sin sal, extra ají"],
+    ]);
+  });
+
+  it("mesa y llevar: cada grupo trae cuántos de sus platos son de mesa", () => {
+    const r = aplicarPorPlato([linea({ enMesa: 1 })], 12, [
+      { armado: pierna, cantidad: 2, enMesa: 1 },
+      { armado: undefined, cantidad: 2, enMesa: 0 },
+    ], "");
+    expect(resumen(r)).toEqual([
+      [2, 1, pierna, ""],
+      [2, 0, null, ""],
+    ]);
+  });
+
+  it("los agregados van en todas las líneas nuevas", () => {
+    const agregados: AgregadoElegido[] = [{ grupoId: 1, productoId: 2, cantidad: 1 }];
+    const r = aplicarPorPlato([linea({ agregados })], claveDeLinea({ producto: cuarto, agregados }), [
+      { armado: pierna, cantidad: 1, enMesa: 1 },
+      { armado: undefined, cantidad: 3, enMesa: 3 },
+    ], "");
+    expect(r.map((l) => l.agregados)).toEqual([agregados, agregados]);
+  });
+
+  it("una clave que no existe, o sin grupos, no cambia nada", () => {
+    const antes = [linea()];
+    expect(aplicarPorPlato(antes, 99, [{ armado: pierna, cantidad: 4, enMesa: 4 }], "x")).toBe(antes);
+    expect(aplicarPorPlato(antes, 12, [], "x")).toBe(antes);
+  });
+
+  it("el total de platos no cambia ni mira el tope del conteo", () => {
+    const r = aplicarPorPlato([linea()], 12, [
+      { armado: pierna, cantidad: 1, enMesa: 1 },
+      { armado: sinArroz, cantidad: 3, enMesa: 3 },
+    ], "");
+    expect(r.reduce((s, l) => s + l.cantidad, 0)).toBe(4);
+  });
+
+  it("por el carrito: armarPorPlato reemplaza la línea y la clave nueva incluye el armado", () => {
+    const { result } = renderHook(() => useCarrito("LOCAL", [cuarto]));
+    for (let i = 0; i < 4; i++) act(() => result.current.agregar(cuarto));
+    act(() =>
+      result.current.armarPorPlato?.(12, [
+        { armado: pierna, cantidad: 2, enMesa: 2 },
+        { armado: undefined, cantidad: 2, enMesa: 2 },
+      ], "nota"),
+    );
+    expect(result.current.lineas.map((l) => claveDeLinea(l))).toEqual(["12|a:p0.0.1.1", 12]);
+    expect(result.current.total).toBe(112);
   });
 });

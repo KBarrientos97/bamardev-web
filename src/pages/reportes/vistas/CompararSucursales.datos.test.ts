@@ -63,9 +63,18 @@ describe("comparar sucursales", () => {
   });
 
   it("las columnas de mermas y de banco e impuestos sólo van si alguna fila las tiene", () => {
-    expect(columnasConDatos(D)).toEqual({ mermas: false, bajoLaLinea: true });
+    expect(columnasConDatos(D)).toEqual({ mermas: false, comida: false, bajoLaLinea: true });
     const conMermas = { ...D, total: { ...D.total, mermas: 5 } };
     expect(columnasConDatos(conMermas).mermas).toBe(true);
+  });
+
+  it("la columna «Comida del personal» sólo va si alguna fila la trae con algo (un backend viejo no la manda)", () => {
+    // Pedido de Kevin (10-dic): el personal que come es un gasto del local, y cada local resta el suyo.
+    const conComida = { ...D, filas: [{ ...D.filas[0], comidaPersonal: 12 }, ...D.filas.slice(1)] };
+    expect(columnasConDatos(conComida).comida).toBe(true);
+    const cabecera = hojaComparativo(conComida).filas[0] as string[];
+    expect(cabecera).toContain("Comida del personal (Bs)");
+    expect(hojaComparativo(D).filas[0] as string[]).not.toContain("Comida del personal (Bs)");
   });
 
   it("aclara un depósito, un local dado de baja y los gastos generales", () => {
