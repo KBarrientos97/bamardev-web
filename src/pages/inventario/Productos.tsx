@@ -30,6 +30,14 @@ import { fmtCantidad, fmtCosto, fmtMoney, fmtPct } from "../../lib/format";
 import { iconoPorLlave } from "../../lib/iconosArticulo";
 import { enfocaSolo } from "../../lib/nutricion/foco";
 import SelectorIcono from "../../components/SelectorIcono";
+import {
+  aplicarTipo,
+  candidatosDeCombo,
+  cantidadEnteraValida,
+  esComboQueDescuenta,
+  TIPO_COMBO_DESCUENTA,
+  valorDelTipo,
+} from "./comboDescuenta";
 import { esBelleza, esFarmacia, esPasteleria, termino } from "../../lib/rubro";
 import { tablaDe, textoPorTamano } from "../../lib/pasteleria/catalogo";
 import PrecioPorTamano from "../pasteleria/PrecioPorTamano";
@@ -99,6 +107,13 @@ const TIPO_RECETA = { label: "Con receta", tono: "marca" } as const;
  */
 const TIPO_PRODUCCION = { label: "Producción", tono: "marca" } as const;
 
+/**
+ * «Combo» de la pastelería (11-dic): un Elaborado que al venderse descuenta del
+ * stock de lo que lleva (ver `comboDescuenta.ts`). Mismo tono que el COMPUESTO
+ * porque para quien lo arma es lo mismo: un combo.
+ */
+const TIPO_COMBO_DESC = { label: "Combo", tono: "morado" } as const;
+
 export function esProduccion(
   p: Pick<Producto, "tipoProducto" | "produccionPropia">,
   rubro: string | null | undefined,
@@ -160,7 +175,7 @@ function muestraStock(p: Pick<Producto, "tipoProducto" | "vendeSinStock">): bool
 }
 
 type FiltroStock = "todos" | "activos" | "bajo" | "sin" | "papelera";
-type FiltroTipo = "todos" | TipoProducto | "RECETA" | "PRODUCCION";
+type FiltroTipo = "todos" | TipoProducto | "RECETA" | "PRODUCCION" | "COMBO_DESCUENTA";
 
 const OPC_STOCK = [
   ["todos", "Todos"],
@@ -330,15 +345,20 @@ export default function Productos() {
   // cargado de antes: filtrar por un tipo que no existe no le sirve a nadie.
   const opcionesTipo = useMemo(
     () =>
-      (incluye("combos") || lista.some((p) => p.tipoProducto === "COMPUESTO")
+      ((incluye("combos") && !esPasteleria(rubro)) || lista.some((p) => p.tipoProducto === "COMPUESTO")
         ? OPC_TIPO
         : OPC_TIPO.filter(([k]) => k !== "COMPUESTO")
       ).flatMap(([k, texto]): (readonly [FiltroTipo, string])[] => {
         const opcion = [k, k === "todos" ? texto : etiquetaTipo(k, rubro)] as const;
         // «Con receta», al lado de «Elaborado», sólo con las recetas prendidas.
         if (recetasOn && k === "SERVICIO") return [opcion, ["RECETA", TIPO_RECETA.label] as const];
-        // «Producción» va después de «Elaborado»; sólo en la pastelería.
-        if (k === "SERVICIO" && esPasteleria(rubro)) return [opcion, ["PRODUCCION", TIPO_PRODUCCION.label] as const];
+        // «Producción» y «Combo» van después de «Elaborado»; sólo en la pastelería.
+        if (k === "SERVICIO" && esPasteleria(rubro))
+          return [
+            opcion,
+            ["PRODUCCION", TIPO_PRODUCCION.label] as const,
+            [TIPO_COMBO_DESCUENTA, TIPO_COMBO_DESC.label] as const,
+          ];
         return [opcion];
       }),
     [incluye, lista, rubro, recetasOn],
@@ -379,13 +399,17 @@ export default function Productos() {
           ? !esPlatoConReceta(p, recetasOn)
           : filtroTipo === "PRODUCCION"
             ? !esProduccion(p, rubro)
-            : filtroTipo !== "todos" && p.tipoProducto !== filtroTipo
+            : filtroTipo === TIPO_COMBO_DESCUENTA
+              ? !esComboQueDescuenta(p, rubro)
+              : filtroTipo !== "todos" && p.tipoProducto !== filtroTipo
       )
         return false;
       // En la pastelería «Producto» es lo que se compra: la Producción tiene su propio filtro.
       if (filtroTipo === "ALMACENABLE" && esProduccion(p, rubro)) return false;
       // Con las recetas prendidas, «Elaborado» es el que no tiene receta.
       if (filtroTipo === "SERVICIO" && esPlatoConReceta(p, recetasOn)) return false;
+      // En la pastelería «Elaborado» tampoco es el combo: tiene su propio filtro.
+      if (filtroTipo === "SERVICIO" && esComboQueDescuenta(p, rubro)) return false;
 
       const conStock = muestraStock(p);
       if (filtroStock === "activos") return p.habilitado;
@@ -723,6 +747,7 @@ function TarjetaProducto({ producto: p, onClick }: { producto: Producto; onClick
   const tipo = TIPOS[p.tipoProducto];
   const conReceta = esPlatoConReceta(p, recetasActivas(negocio));
   const produccion = esProduccion(p, rubro);
+  const combo = esComboQueDescuenta(p, rubro);
   const conStock = muestraStock(p);
   const sinStock = conStock && p.stockTotal <= 0;
   const bajoStock = conStock && p.stockTotal > 0 && p.stockTotal <= p.stockMinimo;
@@ -795,6 +820,8 @@ function TarjetaProducto({ producto: p, onClick }: { producto: Producto; onClick
             <Badge tono={TIPO_RECETA.tono}>{TIPO_RECETA.label}</Badge>
           ) : produccion ? (
             <Badge tono={TIPO_PRODUCCION.tono}>{TIPO_PRODUCCION.label}</Badge>
+          ) : combo ? (
+            <Badge tono={TIPO_COMBO_DESC.tono}>{TIPO_COMBO_DESC.label}</Badge>
           ) : (
             <Badge tono={tipo.tono}>{etiquetaTipo(p.tipoProducto, rubro)}</Badge>
           )}
@@ -895,8 +922,17 @@ function DetalleProducto({
           <div className="min-w-0">
             <h3 className="truncate text-base font-bold text-texto">{p.nombre}</h3>
             <p className="text-[13px] text-texto-3">{p.descripcion || "Sin descripción"}</p>
-            <Badge tono={conReceta ? TIPO_RECETA.tono : esProduccion(p, rubro) ? TIPO_PRODUCCION.tono : tipo.tono} className="mt-1.5">
-              {conReceta ? TIPO_RECETA.label : esProduccion(p, rubro) ? TIPO_PRODUCCION.label : etiquetaTipo(p.tipoProducto, rubro)}
+            <Badge
+              tono={conReceta ? TIPO_RECETA.tono : esProduccion(p, rubro) ? TIPO_PRODUCCION.tono : esComboQueDescuenta(p, rubro) ? TIPO_COMBO_DESC.tono : tipo.tono}
+              className="mt-1.5"
+            >
+              {conReceta
+                ? TIPO_RECETA.label
+                : esProduccion(p, rubro)
+                  ? TIPO_PRODUCCION.label
+                  : esComboQueDescuenta(p, rubro)
+                    ? TIPO_COMBO_DESC.label
+                    : etiquetaTipo(p.tipoProducto, rubro)}
             </Badge>
           </div>
         </div>
@@ -952,6 +988,27 @@ function DetalleProducto({
                 <strong>Medicamento controlado.</strong> Su venta se asienta en el libro
                 que corresponde.
               </p>
+            )}
+          </div>
+        )}
+
+        {esComboQueDescuenta(p, rubro) && (
+          <div>
+            <h4 className="mb-2 text-[13px] font-bold text-texto">
+              Lleva
+              <span className="ml-1.5 font-normal text-texto-3">— al venderlo descuenta del stock de cada uno</span>
+            </h4>
+            {p.componentes.length === 0 ? (
+              <p className="text-[13px] text-texto-3">Sin artículos cargados.</p>
+            ) : (
+              <ul className="divide-y divide-borde-soft rounded-xl border border-borde">
+                {p.componentes.map((c) => (
+                  <li key={c.ingredienteId} className="flex items-center justify-between px-3.5 py-2.5">
+                    <span className="text-[13px] text-texto">{c.nombre ?? `#${c.ingredienteId}`}</span>
+                    <span className="text-[13px] font-bold text-texto">{fmtCantidad(c.cantidad)} ×</span>
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
         )}
@@ -1304,6 +1361,8 @@ function FormProductoCuerpo({
   // «Producción» (pastelería): por debajo un ALMACENABLE con `produccionPropia`.
   const conProduccion = esPasteleria(rubro);
   const [produccion, setProduccion] = useState(!!producto && esProduccion(producto, rubro));
+  // «Combo» de la pastelería: por debajo un SERVICIO con `descuentaComponentes` y sus `componentes`.
+  const [comboDescuenta, setComboDescuenta] = useState(!!producto && esComboQueDescuenta(producto, rubro));
   /**
    * El editor de la receta va EN LUGAR de este formulario (nunca se apilan dos
    * hojas). `tras` dice a dónde se vuelve: a la lista después de un alta (el
@@ -1520,7 +1579,7 @@ function FormProductoCuerpo({
    */
   const puntoDePartida = useRef<string | null>(null);
   const huella = JSON.stringify([
-    nombre, descripcion, codBarra, tipo, conRecetaElegido, produccion, precio, costo, stockMinimo, stockEscrito,
+    nombre, descripcion, codBarra, tipo, conRecetaElegido, produccion, comboDescuenta, precio, costo, stockMinimo, stockEscrito,
     localComboElegido, categoriaId, unidadId, habilitado, soloAgregado, icono, componentes, principios,
     concentracion, formaFarmaceutica, laboratorio, registroSanitario, condicionVenta, manejaLote, controlado,
   ]);
@@ -1544,8 +1603,11 @@ function FormProductoCuerpo({
   // Combo» para cargar un ibuprofeno. Ahí quedan Producto y Servicio (el
   // SERVICIO con la etiqueta de `etiquetaTipo`).
   const conCombos = incluye("combos") && !conFicha;
+  // En la pastelería el «Combo» es el que descuenta lo que lleva: el COMPUESTO
+  // (stock propio) no se ofrece, salvo para editar uno que ya existe. Dos
+  // «Combo» en el mismo selector no se entienden.
   const tiposDisponibles = (Object.keys(TIPOS) as TipoProducto[]).filter(
-    (t) => t !== "COMPUESTO" || conCombos || producto?.tipoProducto === "COMPUESTO",
+    (t) => t !== "COMPUESTO" || (conCombos && !conProduccion) || producto?.tipoProducto === "COMPUESTO",
   );
 
   const esCombo = tipo === "COMPUESTO";
@@ -1557,10 +1619,11 @@ function FormProductoCuerpo({
   // Un servicio no se recibe ni vence: no hay lote que pedir al ingresarlo.
   const muestraLote = conLotes && !esServicio;
 
-  // Un combo no puede llevarse a sí mismo ni repetir un ingrediente.
-  const candidatos = productos.filter(
-    (p) => p.id !== producto?.id && !componentes.some((c) => c.ingredienteId === p.id),
-  );
+  // Un combo no puede llevarse a sí mismo ni repetir un ingrediente. El que
+  // descuenta además sólo lleva artículos con stock (ver `candidatosDeCombo`).
+  const candidatos = comboDescuenta
+    ? candidatosDeCombo(productos, categorias, producto?.id, componentes)
+    : productos.filter((p) => p.id !== producto?.id && !componentes.some((c) => c.ingredienteId === p.id));
 
   function agregarComponente(id: number) {
     const p = productos.find((x) => x.id === id);
@@ -1612,6 +1675,10 @@ function FormProductoCuerpo({
     // ella el combo no dice qué es. La app también pide al menos un producto.
     if (esCombo && componentes.length === 0)
       return setError("Un combo necesita al menos un ingrediente en su receta.");
+    if (comboDescuenta && componentes.length === 0)
+      return setError("Un combo tiene que llevar al menos un artículo.");
+    const noEntera = comboDescuenta ? componentes.find((c) => !cantidadEnteraValida(c.cantidad)) : undefined;
+    if (noEntera) return setError(`Poné cuántas unidades de "${noEntera.nombre}" lleva el combo (un número entero, 1 o más).`);
     const sinCantidad = componentes.find((c) => !(c.cantidad > 0));
     if (sinCantidad)
       return setError(`Poné cuánto lleva "${sinCantidad.nombre}" en la receta.`);
@@ -1632,6 +1699,9 @@ function FormProductoCuerpo({
       // explícito, pasar de Producción a Producto no la sacaría. Fuera de la
       // pastelería no viaja.
       ...(conProduccion ? { produccionPropia: produccion } : {}),
+      // Lo mismo con el combo que descuenta: al pasarlo a otro tipo viaja false y
+      // el backend le borra los componentes.
+      ...(conProduccion ? { descuentaComponentes: comboDescuenta } : {}),
       // Un plato cuyo costo calcula la receta no lo manda (el backend ignora el
       // que llegue). Los demás, como siempre.
       ...(costoDeLaReceta ? {} : { costo: costoNum }),
@@ -1649,7 +1719,7 @@ function FormProductoCuerpo({
       // que editar el precio desde la web no borre lo elegido en la app.
       icono: icono ?? "",
       ...(categoriaId ? { categoriaId: Number(categoriaId) } : {}),
-      ...(esCombo
+      ...(esCombo || comboDescuenta
         ? {
             componentes: componentes.map((c) => ({
               ingredienteId: c.ingredienteId,
@@ -1856,6 +1926,8 @@ function FormProductoCuerpo({
                 ? "Con receta: al venderlo descuenta sus insumos y el sistema le calcula el costo."
                 : produccion
                 ? "Lo preparás en el local. Lleva stock: lo sumás en «Cargar producción», no en Movimientos."
+                : comboDescuenta
+                ? "Se vende a un precio y descuenta del stock de lo que lleva. Si falta alguno, el combo sale Agotado."
                 :// Decía "El combo descuenta los ingredientes de su receta al
                   // venderse", y no es así desde el 25-ago (BUG-catalogo-1).
                   esCombo
@@ -1871,16 +1943,16 @@ function FormProductoCuerpo({
             }
           >
             <Select
-              value={produccion ? "PRODUCCION" : conReceta ? "RECETA" : tipo}
+              value={valorDelTipo({ tipo, conReceta, produccion, comboDescuenta })}
               onChange={(e) => {
                 // «Con receta» es un elaborado con su receta: por debajo, SERVICIO.
                 // «Producción» es un producto con stock y la marca: ALMACENABLE.
-                const elegido = e.target.value;
-                setConRecetaElegido(elegido === "RECETA");
-                setProduccion(elegido === "PRODUCCION");
-                setTipo(
-                  elegido === "RECETA" ? "SERVICIO" : elegido === "PRODUCCION" ? "ALMACENABLE" : (elegido as TipoProducto),
-                );
+                // «Combo» (pastelería) es un elaborado con la marca de descontar lo que lleva.
+                const t = aplicarTipo(e.target.value);
+                setConRecetaElegido(t.conReceta);
+                setProduccion(t.produccion);
+                setComboDescuenta(t.comboDescuenta);
+                setTipo(t.tipo);
               }}
             >
               {tiposDisponibles.flatMap((t) => [
@@ -1893,13 +1965,17 @@ function FormProductoCuerpo({
                         {TIPO_RECETA.label}
                       </option>,
                     ]
-                  : t === "SERVICIO" && conProduccion
-                    ? [
-                        <option key="PRODUCCION" value="PRODUCCION">
-                          {TIPO_PRODUCCION.label}
-                        </option>,
-                      ]
-                    : []),
+                  : []),
+                ...(t === "SERVICIO" && conProduccion
+                  ? [
+                      <option key="PRODUCCION" value="PRODUCCION">
+                        {TIPO_PRODUCCION.label}
+                      </option>,
+                      <option key={TIPO_COMBO_DESCUENTA} value={TIPO_COMBO_DESCUENTA}>
+                        {TIPO_COMBO_DESC.label}
+                      </option>,
+                    ]
+                  : []),
               ])}
             </Select>
           </Campo>
@@ -2310,18 +2386,25 @@ function FormProductoCuerpo({
           />
         )}
 
-        {esCombo && (
+        {(esCombo || comboDescuenta) && (
           <div className="rounded-xl border border-borde p-3.5">
             <div className="mb-2 flex items-center justify-between">
-              <h4 className="text-[13px] font-bold text-texto">Receta del combo</h4>
+              <h4 className="text-[13px] font-bold text-texto">{comboDescuenta ? "¿Qué lleva?" : "Receta del combo"}</h4>
               <span className="text-xs text-texto-3">
-                {componentes.length} {componentes.length === 1 ? "ingrediente" : "ingredientes"}
+                {comboDescuenta
+                  ? `${componentes.length} ${componentes.length === 1 ? "artículo" : "artículos"}`
+                  : `${componentes.length} ${componentes.length === 1 ? "ingrediente" : "ingredientes"}`}
               </span>
             </div>
+            {comboDescuenta && (
+              <p className="mb-2 text-[12px] text-texto-3">
+                Al venderlo descuenta del stock de lo que lleva. Si falta alguno, el combo sale Agotado.
+              </p>
+            )}
 
             {componentes.length === 0 ? (
               <p className="py-2 text-[13px] text-texto-3">
-                Agregá los productos que lleva este combo.
+                {comboDescuenta ? "Agregá los artículos que lleva este combo." : "Agregá los productos que lleva este combo."}
               </p>
             ) : (
               <ul className="mb-3 space-y-2">
@@ -2335,9 +2418,10 @@ function FormProductoCuerpo({
                     <div className="w-24 shrink-0">
                       <Input
                         type="number"
-                        inputMode="decimal"
-                        step="0.001"
-                        min="0.001"
+                        // Un combo que descuenta lleva unidades enteras (3 empanadas).
+                        inputMode={comboDescuenta ? "numeric" : "decimal"}
+                        step={comboDescuenta ? "1" : "0.001"}
+                        min={comboDescuenta ? "1" : "0.001"}
                         value={String(c.cantidad)}
                         onChange={(e) =>
                           setComponentes((cs) =>
@@ -2364,7 +2448,7 @@ function FormProductoCuerpo({
               value=""
               onChange={(e) => e.target.value && agregarComponente(Number(e.target.value))}
             >
-              <option value="">+ Agregar ingrediente…</option>
+              <option value="">{comboDescuenta ? "+ Agregar artículo…" : "+ Agregar ingrediente…"}</option>
               {candidatos.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.nombre}

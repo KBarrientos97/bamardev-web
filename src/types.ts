@@ -538,6 +538,12 @@ export interface ComponenteProducto {
   ingredienteId: number;
   nombre?: string;
   cantidad: number;
+  /**
+   * Sólo en un combo que descuenta lo que lleva: el stock de este artículo en
+   * la sucursal pedida (sin vencidos, mínimo 0). null = el servidor no lo
+   * calculó en esa respuesta: no hay tope por este componente.
+   */
+  stock?: number | null;
 }
 
 /**
@@ -644,6 +650,13 @@ export interface Producto extends FichaFarmaceutica {
    * otro rubro se ignora.
    */
   produccionPropia?: boolean;
+  /**
+   * Combo de la pastelería (11-dic): un Elaborado (SERVICIO) que al venderse
+   * descuenta del stock de cada artículo de `componentes`. Su `stockTotal` es
+   * cuántos combos alcanzan. No es el COMPUESTO, que tiene stock propio. Ver
+   * `controlaStock` en `pos/useCarrito.ts`.
+   */
+  descuentaComponentes?: boolean;
   /**
    * Un plato «Con receta» cuya receta sólo tiene empaques para llevar: su costo
    * no lo calcula la receta, se sigue cargando en el artículo (5-dic).
@@ -849,6 +862,8 @@ export interface ProductoInput {
   soloAgregado?: boolean;
   /** «Producción» (pastelería): va con `tipoProducto: "ALMACENABLE"`. En pastelería se manda siempre, también false. */
   produccionPropia?: boolean;
+  /** Combo que descuenta lo que lleva (pastelería): va con `tipoProducto: "SERVICIO"` y `componentes`. En pastelería se manda siempre, también false. */
+  descuentaComponentes?: boolean;
   // Ficha farmacéutica: la manda el formulario de farmacia y nadie más.
   principioActivo?: string;
   concentracion?: string;

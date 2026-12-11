@@ -284,6 +284,7 @@ export default function VentaPasteleria({
                   key={p.id}
                   producto={p}
                   enCarrito={unidadesDe(carrito, p.id)}
+                  restan={disponibles(carrito, p)}
                   porPedido={vaPorPedido(p, conPedidos)}
                   activa={ancha && p.id === elegido?.id}
                   pausado={pausados.ids.has(p.id)}
@@ -409,6 +410,7 @@ function Arrastrable({ arrastre, children }: { arrastre: PropsArrastre; children
 function Tarjeta({
   producto: p,
   enCarrito,
+  restan,
   porPedido,
   activa,
   pausado,
@@ -420,6 +422,8 @@ function Tarjeta({
 }: {
   producto: Producto;
   enCarrito: number;
+  /** Cuántas más entran contando lo que gastan los combos del carrito; null = sin tope. */
+  restan: number | null;
   porPedido: boolean;
   activa: boolean;
   /** Pausado en este local: en gris, pero se puede vender (pregunta antes). */
@@ -436,7 +440,8 @@ function Tarjeta({
   const tabla = tablaDe(p);
   const maximo = maximoDe(p);
   const agotado = maximo === 0;
-  const lleno = maximo != null && enCarrito >= maximo;
+  // «Quedan N» sale del servidor; lo que ya tapa el carrito (también por los combos) apaga la tarjeta.
+  const lleno = restan === 0;
   // El `precio` del catálogo es null sin `ventas.ver_precios`.
   const precio = tabla ? tabla.precioDesde : (p.precio as number | null);
   return (

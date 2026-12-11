@@ -25,6 +25,7 @@ import {
   type CargaProduccion,
   type ListadoProduccion,
 } from "../../lib/pasteleria/produccion";
+import { useAltoTeclado } from "../../lib/teclado";
 import { useApi } from "../../lib/useApi";
 import { useSucursales } from "../../lib/useSucursales";
 
@@ -141,6 +142,11 @@ function Cargar({
   const visibles = useMemo(() => filtrarArticulos(datos.articulos, q), [datos.articulos, q]);
   const grupos = useMemo(() => agruparPorCategoria(visibles), [visibles]);
   const resumen = resumirLoEscrito(escritos);
+  // Con el teclado arriba la barra de Guardar tapaba el listado (una franja de
+  // pantalla) y en el iPhone quedaba flotando en medio: se esconde y vuelve sola
+  // al bajar el teclado (Enter en el último campo lo baja).
+  const hayTeclado = useAltoTeclado() > 0;
+  const ultimaId = grupos.at(-1)?.articulos.at(-1)?.id;
 
   if (datos.articulos.length === 0)
     return (
@@ -163,7 +169,10 @@ function Cargar({
     if (e.key !== "Enter") return;
     e.preventDefault();
     const campos = Array.from(lista.current?.querySelectorAll<HTMLInputElement>("input[data-cantidad]") ?? []);
-    campos[campos.indexOf(e.currentTarget) + 1]?.focus();
+    const siguiente = campos[campos.indexOf(e.currentTarget) + 1];
+    // En el último no hay a dónde ir: se baja el teclado y vuelve la barra de Guardar.
+    if (siguiente) siguiente.focus();
+    else e.currentTarget.blur();
   };
 
   const guardar = async () => {
@@ -218,6 +227,7 @@ function Cargar({
                     valor={escritos[a.id] ?? ""}
                     onCambio={(v) => setEscritos((e) => ({ ...e, [a.id]: v }))}
                     onTecla={alTeclear}
+                    ultima={a.id === ultimaId}
                   />
                 ))}
               </ul>
@@ -226,8 +236,8 @@ function Cargar({
         )}
       </div>
 
-      {/* Fija abajo: con 40 productos el botón no puede quedar al final del scroll. */}
-      <div className="sticky bottom-0 -mx-4 flex items-center justify-between gap-3 border-t border-borde bg-white px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:mx-0 sm:rounded-xl sm:border">
+      {/* Fija abajo: con 40 productos el botón no puede quedar al final del scroll. Con el teclado arriba se esconde. */}
+      <div hidden={hayTeclado} className="sticky bottom-0 -mx-4 flex items-center justify-between gap-3 border-t border-borde bg-white px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:mx-0 sm:rounded-xl sm:border">
         <p className="min-w-0 text-[13px] font-semibold text-texto-2" aria-live="polite">
           {resumen.productos > 0 ? textoDeLoEscrito(resumen) : "Nada escrito todavía"}
           {resumen.conErrores && <span className="block text-[12px] font-normal text-danger">Hay una cantidad que no se puede guardar.</span>}
@@ -245,11 +255,14 @@ function FilaDeCarga({
   valor,
   onCambio,
   onTecla,
+  ultima,
 }: {
   articulo: ArticuloProduccion;
   valor: string;
   onCambio: (v: string) => void;
   onTecla: (e: KeyboardEvent<HTMLInputElement>) => void;
+  /** La última fila del listado: «Listo» en vez de «Siguiente» en el teclado. */
+  ultima: boolean;
 }) {
   const stock = textoDeStock(a.stock);
   const lectura = leerFila(valor);
@@ -267,12 +280,13 @@ function FilaDeCarga({
         </p>
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
+        {/* scroll-mb: al enfocar, el campo no queda debajo de la barra fija de Guardar. */}
         {/* Sin `autoFocus`: con el dedo el teclado sube solo al tocar el campo. */}
         <input
           data-cantidad
           type="text"
           inputMode={decimal ? "decimal" : "numeric"}
-          enterKeyHint="next"
+          enterKeyHint={ultima ? "done" : "next"}
           autoComplete="off"
           value={valor}
           placeholder="0"
@@ -280,7 +294,7 @@ function FilaDeCarga({
           aria-invalid={lectura.tipo === "error"}
           onChange={(e) => onCambio(e.target.value)}
           onKeyDown={onTecla}
-          className={`w-20 rounded-xl border bg-white px-3 py-2 text-right text-sm tabular-nums text-texto outline-none transition-colors placeholder:text-texto-4 focus:ring-2 sm:w-24 ${
+          className={`scroll-mb-28 w-20 rounded-xl border bg-white px-3 py-2 text-right text-sm tabular-nums text-texto outline-none transition-colors placeholder:text-texto-4 focus:ring-2 sm:w-24 ${
             lectura.tipo === "error"
               ? "border-danger focus:border-danger focus:ring-red-100"
               : "border-borde focus:border-primary focus:ring-primary-100"
