@@ -27,18 +27,22 @@ function otraAlAbrir(receta: RecetaPlatoPos, conPresa: boolean, marcas: MarcasHo
 }
 
 /**
- * Lo marcado de un plato y si «Otra combinación» está abierta. `cargar` lo
+ * Lo marcado de un plato, si «Otra combinación» está abierta y si lo está la
+ * «Cocción» (de entrada, sólo si el armado ya traía cocciones). `cargar` lo
  * reemplaza (el detalle de otro plato) con la misma regla de apertura.
  */
 export function useEstadoDePlato(receta: RecetaPlatoPos, conPresa: boolean, inicial: MarcasHoja) {
   const [marcas, setMarcas] = useState<MarcasHoja>(inicial);
   const [otra, setOtra] = useState(() => otraAlAbrir(receta, conPresa, inicial));
+  const [coccionAbierta, setCoccionAbierta] = useState(inicial.cocciones.length > 0);
   const armadas = otra ? totalDePiezas(marcas.piezas) : 0;
   return {
     marcas,
     setMarcas,
     otra,
     setOtra,
+    coccionAbierta,
+    setCoccionAbierta,
     /** Cuántas presas lleva armadas «Otra combinación» (0 si está cerrada). */
     armadas,
     /** Una de las presas de la hoja está marcada (en «Otra combinación» no hay ninguna «misma» que tocar). */
@@ -47,6 +51,7 @@ export function useEstadoDePlato(receta: RecetaPlatoPos, conPresa: boolean, inic
     cargar: (m: MarcasHoja) => {
       setMarcas(m);
       setOtra(otraAlAbrir(receta, conPresa, m));
+      setCoccionAbierta(m.cocciones.length > 0);
     },
   };
 }

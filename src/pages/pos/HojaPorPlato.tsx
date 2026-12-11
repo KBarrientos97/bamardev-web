@@ -4,7 +4,9 @@ import { Boton, Input, Modal } from "../../components/ui";
 import { fmtMoney } from "../../lib/format";
 import { MAX_NOTA_LINEA } from "../../lib/notasRapidas";
 import {
+  admiteCoccion,
   admitePresa,
+  ajustarCocciones,
   armadoDeMarcas,
   mismasPiezas,
   opcionesDePresa,
@@ -49,7 +51,8 @@ const ESPACIO_DURO = String.fromCharCode(0xa0);
  *   mixta, el renglón dice cuál es cuál (sólo lectura).
  * - «Más» abre, en la MISMA hoja (nunca dos hojas apiladas), el editor de un
  *   plato con lo que los botones del renglón no dan: «Otra combinación» de
- *   presas y los atajos de «puro».
+ *   presas, los atajos de «puro» y la «Cocción» (presas a otro pollo, desde el
+ *   10-dic; el renglón dice el resultado, «Pollo Brasa: contra»).
  *
  * Nunca frena una venta ni mira el stock.
  */
@@ -88,7 +91,8 @@ export default function HojaPorPlato({
   // Una línea toda mesa o toda llevar no lleva etiqueta: sería ruido.
   const mixta = platos.some((p) => p.mesa) && platos.some((p) => !p.mesa);
   const puros = receta.guarnicion.filter((g) => g.puro);
-  const conMas = (conPresa && receta.presas === 2) || puros.length > 1;
+  // El medio no elige presa pero sí cocción: su «Más» lleva a la sección «Cocción».
+  const conMas = (conPresa && receta.presas === 2) || puros.length > 1 || admiteCoccion(receta);
   const listos = platos.every((p) => platoListo(p.marcas, receta));
   const precio = fmtMoney(producto.precio).replace(" ", ESPACIO_DURO);
 
@@ -135,7 +139,9 @@ export default function HojaPorPlato({
           puroDoble={puroDoble}
           onTocarPresa={(piezas: PiezasMarcadas) => {
             // Como en la hoja de un plato: la marcada otra vez se quita.
-            ed.setMarcas((m) => ({ ...m, piezas: ed.presaMarcada && mismasPiezas(m.piezas, piezas) ? null : piezas }));
+            ed.setMarcas((m) =>
+              ajustarCocciones({ ...m, piezas: ed.presaMarcada && mismasPiezas(m.piezas, piezas) ? null : piezas }, receta),
+            );
             ed.setOtra(false);
           }}
         />
@@ -196,7 +202,7 @@ export default function HojaPorPlato({
               primero
               suave
               presaMarcada={(piezas) => mismasPiezas(presaDeTodos(platos), piezas) && presaDeTodos(platos) !== null}
-              alPresa={(piezas) => setPlatos((ps) => marcarPresaATodos(ps, piezas))}
+              alPresa={(piezas) => setPlatos((ps) => marcarPresaATodos(ps, piezas, receta))}
               puesta={(g) => !fueraEnTodos(platos, g)}
               alGuarnicion={(g) => setPlatos((ps) => alternarGuarnicionATodos(ps, g))}
             />
@@ -212,7 +218,7 @@ export default function HojaPorPlato({
               marcas={p.marcas}
               texto={textoDelArmado(armadoDeMarcas(p.marcas, receta), receta)}
               presaMarcada={(piezas) => !!p.marcas.piezas && mismasPiezas(p.marcas.piezas, piezas)}
-              alPresa={(piezas) => setPlatos((ps) => marcarPresa(ps, i, piezas))}
+              alPresa={(piezas) => setPlatos((ps) => marcarPresa(ps, i, piezas, receta))}
               puesta={(g) => !p.marcas.fuera.includes(g.insumoId)}
               alGuarnicion={(g) => setPlatos((ps) => alternarGuarnicionEn(ps, i, g))}
               alMas={

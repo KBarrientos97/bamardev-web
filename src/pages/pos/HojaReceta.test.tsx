@@ -237,7 +237,8 @@ describe("HojaReceta · editar una línea del carrito", () => {
 
   it("un plato sin presa que marcar conserva la que ya tenía la línea", () => {
     // El medio pollo (4 presas) no ofrece la presa: lo que trajo la línea queda tal cual.
-    const piezas = { ala: 1, pecho: 1, pierna: 1, contra: 1 };
+    // (Con el reparto parejo de siempre ya no viaja: ver «armadoDeMarcas» con cocciones.)
+    const piezas = { ala: 2, pierna: 2 };
     const { onConfirmar } = montar({ receta: { ...receta, presas: 4 }, inicial: { piezas } });
     expect(screen.queryByRole("region", { name: "Presa" })).not.toBeInTheDocument();
     fireEvent.click(boton("Arroz"));
@@ -470,5 +471,130 @@ describe("HojaReceta · plato por plato (pedido de Kevin, 9-dic)", () => {
     fireEvent.click(boton("Cancelar"));
     expect(onClose).toHaveBeenCalled();
     expect(onConfirmarPlatos).not.toHaveBeenCalled();
+  });
+});
+
+describe("HojaReceta · cocción por presa (pedido de Kevin, 10-dic)", () => {
+  // «Una pierna broaster y la contra brasa»: el cajero toca el cuarto, abre la
+  // cocción, marca la presa y pasa la contra a la otra cocción.
+  const conBrasa: RecetaPlatoPos = {
+    ...receta,
+    coccion: { insumoId: 10, nombre: "Pollo Broaster" },
+    otrasCocciones: [{ insumoId: 20, nombre: "Pollo Brasa" }],
+  };
+  const medio: RecetaPlatoPos = { ...conBrasa, presas: 4 };
+  const franja = () => screen.getByTestId("estado-coccion");
+
+  it("un cuarto en alta: «Combinar con Pollo Brasa», la presa sólo se marca, y «Agregar al pedido» lleva la cocción", () => {
+    const { onConfirmar } = montar({ receta: conBrasa });
+    expect(screen.getByText("Sólo si el cliente pide otra")).toBeInTheDocument();
+    fireEvent.click(boton("Combinar con Pollo Brasa (ej. la contra)"));
+    expect(franja()).toHaveTextContent("Elegí la presa y después cuál va de Pollo Brasa.");
+    // Con la cocción abierta tocar la presa ya no agrega: todavía falta decir cuál va a la brasa.
+    fireEvent.click(boton("Pierna (pierna y contra)"));
+    expect(onConfirmar).not.toHaveBeenCalled();
+    expect(franja()).toHaveTextContent("Va todo Pollo Broaster.");
+    fireEvent.click(boton("Más contra de Pollo Brasa"));
+    expect(franja()).toHaveTextContent("Pollo Brasa: contra. Lo demás, Pollo Broaster.");
+    // Una sola contra en el plato: no hay segunda para la brasa.
+    expect(boton("Más contra de Pollo Brasa")).toBeDisabled();
+    fireEvent.click(boton("Agregar al pedido"));
+    expect(onConfirmar).toHaveBeenCalledWith({
+      piezas: { pierna: 1, contra: 1 },
+      cocciones: [{ insumoId: 20, piezas: { contra: 1 } }],
+    });
+  });
+
+  it("con la cocción cerrada, tocar la presa sigue agregando de una", () => {
+    const { onConfirmar } = montar({ receta: conBrasa });
+    expect(boton("Combinar con Pollo Brasa (ej. la contra)")).toBeInTheDocument();
+    fireEvent.click(boton("Pierna (pierna y contra)"));
+    expect(onConfirmar).toHaveBeenCalledWith({ piezas: { pierna: 1, contra: 1 } });
+  });
+
+  it("un negocio con un solo pollo no ve la sección", () => {
+    montar();
+    expect(screen.queryByRole("region", { name: "Cocción" })).not.toBeInTheDocument();
+  });
+
+  it("el medio: se abre la cocción, + pierna y + contra, y viaja el reparto parejo con la cocción", () => {
+    const { onConfirmar } = montar({ receta: medio });
+    expect(screen.queryByRole("region", { name: "Presa" })).not.toBeInTheDocument();
+    fireEvent.click(boton("Combinar con Pollo Brasa (ej. la contra)"));
+    expect(franja()).toHaveTextContent("Va todo Pollo Broaster.");
+    fireEvent.click(boton("Más pierna de Pollo Brasa"));
+    fireEvent.click(boton("Más contra de Pollo Brasa"));
+    expect(franja()).toHaveTextContent("Pollo Brasa: pierna y contra. Lo demás, Pollo Broaster.");
+    fireEvent.click(boton("Agregar al pedido"));
+    expect(onConfirmar).toHaveBeenCalledWith({
+      piezas: { ala: 1, pecho: 1, pierna: 1, contra: 1 },
+      cocciones: [{ insumoId: 20, piezas: { pierna: 1, contra: 1 } }],
+    });
+  });
+
+  it("el medio con todas las presas a la brasa no dice «Lo demás»", () => {
+    montar({ receta: medio });
+    fireEvent.click(boton("Combinar con Pollo Brasa (ej. la contra)"));
+    for (const k of ["ala", "pecho", "pierna", "contra"]) fireEvent.click(boton(`Más ${k} de Pollo Brasa`));
+    expect(franja()).toHaveTextContent(/^Pollo Brasa: pecho, ala, pierna y contra\.$/);
+  });
+
+  it("el medio sin tocar la cocción sale como siempre: sin presas ni cocciones", () => {
+    const { onConfirmar } = montar({ receta: medio });
+    fireEvent.click(boton("Agregar al pedido"));
+    expect(onConfirmar).toHaveBeenCalledWith(undefined);
+  });
+
+  it("editar una línea con cocción la abre abierta, y el botón de la cocción no está", () => {
+    const { onConfirmar } = montar({
+      receta: conBrasa,
+      inicial: { piezas: { pierna: 1, contra: 1 }, cocciones: [{ insumoId: 20, piezas: { contra: 1 } }] },
+    });
+    expect(franja()).toHaveTextContent("Pollo Brasa: contra. Lo demás, Pollo Broaster.");
+    expect(screen.queryByRole("button", { name: /^Combinar con/ })).not.toBeInTheDocument();
+    fireEvent.click(boton("Menos contra de Pollo Brasa"));
+    expect(franja()).toHaveTextContent("Va todo Pollo Broaster.");
+    fireEvent.click(boton("Guardar cambios"));
+    expect(onConfirmar).toHaveBeenCalledWith({ piezas: { pierna: 1, contra: 1 } }, "");
+  });
+
+  it("cambiar la presa suelta la cocción que ya no entra", () => {
+    montar({
+      receta: conBrasa,
+      inicial: { piezas: { pierna: 1, contra: 1 }, cocciones: [{ insumoId: 20, piezas: { contra: 1 } }] },
+    });
+    fireEvent.click(boton("Ala (pecho y ala)"));
+    expect(franja()).toHaveTextContent("Va todo Pollo Broaster.");
+  });
+
+  it("los botones de la cocción miden 48 px como mínimo", () => {
+    const { hoja } = montar({ receta: conBrasa, inicial: { piezas: { pierna: 1, contra: 1 } } });
+    fireEvent.click(boton("Combinar con Pollo Brasa (ej. la contra)"));
+    const botones = within(hoja)
+      .getAllByRole("button")
+      .filter((b) => b.getAttribute("aria-label") !== "Cerrar");
+    for (const b of botones) expect(b.className).toMatch(/min-h-1[26]|h-12/);
+  });
+
+  it("plato por plato: el «Más» del medio abre su cocción y el renglón dice el resultado", () => {
+    const onConfirmarPlatos = vi.fn();
+    montar({ receta: medio, inicial: {}, cantidad: 2, enMesa: 2, onConfirmarPlatos });
+    fireEvent.click(boton("Más opciones del plato 1"));
+    fireEvent.click(boton("Combinar con Pollo Brasa (ej. la contra)"));
+    fireEvent.click(boton("Más pierna de Pollo Brasa"));
+    fireEvent.click(boton("Listo"));
+    expect(within(screen.getByRole("group", { name: "Plato 1" })).getByText("Pollo Brasa: pierna")).toBeInTheDocument();
+    fireEvent.click(boton("Guardar los 2 platos"));
+    expect(onConfirmarPlatos).toHaveBeenCalledWith(
+      [
+        {
+          armado: { piezas: { ala: 1, pecho: 1, pierna: 1, contra: 1 }, cocciones: [{ insumoId: 20, piezas: { pierna: 1 } }] },
+          cantidad: 1,
+          enMesa: 1,
+        },
+        { armado: undefined, cantidad: 1, enMesa: 1 },
+      ],
+      "",
+    );
   });
 });
