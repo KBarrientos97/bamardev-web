@@ -21,6 +21,7 @@ import {
   type CampoPropio,
   type CobroPos,
   type ConfigPos,
+  type MiConfigPos,
   type VistaPos,
 } from "../../lib/configPos";
 import { recetasActivas } from "../../lib/recetas/donde";
@@ -72,13 +73,15 @@ import { SiNo, Tarjeta } from "../tickets/piezas";
  */
 
 /** Dónde se dice que algo no se guardó: al lado de lo que se tocó, no arriba de todo. */
-type Seccion = "vista" | "cobro" | "plato" | "mostrar" | "notas" | "orden" | "plataformas" | "repartidores" | "todo";
+type Seccion = "vista" | "cobro" | "plato" | "mostrar" | "notas" | "orden" | "plataformas" | "impresion" | "repartidores" | "todo";
 
 /** Lo que muestra la pantalla: la configuración y, la del cajero, qué parte es suya. */
 interface Estado {
   config: ConfigPos;
   /** Lo que el cajero cambió para él. El dueño no tiene capa propia: siempre vacío. */
   propios: CampoPropio[];
+  /** El servidor conoce «Imprimir al cobrar» (un backend viejo no lo manda y daría 400 al guardarlo). */
+  conImpresion: boolean;
 }
 
 /** Un cambio por campo; `null` (sólo en lo del cajero) lo vuelve a lo del negocio. */
@@ -106,8 +109,11 @@ function aplicar(e: Estado, cambios: Cambios, conPropios: boolean): Estado {
       else propios.add(campo);
     }
   }
-  return { config, propios: CAMPOS_PROPIOS.filter((c) => propios.has(c)) };
+  return { ...e, config, propios: CAMPOS_PROPIOS.filter((c) => propios.has(c)) };
 }
+
+/** Lo de `/pos/config/mia` como lo muestra la pantalla. */
+const estadoDeMia = (m: MiConfigPos): Estado => ({ config: m.config, propios: m.propios, conImpresion: m.conImprimirAlCobrar });
 
 export default function ConfigPuntoDeVenta() {
   const { rubro, fijarConfigPos, negocio, usuario } = useAuth();
@@ -124,8 +130,8 @@ export default function ConfigPuntoDeVenta() {
   const estado = useApi<Estado>(
     () =>
       delNegocio
-        ? api.configPos().then((c) => ({ config: normalizarConfigPos(c, alTocarSinDato), propios: [] }))
-        : api.miConfigPos().then((c) => normalizarMiConfigPos(c, alTocarSinDato)),
+        ? api.configPos().then((c) => ({ config: normalizarConfigPos(c, alTocarSinDato), propios: [], conImpresion: false }))
+        : api.miConfigPos().then((c) => estadoDeMia(normalizarMiConfigPos(c, alTocarSinDato))),
     [delNegocio],
   );
   const categorias = useApi(() => api.getCategorias(false), []);
@@ -157,12 +163,12 @@ export default function ConfigPuntoDeVenta() {
     if (delNegocio) {
       // El dueño nunca manda `null`: «volver al orden de siempre» es la lista vacía.
       const delTodo = Object.fromEntries(Object.entries(cambios).filter(([, v]) => v !== null)) as Partial<ConfigPos>;
-      return { config: normalizarConfigPos(await api.guardarConfigPos(delTodo), alTocarSinDato), propios: [] };
+      return { config: normalizarConfigPos(await api.guardarConfigPos(delTodo), alTocarSinDato), propios: [], conImpresion: false };
     }
     // El cajero, sólo lo que puede ser suyo (R3): la plata de los repartidores
     // y los billetes quedan del negocio, y esta pantalla no los muestra.
     const suyos = Object.fromEntries(Object.entries(cambios).filter(([k]) => esCampoPropio(k))) as CambiosMiConfigPos;
-    return normalizarMiConfigPos(await api.guardarMiConfigPos(suyos), alTocarSinDato);
+    return estadoDeMia(normalizarMiConfigPos(await api.guardarMiConfigPos(suyos), alTocarSinDato));
   };
 
   const mensajeDe = (e: unknown) => (e instanceof Error && e.message ? e.message : "No se pudo guardar el cambio");
@@ -215,7 +221,7 @@ export default function ConfigPuntoDeVenta() {
     setGuardando(true);
     setError(null);
     try {
-      const r = normalizarMiConfigPos(await api.borrarMiConfigPos(), alTocarSinDato);
+      const r = estadoDeMia(normalizarMiConfigPos(await api.borrarMiConfigPos(), alTocarSinDato));
       confirmada.current = r;
       fijarConfigPos?.(r.config);
       setEnPantalla(null);
@@ -444,6 +450,24 @@ export default function ConfigPuntoDeVenta() {
                 detalle="Al registrar un pedido de Yango o PedidosYa se abre su ticket para imprimirlo. Apagado, se registra y listo, como siempre."
               />
               {errorDe("plataformas")}
+            </Tarjeta>
+          )}
+
+          {/* Kevin, 11-dic: sólo en «Mi punto de venta». El negocio decide qué sale en «Ticket y recibo»; acá el cajero decide si a él le sale solo. Un backend viejo no manda la clave y guardarla daría 400. */}
+          {!delNegocio && actual.conImpresion && (
+            <Tarjeta titulo="Impresión">
+              <SiNo
+                activo={actual.config.imprimirAlCobrar}
+                // Prender no escribe `true`: vuelve a lo del negocio (`null`), como el resto de lo propio.
+                onCambiar={(prendido) => guardar({ imprimirAlCobrar: prendido ? null : false }, "impresion")}
+                etiqueta="Imprimir al cobrar"
+                detalle={
+                  actual.config.imprimirAlCobrar
+                    ? "Al cobrar, el papel sale automáticamente, como lo eligió el negocio en «Ticket y recibo»."
+                    : "Al cobrar no sale ningún papel. Si el cliente lo pide, imprimilo desde el recibo."
+                }
+              />
+              {errorDe("impresion")}
             </Tarjeta>
           )}
 

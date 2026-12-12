@@ -37,6 +37,8 @@ const DE_SIEMPRE = {
   notasRapidas: [],
   // «Al tocar un plato» (9-dic): el plato entra directo, como siempre.
   alTocarPlato: "DIRECTO",
+  // «Imprimir al cobrar» (Kevin, 11-dic): el papel sale como lo eligió el negocio.
+  imprimirAlCobrar: true,
 };
 
 describe("normalizarConfigPos", () => {
@@ -305,9 +307,9 @@ describe("notas rápidas en la configuración del punto de venta (1-dic)", () =>
     ]);
   });
 
-  it("viene antes de «Al tocar un plato», la última clave del backend", () => {
-    expect(Object.keys(normalizarConfigPos(null)).at(-2)).toBe("notasRapidas");
-    expect(Object.keys(normalizarConfigPos({ notasRapidas: ["Sin sal"] })).at(-1)).toBe("alTocarPlato");
+  it("viene antes de «Al tocar un plato» y de «Imprimir al cobrar», las últimas claves del backend", () => {
+    expect(Object.keys(normalizarConfigPos(null)).at(-3)).toBe("notasRapidas");
+    expect(Object.keys(normalizarConfigPos({ notasRapidas: ["Sin sal"] })).at(-2)).toBe("alTocarPlato");
   });
 
   it("cuenta para saber si dos configuraciones son la misma: mismo largo, mismas frases, mismo orden", () => {
@@ -366,11 +368,41 @@ describe("«Al tocar un plato» (9-dic, CONTRATO-plato-por-plato §3.2)", () => 
   });
 
   it("es propio del cajero y cuenta para saber si dos configuraciones son la misma", () => {
-    expect(CAMPOS_PROPIOS.at(-1)).toBe("alTocarPlato");
+    expect(CAMPOS_PROPIOS).toContain("alTocarPlato");
     const mia = normalizarMiConfigPos({ config: { alTocarPlato: "HOJA" }, propios: ["alTocarPlato", "mesas"], esDelNegocio: false });
     expect(mia.config.alTocarPlato).toBe("HOJA");
     expect(mia.propios).toEqual(["alTocarPlato"]);
     expect(mismaConfigPos(normalizarConfigPos({ alTocarPlato: "HOJA" }), normalizarConfigPos({ alTocarPlato: "PRESA" }))).toBe(false);
     expect(mismaConfigPos(normalizarConfigPos({ alTocarPlato: "HOJA" }), normalizarConfigPos({ alTocarPlato: "HOJA" }))).toBe(true);
+  });
+});
+
+describe("«Imprimir al cobrar» por cajero (Kevin, 11-dic)", () => {
+  it("de fábrica el papel sale como lo eligió el negocio", () => {
+    expect(CONFIG_POS_DE_SIEMPRE.imprimirAlCobrar).toBe(true);
+    expect(normalizarConfigPos(null).imprimirAlCobrar).toBe(true);
+  });
+
+  it("sólo un false explícito lo apaga: un backend viejo, null o basura lo dejan prendido", () => {
+    expect(normalizarConfigPos({ imprimirAlCobrar: false }).imprimirAlCobrar).toBe(false);
+    for (const v of [true, null, undefined, 0, "false"]) expect(normalizarConfigPos({ imprimirAlCobrar: v }).imprimirAlCobrar).toBe(true);
+  });
+
+  it("es propio del cajero, y la respuesta dice si el servidor lo conoce", () => {
+    expect(CAMPOS_PROPIOS).toContain("imprimirAlCobrar");
+    const con = normalizarMiConfigPos({ config: { imprimirAlCobrar: false }, propios: ["imprimirAlCobrar"], esDelNegocio: false });
+    expect(con.config.imprimirAlCobrar).toBe(false);
+    expect(con.propios).toEqual(["imprimirAlCobrar"]);
+    expect(con.conImprimirAlCobrar).toBe(true);
+    // Un backend de antes no manda la clave: guardar daría 400, así que no se ofrece.
+    expect(normalizarMiConfigPos({ config: { vista: "TARJETAS" }, propios: [], esDelNegocio: false }).conImprimirAlCobrar).toBe(false);
+    // El dueño no tiene capa propia.
+    expect(normalizarMiConfigPos({ config: { imprimirAlCobrar: true }, propios: [], esDelNegocio: true }).conImprimirAlCobrar).toBe(false);
+  });
+
+  it("cuenta para saber si dos configuraciones son la misma, y sólo el restaurante la lee de la sesión", () => {
+    expect(mismaConfigPos(normalizarConfigPos({ imprimirAlCobrar: false }), normalizarConfigPos({}))).toBe(false);
+    expect(configPosDe({ tipoNegocio: "RESTAURANTE", pos: { imprimirAlCobrar: false } }).imprimirAlCobrar).toBe(false);
+    expect(configPosDe({ tipoNegocio: "FARMACIA", pos: { imprimirAlCobrar: false } }).imprimirAlCobrar).toBe(true);
   });
 });

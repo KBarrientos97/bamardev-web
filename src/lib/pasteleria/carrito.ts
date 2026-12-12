@@ -30,6 +30,13 @@ export interface LineaPasteleria {
   tamanoNombre?: string;
   descripcion?: string;
   soloPorPedido?: boolean;
+  /**
+   * Sólo en un combo que descuenta lo que lleva: qué artículos gasta CADA
+   * unidad de la línea. Se llena al agregarlo, desde `p.componentes`. Sin esto
+   * el carrito contaba la empanada suelta y la del combo por separado, y dejaba
+   * armar una venta que el servidor rechazaba al cobrar.
+   */
+  consume?: { productoId: number; porUnidad: number }[];
 }
 
 export interface Carrito {
@@ -65,22 +72,63 @@ export const firmaDe = (c: Carrito) =>
     .map((l) => `${l.clave}:${l.productoId}:${l.tamanoId ?? ""}:${l.cantidad}:${l.precio}:${l.descripcion ?? ""}`)
     .join("|");
 
-/** Cuántas unidades más de `p` entran; null = sin tope. */
-export function disponibles(c: Carrito, p: Producto): number | null {
+/**
+ * Lo que `l` gasta del artículo `productoId`: sus propias unidades si es de ese
+ * artículo, más lo que se lleva cada unidad de un combo que lo consume.
+ */
+const gastoDe = (l: LineaPasteleria, productoId: number) =>
+  (l.productoId === productoId ? l.cantidad : 0) +
+  (l.consume ?? []).filter((x) => x.productoId === productoId).reduce((s, x) => s + l.cantidad * x.porUnidad, 0);
+
+/**
+ * Cuánto lleva el carrito del artículo `productoId`, contando lo que se va en
+ * los combos: con 10 empanadas, 2 combos «3x» y 4 sueltas ya están las 10.
+ */
+export const consumoDe = (c: Carrito, productoId: number) => c.lineas.reduce((s, l) => s + gastoDe(l, productoId), 0);
+
+/** Los componentes de un combo que descuenta, o null si `p` no lo es. */
+const componentesDelCombo = (p: Producto) =>
+  p.descuentaComponentes === true && p.componentes?.length ? p.componentes : null;
+
+/**
+ * Cuántas unidades de `p` entran dado lo que ya está gastado de cada artículo
+ * (`gastado`; incluye lo que se van los combos); null = sin tope. Un combo se
+ * acota además por el componente que primero se acaba; un `stock` null del
+ * componente es que el servidor no lo calculó: ahí no hay tope por ese
+ * componente (el servidor igual lo frena al cobrar).
+ */
+function entran(p: Producto, gastado: (productoId: number) => number): number | null {
   const maximo = maximoDe(p);
-  return maximo == null ? null : Math.max(0, maximo - unidadesDe(c, p.id));
+  if (maximo == null) return null;
+  const topes: number[] = [Math.max(0, maximo - gastado(p.id))];
+  for (const comp of componentesDelCombo(p) ?? []) {
+    if (comp.stock == null || !(comp.cantidad > 0)) continue;
+    topes.push(Math.floor((comp.stock - gastado(comp.ingredienteId)) / comp.cantidad + 1e-9));
+  }
+  return Math.max(0, Math.min(...topes));
 }
+
+/** Cuántas unidades más de `p` entran, contando lo que ya gastan los combos; null = sin tope. */
+export function disponibles(c: Carrito, p: Producto): number | null {
+  return entran(p, (id) => consumoDe(c, id));
+}
+
+/** Lo que consume cada unidad de `p` si es un combo. */
+const consumoDeProducto = (p: Producto) =>
+  componentesDelCombo(p)?.map((x) => ({ productoId: x.ingredienteId, porUnidad: x.cantidad }));
 
 /** Suma a la línea de la misma clave o la agrega, sin pasar el stock. */
 function sumar(c: Carrito, p: Producto, nueva: LineaPasteleria): Carrito {
   const libres = disponibles(c, p);
   const cantidad = libres == null ? nueva.cantidad : Math.min(nueva.cantidad, libres);
   if (cantidad <= 0) return c;
+  const consume = consumoDeProducto(p);
+  const con = consume ? { ...nueva, consume } : nueva;
   const previa = c.lineas.find((l) => l.clave === nueva.clave);
   const lineas = previa
     ? // Con el precio de ahora: la línea vieja pudo quedar de antes de un cambio de lista.
-      c.lineas.map((l) => (l.clave === nueva.clave ? { ...nueva, cantidad: previa.cantidad + cantidad } : l))
-    : [...c.lineas, { ...nueva, cantidad }];
+      c.lineas.map((l) => (l.clave === nueva.clave ? { ...con, cantidad: previa.cantidad + cantidad } : l))
+    : [...c.lineas, { ...con, cantidad }];
   return { ...c, lineas };
 }
 
@@ -153,12 +201,14 @@ export function quitar(c: Carrito, clave: string): Carrito {
   return { ...c, lineas: c.lineas.filter((l) => l.clave !== clave) };
 }
 
-/** El tope de una línea: el stock menos lo que ya llevan las otras del mismo producto. */
+/**
+ * El tope de una línea: lo que da el stock menos lo que gastan las OTRAS líneas,
+ * sean del mismo artículo o combos que lo llevan.
+ */
 export function topeDeLinea(c: Carrito, clave: string, p: Producto | undefined): number | null {
   const linea = c.lineas.find((l) => l.clave === clave);
-  const maximo = p ? maximoDe(p) : null;
-  if (!linea || maximo == null) return null;
-  return Math.max(0, maximo - (unidadesDe(c, linea.productoId) - linea.cantidad));
+  if (!linea || !p) return null;
+  return entran(p, (id) => consumoDe(c, id) - gastoDe(linea, id));
 }
 
 /** Fija la cantidad de una línea; en 0 se quita. */
@@ -202,6 +252,7 @@ export function revisar(c: Carrito, productos: Producto[], conPedidos: boolean):
   const porId = new Map(productos.map((p) => [p.id, p]));
   const quitadas: string[] = [];
   const cambiadas: string[] = [];
+  // Lo gastado por las líneas ya aceptadas, por artículo: un combo gasta de sus componentes.
   const usadas = new Map<number, number>();
   const lineas: LineaPasteleria[] = [];
   let distinto = false;
@@ -212,22 +263,28 @@ export function revisar(c: Carrito, productos: Producto[], conPedidos: boolean):
       quitadas.push(tituloDeLinea(linea));
       continue;
     }
-    const maximo = maximoDe(p);
-    const libre = maximo == null ? null : Math.max(0, maximo - (usadas.get(p.id) ?? 0));
+    // Se respetan las primeras líneas del carrito y se achican o sacan las últimas.
+    const libre = entran(p, (id) => usadas.get(id) ?? 0);
     const cantidad = libre == null ? nueva.cantidad : Math.min(nueva.cantidad, libre);
     if (cantidad <= 0) {
       quitadas.push(tituloDeLinea(linea));
       continue;
     }
+    // Con la receta de hoy: si el combo cambió, lo que gasta la línea cambia con él.
+    const consume = consumoDeProducto(p);
+    const final: LineaPasteleria = { ...nueva, cantidad };
+    if (consume) final.consume = consume;
+    else delete final.consume;
     usadas.set(p.id, (usadas.get(p.id) ?? 0) + cantidad);
-    const final = { ...nueva, cantidad };
+    for (const x of consume ?? []) usadas.set(x.productoId, (usadas.get(x.productoId) ?? 0) + cantidad * x.porUnidad);
     if (cantidad !== linea.cantidad || aCentavos(final.precio - linea.precio) !== 0) cambiadas.push(tituloDeLinea(linea));
     if (
       cantidad !== linea.cantidad ||
       final.precio !== linea.precio ||
       final.nombre !== linea.nombre ||
       final.tamanoNombre !== linea.tamanoNombre ||
-      !!final.soloPorPedido !== !!linea.soloPorPedido
+      !!final.soloPorPedido !== !!linea.soloPorPedido ||
+      JSON.stringify(final.consume ?? null) !== JSON.stringify(linea.consume ?? null)
     )
       distinto = true;
     lineas.push(final);

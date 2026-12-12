@@ -230,14 +230,19 @@ export function paraVender(p: Producto): number {
  * cobro rebotaba al confirmar con "Stock insuficiente de …", con el cliente
  * enfrente. Mismo criterio que `ProductoPuntoVenta.controlaStock` en la app.
  *
+ * El combo de la pastelería que descuenta lo que lleva (`descuentaComponentes`,
+ * 11-dic) también es un SERVICIO, pero SÍ se agota: su `stockTotal` es cuántos
+ * combos alcanzan con el stock de sus componentes, y la venta lo rechaza si
+ * falta uno. `paraVender` lee ese número tal cual.
+ *
  * Y tampoco se agota nada cuando el negocio vende sin stock (Configuración ›
  * Inventario y stock, 09-nov): el local que todavía no contó sus bebidas
  * tenía todo en cero y el POS no le dejaba cobrar ni una gaseosa. El backend
  * lo avisa en cada artículo (`vendeSinStock`) y la venta lo deja pasar. Así
  * el tope, la tarjeta del POS, la carta del salón y el carrito cambian juntos.
  */
-export function controlaStock(p: Pick<Producto, "tipoProducto" | "vendeSinStock">): boolean {
-  return p.tipoProducto !== "SERVICIO" && !p.vendeSinStock;
+export function controlaStock(p: Pick<Producto, "tipoProducto" | "vendeSinStock" | "descuentaComponentes">): boolean {
+  return (p.tipoProducto !== "SERVICIO" || p.descuentaComponentes === true) && !p.vendeSinStock;
 }
 
 /** Hasta cuánto se puede cargar de un artículo: lo que no se agota, sin tope. */

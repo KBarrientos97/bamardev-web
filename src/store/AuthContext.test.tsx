@@ -294,6 +294,7 @@ describe("Configuración › Punto de venta: negocio.pos sigue al estado de la l
               rendirRepartidores: false,
               notasRapidas: [],
               alTocarPlato: "DIRECTO",
+              imprimirAlCobrar: true,
             })
           }
         >
@@ -333,6 +334,8 @@ describe("Configuración › Punto de venta: negocio.pos sigue al estado de la l
       notasRapidas: [],
       // «Al tocar un plato» (9-dic): sin el dato, entra directo (no hay recetas que lo deduzcan).
       alTocarPlato: "DIRECTO",
+      // «Imprimir al cobrar» (Kevin, 11-dic): sin el dato, el papel sale como lo eligió el negocio.
+      imprimirAlCobrar: true,
     });
   });
 

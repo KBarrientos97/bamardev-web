@@ -4,6 +4,7 @@ import { Icon } from "../../components/Icon";
 import { Boton } from "../../components/ui";
 import { enlaceDeCuotas, modulosDeCuotaVenta } from "../../lib/academia/cobroCuotas";
 import { compartirComoImagen, enviarPorWhatsapp, type ResultadoCompartir } from "../../lib/compartirTicket";
+import { configPosDe } from "../../lib/configPos";
 import { aCentavos, esPositivo } from "../../lib/dinero";
 import { fmtFecha, fmtFechaHora, fmtMoney, fmtNum } from "../../lib/format";
 import { marcaConsumo } from "../../lib/rubro";
@@ -357,8 +358,13 @@ export default function PantallaRecibo({
   // dos, juntos o por separado (uno para cada impresora).
   const montada = useRef(Date.now());
   const ac = r?.alCobrar;
+  // Kevin, 11-dic: el cajero que apagó «Imprimir al cobrar» en «Mi punto de
+  // venta» no quiere papel solo, ni recibo ni comanda, aunque el negocio lo
+  // haya prendido. Sin esto, su impresora escupía un ticket por venta que él
+  // no pidió. Los botones de imprimir a mano no pasan por acá y siguen igual.
+  const papelAlCobrar = configPosDe(negocio).imprimirAlCobrar;
   const alCobrar =
-    !ac || (!ac.recibo && !ac.comanda)
+    !papelAlCobrar || !ac || (!ac.recibo && !ac.comanda)
       ? null
       : ac.recibo && ac.comanda
         ? ac.juntos
