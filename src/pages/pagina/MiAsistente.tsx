@@ -21,6 +21,7 @@ import {
   type PreguntaAsistente,
   type PreguntaAsistenteInput,
 } from "../../lib/chat/apiAsistente";
+import { apiWhatsapp } from "../../lib/chat/apiWhatsapp";
 import { useApi } from "../../lib/useApi";
 import AsistenteWhatsapp from "./AsistenteWhatsapp";
 
@@ -143,7 +144,16 @@ function fechaCorta(iso: string) {
 
 export default function MiAsistente() {
   const [params, setParams] = useSearchParams();
-  const canal = params.get("canal") === "whatsapp" ? "whatsapp" : "pagina";
+  // La pestaña WhatsApp sólo se ofrece si el servidor tiene montado el canal
+  // (12-dic): en PROD todavía no existe y Pollos Tío Fabio, que tiene el extra
+  // por cortesía, veía una pestaña que sólo decía «todavía no está disponible».
+  // Mientras carga, o si la consulta falla, no se muestra: aparece sola el día
+  // que se habilite el servicio. «Sin página» sí se muestra, porque ahí el
+  // canal existe y el aviso le dice al dueño qué le falta.
+  const whatsapp = useApi(() => apiWhatsapp.ver(), []);
+  const estadoWa = whatsapp.datos;
+  const hayWhatsapp = !!estadoWa && !("motivo" in estadoWa && estadoWa.motivo === "sin_canal");
+  const canal = params.get("canal") === "whatsapp" && hayWhatsapp ? "whatsapp" : "pagina";
   const datos = useApi(() => apiAsistente.resumen(), []);
   const [editor, setEditor] = useState<{ id: number | null; inicial: PreguntaAsistenteInput } | null>(null);
   const [aBorrar, setABorrar] = useState<PreguntaAsistente | null>(null);
@@ -180,15 +190,17 @@ export default function MiAsistente() {
           )
         }
       />
-      <Chips
-        valor={canal}
-        envolver
-        opciones={[
-          ["pagina", "Página web"],
-          ["whatsapp", "WhatsApp"],
-        ]}
-        onChange={(c) => setParams(c === "whatsapp" ? { canal: c } : {}, { replace: true })}
-      />
+      {hayWhatsapp && (
+        <Chips
+          valor={canal}
+          envolver
+          opciones={[
+            ["pagina", "Página web"],
+            ["whatsapp", "WhatsApp"],
+          ]}
+          onChange={(c) => setParams(c === "whatsapp" ? { canal: c } : {}, { replace: true })}
+        />
+      )}
       <ErrorMsg>{error}</ErrorMsg>
       <AvisoOk>{aviso}</AvisoOk>
 
