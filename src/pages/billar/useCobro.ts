@@ -81,9 +81,12 @@ export interface EstadoCobro {
  * El estado del cobro. `editable` deja cambiar el monto (pago parcial), con
  * `total` como tope: un adelanto no puede pasar lo que se debe.
  */
-export function useCobro(total: number, editable = false): EstadoCobro {
+export function useCobro(total: number, editable = false, montoInicial?: number): EstadoCobro {
+  // `montoInicial` (dividir la cuenta): arranca con la parte de cada uno, pero el
+  // tope sigue siendo `total`, el saldo. Sin él arranca con el saldo entero.
+  const inicial = montoInicial !== undefined ? Math.min(montoInicial, total) : total;
   const [metodo, setMetodo] = useState<Metodo>("Efectivo");
-  const [montoTexto, setMontoTexto] = useState(editable ? montoParaEditar(total) : "");
+  const [montoTexto, setMontoTexto] = useState(editable ? montoParaEditar(inicial) : "");
   const [recibidoTexto, setRecibidoTexto] = useState("");
   const [efectivoTexto, setEfectivoTexto] = useState("");
   // Como en el POS (`QrParaCobrar`): elegir QR no es cobrar. Hasta que el
@@ -134,7 +137,7 @@ export function useCobro(total: number, editable = false): EstadoCobro {
       confirmarQr: () => setQrVisto(huellaQr),
       reiniciar: () => {
         setMetodo("Efectivo");
-        setMontoTexto(editable ? montoParaEditar(total) : "");
+        setMontoTexto(editable ? montoParaEditar(inicial) : "");
         setRecibidoTexto("");
         setEfectivoTexto("");
         setQrVisto(null);

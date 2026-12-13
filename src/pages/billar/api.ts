@@ -39,6 +39,8 @@ interface PagoApi {
   /** Desde el 16-oct: en qué caja entró y quién lo cobró. */
   cajaId?: number;
   cobradoPor?: string;
+  /** Desde la tanda de dividir la cuenta (12-dic). */
+  pagador?: string | null;
 }
 
 export interface SesionApi {
@@ -558,8 +560,33 @@ export const apiBillar = {
     enviar<MesaApi>(`${sesion(sesionId)}/consumos`, { items, clienteRequestId }),
   anularConsumo: (sesionId: string, consumoId: string, motivo: string, cred: Credenciales) =>
     enviar<MesaApi>(`${sesion(sesionId)}/consumos/${consumoId}/anular`, { motivo, ...cred }),
-  pagar: (sesionId: string, pagos: PagoInput[], clienteRequestId: string) =>
-    enviar<MesaApi>(`${sesion(sesionId)}/pagos`, { pagos, clienteRequestId }),
+  pagar: (sesionId: string, pagos: PagoInput[], clienteRequestId: string, pagador?: string) =>
+    enviar<MesaApi>(`${sesion(sesionId)}/pagos`, { pagos, clienteRequestId, ...(pagador ? { pagador } : {}) }),
+  /** Pasar un consumo (todo el renglón o una parte) a otra mesa o cuenta: devuelve la mesa de origen. */
+  moverConsumo: (
+    sesionId: string,
+    consumoId: string,
+    destinoSesionId: number,
+    cantidad: number | undefined,
+    clienteRequestId: string,
+  ) =>
+    enviar<MesaApi>(`${sesion(sesionId)}/consumos/${consumoId}/mover`, {
+      destinoSesionId,
+      ...(cantidad ? { cantidad } : {}),
+      clienteRequestId,
+    }),
+  moverConsumoDeCuenta: (
+    id: number,
+    consumoId: string,
+    destinoSesionId: number,
+    cantidad: number | undefined,
+    clienteRequestId: string,
+  ) =>
+    enviar<CuentaApi>(`/billar/cuentas/${id}/consumos/${consumoId}/mover`, {
+      destinoSesionId,
+      ...(cantidad ? { cantidad } : {}),
+      clienteRequestId,
+    }),
   pausar: (sesionId: string, motivo: string, cred: Credenciales) =>
     enviar<MesaApi>(`${sesion(sesionId)}/pausar`, { motivo, ...cred }),
   reanudar: (sesionId: string) => enviar<MesaApi>(`${sesion(sesionId)}/reanudar`),
@@ -616,8 +643,8 @@ export const apiBillar = {
     enviar<CuentaApi>(`/billar/cuentas/${id}/consumos`, { items, clienteRequestId }),
   anularConsumoCuenta: (id: number, consumoId: string, motivo: string, cred: Credenciales) =>
     enviar<CuentaApi>(`/billar/cuentas/${id}/consumos/${consumoId}/anular`, { motivo, ...cred }),
-  pagarCuenta: (id: number, pagos: PagoInput[], clienteRequestId: string) =>
-    enviar<CuentaApi>(`/billar/cuentas/${id}/pagos`, { pagos, clienteRequestId }),
+  pagarCuenta: (id: number, pagos: PagoInput[], clienteRequestId: string, pagador?: string) =>
+    enviar<CuentaApi>(`/billar/cuentas/${id}/pagos`, { pagos, clienteRequestId, ...(pagador ? { pagador } : {}) }),
   anularCuenta: (id: number, motivo: string, cred: Credenciales, clienteRequestId: string) =>
     enviar<{ cuenta: CuentaApi; devolver: number; devolverDetalle?: Devolucion }>(`/billar/cuentas/${id}/anular`, {
       motivo,
@@ -645,6 +672,9 @@ export const apiBillar = {
   editarMesa: (idInterno: number, cuerpo: DatosMesaApi) =>
     enviar<{ id: number }>(`/billar/admin/mesas/${idInterno}`, cuerpo, "PATCH"),
   eliminarMesa: (idInterno: number) => enviar<{ id: number }>(`/billar/admin/mesas/${idInterno}`, {}, "DELETE"),
+  /** Borra un tipo sin mesas; 409 TIPO_EN_USO / ULTIMO_TIPO si no se puede. */
+  eliminarTipo: (codigo: string) =>
+    enviar<TipoMesa[]>(`/billar/admin/tipos/${encodeURIComponent(codigo)}`, {}, "DELETE"),
   guardarTipos: (tipos: TipoMesaApi[]) => enviar<TipoMesa[]>("/billar/admin/tipos", { tipos }, "PUT"),
   guardarAjustes: (cuerpo: {
     avisos: number[];
@@ -733,6 +763,7 @@ function aSesion(s: SesionApi): Sesion {
         nota: NOTA_PAGO[p.concepto],
         cajaId: p.cajaId,
         cobradoPor: p.cobradoPor,
+        pagador: p.pagador || undefined,
       }),
     ),
   };
