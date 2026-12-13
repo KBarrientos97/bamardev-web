@@ -7,6 +7,7 @@ import { tarifaVigente, type EstadoBillar } from "../store";
 import type { Mesa } from "../tipos";
 import { ChipFiltro } from "../ui";
 import { estadoAdminDe, type EstadoAdmin } from "./borrador";
+import { PieSalonMesa } from "./MantenimientoQr";
 import { Cifra } from "./piezas";
 
 /**
@@ -131,14 +132,19 @@ function TarjetaAdmin({ m, e, elegida, onClick }: { m: Mesa; e: EstadoBillar; el
   const estado = estadoAdminDe(m);
   const est = ESTADO_ADMIN[estado];
   const apagada = estado !== "activa";
+  // La tarjeta es un contenedor y no el botón: abajo lleva sus propios botones
+  // (mantenimiento y QR), y un botón dentro de otro no es HTML válido.
   return (
+    <div
+      className={`card flex flex-col transition-shadow hover:shadow-md ${apagada ? "bg-slate-50/80" : ""} ${
+        elegida ? "ring-2 ring-primary" : ""
+      }`}
+    >
     <button
       type="button"
       onClick={onClick}
       aria-label={`Editar Mesa ${m.id}`}
-      className={`card group flex flex-col p-4 text-left transition-shadow hover:shadow-md ${
-        apagada ? "bg-slate-50/80" : ""
-      } ${elegida ? "ring-2 ring-primary" : ""}`}
+      className="group flex flex-col p-4 text-left"
     >
       <div className="flex w-full items-start gap-3">
         <span
@@ -183,5 +189,7 @@ function TarjetaAdmin({ m, e, elegida, onClick }: { m: Mesa; e: EstadoBillar; el
         </p>
       )}
     </button>
+    <PieSalonMesa m={m} e={e} />
+    </div>
   );
 }

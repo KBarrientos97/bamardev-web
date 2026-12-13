@@ -9,7 +9,10 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
  */
 
 export type Dialogo =
-  | { tipo: "abrir"; mesaId: number }
+  // `espera`: se abre para alguien de la lista de espera (el nombre ya puesto);
+  // al abrirse la mesa se lo marca atendido.
+  | { tipo: "abrir"; mesaId: number; espera?: { id: number; nombre: string } }
+  | { tipo: "espera" }
   | { tipo: "extender"; mesaId: number }
   | { tipo: "cambiar"; mesaId: number }
   | { tipo: "pausar"; mesaId: number }

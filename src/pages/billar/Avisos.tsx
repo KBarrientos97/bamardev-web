@@ -21,6 +21,8 @@ import { ModalCorregirPago } from "./CorregirPago";
 import { useDialogos, type Dialogo } from "./dialogos";
 import { DividirCuenta } from "./DividirCuenta";
 import { MoverConsumo } from "./MoverConsumo";
+import { ModalEspera } from "./espera/ListaEspera";
+import { atenderEspera } from "./espera/storeEspera";
 import { ModalAbrir, ModalExtender } from "./ModalTiempo";
 import { ModalAvisos } from "./ModalesCaja";
 import { ModalCobrarCuenta, ModalNuevaCuenta, ModalPagoCuenta } from "./ModalesCuenta";
@@ -312,7 +314,21 @@ function dibujar(actual: Dialogo, e: EstadoBillar, cerrar: () => void, abrir: (d
     }
     case "abrir":
       return mesa && (mesa.estado === "libre" || mesa.estado === "reservada") ? (
-        <ModalAbrir mesa={mesa} onClose={cerrar} />
+        <ModalAbrir
+          mesa={mesa}
+          onClose={cerrar}
+          espera={actual.espera}
+          alAbrir={
+            actual.espera
+              ? (idInterno) => {
+                  const quien = actual.espera!;
+                  // Éste es el único diálogo de la pila (la lista se cerró al elegir mesa).
+                  cerrar();
+                  void atenderEspera(quien, idInterno, e.sucursalId);
+                }
+              : undefined
+          }
+        />
       ) : null;
     case "extender":
       return enJuego?.sesion?.prepago ? <ModalExtender mesa={enJuego} onClose={cerrar} /> : null;
@@ -471,5 +487,7 @@ function dibujar(actual: Dialogo, e: EstadoBillar, cerrar: () => void, abrir: (d
     }
     case "avisos":
       return <ModalAvisos onClose={cerrar} />;
+    case "espera":
+      return <ModalEspera onClose={cerrar} />;
   }
 }

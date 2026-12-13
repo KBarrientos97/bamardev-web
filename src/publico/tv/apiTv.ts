@@ -48,6 +48,11 @@ export interface SalonPublicoApi {
   avisos: number[];
   tipos: TipoMesa[];
   mesas: MesaTvApi[];
+  /**
+   * Quiénes esperan mesa, por orden de llegada: sólo el primer nombre y
+   * cuántos son. Opcional: un backend anterior no lo manda.
+   */
+  espera?: { nombre: string; personas: number | null; desdeMs: number }[];
 }
 
 /** Una ruta pública del API (la foto de un plato, el logo) como URL de un `<img>`. */

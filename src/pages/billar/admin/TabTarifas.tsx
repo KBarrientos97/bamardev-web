@@ -10,6 +10,7 @@ import { MINUTOS_AVISO, type BorradorTarifas, type ErroresTipo } from "./borrado
 import { AyudaAvisos, AyudaPines } from "./ayudas";
 import { Casilla, Etiqueta } from "./piezas";
 import { TarjetaJornada } from "./TarjetaJornada";
+import { TarjetaSalon } from "./TarjetaSalon";
 import { TarjetaTipo } from "./TarjetaTipo";
 
 /**
@@ -67,6 +68,7 @@ export function TabTarifas({
       <AgregarTipo existentes={b.tipos.map((t) => t.id)} onAgregar={onAgregarTipo} />
       <AjustesGenerales b={b} guardado={guardado} onCambiar={onCambiar} />
       <TarjetaJornada b={b} onCambiar={onCambiar} />
+      <TarjetaSalon b={b} onCambiar={onCambiar} />
     </div>
   );
 }

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Icon } from "../../components/Icon";
 import { horaDe } from "./calculo";
 import { contenidoTarjeta, ESTILO_TV, lineaTarifa, partirHora, textoLibres } from "./SalonTv.datos";
+import { textoFranjaEspera } from "./espera/ListaEspera.datos";
 import type { TipoMesa } from "./tipos";
 import type { VistaMesa } from "./vista";
 
@@ -26,6 +27,7 @@ export function MarcoSalon({
   mensaje,
   ahora,
   acciones,
+  espera,
   children,
 }: {
   titulo: string;
@@ -37,9 +39,16 @@ export function MarcoSalon({
   ahora: number;
   /** A la derecha del reloj: "Salir" en la TV con sesión, pantalla completa en la pública. */
   acciones?: ReactNode;
+  /**
+   * Los nombres de quienes esperan mesa. SÓLO el primer nombre de cada uno:
+   * la TV la ve todo el salón (ver `textoFranjaEspera`). Vacío o sin él, no
+   * hay franja.
+   */
+  espera?: string[];
   /** Lo que flota encima (el aviso de sin conexión). */
   children?: ReactNode;
 }) {
+  const franja = textoFranjaEspera(espera ?? []);
   const [hora, sufijo] = partirHora(horaDe(ahora));
   // Sólo las tarifas de las mesas que hay en la pantalla: la Carambola que se
   // siembra de arranque salía en el pie de un billar sin mesas de carambola, y
@@ -75,6 +84,13 @@ export function MarcoSalon({
           <TarjetaTv key={v.mesa.id} v={v} />
         ))}
       </div>
+
+      {franja && (
+        <p className="mt-5 flex flex-wrap items-baseline gap-x-3 rounded-2xl bg-amber-400/15 px-5 py-3 text-lg font-bold text-amber-200 2xl:mt-6 2xl:px-7 2xl:py-4 2xl:text-3xl">
+          <span className="uppercase tracking-wide text-amber-300">En espera:</span>
+          <span className="min-w-0 break-words text-white">{franja}</span>
+        </p>
+      )}
 
       {tarifas.length > 0 && (
         <footer className="mt-6 flex flex-wrap gap-x-8 gap-y-2 border-t border-white/10 pt-4 text-[15px] text-white/80 2xl:mt-7 2xl:gap-x-12 2xl:pt-5 2xl:text-xl">

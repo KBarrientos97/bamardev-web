@@ -132,6 +132,10 @@ export interface BorradorTarifas {
   pin: PinesBillar;
   /** A qué hora termina la jornada, en minutos (ver `TarjetaJornada`). */
   horaCorteMin: number;
+  /** Aviso de mantenimiento: «cada N horas de juego»; vacío = sin aviso. */
+  mantenimientoHoras: string;
+  /** «Mirá tu cuenta»: apagado de fábrica. */
+  cuentaPublica: boolean;
 }
 
 const texto = (n: number) => String(n).replace(".", ",");
@@ -169,6 +173,8 @@ export function borradorTarifas(tipos: Record<string, TipoMesa>, ajustes: Ajuste
     pin: { ...ajustes.pin },
     // Un backend anterior no lo manda: el de la columna, las 6:00.
     horaCorteMin: ajustes.horaCorteMin ?? CORTE_JORNADA_DEFECTO,
+    mantenimientoHoras: ajustes.mantenimientoHoras != null ? String(ajustes.mantenimientoHoras) : "",
+    cuentaPublica: ajustes.cuentaPublica === true,
   };
 }
 

@@ -193,6 +193,15 @@ export interface Mesa {
    * pero sigue en Mesas de billar para volver a activarla.
    */
   inactiva?: boolean;
+  /**
+   * Sólo en Mesas de billar (administrador). Las horas jugadas desde el último
+   * mantenimiento (o desde que se creó la mesa), cuándo fue y qué se le hizo.
+   */
+  horasDeJuego?: number;
+  mantenimientoEn?: string | null;
+  mantenimientoNota?: string | null;
+  /** La llave del QR de «Mirá tu cuenta»; null si todavía no se generó. */
+  tokenCuenta?: string | null;
 }
 
 /**
@@ -319,6 +328,13 @@ export interface AjustesBillar {
    * `lib/jornada.ts`). Opcional: un backend anterior no lo manda.
    */
   horaCorteMin?: number;
+  /**
+   * Cada cuántas horas de juego le toca mantenimiento a una mesa; null o sin
+   * el campo = sin aviso. Opcional: un backend anterior no lo manda.
+   */
+  mantenimientoHoras?: number | null;
+  /** «Mirá tu cuenta»: si el QR de cada mesa muestra la cuenta (apagado de fábrica). */
+  cuentaPublica?: boolean;
 }
 
 /** Una línea de la auditoría (§4.7): pausas, anulaciones, cambios de mesa. */

@@ -9,6 +9,7 @@ import type { TipoMesa } from "../tipos";
 import { BotonB, Nota, SelectorSucursal } from "../ui";
 import { borradorTarifas, erroresTipo, tipoDeBorrador, type BorradorTarifas, type BorradorTipo } from "./borrador";
 import { codigoDeNombre } from "./tiposPredefinidos";
+import { horasDeAviso } from "./salon.datos";
 import { FormMesa } from "./FormMesa";
 import { Pestanas, type Pestana } from "./piezas";
 import { TabMesas } from "./TabMesas";
@@ -72,7 +73,8 @@ function MesasBillarCargadas() {
     () => Object.fromEntries(borrador.tipos.map((t) => [t.id, erroresTipo(t)])),
     [borrador],
   );
-  const hayErrores = Object.values(errores).some((x) => Object.keys(x).length > 0);
+  const hayErrores =
+    Object.values(errores).some((x) => Object.keys(x).length > 0) || !horasDeAviso(borrador.mantenimientoHoras).ok;
 
   // Si se va de la página con cambios sin guardar, el navegador pregunta.
   useEffect(() => {
@@ -126,12 +128,15 @@ function MesasBillarCargadas() {
     if (hayErrores || guardando) return;
     const tipos: Record<string, TipoMesa> = {};
     for (const t of borrador.tipos) tipos[t.id] = tipoDeBorrador(t)!;
+    const avisoHoras = horasDeAviso(borrador.mantenimientoHoras);
     const ajustes = {
       avisos: borrador.avisos,
       sonido: borrador.sonido,
       voz: borrador.voz,
       pin: borrador.pin,
       horaCorteMin: borrador.horaCorteMin,
+      mantenimientoHoras: avisoHoras.ok ? avisoHoras.horas : null,
+      cuentaPublica: borrador.cuentaPublica,
     };
     setGuardando(true);
     setErrorTarifas("");

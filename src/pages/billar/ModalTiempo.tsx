@@ -189,7 +189,22 @@ function TarjetaRadio({
 
 type Garantia = "Ninguna" | "Carnet" | "Otro";
 
-export function ModalAbrir({ mesa, onClose }: { mesa: Mesa; onClose: () => void }) {
+export function ModalAbrir({
+  mesa,
+  onClose,
+  espera,
+  alAbrir,
+}: {
+  mesa: Mesa;
+  onClose: () => void;
+  /** Se abre para alguien de la lista de espera: arranca con su nombre. */
+  espera?: { id: number; nombre: string };
+  /**
+   * Quien abre desde la lista de espera cierra y marca atendido por su cuenta:
+   * con esto, terminar de abrir no hace `onClose` (que es sólo para cancelar).
+   */
+  alAbrir?: (mesaIdInterno: number) => void;
+}) {
   const e = useBillar();
   const navigate = useNavigate();
   // Sólo las promos de horario que valen AHORA: la sesión congela la tarifa al
@@ -199,7 +214,7 @@ export function ModalAbrir({ mesa, onClose }: { mesa: Mesa; onClose: () => void 
   const [modo, setModo] = useState<"libre" | "fijo">("libre");
   const [minutos, setMinutos] = useState(120);
   const [otra, setOtra] = useState(false);
-  const [cliente, setCliente] = useState(mesa.reserva?.nombre ?? "");
+  const [cliente, setCliente] = useState(espera?.nombre ?? mesa.reserva?.nombre ?? "");
   const [garantia, setGarantia] = useState<Garantia>("Ninguna");
   const [queDeja, setQueDeja] = useState("");
   const [nota, setNota] = useState("");
@@ -271,7 +286,8 @@ export function ModalAbrir({ mesa, onClose }: { mesa: Mesa; onClose: () => void 
     if (!ok) return;
     abrirEnDuda.current = false;
     intento.registrado();
-    onClose();
+    if (alAbrir) alAbrir(mesa.idInterno);
+    else onClose();
     navigate(`/billar?mesa=${mesa.id}`, { replace: true });
   };
 
