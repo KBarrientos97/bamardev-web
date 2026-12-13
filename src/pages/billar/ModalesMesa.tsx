@@ -16,6 +16,7 @@ import { ahoraServidor, useAhora } from "./reloj";
 import { cuentaDe, fmtCrono, horaDe, segundosEnMesa, segundosJugados } from "./calculo";
 import type { Mesa, TipoMesa } from "./tipos";
 import { BotonB, Circulo, ErrorAccion, Nota } from "./ui";
+import { CampoQuienPaga } from "./CampoQuienPaga";
 
 /** Cambiar de mesa (§7.12): sólo a una libre. La cuenta entera se muda. */
 export function ModalCambiar({ mesa, onClose }: { mesa: Mesa; onClose: () => void }) {
@@ -295,6 +296,9 @@ export function ModalPago({
   // El saldo de cuando se abrió: con el tiempo corriendo, el tope no se mueve mientras se escribe.
   const [saldo] = useState(() => (mesa.sesion ? cuentaDe(mesa.sesion, tipoDe(e, mesa), ahora).saldo : 0));
   const cobro = useCobro(saldo, true, monto);
+  // Quién paga: desde Dividir ya viene con su nombre; desde acá se puede poner a mano (opcional, arranca vacío).
+  const [quien, setQuien] = useState("");
+  const pagadorFinal = pagador || quien.trim() || undefined;
   const accion = useAccion();
   // Con wifi malo la respuesta se pierde y el cajero vuelve a tocar
   // "Registrar": el mismo id hace que el adelanto entre una sola vez al cajón.
@@ -303,7 +307,7 @@ export function ModalPago({
     const pago = cobro.pago;
     if (!pago || !mesa.sesion) return;
     const clave = intento.actual(huellaAdelanto(mesa.sesion.id, pago));
-    if (!(await accion.ejecutar(() => billar.pagar(mesa.id, pago, clave, pagador)))) return;
+    if (!(await accion.ejecutar(() => billar.pagar(mesa.id, pago, clave, pagadorFinal)))) return;
     intento.registrado();
     onClose();
   };
@@ -335,6 +339,7 @@ export function ModalPago({
       }
     >
       <FormCobro cobro={cobro} cambioEnElPie />
+      {!pagador && <CampoQuienPaga valor={quien} onCambiar={setQuien} />}
       <ErrorAccion texto={accion.error} />
     </Modal>
   );

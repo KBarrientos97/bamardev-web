@@ -56,7 +56,10 @@ export function MoverConsumo({
       .filter((c) => c.sesion.id !== origen.id)
       .map((c) => ({ clave: `c${c.id}`, sesionId: c.id, texto: c.nombre, detalle: "Cuenta abierta" })),
   ];
-  const destino = destinos.find((d) => d.clave === elegido);
+  // Con un solo destino posible viene elegido (26-pasar-1-de-2: había que tocarlo igual); con varios, nada
+  // preseleccionado: lo elige quien pasa el consumo.
+  const claveElegida = elegido ?? (destinos.length === 1 ? destinos[0].clave : null);
+  const destino = destinos.find((d) => d.clave === claveElegida);
   const desde = mesa ? `Mesa ${mesa.id}` : `«${cuenta?.nombre ?? ""}»`;
 
   const pasar = async () => {
@@ -102,10 +105,10 @@ export function MoverConsumo({
                   <button
                     type="button"
                     role="radio"
-                    aria-checked={elegido === d.clave}
+                    aria-checked={claveElegida === d.clave}
                     onClick={() => setElegido(d.clave)}
                     className={`w-full min-w-0 rounded-xl border px-3 py-2.5 text-left transition-colors ${
-                      elegido === d.clave ? "border-primary bg-primary-50" : "border-borde bg-white hover:bg-muted"
+                      claveElegida === d.clave ? "border-primary bg-primary-50" : "border-borde bg-white hover:bg-muted"
                     }`}
                   >
                     <span className="block truncate text-[14px] font-bold text-texto">{d.texto}</span>

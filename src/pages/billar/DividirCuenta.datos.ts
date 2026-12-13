@@ -1,4 +1,5 @@
 import { aCentavos, parsearMonto } from "../../lib/dinero";
+import { fmtMoney } from "../../lib/format";
 import { partesIguales, partesPorConsumo, redondearPartes, type ConsumoDivisible } from "./dividir";
 
 /**
@@ -177,4 +178,15 @@ export function errorDeNombres(e: EstadoDivision): string | null {
   if (nombres.some((x) => !x)) return "Todos necesitan un nombre.";
   if (new Set(nombres).size !== nombres.length) return "Dos personas tienen el mismo nombre: cambialo para saber quién pagó.";
   return null;
+}
+
+/**
+ * Lo que dice el botón de una parte: el monto que va a cobrar, o qué falta. Un
+ * «Cobrar» gris y sin monto (el probador, 12-dic) no decía por qué no se podía.
+ */
+export function textoCobrar(monto: number, hayErrorDeNombres: boolean, falta: number): string {
+  if (hayErrorDeNombres) return "Revisá los nombres";
+  if (!(aCentavos(monto) > 0)) return "Falta el monto";
+  if (falta < -0.005) return "Te pasaste del saldo";
+  return `Cobrar ${fmtMoney(monto)}`;
 }

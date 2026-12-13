@@ -132,3 +132,25 @@ export function listaDeDias(dias: number[]): string {
 export function fmtHorasClub(horas: number): string {
   return String(round2(horas)).replace(".", ",");
 }
+
+/** "1 recompensa" / "2 recompensas". */
+export function textoRecompensas(n: number): string {
+  return `${n} ${n === 1 ? "recompensa" : "recompensas"}`;
+}
+
+const DIAS_CORTOS = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"];
+
+/**
+ * Lo que se lee al elegir un miembro al abrir: sus recompensas y si hoy se
+ * pueden canjear («· se canjea hoy» / «· se canjea lun, mar y mié»). El probador
+ * vio sólo «1 recompensa(s)» y no sabía si le servía hoy. Sin recompensas, vacío.
+ */
+export function textoRecompensasDeMiembro(n: number, dias: number[], ahora: Date | number, corteMin: number): string {
+  if (n <= 0) return "";
+  const base = ` · ${textoRecompensas(n)}`;
+  if (dias.length === 0) return base;
+  if (diaDeCanje(ahora, corteMin, dias)) return `${base} · se canjea hoy`;
+  const nombres = [...dias].sort((x, y) => x - y).map((x) => DIAS_CORTOS[x - 1]);
+  const lista = nombres.length <= 1 ? nombres.join("") : `${nombres.slice(0, -1).join(", ")} y ${nombres[nombres.length - 1]}`;
+  return `${base} · se canjea ${lista}`;
+}

@@ -61,6 +61,7 @@ export default function ReporteClub() {
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="card px-4 py-3 text-[13px]">
               <p className="mb-2 font-semibold text-texto">Más horas</p>
+              {r.topHoras.length === 0 && <p className="text-texto-3">Sin datos en el período</p>}
               <ul className="space-y-1">
                 {r.topHoras.map((x) => (
                   <li key={x.miembroId} className="flex justify-between gap-3">
@@ -72,6 +73,7 @@ export default function ReporteClub() {
             </div>
             <div className="card px-4 py-3 text-[13px]">
               <p className="mb-2 font-semibold text-texto">Más visitas</p>
+              {r.topVisitas.length === 0 && <p className="text-texto-3">Sin datos en el período</p>}
               <ul className="space-y-1">
                 {r.topVisitas.map((x) => (
                   <li key={x.miembroId} className="flex justify-between gap-3">

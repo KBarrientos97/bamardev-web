@@ -12,11 +12,14 @@ export interface TipoPredefinido {
   icono: NombreIcono;
 }
 
-/** No hay SVG de dados ni de cartas y esta tanda no agrega ninguno: la bola es el genérico. */
+/**
+ * La bola es el genérico: los de billar y los que no conocemos. El Cacho salía con
+ * la bola de billar (el probador, 12-dic), así que cacho y dados tienen su dado.
+ */
 const GENERICO: NombreIcono = "bola";
 
 export const TIPOS_PREDEFINIDOS: TipoPredefinido[] = [
-  { codigo: "cacho", nombre: "Cacho", icono: GENERICO },
+  { codigo: "cacho", nombre: "Cacho", icono: "dado" },
   { codigo: "cartas", nombre: "Cartas", icono: GENERICO },
   { codigo: "domino", nombre: "Dominó", icono: GENERICO },
   { codigo: "snooker", nombre: "Snooker", icono: "bola" },

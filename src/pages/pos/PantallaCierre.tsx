@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Chips } from "../../components/filtros";
 import CorteDeCaja from "../../components/CorteDeCaja";
 import InputMonto from "../../components/InputMonto";
@@ -35,6 +35,7 @@ import type {
 } from "../../types";
 import { bsResta } from "../reportes/formato";
 import DialogoMovimiento from "./DialogoMovimiento";
+import type { MotivoMovimiento } from "./motivosMovimiento";
 import { efectivoDelCierre, type FilaEfectivoCierre } from "./efectivoDelCierre";
 import {
   cierreFrenadoPorRepartidores,
@@ -82,12 +83,24 @@ export default function PantallaCierre({
   onAtras,
   onCerrada,
   onIrAEntregas,
+  extraResumen,
+  motivosMovimiento,
 }: {
   caja: Caja;
   onAtras: () => void;
   onCerrada: (cerrada: Caja) => void;
   /** Recibir la plata de los meseros sin salir del cierre a buscarla. */
   onIrAEntregas?: () => void;
+  /**
+   * Contenido extra al pie de la tarjeta de totales (el billar pone lo del Club). Antes
+   * iba como franja arriba de toda la página, lejos de los números que explica.
+   */
+  extraResumen?: ReactNode;
+  /**
+   * Billar: los motivos con código del movimiento de efectivo. Sin ellos salía la lista
+   * genérica con «Otro» elegido y sin el selector de socio (el probador, 12-dic).
+   */
+  motivosMovimiento?: MotivoMovimiento[];
 }) {
   const { incluye, rubro, puede, negocio, usuario } = useAuth();
   // El local de la caja, sólo con 2+ sucursales: quien cierra tiene que ver
@@ -438,6 +451,7 @@ export default function PantallaCierre({
                     {fmtMoney(esperado)}
                   </span>
                 </div>
+                {extraResumen}
                 {/* Pastelería: los anticipos que no mueven el cajón de este turno. */}
                 {r.pedidosEncargo && <AnticiposDelTurno pedidos={r.pedidosEncargo} />}
               </section>
@@ -618,6 +632,7 @@ export default function PantallaCierre({
       {movimientoAbierto && (
         <DialogoMovimiento
           cajaId={caja.id}
+          motivos={motivosMovimiento}
           onClose={() => setMovimientoAbierto(false)}
           onGuardado={() => {
             setMovimientoAbierto(false);

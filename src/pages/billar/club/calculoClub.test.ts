@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { cuentaDe } from "../calculo";
 import type { Sesion, TipoMesa } from "../tipos";
-import { acumular, canje, diaDeCanje, fmtHorasClub, listaDeDias, minutosAcumulables, tiempoDeLista } from "./calculoClub";
+import {
+  acumular,
+  canje,
+  diaDeCanje,
+  fmtHorasClub,
+  listaDeDias,
+  minutosAcumulables,
+  textoRecompensasDeMiembro,
+  tiempoDeLista,
+} from "./calculoClub";
 
 /**
  * Los mismos casos que `bamardev-backend/src/billar/club/calculo-club.spec.ts`:
@@ -180,5 +189,18 @@ describe("textos", () => {
   it("las horas con coma y sin ceros de más", () => {
     expect(fmtHorasClub(7.5)).toBe("7,5");
     expect(fmtHorasClub(10)).toBe("10");
+  });
+});
+
+describe("textoRecompensasDeMiembro", () => {
+  // El 16/12/2026 es miércoles.
+  const miercoles = new Date(2026, 11, 16, 15, 0);
+  it("singular, plural y vacío", () => {
+    expect(textoRecompensasDeMiembro(0, [1], miercoles, 0)).toBe("");
+    expect(textoRecompensasDeMiembro(1, [3], miercoles, 0)).toBe(" · 1 recompensa · se canjea hoy");
+    expect(textoRecompensasDeMiembro(2, [3], miercoles, 0)).toBe(" · 2 recompensas · se canjea hoy");
+  });
+  it("si hoy no es día de canje, dice cuáles son", () => {
+    expect(textoRecompensasDeMiembro(1, [1, 2, 5], miercoles, 0)).toBe(" · 1 recompensa · se canjea lun, mar y vie");
   });
 });

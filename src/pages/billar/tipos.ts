@@ -277,6 +277,11 @@ export interface VentaBillar {
   tiempoPrevioMin?: number;
   tiempoBs: number;
   promo?: { nombre: string; pct: number; descuento: number };
+  /**
+   * Lo que el Club de jugadores descontó del tiempo (recompensas usadas). Con
+   * club, `tiempoBs` ya viene NETO y `promo` null; ausente en ventas viejas.
+   */
+  club?: { descuento: number; recompensas: number };
   items: ItemVenta[];
   consumosBs: number;
   total: number;

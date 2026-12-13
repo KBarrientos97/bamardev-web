@@ -25,6 +25,7 @@ import {
   situacionDelTurno,
   textoDiferencia,
   tonoDeActividad,
+  textoDeActividad,
 } from "./Supervision.datos";
 
 const H = 3_600_000;
@@ -607,5 +608,23 @@ describe("lo que salió: el pie llega al «Por cobrar» de arriba (25-oct)", () 
     expect(seVeLoPedido({ situacion: "cerrado", caja: caja({ abierta: false, hasta: 9_000 }) })).toBe(false);
     expect(seVeLoPedido({ situacion: "elegido", caja: caja({ abierta: false, hasta: 9_000 }) })).toBe(false);
     expect(seVeLoPedido({ situacion: "hoy" })).toBe(false);
+  });
+});
+
+describe("el texto de la actividad (12-dic)", () => {
+  const a = (codigo: string, texto: string) => ({ codigo, texto });
+
+  it("una acción que el backend devuelve cruda sale en español, no en mayúsculas", () => {
+    // El probador veía «MOVER_CONSUMO» y «CLUB_MIEMBRO» tal cual en Supervisión.
+    expect(textoDeActividad(a("MOVER_CONSUMO", "MOVER_CONSUMO"))).toBe("Pasó un consumo a otra mesa o cuenta");
+    expect(textoDeActividad(a("CLUB_MIEMBRO", "CLUB_MIEMBRO"))).toBe("Cambió el cliente del club de la mesa");
+  });
+
+  it("un código que no conocemos se lee igual, nunca crudo", () => {
+    expect(textoDeActividad(a("COSA_NUEVA", "COSA_NUEVA"))).toBe("Cosa nueva");
+  });
+
+  it("un texto que ya viene armado no se toca", () => {
+    expect(textoDeActividad(a("PAUSAR", "Pausó la mesa"))).toBe("Pausó la mesa");
   });
 });

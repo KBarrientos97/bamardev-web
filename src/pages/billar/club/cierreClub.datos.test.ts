@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cuentaDe } from "../calculo";
 import type { ClubTablero, MiembroDeMesa, Sesion, TipoMesa } from "../tipos";
-import { cuentaConClub, planDeClub } from "./cierreClub.datos";
+import { avisoRecompensaDeMas, cuentaConClub, planDeClub } from "./cierreClub.datos";
 
 const POOL: TipoMesa = {
   id: "pool",
@@ -127,5 +127,22 @@ describe("planDeClub", () => {
     const p = planDeClub({ ...base, miembro: miembro(1), cuenta: c, usar: 1 });
     expect(p.motivoApagado).toContain("por adelantado");
     expect(p.canje).toBeNull();
+  });
+});
+
+describe("avisoRecompensaDeMas", () => {
+  it("avisa con los montos reales cuando la recompensa vale más que el tiempo", () => {
+    // El probador vio 45 min (Bs 15) con una recompensa de Bs 20 y el total en 0 sin aviso.
+    const p = planDeClub({ ...base, miembro: miembro(1), cuenta: cuenta(45), usar: 1 });
+    const aviso = avisoRecompensaDeMas(p.canje)!;
+    expect(aviso).toContain("20");
+    expect(aviso).toContain("15");
+    expect(aviso).toContain("se pierden");
+  });
+
+  it("sin pérdida o sin canje no hay aviso", () => {
+    expect(avisoRecompensaDeMas(null)).toBeNull();
+    const p = planDeClub({ ...base, miembro: miembro(1), cuenta: cuenta(120), usar: 1 });
+    expect(avisoRecompensaDeMas(p.canje)).toBeNull();
   });
 });

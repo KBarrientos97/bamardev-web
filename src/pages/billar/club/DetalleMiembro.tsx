@@ -5,6 +5,7 @@ import { ErrorAccion, Rotulo } from "../ui";
 import { apiClub, type DetalleMiembroApi, type EstadoRecompensa } from "./apiClub";
 import { fmtHorasClub } from "./calculoClub";
 import { Barra } from "./Club";
+import { textoMovimientoClub } from "./movimientos.datos";
 
 const ESTADO: Record<EstadoRecompensa, { texto: string; color: string }> = {
   DISPONIBLE: { texto: "Disponible", color: "bg-primary-50 text-primary-700" },
@@ -133,20 +134,25 @@ export default function DetalleMiembro({
 
           <section className="space-y-2">
             <Rotulo icono="lista">Movimientos</Rotulo>
-            <ul className="max-h-56 space-y-1 overflow-y-auto">
-              {d.movimientos.map((x) => (
-                <li key={x.id} className="flex justify-between gap-3">
-                  <span className="min-w-0 truncate text-texto-2">
-                    {fmtFechaHora(x.creadoEn)} · {x.tipo.toLowerCase()}
-                    {x.motivo ? ` · ${x.motivo}` : ""}
-                  </span>
-                  <span className="shrink-0 tabular-nums text-texto-3">
-                    {x.minutos > 0 ? "+" : ""}
-                    {fmtHorasClub(x.minutos / 60)} h
-                  </span>
-                </li>
-              ))}
-            </ul>
+            {d.movimientos.length === 0 ? (
+              <p className="text-texto-3">Todavía no hay movimientos.</p>
+            ) : (
+              <ul className="max-h-56 space-y-1.5 overflow-y-auto">
+                {d.movimientos.map((x) => (
+                  <li key={x.id} className="flex justify-between gap-4">
+                    {/* Con salto de línea, no truncado: a 390 px «Se anuló la…» cortaba justo el motivo. */}
+                    <span className="min-w-0 break-words text-texto-2">
+                      {fmtFechaHora(x.creadoEn)} · {textoMovimientoClub(x.tipo)}
+                      {x.motivo ? ` · ${x.motivo}` : ""}
+                    </span>
+                    <span className="shrink-0 pr-1 tabular-nums text-texto-3">
+                      {x.minutos > 0 ? "+" : ""}
+                      {fmtHorasClub(x.minutos / 60)} h
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
 
           {admin && (

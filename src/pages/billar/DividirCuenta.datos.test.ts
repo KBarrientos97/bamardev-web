@@ -7,6 +7,7 @@ import {
   filasDe,
   leerEstado,
   partesDe,
+  textoCobrar,
   type EstadoDivision,
 } from "./DividirCuenta.datos";
 
@@ -115,5 +116,15 @@ describe("conPersonas y el guardado", () => {
     expect(errorDeNombres({ ...estadoInicial(), nombres: ["Ana", "ana"] })).not.toBeNull();
     expect(errorDeNombres({ ...estadoInicial(), nombres: ["Ana", " "] })).not.toBeNull();
     expect(errorDeNombres({ ...estadoInicial(), nombres: ["Ana", "Luis"] })).toBeNull();
+  });
+});
+
+describe("textoCobrar (12-dic)", () => {
+  it("dice el monto de la parte, o qué falta", () => {
+    // El botón quedaba grande, gris y sin decir por qué no se podía cobrar.
+    expect(textoCobrar(7.5, false, 0)).toMatch(/^Cobrar Bs\s?7[,.]50$/);
+    expect(textoCobrar(0, false, 0)).toBe("Falta el monto");
+    expect(textoCobrar(7.5, false, -1)).toBe("Te pasaste del saldo");
+    expect(textoCobrar(7.5, true, 0)).toBe("Revisá los nombres");
   });
 });

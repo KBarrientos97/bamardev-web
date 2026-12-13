@@ -21,6 +21,8 @@ interface VistaReparto {
   reservaPct: number;
   reservaBs: number;
   aRepartir: number;
+  /** Lo que queda de pérdida para los meses que vienen (0 si no se arrastra). */
+  perdidaQueSigue: number;
   filas: FilaSocio[];
 }
 
@@ -113,7 +115,7 @@ export default function Socios() {
   // uno que no carga.
   let vista: VistaReparto | null = null;
   if (cierre) {
-    vista = { utilidadNeta: cierre.utilidadNeta, perdidaAnterior: cierre.perdidaAnterior, reservaPct: cierre.reservaPct, reservaBs: cierre.reservaBs, aRepartir: cierre.aRepartir, filas: cierre.detalle };
+    vista = { utilidadNeta: cierre.utilidadNeta, perdidaAnterior: cierre.perdidaAnterior, reservaPct: cierre.reservaPct, reservaBs: cierre.reservaBs, aRepartir: cierre.aRepartir, perdidaQueSigue: cierre.perdidaQueSigue, filas: cierre.detalle };
   } else if (datosMes.datos && ganancia.datos && estadoDeSuma.ok) {
     vista = calcular(datosMes.datos, ganancia.datos.utilidadNeta, ajustes, activos);
   }
@@ -222,7 +224,9 @@ export default function Socios() {
 
           {!esPositivo(vista.aRepartir) && (
             <Aviso tono="gris">
-              Este mes no hay ganancia para repartir{ajustes.arrastrarPerdidas ? ": la pérdida se descuenta de los próximos meses" : ""}.
+              {/* Un mes en cero no es pérdida: el probador vio «la pérdida se descuenta» con
+                  Bs 0,00 de ganancia. El texto sale sólo si de verdad queda pérdida para adelante. */}
+              Este mes no hay ganancia para repartir{esPositivo(vista.perdidaQueSigue) ? ": la pérdida se descuenta de los próximos meses" : ""}.
             </Aviso>
           )}
 
@@ -327,6 +331,7 @@ function calcular(
     reservaPct: ajustes.reservaPct,
     reservaBs: r.reservaBs,
     aRepartir: r.aRepartir,
+    perdidaQueSigue: r.perdidaQueSigue,
     filas: r.socios,
   };
 }

@@ -703,6 +703,8 @@ export default function CerrarMesa() {
                       <span>
                         {textoMetodo(p)}
                         {p.nota ? ` · ${p.nota}` : ""}
+                        {/* Quién puso la plata (Dividir): como el panel de la mesa, «Adelanto · Ana». */}
+                        {p.pagador ? ` · ${p.pagador}` : ""}
                       </span>
                       <span className="tabular-nums">{fmtMoney(p.monto)}</span>
                     </div>

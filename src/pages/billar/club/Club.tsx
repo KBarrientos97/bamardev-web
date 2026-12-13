@@ -78,8 +78,10 @@ export default function Club() {
           {admin && resumen && (
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <Kpi etiqueta="Clientes" valor={String(resumen.activos)} icono="users" />
-              <Kpi etiqueta="Recompensas disponibles" valor={String(resumen.recompensasDisponibles)} icono="gift" tono="amarillo" />
-              <Kpi etiqueta="Recompensas usadas" valor={String(resumen.recompensasCanjeadas)} icono="checkCirculo" />
+              {/* Etiquetas cortas: la tarjeta (components/ui) no deja aire entre la etiqueta y el ícono, y a 1366 px
+                  «RECOMPENSAS DISPONIBLES» se pegaba al regalo. El pie dice de qué se trata. */}
+              <Kpi etiqueta="Disponibles" pie="recompensas" valor={String(resumen.recompensasDisponibles)} icono="gift" tono="amarillo" />
+              <Kpi etiqueta="Usadas" pie="recompensas" valor={String(resumen.recompensasCanjeadas)} icono="checkCirculo" />
               <Kpi etiqueta="Descontado" valor={fmtMoney(resumen.descuentosBs)} icono="tag" tono="rojo" />
             </div>
           )}

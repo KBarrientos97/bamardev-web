@@ -41,6 +41,7 @@ import {
   resumenSupervision,
   seVeLoPedido,
   situacionDelTurno,
+  textoDeActividad,
   textoDiferencia,
   type CuentaSup,
   type EstadoCaja,
@@ -1307,7 +1308,7 @@ function RenglonActividad({ a, ahora, onVer }: { a: ActividadApi; ahora: number;
       <IconoDeActividad codigo={a.codigo} grande />
       <div className="min-w-0 flex-1">
         <p className="text-[13px] leading-snug text-texto">
-          <b className="font-bold">{a.quien || "Alguien"}</b> · {a.texto}
+          <b className="font-bold">{a.quien || "Alguien"}</b> · {textoDeActividad(a)}
         </p>
         <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-texto-3">
           <span className="tabular-nums">{cuando(a.hora, ahora)}</span>
@@ -1329,7 +1330,7 @@ function RenglonActividad({ a, ahora, onVer }: { a: ActividadApi; ahora: number;
         <button
           type="button"
           onClick={onVer}
-          aria-label={`Ver el detalle: ${a.quien} · ${a.texto}`}
+          aria-label={`Ver el detalle: ${a.quien} · ${textoDeActividad(a)}`}
           className="flex w-full gap-3 px-4 py-3 text-left transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none sm:px-5"
         >
           {cuerpo}

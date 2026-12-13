@@ -1,3 +1,4 @@
+import { fmtPlata } from "../../../lib/format";
 import { round2, type Cuenta } from "../calculo";
 import type { ClubTablero, MiembroDeMesa, TipoMesa } from "../tipos";
 import { canje, diaDeCanje, listaDeDias, tiempoDeLista, type PrepagoClub, type ResultadoCanje } from "./calculoClub";
@@ -112,4 +113,17 @@ export function cuentaConClub(c: Cuenta, canje: PlanClub["canje"]): Cuenta {
     total: canje.total,
     saldo: Math.max(0, round2(canje.total - c.pagado)),
   };
+}
+
+/**
+ * El aviso de una recompensa que vale más que el tiempo de la mesa. El probador
+ * vio que con 45 min (Bs 15) y una recompensa de Bs 20 el total quedaba en 0 sin
+ * ninguna señal de que los Bs 5 de más se perdían. No bloquea: puede que el
+ * cliente prefiera cobrar así; el cajero decide, pero con el dato a la vista.
+ * Null si no se pierde nada.
+ */
+export function avisoRecompensaDeMas(canje: PlanClub["canje"]): string | null {
+  if (!canje || canje.perdido <= 0.005) return null;
+  const vale = round2(canje.descuento + canje.perdido);
+  return `La recompensa vale ${fmtPlata(vale)} y el tiempo es ${fmtPlata(canje.base)}: se usa una sola vez, los ${fmtPlata(canje.perdido)} que sobran se pierden.`;
 }

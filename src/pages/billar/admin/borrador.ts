@@ -356,3 +356,15 @@ export function ejemploPromo(
     ...(horario ? { horario } : {}),
   };
 }
+
+/**
+ * Cuándo vale una promo, para el simulador: «sólo lun, mar y mié de 14:00 a 18:00».
+ * Null si rige siempre. El probador (12-dic) vio la «Hora feliz» en el simulador
+ * como si valiera a toda hora, y el simulador no mira el reloj.
+ */
+export function cuandoValePromo(p: { dias?: number[]; horaDesde?: string; horaHasta?: string }): string | null {
+  const dias = p.dias?.length ? `${textoDias(p.dias)}` : "";
+  const horas = p.horaDesde && p.horaHasta ? `de ${p.horaDesde} a ${p.horaHasta}` : "";
+  if (!dias && !horas) return null;
+  return `sólo ${[dias, horas].filter(Boolean).join(" ")}`;
+}

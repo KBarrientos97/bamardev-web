@@ -35,6 +35,8 @@ export function TabTarifas({
   onCambiar,
   onAgregarTipo,
   onQuitarTipo,
+  onClubSucio,
+  registrarGuardadoClub,
 }: {
   b: BorradorTarifas;
   /** Lo que está guardado: un PIN guardado lo saca sólo el administrador. */
@@ -46,6 +48,9 @@ export function TabTarifas({
   onAgregarTipo: (nombre: string) => void;
   /** Los guardados se borran en el servidor (puede fallar con 409); los nuevos sólo salen del borrador. */
   onQuitarTipo: (id: string) => Promise<void>;
+  /** El Club guarda aparte: la página se entera de si tiene cambios y de cómo guardarlos. */
+  onClubSucio?: (sucio: boolean) => void;
+  registrarGuardadoClub?: (guardar: (() => Promise<string | null>) | null) => void;
 }) {
   // La nota es de quien administra el negocio entero: el asignado a un local no
   // ve más que el suyo (PLAN-SUCURSAL-TOTAL §1).
@@ -70,7 +75,7 @@ export function TabTarifas({
       <AjustesGenerales b={b} guardado={guardado} onCambiar={onCambiar} />
       <TarjetaJornada b={b} onCambiar={onCambiar} />
       <TarjetaSalon b={b} onCambiar={onCambiar} />
-      <TarjetaClub />
+      <TarjetaClub onSucio={onClubSucio} registrarGuardado={registrarGuardadoClub} />
     </div>
   );
 }

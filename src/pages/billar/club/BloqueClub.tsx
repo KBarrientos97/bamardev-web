@@ -1,7 +1,7 @@
 import { fmtMoney } from "../../../lib/format";
 import { Nota, Rotulo } from "../ui";
 import type { MiembroDeMesa } from "../tipos";
-import type { PlanClub } from "./cierreClub.datos";
+import { avisoRecompensaDeMas, type PlanClub } from "./cierreClub.datos";
 import { fmtHorasClub } from "./calculoClub";
 
 /**
@@ -70,6 +70,11 @@ export default function BloqueClub({
             <p className="text-[12px] text-texto-3">
               Descuenta del tiempo de mesa, no de las bebidas. Hasta {plan.maximo} en esta cuenta.
             </p>
+          )}
+          {avisoRecompensaDeMas(plan.canje) && (
+            <Nota tono="ambar" icono="alert">
+              {avisoRecompensaDeMas(plan.canje)}
+            </Nota>
           )}
           {plan.canje && descuentoPromo && (
             <Nota tono="ambar" icono="alert">

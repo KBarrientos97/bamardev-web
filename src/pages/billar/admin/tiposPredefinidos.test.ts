@@ -37,6 +37,11 @@ describe("iconoDeTipo", () => {
     expect(iconoDeTipo("lo-que-sea")).toBe("bola");
   });
 
+  it("el cacho tiene su dado, no la bola de billar", () => {
+    // El probador veía la bola en la mesa del Cacho recién creada.
+    expect(iconoDeTipo("cacho")).toBe("dado");
+  });
+
   it("la consola tiene el suyo", () => {
     expect(iconoDeTipo("consola")).toBe("pantalla");
   });

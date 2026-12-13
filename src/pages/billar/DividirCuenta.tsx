@@ -18,6 +18,7 @@ import {
   MAX_PERSONAS,
   MIN_PERSONAS,
   partesDe,
+  textoCobrar,
   type EstadoDivision,
   type ModoDivision,
 } from "./DividirCuenta.datos";
@@ -241,7 +242,7 @@ export function DividirCuenta({ mesa, cuenta, onClose }: { mesa?: Mesa; cuenta?:
                 // Quien ya pagó queda atado a su nombre: renombrarlo lo dejaría "sin pagar".
                 disabled={f.pagado}
                 onChange={(ev) => cambiar({ nombres: estado.nombres.map((n, i) => (i === f.indice ? ev.target.value : n)) })}
-                className="min-w-0 flex-1 basis-32 font-semibold"
+                className="min-w-0 flex-1 basis-28 font-semibold max-sm:h-10"
               />
               {estado.modo === "libres" && !f.pagado ? (
                 <InputMonto
@@ -249,10 +250,12 @@ export function DividirCuenta({ mesa, cuenta, onClose }: { mesa?: Mesa; cuenta?:
                   value={estado.libres[f.indice]}
                   onChange={(t) => cambiar({ libres: estado.libres.map((x, i) => (i === f.indice ? t : x)) })}
                   placeholder="0,00"
-                  className="w-28 text-right tabular-nums"
+                  className="w-24 text-right tabular-nums max-sm:h-10"
                 />
               ) : (
-                <span className="w-24 text-right text-[15px] font-bold tabular-nums text-texto">
+                // En celular, con la parte sin pagar el monto ya lo dice el botón «Cobrar Bs X»: se saca para que
+                // cada persona ocupe dos renglones y no tres (el probador, 390 px: con 3 se veían 2 y había que deslizar).
+                <span className={`w-24 text-right text-[15px] font-bold tabular-nums text-texto ${f.pagado ? "" : "max-sm:hidden"}`}>
                   {fmtMoney(f.pagado ? f.pagadoBs : f.monto)}
                 </span>
               )}
@@ -262,7 +265,7 @@ export function DividirCuenta({ mesa, cuenta, onClose }: { mesa?: Mesa; cuenta?:
                   Pagado
                 </span>
               ) : f.esUltima ? (
-                <BotonB variante="verde" icono="check" disabled={!!errorNombres} onClick={cobrarYCerrar}>
+                <BotonB variante="verde" icono="check" disabled={!!errorNombres} onClick={cobrarYCerrar} className="max-sm:w-full">
                   Cobrar y cerrar
                 </BotonB>
               ) : (
@@ -270,8 +273,9 @@ export function DividirCuenta({ mesa, cuenta, onClose }: { mesa?: Mesa; cuenta?:
                   variante="verde"
                   disabled={!!errorNombres || !(aCentavos(f.monto) > 0) || falta < -0.005}
                   onClick={() => cobrar(f.indice)}
+                  className="max-sm:w-full"
                 >
-                  Cobrar
+                  {textoCobrar(f.monto, !!errorNombres, falta)}
                 </BotonB>
               )}
               {f.esUltima && Math.abs(calc.saldo - f.monto) > 0.005 && (

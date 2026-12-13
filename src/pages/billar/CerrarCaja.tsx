@@ -8,6 +8,7 @@ import PantallaCierre, { CierreOk } from "../pos/PantallaCierre";
 import { CajaCerradaAviso } from "./ModalesCaja";
 import { recargar } from "./store";
 import { Encabezado } from "./ui";
+import { MOTIVOS_BILLAR } from "../pos/motivosMovimiento";
 import ClubEnCierreCaja, { useClubDeCaja } from "./club/ClubEnCierreCaja";
 
 /**
@@ -42,13 +43,17 @@ export default function CerrarCaja() {
       </div>
     );
   }
-  const pantalla = <PantallaCierre caja={caja.datos.caja} onAtras={volver} onCerrada={setCerrada} />;
-  // Sin nada del Club el cierre queda exactamente como estaba (sin envoltorio).
-  if (!club.fallo && (!club.d || club.d.cantidad === 0)) return pantalla;
+  // Lo del Club va al pie de la tarjeta de totales: de franja arriba de toda la
+  // página (el probador, 12-dic) quedaba lejos de los números que explica. Sin
+  // nada del Club no dibuja nada y el cierre queda como estaba.
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <ClubEnCierreCaja d={club.d} fallo={club.fallo} />
-      <div className="min-h-0 flex-1">{pantalla}</div>
-    </div>
+    <PantallaCierre
+      caja={caja.datos.caja}
+      onAtras={volver}
+      onCerrada={setCerrada}
+      extraResumen={<ClubEnCierreCaja d={club.d} fallo={club.fallo} />}
+      // Con los motivos del billar sale el selector de socio y no hay «Otro» preseleccionado.
+      motivosMovimiento={MOTIVOS_BILLAR}
+    />
   );
 }

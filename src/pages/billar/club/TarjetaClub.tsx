@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Boton, Input } from "../../../components/ui";
 import { Casilla, Etiqueta } from "../admin/piezas";
 import { ErrorAccion, Nota, Tarjeta } from "../ui";
@@ -24,9 +24,25 @@ const aNumero = (s: string) => Number(s.replace(",", "."));
  * del TIEMPO de mesa (nunca de las bebidas) los días elegidos. Apagado de
  * fábrica. Guarda con su propio botón: es un ajuste con su ruta y no pasa por el
  * borrador de tarifas, que compara contra lo guardado de las mesas.
+ *
+ * Como no pasa por el borrador, «Guardar cambios» de la página no lo veía: el
+ * probador (12-dic) cambió los ajustes del club, tocó «Guardar cambios» y los
+ * perdió sin aviso. Por eso la tarjeta avisa a la página si tiene cambios
+ * (`onSucio`), muestra un aviso ámbar mientras los tenga y entrega su guardado
+ * (`registrarGuardado`) para que el botón general lo llame después del de
+ * tarifas.
  */
-export function TarjetaClub() {
+export function TarjetaClub({
+  onSucio,
+  registrarGuardado,
+}: {
+  onSucio?: (sucio: boolean) => void;
+  /** Entrega la función que guarda el club (null al desmontar): devuelve el error, o null si salió bien. */
+  registrarGuardado?: (guardar: (() => Promise<string | null>) | null) => void;
+} = {}) {
   const [ajustes, setAjustes] = useState<AjustesClub | null>(null);
+  // Lo último guardado en el servidor: contra esto se mira si hay cambios.
+  const [guardadoClub, setGuardadoClub] = useState<AjustesClub | null>(null);
   const [meta, setMeta] = useState("");
   const [premio, setPremio] = useState("");
   const [vence, setVence] = useState("");
@@ -36,6 +52,7 @@ export function TarjetaClub() {
 
   const poner = (a: AjustesClub) => {
     setAjustes(a);
+    setGuardadoClub(a);
     setMeta(String(a.metaHoras));
     setPremio(String(a.premioBs));
     setVence(a.venceDias == null ? "" : String(a.venceDias));
@@ -48,22 +65,28 @@ export function TarjetaClub() {
       .catch((err) => setError(err instanceof Error ? err.message : "No se pudo traer el Club."));
   }, []);
 
-  if (!ajustes) {
-    return (
-      <Tarjeta icono="userHeart" titulo="Club de jugadores">
-        {error ? <ErrorAccion texto={error} /> : <p className="text-sm text-texto-3">Cargando…</p>}
-      </Tarjeta>
-    );
-  }
-
   const metaN = aNumero(meta);
   const premioN = aNumero(premio);
   const venceN = vence.trim() === "" ? null : Math.round(aNumero(vence));
   const valido =
-    metaN >= 1 && Number.isFinite(metaN) && premioN > 0 && Number.isFinite(premioN) && ajustes.diasCanje.length > 0;
+    ajustes != null &&
+    metaN >= 1 &&
+    Number.isFinite(metaN) &&
+    premioN > 0 &&
+    Number.isFinite(premioN) &&
+    ajustes.diasCanje.length > 0;
+  const sucio =
+    ajustes != null &&
+    guardadoClub != null &&
+    (ajustes.activo !== guardadoClub.activo ||
+      metaN !== guardadoClub.metaHoras ||
+      premioN !== guardadoClub.premioBs ||
+      venceN !== (guardadoClub.venceDias ?? null) ||
+      [...ajustes.diasCanje].sort().join() !== [...guardadoClub.diasCanje].sort().join());
 
-  const guardar = async () => {
-    if (!valido || guardando) return;
+  const guardar = async (): Promise<string | null> => {
+    if (!ajustes || guardando) return null;
+    if (!valido) return "Revisá los ajustes del club: horas, recompensa y al menos un día de canje.";
     setGuardando(true);
     setError("");
     setOk(false);
@@ -78,12 +101,34 @@ export function TarjetaClub() {
         }),
       );
       setOk(true);
+      return null;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo guardar.");
+      const msg = err instanceof Error ? err.message : "No se pudo guardar.";
+      setError(msg);
+      return msg;
     } finally {
       setGuardando(false);
     }
   };
+
+  // La página siempre llama a la última versión (con lo que hay tecleado ahora).
+  const guardarRef = useRef(guardar);
+  guardarRef.current = guardar;
+  useEffect(() => {
+    onSucio?.(sucio);
+  }, [sucio, onSucio]);
+  useEffect(() => {
+    registrarGuardado?.(() => guardarRef.current());
+    return () => registrarGuardado?.(null);
+  }, [registrarGuardado]);
+
+  if (!ajustes) {
+    return (
+      <Tarjeta icono="userHeart" titulo="Club de jugadores">
+        {error ? <ErrorAccion texto={error} /> : <p className="text-sm text-texto-3">Cargando…</p>}
+      </Tarjeta>
+    );
+  }
 
   return (
     <Tarjeta icono="userHeart" titulo="Club de jugadores" extra={ajustes.activo ? "Prendido" : "Apagado"}>
@@ -151,9 +196,14 @@ export function TarjetaClub() {
           La recompensa es un descuento del tiempo de mesa: no es plata, no se usa en bebidas y no se suma a una
           promo. Cada una se usa una sola vez.
         </Nota>
+        {sucio && (
+          <Nota tono="ambar" icono="alert">
+            Cambios del club sin guardar: tocá «Guardar el club».
+          </Nota>
+        )}
         <ErrorAccion texto={error} />
         <div className="flex items-center justify-end gap-3">
-          {ok && <span className="text-[13px] font-semibold text-primary-700">Guardado</span>}
+          {ok && !sucio && <span className="text-[13px] font-semibold text-primary-700">Guardado</span>}
           <Boton disabled={!valido || guardando} onClick={() => void guardar()}>
             Guardar el club
           </Boton>

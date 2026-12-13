@@ -12,6 +12,7 @@ import { CambioDelCobro, FormCobro } from "./Cobro";
 import { huellaAdelanto } from "./reintentos";
 import { agruparItems, billar } from "./store";
 import type { CuentaSinMesa } from "./tipos";
+import { CampoQuienPaga } from "./CampoQuienPaga";
 import { BotonB, BotonesCuentaNueva, ErrorAccion, Fila, Nota } from "./ui";
 import { useAccion } from "./useAccion";
 import { useCobro } from "./useCobro";
@@ -126,6 +127,9 @@ export function ModalPagoCuenta({
   // escribe, el tope no se mueve.
   const [saldo] = useState(() => vistaCuenta(cuenta, Date.now()).calc.saldo);
   const cobro = useCobro(saldo, true, monto);
+  // Quién paga: desde Dividir ya viene con su nombre; desde acá se puede poner a mano (opcional, arranca vacío).
+  const [quien, setQuien] = useState("");
+  const pagadorFinal = pagador || quien.trim() || undefined;
   const accion = useAccion();
   // Con wifi malo la respuesta se pierde y el cajero vuelve a tocar
   // "Registrar": el mismo id hace que el cobro entre una sola vez al cajón.
@@ -134,7 +138,7 @@ export function ModalPagoCuenta({
     const pago = cobro.pago;
     if (!pago) return;
     const clave = intento.actual(huellaAdelanto(cuenta.sesion.id, pago));
-    if (!(await accion.ejecutar(() => billar.pagarCuenta(cuenta.id, pago, clave, pagador)))) return;
+    if (!(await accion.ejecutar(() => billar.pagarCuenta(cuenta.id, pago, clave, pagadorFinal)))) return;
     intento.registrado();
     onClose();
   };
@@ -159,6 +163,7 @@ export function ModalPagoCuenta({
       }
     >
       <FormCobro cobro={cobro} cambioEnElPie de="la cuenta" />
+      {!pagador && <CampoQuienPaga valor={quien} onCambiar={setQuien} />}
       <ErrorAccion texto={accion.error} />
     </Modal>
   );

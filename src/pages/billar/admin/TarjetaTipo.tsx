@@ -11,6 +11,7 @@ import {
   FRACCIONES,
   decimal,
   ejemploPromo,
+  cuandoValePromo,
   entero,
   errorPaquete,
   leerTiempoPaquete,
@@ -532,6 +533,9 @@ function Simulador({ tipo }: { tipo: TipoMesa | null }) {
   const [texto, setTexto] = useState("1:32");
   const secs = parsearDuracion(texto);
   const r = tipo && secs !== null ? simularLibre(tipo, secs) : null;
+  // La promo que ganó, con su horario: una «Hora feliz» de lun–mié 14–18 no vale siempre.
+  const promoGanada = r?.promo ? tipo?.promos.find((p) => p.nombre === r.promo?.nombre) : undefined;
+  const cuando = promoGanada ? cuandoValePromo(promoGanada) : null;
 
   return (
     <div className="rounded-2xl border border-primary-200 bg-primary-50/60 p-4">
@@ -561,6 +565,7 @@ function Simulador({ tipo }: { tipo: TipoMesa | null }) {
                 −{String(r.promo.pct).replace(".", ",")} %
               </span>
             )}
+            {cuando && <span className="w-full text-[12px] text-texto-3">«{r.promo?.nombre}»: {cuando}. El simulador no mira la hora de hoy.</span>}
           </span>
         ) : (
           <span className="text-[13px] text-texto-3">
