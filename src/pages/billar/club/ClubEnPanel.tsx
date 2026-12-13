@@ -54,7 +54,7 @@ export default function ClubEnPanel({ mesa }: { mesa: Mesa }) {
           className="w-full text-left font-semibold text-primary-700"
           onClick={() => setEligiendo(true)}
         >
-          Asociar cliente frecuente
+          ¿Es del club? Asociarlo
         </button>
       )}
       <ErrorAccion texto={accion.error} />

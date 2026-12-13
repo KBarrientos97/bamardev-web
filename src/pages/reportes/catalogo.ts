@@ -373,8 +373,6 @@ export function esVisible(f: FichaReporte, ctx: ContextoCatalogo): boolean {
 export interface GrupoVisible {
   id: IdGrupo;
   titulo: string;
-  /** El grupo del rubro recién llegado lleva la etiqueta "Nuevo". */
-  nuevo: boolean;
   fichas: FichaReporte[];
 }
 
@@ -410,6 +408,8 @@ export function gruposVisibles(ctx: ContextoCatalogo): GrupoVisible[] {
   };
   const orden: IdGrupo[] = ["plata", "rubro", "productos", "operacion", "inventario"];
   return orden
-    .map((id) => ({ id, titulo: titulos[id], nuevo: id === "rubro" && esBillar(ctx.rubro), fichas: fichas.filter((f) => f.grupo === id) }))
+    // Sin etiqueta "Nuevo" en el grupo del billar: Kevin la pidió sacar el
+    // 13-dic, quedaba pegada al título para siempre y se veía fea.
+    .map((id) => ({ id, titulo: titulos[id], fichas: fichas.filter((f) => f.grupo === id) }))
     .filter((g) => g.fichas.length > 0);
 }

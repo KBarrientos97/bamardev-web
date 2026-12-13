@@ -15,7 +15,7 @@ export default function SelectorMiembro({
   abierto,
   onClose,
   onElegir,
-  titulo = "Cliente frecuente",
+  titulo = "Club de jugadores",
 }: {
   abierto: boolean;
   onClose: () => void;

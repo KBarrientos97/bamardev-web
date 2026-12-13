@@ -408,6 +408,64 @@ export function ModalAbrir({
         )}
         <ReglaTarifa tipo={tipo} />
 
+        {/* Lo primero que se pregunta del cliente, antes que el nombre: elegido
+            del club, el nombre se llena solo. Iba al final, debajo de la nota, y
+            el cajero escribía el nombre a mano sin ver que podía buscarlo
+            (Kevin, 13-dic). */}
+        {e.club?.activo && (
+          <div>
+            <span className="mb-1.5 block text-[13px] font-semibold text-texto-2">
+              ¿Es del club de jugadores? <span className="font-normal text-texto-4">(opcional)</span>
+            </span>
+            {miembro ? (
+              <div className="flex items-center gap-2 rounded-xl border border-borde px-3.5 py-2">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold text-texto">★ {miembro.nombre}</span>
+                  <span className="block truncate text-[12px] text-texto-3">
+                    {fmtHorasClub(miembro.horas)} de {fmtHorasClub(miembro.metaHoras)} h
+                    {textoRecompensasDeMiembro(
+                      miembro.recompensasDisponibles,
+                      e.club.diasCanje,
+                      new Date(),
+                      e.ajustesNegocio.horaCorteMin ?? CORTE_JORNADA_DEFECTO,
+                    )}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  className="shrink-0 text-[13px] font-semibold text-texto-3 underline"
+                  onClick={() => {
+                    // El nombre que se llenó solo se va con él; uno escrito a
+                    // mano queda.
+                    if (cliente === miembro.nombre) setCliente("");
+                    setMiembro(null);
+                  }}
+                >
+                  Quitar
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="w-full rounded-xl border border-dashed border-borde px-3.5 py-2.5 text-left text-[13px] font-semibold text-texto-3 hover:bg-muted"
+                onClick={() => setEligiendoMiembro(true)}
+              >
+                Buscar por celular o nombre, o registrarlo
+              </button>
+            )}
+            <SelectorMiembro
+              abierto={eligiendoMiembro}
+              onClose={() => setEligiendoMiembro(false)}
+              onElegir={(m) => {
+                // Un nombre ya escrito (el de la reserva o la espera) no se pisa.
+                if (!cliente.trim() || (miembro && cliente === miembro.nombre)) setCliente(m.nombre);
+                setMiembro(m);
+                setEligiendoMiembro(false);
+              }}
+            />
+          </div>
+        )}
+
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block">
             <span className="mb-1.5 block text-[13px] font-semibold text-texto-2">
@@ -443,52 +501,6 @@ export function ModalAbrir({
           </span>
           <Input value={nota} onChange={(ev) => setNota(ev.target.value)} placeholder="Algo que el turno deba saber" />
         </label>
-        {e.club?.activo && (
-          <div>
-            <span className="mb-1.5 block text-[13px] font-semibold text-texto-2">
-              Cliente frecuente <span className="font-normal text-texto-4">(opcional)</span>
-            </span>
-            {miembro ? (
-              <div className="flex items-center gap-2 rounded-xl border border-borde px-3.5 py-2">
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold text-texto">{miembro.nombre}</span>
-                  <span className="block truncate text-[12px] text-texto-3">
-                    {fmtHorasClub(miembro.horas)} de {fmtHorasClub(miembro.metaHoras)} h
-                    {textoRecompensasDeMiembro(
-                      miembro.recompensasDisponibles,
-                      e.club.diasCanje,
-                      new Date(),
-                      e.ajustesNegocio.horaCorteMin ?? CORTE_JORNADA_DEFECTO,
-                    )}
-                  </span>
-                </span>
-                <button
-                  type="button"
-                  className="shrink-0 text-[13px] font-semibold text-texto-3 underline"
-                  onClick={() => setMiembro(null)}
-                >
-                  Quitar
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                className="w-full rounded-xl border border-dashed border-borde px-3.5 py-2.5 text-left text-[13px] font-semibold text-texto-3 hover:bg-muted"
-                onClick={() => setEligiendoMiembro(true)}
-              >
-                Buscar por celular o nombre
-              </button>
-            )}
-            <SelectorMiembro
-              abierto={eligiendoMiembro}
-              onClose={() => setEligiendoMiembro(false)}
-              onElegir={(m) => {
-                setMiembro(m);
-                setEligiendoMiembro(false);
-              }}
-            />
-          </div>
-        )}
       </div>
       <ErrorAccion texto={accion.error} />
     </Modal>

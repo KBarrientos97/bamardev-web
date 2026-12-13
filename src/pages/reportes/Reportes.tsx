@@ -334,7 +334,6 @@ function MenuReportes({
         <section key={g.id}>
           <h3 className="mb-1.5 flex items-center gap-2 px-2.5 text-[11px] font-bold uppercase tracking-wider text-texto-4">
             {g.titulo}
-            {g.nuevo && <span className="rounded-full bg-primary-boton px-1.5 py-px text-[9.5px] font-extrabold tracking-wide text-white">Nuevo</span>}
           </h3>
           <div className="space-y-0.5">
             {g.fichas.map((f) => (

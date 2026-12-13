@@ -29,6 +29,7 @@ import { useAccion } from "./useAccion";
 import { CajaCerradaAviso } from "./ModalesCaja";
 import { ahoraServidor, useAhora } from "./reloj";
 import BloqueClub from "./club/BloqueClub";
+import SumarAlClub from "./club/SumarAlClub";
 import { cuentaConClub, planDeClub } from "./club/cierreClub.datos";
 import type { Sesion } from "./tipos";
 import { agruparItems, billar, leerBillar, tipoDe, useBillar } from "./store";
@@ -667,6 +668,16 @@ export default function CerrarMesa() {
                         ? { nombre: calculo.base.promo.nombre, monto: calculo.base.promo.descuento }
                         : null
                     }
+                  />
+                )}
+                {!s.miembro && e.club?.activo && (
+                  <SumarAlClub
+                    mesaId={mesa.id}
+                    deshabilitado={accion.enviando}
+                    // Sólo el cliente entra a la foto: traer la sesión entera
+                    // metería lo que otro equipo cargó mientras tanto y la
+                    // cuenta cambiaría sola mientras se cobra (ver `foto`).
+                    onAsociado={(m) => setFoto((f) => (f ? { ...f, miembro: m } : f))}
                   />
                 )}
                 <div className="border-t border-borde-soft pt-4">
