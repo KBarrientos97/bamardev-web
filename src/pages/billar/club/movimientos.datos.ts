@@ -14,6 +14,12 @@ const TEXTOS: Record<string, string> = {
   CANJE_REVERTIDO: "Recompensa devuelta (venta anulada)",
 };
 
-export function textoMovimientoClub(tipo: string): string {
-  return TEXTOS[tipo.toUpperCase()] ?? tipo;
+/**
+ * `minutos`: una visita pagada entera con una recompensa acumula 0 y decía «Jugó
+ * · 0 h», que se leía como un error (el probador, 12-dic).
+ */
+export function textoMovimientoClub(tipo: string, minutos?: number): string {
+  const codigo = tipo.toUpperCase();
+  if (codigo === "ACUMULA" && minutos === 0) return "Jugó con una recompensa (no suma horas)";
+  return TEXTOS[codigo] ?? tipo;
 }

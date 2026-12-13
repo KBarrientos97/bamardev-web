@@ -142,7 +142,7 @@ export default function DetalleMiembro({
                   <li key={x.id} className="flex justify-between gap-4">
                     {/* Con salto de línea, no truncado: a 390 px «Se anuló la…» cortaba justo el motivo. */}
                     <span className="min-w-0 break-words text-texto-2">
-                      {fmtFechaHora(x.creadoEn)} · {textoMovimientoClub(x.tipo)}
+                      {fmtFechaHora(x.creadoEn)} · {textoMovimientoClub(x.tipo, x.minutos)}
                       {x.motivo ? ` · ${x.motivo}` : ""}
                     </span>
                     <span className="shrink-0 pr-1 tabular-nums text-texto-3">

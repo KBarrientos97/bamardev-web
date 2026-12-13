@@ -17,6 +17,11 @@ describe("textoMovimientoClub", () => {
     expect(textoMovimientoClub("OTRA_COSA")).toBe("OTRA_COSA");
   });
 
+  it("una visita pagada entera con recompensa no dice «Jugó · 0 h»", () => {
+    expect(textoMovimientoClub("ACUMULA", 0)).toBe("Jugó con una recompensa (no suma horas)");
+    expect(textoMovimientoClub("ACUMULA", 75)).toBe("Jugó");
+  });
+
   it("no distingue mayúsculas", () => {
     expect(textoMovimientoClub("canje_revertido")).toBe("Recompensa devuelta (venta anulada)");
   });
