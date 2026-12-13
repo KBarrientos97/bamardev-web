@@ -5,7 +5,7 @@ import { apiAgenda, mensajeDe } from "../../lib/agenda/apiAgenda";
 import {
   accionesPara,
   accionesRapidas,
-  ETIQUETA_ACCION,
+  etiquetaAccion,
   ETIQUETA_ESTADO,
   MOTIVOS_CANCELAR,
   MOTIVOS_SIN_CARGO,
@@ -359,7 +359,7 @@ export default function DetalleCita({
             )
           ) : principal ? (
             <Boton onClick={() => pedir(principal.accion as AccionCita)} disabled={ocupado} className="w-full py-3 text-base">
-              {ETIQUETA_ACCION[principal.accion as AccionCita]}
+              {etiquetaAccion(principal.accion as AccionCita, profesional)}
             </Boton>
           ) : null}
           {noVinoGrande && (
@@ -373,7 +373,7 @@ export default function DetalleCita({
                 <div className="flex flex-wrap gap-2">
                   {secundarias.map((a) => (
                     <Boton key={a} variante="ghost" onClick={() => pedir(a)} disabled={ocupado} className="flex-1">
-                      {ETIQUETA_ACCION[a]}
+                      {etiquetaAccion(a, profesional)}
                     </Boton>
                   ))}
                   {cobrarDeCostado && (
@@ -415,7 +415,7 @@ export default function DetalleCita({
                 )}
                 {secundarias.map((a) => (
                   <BotonEnlace key={a} onClick={() => pedir(a)} disabled={ocupado}>
-                    {ETIQUETA_ACCION[a]}
+                    {etiquetaAccion(a, profesional)}
                   </BotonEnlace>
                 ))}
                 {puedeCancelar && (

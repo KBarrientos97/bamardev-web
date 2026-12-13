@@ -1,4 +1,4 @@
-import { ETIQUETA_ACCION, type Rapida } from "../../lib/agenda/estadosCita";
+import { etiquetaAccion, type Rapida } from "../../lib/agenda/estadosCita";
 import { duracionTexto, horaNegocio, minutosEntre } from "../../lib/agenda/horaAgenda";
 import type { AccionCita, Cita } from "../../lib/agenda/tiposAgenda";
 import { fmtMoney } from "../../lib/format";
@@ -21,6 +21,7 @@ export default function TarjetaCita({
   mostrarRecurso = true,
   destacada = false,
   simple = false,
+  delProfesional = false,
   sucursal = null,
 }: {
   cita: Cita;
@@ -34,6 +35,8 @@ export default function TarjetaCita({
   destacada?: boolean;
   /** Modo simple: "Cobrar Bs 30" con el monto, que es lo que se le dice al cliente. */
   simple?: boolean;
+  /** La mira quien atiende: «Empezar» y «Terminé». */
+  delProfesional?: boolean;
   /**
    * El local de la cita, sólo cuando la lista mezcla citas de 2+ locales (Mi
    * agenda de quien atiende en varios): con uno solo no se repite en cada tarjeta.
@@ -132,7 +135,7 @@ export default function TarjetaCita({
                     : "border border-borde bg-white text-texto-2 hover:bg-muted"
                 }`}
               >
-                {ETIQUETA_ACCION[r.accion as AccionCita]}
+                {etiquetaAccion(r.accion as AccionCita, delProfesional)}
               </button>
             ),
           )}

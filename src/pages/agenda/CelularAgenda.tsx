@@ -184,8 +184,28 @@ export function ListaConHuecos({
   );
 }
 
-export function BotonFlotanteCita({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) {
+export function BotonFlotanteCita({
+  onClick,
+  onSinCita,
+  disabled,
+}: {
+  onClick: () => void;
+  /** Con la cola activa: atender al que llegó sin turno. */
+  onSinCita?: () => void;
+  disabled?: boolean;
+}) {
   return (
+    <>
+    {onSinCita && (
+      <button
+        type="button"
+        onClick={onSinCita}
+        disabled={disabled}
+        className="fixed bottom-[calc(5rem+0.375rem+env(safe-area-inset-bottom))] right-[5.25rem] z-30 h-11 rounded-full border border-primary bg-white px-4 text-sm font-bold text-primary-700 shadow-lg active:scale-95 disabled:opacity-50"
+      >
+        Sin cita
+      </button>
+    )}
     <button
       type="button"
       aria-label="Nueva cita"
@@ -195,5 +215,6 @@ export function BotonFlotanteCita({ onClick, disabled }: { onClick: () => void; 
     >
       <Icon name="plus" size={26} />
     </button>
+    </>
   );
 }

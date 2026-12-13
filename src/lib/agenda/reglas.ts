@@ -308,7 +308,7 @@ export function fmtValorRegla(campo: string, valor: unknown): string {
     return MODOS_CONFIRMACION.find((m) => m.modo === valor)?.titulo ?? String(valor);
   }
   if (campo === "modoAgenda") {
-    return valor === "COMPLETO" ? "Con personal (completo)" : valor === "SIMPLE" ? "Solo/a (simple)" : String(valor);
+    return valor === "COMPLETO" ? "Completo" : valor === "SIMPLE" ? "Rápido" : String(valor);
   }
   if (campo === "vistaCelular") return valor === "CALENDARIO" ? "Calendario" : "Tarjetas";
   const meta = META_REGLAS[campo as CampoRegla];

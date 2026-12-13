@@ -132,6 +132,8 @@ export function mensajeSinEspacio(e: unknown): string | null {
 /** La espera que trae un 409 SIN_RECURSO_LIBRE, en minutos (o null). */
 export function esperaDelConflicto(e: unknown): number | null {
   if (!(e instanceof ApiError) || e.codigo !== CODIGOS_AGENDA.SIN_RECURSO_LIBRE) return null;
+  // `null` = hoy ya no atiende nadie: `Number(null)` sería "~0 min".
+  if (e.detalle.esperaEstimadaMin == null) return null;
   const min = Number(e.detalle.esperaEstimadaMin);
   return Number.isFinite(min) ? min : null;
 }

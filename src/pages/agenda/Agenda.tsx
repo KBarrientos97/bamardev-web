@@ -28,6 +28,7 @@ import ColaEspera from "./ColaEspera";
 import DetalleCita from "./DetalleCita";
 import GrillaDia from "./GrillaDia";
 import NuevaCita, { type PrecargaCita } from "./NuevaCita";
+import SinCita from "./SinCita";
 import TarjetaCita from "./TarjetaCita";
 import { useAccionRapida } from "./useAccionRapida";
 import { useCobrarCita } from "./useCobrarCita";
@@ -84,6 +85,7 @@ export default function Agenda() {
   const [abierta, setAbierta] = useState<Cita | null>(null);
   const [nueva, setNueva] = useState<PrecargaCita | null>(null);
   const [arrastrando, setArrastrando] = useState(false);
+  const [sinCita, setSinCita] = useState(false);
   const [vistaElegida, setVista] = useState<VistaAgenda>(() =>
     // Quien atiende el mostrador arranca en la lista, con los botones a mano.
     leerVista(usuario?.id, puede("agenda_config") ? "calendario" : "lista"),
@@ -116,7 +118,7 @@ export default function Agenda() {
             /* espera a saber la sucursal */
           }),
     [fecha, suc.sucursalId, suc.listo],
-    { pausado: arrastrando || nueva !== null || abierta !== null },
+    { pausado: arrastrando || nueva !== null || abierta !== null || sinCita },
   );
   // La granularidad decide de a cuánto se mueve una cita al arrastrarla (si
   // las reglas no llegan, 15 min); el modo, qué botones lleva cada cita.
@@ -398,6 +400,15 @@ export default function Agenda() {
 
       <div className="ml-auto flex items-center gap-2">
         {acciones}
+        {conCola && (
+          <Boton
+            variante="soft"
+            onClick={() => setSinCita(true)}
+            disabled={!suc.sucursalId && !datos?.sucursalId}
+          >
+            Sin cita
+          </Boton>
+        )}
         <Boton
           icono="plus"
           aria-label="Nueva cita"
@@ -425,6 +436,9 @@ export default function Agenda() {
       <ColaEspera cola={datos.cola} sucursalId={datos.sucursalId ?? suc.sucursalId} recursos={recursos} onCambio={dia.refrescar} />
     ) : null;
 
+  // Con gente esperando va arriba: debajo de las tarjetas del día no se veía.
+  const colaArriba = cola && !colaAlCostado && (datos?.cola.length ?? 0) > 0;
+
   let contenido: ReactNode = null;
   if (dia.cargando && !datos) {
     contenido = (
@@ -434,7 +448,7 @@ export default function Agenda() {
     );
   } else if (datos && vista === "calendario") {
     contenido = (
-      <div className="flex min-h-0 flex-1 gap-3 p-2 sm:p-3">
+      <div className={`flex flex-1 gap-3 p-2 sm:p-3 ${colaArriba ? "min-h-[420px]" : "min-h-0"}`}>
         <section
           ref={refGrilla}
           aria-label={verPorEspacio ? "Agenda por espacio" : `Agenda por ${etiquetaProfesional.toLowerCase()}`}
@@ -511,8 +525,8 @@ export default function Agenda() {
 
   return (
     <>
-      {/* El aire para el botón flotante va al final: con la cola debajo, lo pone ella. */}
-      <div className={vista === "calendario" ? "flex h-full min-h-[520px] flex-col" : angosto && !cola ? "pb-20" : ""}>
+      {/* El aire para el botón flotante va al final. */}
+      <div className={vista === "calendario" ? "flex h-full min-h-[520px] flex-col" : angosto ? "pb-20" : ""}>
         {angosto ? (
           <>
             <CabeceraCelular
@@ -560,12 +574,31 @@ export default function Agenda() {
             <span aria-hidden>→</span>
           </Link>
         )}
+        {/* Sin lugar al costado; nunca empuja la grilla de costado. Vacía no
+            se muestra: anotar está en el botón «Sin cita». */}
+        {colaArriba && <div className="px-3 pt-3 sm:px-4">{cola}</div>}
         {contenido}
       </div>
-      {/* Sin lugar al costado, la cola va debajo: nunca empuja la grilla de costado. */}
-      {cola && !colaAlCostado && <div className={`p-3 sm:p-4 ${angosto ? "pb-24" : ""}`}>{cola}</div>}
-      {angosto && !abierta && !nueva && (
-        <BotonFlotanteCita onClick={() => setNueva({ fecha, recursoId: persona?.id })} disabled={sinSucursal} />
+      {angosto && !abierta && !nueva && !sinCita && (
+        <BotonFlotanteCita
+          onClick={() => setNueva({ fecha, recursoId: persona?.id })}
+          onSinCita={conCola ? () => setSinCita(true) : undefined}
+          disabled={sinSucursal}
+        />
+      )}
+      {sinCita && (datos?.sucursalId ?? suc.sucursalId) && (
+        <SinCita
+          sucursalId={(datos?.sucursalId ?? suc.sucursalId) as number}
+          onClose={() => setSinCita(false)}
+          onListo={(texto, atendida) => {
+            setSinCita(false);
+            // Lo que arranca ahora es de hoy, aunque se estuviera mirando otro día.
+            setFecha(fechaNegocio());
+            if (atendida) dia.setDatos((d) => conCita(d, atendida));
+            setAviso(texto);
+            dia.refrescar();
+          }}
+        />
       )}
 
       {abierta && (

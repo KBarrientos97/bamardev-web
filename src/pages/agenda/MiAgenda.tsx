@@ -227,6 +227,7 @@ export default function MiAgenda() {
                     rapidas={esTerminal(c.estado) ? [] : accionesRapidas(c, { profesional: true, ahora: Date.now() })}
                     onAbrir={() => setAbierta(c)}
                     onAccion={(a) => rapida.pedir(c, a)}
+                    delProfesional
                     ocupado={rapida.ocupadoId === c.id}
                     mostrarRecurso={recursos.length > 1}
                     sucursal={verLocal ? c.sucursal : null}

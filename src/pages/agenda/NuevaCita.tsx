@@ -9,7 +9,7 @@ import {
   mensajeSinEspacio,
 } from "../../lib/agenda/apiAgenda";
 import { useSpa } from "../../lib/agenda/spa";
-import { aMinutos, duracionTexto, fechaNegocio, horaNegocio, sumarDias } from "../../lib/agenda/horaAgenda";
+import { aMinutos, duracionTexto, fechaLarga, fechaNegocio, horaNegocio, sumarDias } from "../../lib/agenda/horaAgenda";
 import { lineasDePropuesta, lineasManuales } from "../../lib/agenda/lineasCita";
 import { modoDe } from "../../lib/agenda/modoAgenda";
 import type {
@@ -294,6 +294,28 @@ export default function NuevaCita({
     };
   }, [pedido, horaPreferida]);
 
+  // Día cerrado o lleno: se busca el próximo con lugar (hasta una semana) para
+  // ofrecerlo, en vez de que haya que probar fecha por fecha.
+  const sinHorarios = !!pedido && !cargandoHuecos && huecos?.length === 0;
+  const [proximo, setProximo] = useState<{ fecha: string; hora: string } | null>(null);
+  useEffect(() => {
+    setProximo(null);
+    if (!sinHorarios || !pedido) return;
+    let vivo = true;
+    const base = JSON.parse(pedido);
+    void (async () => {
+      for (let i = 1; i <= 7 && vivo; i++) {
+        const dia = sumarDias(base.fecha, i);
+        const r = await apiAgenda.huecos({ ...base, fecha: dia }).catch(() => null);
+        if (!vivo || !r) return;
+        if (r.huecos.length) return setProximo({ fecha: dia, hora: horaNegocio(r.huecos[0].inicio) });
+      }
+    })();
+    return () => {
+      vivo = false;
+    };
+  }, [pedido, sinHorarios]);
+
   function cambiarLinea(clave: number, cambio: Partial<LineaForm>) {
     setLineas((ls) =>
       ls.map((l) => {
@@ -486,6 +508,15 @@ export default function NuevaCita({
         nombreServicio={nombreServicio}
         nombreRecurso={nombreRecurso}
       />
+      {sinHorarios && proximo && (
+        <button
+          type="button"
+          onClick={() => setFecha(proximo.fecha)}
+          className="mt-2 w-full rounded-xl border border-primary px-3.5 py-2.5 text-sm font-bold text-primary-700 hover:bg-primary-50"
+        >
+          Ver {fechaLarga(proximo.fecha)}: desde las {proximo.hora}
+        </button>
+      )}
     </div>
   );
 
@@ -662,7 +693,6 @@ export default function NuevaCita({
             </div>
           </div>
           {bloqueHorario}
-          {avisoConflicto}
         </section>
 
         <div className="rounded-xl border border-borde-soft">
@@ -685,7 +715,6 @@ export default function NuevaCita({
           )}
         </div>
 
-        <ErrorMsg>{error}</ErrorMsg>
       </div>
     );
   } else {
@@ -801,7 +830,6 @@ export default function NuevaCita({
             <Input type="date" value={fecha} onChange={(e) => e.target.value && setFecha(e.target.value)} />
           </Campo>
           {bloqueHorario}
-          {avisoConflicto}
           {casillaSobreTurno}
         </section>
 
@@ -818,7 +846,6 @@ export default function NuevaCita({
           </label>
         </section>
 
-        <ErrorMsg>{error}</ErrorMsg>
       </div>
     );
   }
@@ -831,10 +858,19 @@ export default function NuevaCita({
       cerrarAlClicAfuera={false}
       acciones={
         <>
+          {(avisoConflicto || error) && (
+            <div className="w-full space-y-2">
+              {avisoConflicto}
+              <ErrorMsg>{error}</ErrorMsg>
+            </div>
+          )}
           <Boton variante="ghost" onClick={onClose}>
             Cancelar
           </Boton>
-          <Boton onClick={() => confirmar()} disabled={enviando || cargandoDatos}>
+          <Boton
+            onClick={() => confirmar()}
+            disabled={enviando || cargandoDatos || (!sobreTurno && sinHorarios)}
+          >
             {simple ? (enviando ? "Guardando…" : "Guardar") : enviando ? "Agendando…" : "Confirmar cita"}
           </Boton>
         </>

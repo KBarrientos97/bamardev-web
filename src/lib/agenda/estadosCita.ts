@@ -38,6 +38,13 @@ export const ETIQUETA_ACCION: Record<AccionCita, string> = {
   DESHACER_NO_ASISTIO: "Deshacer «No vino»",
 };
 
+/** El nombre del botón: quien atiende lee «Empezar» y «Terminé». */
+export function etiquetaAccion(accion: AccionCita, profesional = false): string {
+  if (profesional && accion === "ATENDER") return "Empezar";
+  if (profesional && accion === "FINALIZAR") return "Terminé";
+  return ETIQUETA_ACCION[accion];
+}
+
 const TERMINALES: EstadoCita[] = [
   "COMPLETADA",
   "CANCELADA",
@@ -182,7 +189,8 @@ export function sePuedeCobrar(
 }
 
 /**
- * Los dos botones de una tarjeta, en el orden del lienzo (Hoy.dc): el que
+ * Los botones de una tarjeta. Quien atiende tiene uno por momento (empezar y
+ * terminar; «Llegó» queda en el detalle). Los demás, dos: el que
  * corresponde al momento va primero y lleno. Una cita con no-show sugerido
  * ofrece "No vino" primero: el sistema sugiere, no marca solo (§5.2).
  */
@@ -192,7 +200,7 @@ export function accionesRapidas(
     profesional?: boolean;
     ahora?: number;
     /**
-     * Modo simple (IDEAS/7-AGENDA-SIMPLE): sólo "Cobrar" y "No vino". Al
+     * Modo rápido (IDEAS/7-AGENDA-SIMPLE): sólo "Cobrar" y "No vino". Al
      * profesional no le cambia nada: no cobra.
      */
     simple?: boolean;
@@ -201,11 +209,16 @@ export function accionesRapidas(
   const posibles = new Set(accionesPara(cita.estado, { ...opc, inicio: cita.inicio }));
   const r = (accion: AccionCita, principal = false): Rapida[] =>
     posibles.has(accion) ? [{ accion, principal }] : [];
-  // El profesional no cobra; recepción, desde que la cita es de hoy.
-  const cobrable = !opc.profesional && sePuedeCobrar(cita, opc.ahora);
+  if (opc.profesional) {
+    const atender = cita.estado === "EN_ATENCION" ? r("FINALIZAR", true) : r("ATENDER", true);
+    if (!cita.noShowSugerido || !posibles.has("NO_ASISTIO")) return atender;
+    return [...r("NO_ASISTIO", true), ...r("ATENDER")];
+  }
+  // Recepción cobra desde que la cita es de hoy.
+  const cobrable = sePuedeCobrar(cita, opc.ahora);
   const cobrar = (principal = false): Rapida[] => (cobrable ? [{ accion: "COBRAR", principal }] : []);
 
-  if (opc.simple && !opc.profesional) {
+  if (opc.simple) {
     if (cita.noShowSugerido && posibles.has("NO_ASISTIO")) return [...r("NO_ASISTIO", true), ...cobrar()];
     return [...cobrar(true), ...r("NO_ASISTIO")];
   }
@@ -217,9 +230,7 @@ export function accionesRapidas(
   // final, para el que llega, se atiende y paga sin que nadie marque los pasos.
   switch (cita.estado) {
     case "RESERVADA":
-      return opc.profesional
-        ? [...r("LLEGO", true), ...r("ATENDER")]
-        : [...r("CONFIRMAR", true), ...r("LLEGO"), ...cobrar()];
+      return [...r("CONFIRMAR", true), ...r("LLEGO"), ...cobrar()];
     case "CONFIRMADA":
       return [...r("LLEGO", true), ...r("NO_ASISTIO"), ...cobrar()];
     case "EN_ESPERA":
