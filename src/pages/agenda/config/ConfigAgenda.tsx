@@ -15,6 +15,7 @@ import type { Recurso, Servicio } from "../../../lib/agenda/tiposConfigAgenda";
 import { useNombreProfesional, type Pestana, type Sucursal } from "./utilConfig";
 import { ReglasInternas, ReglasOnline } from "./ReglasNegocio";
 import TarjetaInsumos from "./TarjetaInsumos";
+import TarjetaVistaCelular from "./TarjetaVistaCelular";
 import TabBloqueos from "./TabBloqueos";
 import TabExcepciones from "./TabExcepciones";
 import TabHorarios from "./TabHorarios";
@@ -632,6 +633,7 @@ function ContenidoTema({
               {/* Sin "Historial de cambios" (decisión del dueño, 14-oct: no
                   aportaba). El registro sigue en el backend y el componente
                   (`HistorialReglas`) queda listo por si vuelve. */}
+              <TarjetaVistaCelular />
               <ReglasInternas />
               <TarjetaInsumos />
             </>

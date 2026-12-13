@@ -30,6 +30,7 @@ import TarjetaCita from "./TarjetaCita";
 import { useAccionRapida } from "./useAccionRapida";
 import { useCobrarCita } from "./useCobrarCita";
 import CampanaAvisos from "./CampanaAvisos";
+import { BotonFlotanteCita, CabeceraCelular, ChipsProfesionales, ListaConHuecos } from "./CelularAgenda";
 // Fase 3 (spa): columnas por espacio y la pose partida en dos bloques.
 import { idLineaReal, useSpa, vistaPorEspacio, vistaPorProfesional } from "../../lib/agenda/spa";
 
@@ -79,7 +80,9 @@ export default function Agenda() {
   const [abierta, setAbierta] = useState<Cita | null>(null);
   const [nueva, setNueva] = useState<PrecargaCita | null>(null);
   const [arrastrando, setArrastrando] = useState(false);
-  const [vista, setVista] = useState<VistaAgenda>(() => leerVista(usuario?.id));
+  const [vistaElegida, setVista] = useState<VistaAgenda>(() => leerVista(usuario?.id));
+  /** En el celular, a quién se mira (null = todos; en la grilla, el primero). */
+  const [elegido, setElegido] = useState<number | null>(null);
   const [desdeColumna, setDesdeColumna] = useState(0);
   const [aviso, setAviso] = useAviso(5000);
   const [errorMover, setErrorMover] = useState("");
@@ -108,7 +111,10 @@ export default function Agenda() {
   );
   // La granularidad decide de a cuánto se mueve una cita al arrastrarla (si
   // las reglas no llegan, 15 min); el modo, qué botones lleva cada cita.
-  const { reglas, modo, simple } = useReglasAgenda(suc.sucursalId, suc.listo);
+  const { reglas, modo, simple, vistaCelular } = useReglasAgenda(suc.sucursalId, suc.listo);
+  // En el celular manda la regla del negocio; en pantallas grandes, lo que
+  // cada uno eligió en la barra.
+  const vista = angosto ? vistaCelular : vistaElegida;
   const granularidad = reglas?.granularidadMin || 15;
 
   const datos = dia.datos;
@@ -146,9 +152,15 @@ export default function Agenda() {
       : totalColumnas;
   const paginado = totalColumnas > porPagina;
   const inicioColumna = paginado ? Math.max(0, Math.min(desdeColumna, totalColumnas - porPagina)) : 0;
-  const columnasVisibles = paginado
-    ? grilla.recursos.slice(inicioColumna, inicioColumna + porPagina)
-    : grilla.recursos;
+  // En el celular la columna se elige con los botones de arriba.
+  const columnaElegida = grilla.recursos.find((r) => r.id === elegido) ?? grilla.recursos[0];
+  const columnasVisibles = angosto
+    ? columnaElegida
+      ? [columnaElegida]
+      : []
+    : paginado
+      ? grilla.recursos.slice(inicioColumna, inicioColumna + porPagina)
+      : grilla.recursos;
 
   const esHoy = fecha === fechaNegocio();
   const [, mes, numDia] = fecha.split("-").map(Number);
@@ -184,46 +196,35 @@ export default function Agenda() {
     .filter((c) => vaEnGrilla(c.estado) && c.inicio)
     .sort((a, b) => (a.inicio ?? "").localeCompare(b.inicio ?? ""));
 
+  // La lista del celular: todo el equipo o una persona.
+  const personas = recursos.filter((r) => r.tipo !== "ESPACIO");
+  const persona = personas.find((r) => r.id === elegido) ?? null;
+  const citasDe = (id: number) => listaDelDia.filter((c) => c.lineas.some((l) => l.recursoId === id));
+  const listaVisible = angosto && persona ? citasDe(persona.id) : listaDelDia;
+  // Con una sola persona, «Todos» y ella son lo mismo: sus huecos se ven igual.
+  const deQuien = persona?.id ?? (personas.length === 1 ? personas[0].id : null);
+  const sinSucursal = !suc.sucursalId && !datos?.sucursalId;
+
+  const tarjeta = (c: Cita) => (
+    <TarjetaCita
+      key={c.id}
+      cita={c}
+      rapidas={accionesRapidas(c, { ahora: Date.now(), simple })}
+      simple={simple}
+      mostrarRecurso={recursos.length > 1}
+      onAbrir={() => setAbierta(c)}
+      onAccion={(a) => rapida.pedir(c, a)}
+      onCobrar={cobrar ? () => cobrar(c.id) : undefined}
+      ocupado={rapida.ocupadoId === c.id}
+    />
+  );
+
   const hayFiltros = suc.elegir || hayEspacios;
   const filtrosActivos = verPorEspacio ? 1 : 0;
 
-  const barra = (
-    <header className="sticky top-0 z-30 flex flex-wrap items-center gap-2 border-b border-borde bg-white px-3 py-2 sm:px-4">
-      <h1 className="sr-only">Agenda</h1>
-      <div className="flex items-center rounded-xl border border-borde bg-white">
-        <button
-          type="button"
-          aria-label="Día anterior"
-          onClick={() => setFecha((f) => sumarDias(f, -1))}
-          className="flex h-9 w-9 items-center justify-center rounded-lg text-texto-2 hover:bg-muted"
-        >
-          <Icon name="chevronLeft" size={18} />
-        </button>
-        <span className="px-1 text-sm font-semibold text-texto">
-          <span className="sm:hidden">{tituloCorto}</span>
-          <span className="hidden sm:inline">{tituloLargo}</span>
-        </span>
-        <button
-          type="button"
-          aria-label="Día siguiente"
-          onClick={() => setFecha((f) => sumarDias(f, 1))}
-          className="flex h-9 w-9 items-center justify-center rounded-lg text-texto-2 hover:bg-muted"
-        >
-          <Icon name="chevronRight" size={18} />
-        </button>
-      </div>
-      {!esHoy && (
-        <button
-          type="button"
-          onClick={() => setFecha(fechaNegocio())}
-          className="h-9 rounded-xl px-2.5 text-[13px] font-semibold text-primary-700 hover:bg-primary-50"
-        >
-          Hoy
-        </button>
-      )}
-      <SwitchVista vista={vista} onCambiar={cambiarVista} />
-
-      <div className="ml-auto flex items-center gap-2">
+  /** Pendientes, filtros, cupo y campana: van en la barra y en la cabecera del celular. */
+  const acciones = (
+      <>
         {pendientes > 0 && (
           <Desplegable etiqueta="Pendientes" icono="alert" contador={pendientes} alerta>
             {(cerrar) => (
@@ -333,6 +334,47 @@ export default function Agenda() {
             una cita consume el día en que se agenda, no el de la cita (§2.1). */}
         <ChipCupo unidad="CITA" />
         <CampanaAvisos onAbrirCita={setAbierta} sucursalId={suc.elegir ? suc.sucursalId : null} />
+      </>
+  );
+
+  const barra = (
+    <header className="sticky top-0 z-30 flex flex-wrap items-center gap-2 border-b border-borde bg-white px-3 py-2 sm:px-4">
+      <h1 className="sr-only">Agenda</h1>
+      <div className="flex items-center rounded-xl border border-borde bg-white">
+        <button
+          type="button"
+          aria-label="Día anterior"
+          onClick={() => setFecha((f) => sumarDias(f, -1))}
+          className="flex h-9 w-9 items-center justify-center rounded-lg text-texto-2 hover:bg-muted"
+        >
+          <Icon name="chevronLeft" size={18} />
+        </button>
+        <span className="px-1 text-sm font-semibold text-texto">
+          <span className="sm:hidden">{tituloCorto}</span>
+          <span className="hidden sm:inline">{tituloLargo}</span>
+        </span>
+        <button
+          type="button"
+          aria-label="Día siguiente"
+          onClick={() => setFecha((f) => sumarDias(f, 1))}
+          className="flex h-9 w-9 items-center justify-center rounded-lg text-texto-2 hover:bg-muted"
+        >
+          <Icon name="chevronRight" size={18} />
+        </button>
+      </div>
+      {!esHoy && (
+        <button
+          type="button"
+          onClick={() => setFecha(fechaNegocio())}
+          className="h-9 rounded-xl px-2.5 text-[13px] font-semibold text-primary-700 hover:bg-primary-50"
+        >
+          Hoy
+        </button>
+      )}
+      <SwitchVista vista={vista} onCambiar={cambiarVista} />
+
+      <div className="ml-auto flex items-center gap-2">
+        {acciones}
         <Boton
           icono="plus"
           aria-label="Nueva cita"
@@ -375,7 +417,7 @@ export default function Agenda() {
           aria-label={verPorEspacio ? "Agenda por espacio" : `Agenda por ${etiquetaProfesional.toLowerCase()}`}
           className="card flex min-h-0 min-w-0 flex-1 flex-col overflow-clip"
         >
-          {paginado && (
+          {paginado && !angosto && (
             <PaginadorColumnas
               recursos={grilla.recursos}
               inicio={inicioColumna}
@@ -394,7 +436,7 @@ export default function Agenda() {
               detalleRecurso={(r) => (r.tipo === "ESPACIO" ? "Espacio" : etiquetaProfesional)}
               // Con una sola persona en la sucursal su nombre arriba no dice
               // nada; de a una (celular), ya lo dice el selector.
-              sinCabecera={totalColumnas === 1 || (paginado && porPagina === 1)}
+              sinCabecera={angosto || totalColumnas === 1 || (paginado && porPagina === 1)}
               // Por espacio, tocar un hueco abre la cita sin profesional: la
               // cabina la asigna el backend al elegir el horario.
               onTocarHueco={(recursoId, hora) =>
@@ -417,20 +459,17 @@ export default function Agenda() {
     contenido = (
       <div className="mx-auto flex w-full max-w-5xl items-start gap-4 p-3 sm:p-4">
         <div className="min-w-0 flex-1 space-y-2.5">
-          {listaDelDia.length === 0 && <p className="py-8 text-center text-sm text-texto-3">No hay citas este día.</p>}
-          {listaDelDia.map((c) => (
-            <TarjetaCita
-              key={c.id}
-              cita={c}
-              rapidas={accionesRapidas(c, { ahora: Date.now(), simple })}
-              simple={simple}
-              mostrarRecurso={recursos.length > 1}
-              onAbrir={() => setAbierta(c)}
-              onAccion={(a) => rapida.pedir(c, a)}
-              onCobrar={cobrar ? () => cobrar(c.id) : undefined}
-              ocupado={rapida.ocupadoId === c.id}
+          {listaVisible.length === 0 && <p className="py-8 text-center text-sm text-texto-3">No hay citas este día.</p>}
+          {angosto ? (
+            <ListaConHuecos
+              citas={listaVisible}
+              recursoId={deQuien}
+              tarjeta={tarjeta}
+              onAgendar={(hora) => setNueva({ fecha, recursoId: deQuien, hora })}
             />
-          ))}
+          ) : (
+            listaVisible.map(tarjeta)
+          )}
         </div>
         {cola && colaAlCostado && <aside className="w-80 shrink-0">{cola}</aside>}
       </div>
@@ -439,13 +478,53 @@ export default function Agenda() {
 
   return (
     <>
-      <div className={vista === "calendario" ? "flex h-full min-h-[520px] flex-col" : ""}>
-        {barra}
+      {/* El aire para el botón flotante va al final: con la cola debajo, lo pone ella. */}
+      <div className={vista === "calendario" ? "flex h-full min-h-[520px] flex-col" : angosto && !cola ? "pb-20" : ""}>
+        {angosto ? (
+          <>
+            <CabeceraCelular
+              fecha={fecha}
+              cantidad={datos ? listaDelDia.length : null}
+              onFecha={setFecha}
+              acciones={<div className="flex shrink-0 items-center gap-1.5">{acciones}</div>}
+            />
+            {vista === "lista" && personas.length > 1 && (
+              <ChipsProfesionales
+                etiqueta={etiquetaProfesional}
+                opciones={[
+                  { id: null, nombre: "Todos", citas: listaDelDia.length },
+                  ...personas.map((r) => ({ id: r.id, nombre: r.nombre.split(" ")[0], citas: citasDe(r.id).length })),
+                ]}
+                elegido={persona?.id ?? null}
+                onElegir={setElegido}
+              />
+            )}
+            {vista === "calendario" && grilla.recursos.length > 1 && (
+              <ChipsProfesionales
+                etiqueta={verPorEspacio ? "Espacio" : etiquetaProfesional}
+                opciones={grilla.recursos.map((r) => ({
+                  id: r.id,
+                  nombre: r.nombre.split(" ")[0],
+                  citas: grilla.citas.filter(
+                    (c) => vaEnGrilla(c.estado) && c.lineas.some((l) => l.recursoId === r.id),
+                  ).length,
+                }))}
+                elegido={columnaElegida?.id ?? null}
+                onElegir={setElegido}
+              />
+            )}
+          </>
+        ) : (
+          barra
+        )}
         {mensajes}
         {contenido}
       </div>
       {/* Sin lugar al costado, la cola va debajo: nunca empuja la grilla de costado. */}
-      {cola && !colaAlCostado && <div className="p-3 sm:p-4">{cola}</div>}
+      {cola && !colaAlCostado && <div className={`p-3 sm:p-4 ${angosto ? "pb-24" : ""}`}>{cola}</div>}
+      {angosto && !abierta && !nueva && (
+        <BotonFlotanteCita onClick={() => setNueva({ fecha, recursoId: persona?.id })} disabled={sinSucursal} />
+      )}
 
       {abierta && (
         <DetalleCita

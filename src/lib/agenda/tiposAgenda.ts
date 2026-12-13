@@ -313,7 +313,12 @@ export interface ReglasAgenda {
    * manda, y eso se lee como SIMPLE, que es el defecto del backend.
    */
   modoAgenda?: ModoAgenda;
+  /** Cómo se ve la agenda en el celular (12-dic). Sin el dato, tarjetas. */
+  vistaCelular?: VistaCelular;
 }
+
+/** La agenda en el celular (regla `vistaCelular`). */
+export type VistaCelular = "TARJETAS" | "CALENDARIO";
 
 /** Cómo trabaja el negocio con la agenda (regla `modoAgenda`). */
 export type ModoAgenda = "SIMPLE" | "COMPLETO";

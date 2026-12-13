@@ -292,6 +292,7 @@ export function esCampoRetirado(campo: string): boolean {
 /** Nombre de un campo para la bitácora; uno desconocido se muestra tal cual. */
 export function etiquetaCampo(campo: string): string {
   if (campo === "modoAgenda") return "Modo de la agenda";
+  if (campo === "vistaCelular") return "Agenda en el celular";
   const meta = META_REGLAS[campo as CampoRegla];
   if (!meta) return campo;
   if (campo === "anticipacionMaxDias") return "Anticipación máxima";
@@ -309,6 +310,7 @@ export function fmtValorRegla(campo: string, valor: unknown): string {
   if (campo === "modoAgenda") {
     return valor === "COMPLETO" ? "Con personal (completo)" : valor === "SIMPLE" ? "Solo/a (simple)" : String(valor);
   }
+  if (campo === "vistaCelular") return valor === "CALENDARIO" ? "Calendario" : "Tarjetas";
   const meta = META_REGLAS[campo as CampoRegla];
   if (meta?.tipo === "numero") return `${String(valor)} ${meta.unidad}`;
   return String(valor);

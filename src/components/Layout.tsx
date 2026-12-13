@@ -3,11 +3,12 @@ import { Outlet } from "react-router-dom";
 import { conBotonFlotante, tieneAyuda } from "../lib/ayuda/ayuda";
 import { tituloDe, useMenu } from "../lib/menu";
 import { etiquetaRol } from "../lib/permisos";
-import { esPasteleria } from "../lib/rubro";
+import { esBelleza, esPasteleria } from "../lib/rubro";
 import AccesosInventario from "../pages/pasteleria/AccesosInventario";
 import { useAuth } from "../store/AuthContext";
 import AvisoLicencia from "./AvisoLicencia";
 import AvisoPedidosWeb from "./AvisoPedidosWeb";
+import BarraInferior from "./BarraInferior";
 import FranjaIntentosPin from "./seguridad/FranjaIntentosPin";
 import CajonMovil from "./CajonMovil";
 import CambiarMiPassword from "./CambiarMiPassword";
@@ -89,6 +90,8 @@ export default function Layout() {
   const sede = useSedeAsignada();
   const menu = useMenu();
   const vende = puede("pos") || puede("billar");
+  // Salones con agenda: barra de abajo en el celular (menos en el punto de venta).
+  const conBarra = esBelleza(rubro) && puede("agenda") && !/^\/pos(\/|$)/.test(menu.pathname);
   // La cola de ventas cobradas sin internet sube desde acá, con cualquier
   // pantalla abierta (sólo en la app instalada del iPhone, PLAN-IOS F3).
   useMotorOffline();
@@ -303,6 +306,7 @@ export default function Layout() {
         <main className="relative min-h-0 flex-1 overflow-y-auto print:static print:overflow-visible">
           <Outlet />
         </main>
+        {conBarra && <BarraInferior puede={puede} onMas={() => setAbierto(true)} />}
       </div>
 
       {/* Abajo a la derecha, salvo donde taparía Cobrar o el salón: ahí la
@@ -313,7 +317,8 @@ export default function Layout() {
           onClick={abrirAyuda}
           aria-label="Ayuda"
           title="Ayuda"
-          className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-primary-boton text-white shadow-lg transition-transform hover:bg-primary-boton-hover active:scale-95 print:hidden"
+          // Con la barra de abajo, en el celular la Ayuda queda en el menú: taparía «Nueva cita».
+          className={`${conBarra ? "max-sm:hidden " : ""}fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-primary-boton text-white shadow-lg transition-transform hover:bg-primary-boton-hover active:scale-95 print:hidden`}
         >
           <Icon name="pregunta" size={22} />
         </button>

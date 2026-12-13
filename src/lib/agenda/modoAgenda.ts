@@ -18,6 +18,11 @@ export function modoDe(reglas: Pick<ReglasAgenda, "modoAgenda"> | null | undefin
   return reglas?.modoAgenda === "COMPLETO" ? "COMPLETO" : "SIMPLE";
 }
 
+/** La vista del celular que manda la regla; sin el dato, las tarjetas. */
+export function vistaCelularDe(reglas: Pick<ReglasAgenda, "vistaCelular"> | null | undefined): VistaAgenda {
+  return reglas?.vistaCelular === "CALENDARIO" ? "calendario" : "lista";
+}
+
 /**
  * El último modo visto por sucursal, para que la agenda no arranque en un
  * modo y salte al otro cada vez que se entra (las reglas tardan lo que tarda
@@ -26,9 +31,13 @@ export function modoDe(reglas: Pick<ReglasAgenda, "modoAgenda"> | null | undefin
 const vistos = new Map<string, ModoAgenda>();
 const clave = (sucursalId: number | null | undefined) => String(sucursalId ?? "negocio");
 
+/** Lo mismo para la vista del celular: sin esto, «Calendario» parpadea tarjetas al entrar. */
+const celular = new Map<string, VistaAgenda>();
+
 /** Al cambiar el modo en Configuración: lo recordado de cada sucursal ya no vale. */
 export function olvidarModos() {
   vistos.clear();
+  celular.clear();
 }
 
 /**
@@ -53,14 +62,22 @@ export function useReglasAgenda(sucursalId: number | null | undefined, listo = t
   const cargado = !reglas.cargando;
   const modo: ModoAgenda = cargado ? modoDe(reglas.datos) : (vistos.get(clave(sucursalId)) ?? "SIMPLE");
 
+  const vistaCelular: VistaAgenda = cargado
+    ? vistaCelularDe(reglas.datos)
+    : (celular.get(clave(sucursalId)) ?? "lista");
+
   useEffect(() => {
-    if (cargado) vistos.set(clave(sucursalId), modoDe(reglas.datos));
+    if (!cargado) return;
+    vistos.set(clave(sucursalId), modoDe(reglas.datos));
+    celular.set(clave(sucursalId), vistaCelularDe(reglas.datos));
   }, [cargado, reglas.datos, sucursalId]);
 
   return {
     reglas: reglas.datos,
     modo,
     simple: modo === "SIMPLE",
+    /** La vista del celular que eligió el negocio. */
+    vistaCelular,
     /** ¿Ya se sabe el modo (de la red o de lo recordado)? */
     sabido: cargado || vistos.has(clave(sucursalId)),
   };
