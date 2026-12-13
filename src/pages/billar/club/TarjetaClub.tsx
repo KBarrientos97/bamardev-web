@@ -20,7 +20,7 @@ const aNumero = (s: string) => Number(s.replace(",", "."));
 
 /**
  * Mesas de billar → Tarifas: el Club de jugadores frecuentes. Por cada tantas
- * horas de mesa pagadas el cliente gana una recompensa en Bs que se descuenta
+ * horas de mesa jugadas (los minutos reales, no los cobrados: Kevin, 13-dic) el cliente gana una recompensa en Bs que se descuenta
  * del TIEMPO de mesa (nunca de las bebidas) los días elegidos. Apagado de
  * fábrica. Guarda con su propio botón: es un ajuste con su ruta y no pasa por el
  * borrador de tarifas, que compara contra lo guardado de las mesas.
@@ -193,8 +193,9 @@ export function TarjetaClub({
           </p>
         </div>
         <Nota tono="gris">
-          La recompensa es un descuento del tiempo de mesa: no es plata, no se usa en bebidas y no se suma a una
-          promo. Cada una se usa una sola vez.
+          Se suman los minutos jugados de verdad, no los cobrados: si jugó 38 min y se le cobraron 45, suma 38. La
+          recompensa es un descuento del tiempo de mesa: no es plata, no se usa en bebidas y no se suma a una promo.
+          Cada una se usa una sola vez.
         </Nota>
         {sucio && (
           <Nota tono="ambar" icono="alert">

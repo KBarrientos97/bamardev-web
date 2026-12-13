@@ -2,7 +2,7 @@ import { fmtMoney } from "../../../lib/format";
 import { Nota, Rotulo } from "../ui";
 import type { MiembroDeMesa } from "../tipos";
 import { avisoRecompensaDeMas, type PlanClub } from "./cierreClub.datos";
-import { fmtHorasClub } from "./calculoClub";
+import { fmtTiempoClub } from "./calculoClub";
 
 /**
  * El bloque del Club en la pantalla de cerrar una mesa: el progreso del
@@ -32,10 +32,10 @@ export default function BloqueClub({
       <Rotulo icono="userHeart">Club de jugadores</Rotulo>
       <p className="mt-2 min-w-0 truncate font-semibold text-texto">{miembro.nombre}</p>
       <p className="text-[12px] text-texto-3">
-        {fmtHorasClub(miembro.horas)} de {fmtHorasClub(miembro.metaHoras)} h
+        {fmtTiempoClub(miembro.horas)} de {fmtTiempoClub(miembro.metaHoras)}
         {miembro.recompensas.length > 0
           ? ` · ${miembro.recompensas.length} ${miembro.recompensas.length === 1 ? "recompensa" : "recompensas"}`
-          : ` · le faltan ${fmtHorasClub(faltan)} h`}
+          : ` · le faltan ${fmtTiempoClub(faltan)}`}
       </p>
       {plan.hay && (
         <div className="mt-3 space-y-2">

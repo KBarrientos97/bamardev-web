@@ -3,7 +3,7 @@ import { Boton, Input, Modal } from "../../../components/ui";
 import { ApiError } from "../../../lib/api";
 import { ErrorAccion, Nota } from "../ui";
 import { apiClub, type MiembroLista } from "./apiClub";
-import { fmtHorasClub } from "./calculoClub";
+import { fmtTiempoClub } from "./calculoClub";
 
 /**
  * Elegir al cliente frecuente de una mesa: se busca por celular o por nombre y,
@@ -120,7 +120,7 @@ export default function SelectorMiembro({
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold text-texto">{m.nombre}</span>
                     <span className="block truncate text-[12px] text-texto-3">
-                      {m.celular} · {fmtHorasClub(m.horas)} de {fmtHorasClub(m.metaHoras)} h
+                      {m.celular} · {fmtTiempoClub(m.horas)} de {fmtTiempoClub(m.metaHoras)}
                     </span>
                   </span>
                   {m.recompensasDisponibles > 0 && (

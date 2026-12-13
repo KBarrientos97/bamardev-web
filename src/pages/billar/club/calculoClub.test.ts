@@ -6,7 +6,8 @@ import {
   canje,
   diaDeCanje,
   dondeSeUsaRecompensa,
-  fmtHorasClub,
+  fmtTiempoClub,
+  fmtTiempoClubConSigno,
   listaDeDias,
   minutosAcumulables,
   textoRecompensasDeMiembro,
@@ -180,6 +181,22 @@ describe("minutosAcumulables", () => {
   it("un tiempo de lista en cero no acumula (sin dividir por cero)", () => {
     expect(minutosAcumulables(cuenta(0, SIN_PROMO), 0, 0)).toBe(0);
   });
+  // Kevin (13-dic): sumaba lo COBRADO (8 min sumaban media hora, 38 sumaban 45).
+  it("suma los minutos jugados, no los cobrados", () => {
+    const acumula = (c: ReturnType<typeof cuenta>) => minutosAcumulables(c, tiempoDeLista(c, null, SIN_PROMO), c.tiempoBs);
+    const ocho = cuenta(8, SIN_PROMO);
+    expect(ocho.cobradoMin).toBe(30);
+    expect(acumula(ocho)).toBe(8);
+    expect(acumula(cuenta(38, SIN_PROMO))).toBe(38);
+    expect(acumula(cuenta(50, SIN_PROMO))).toBe(50);
+    // 62 min con 3 de tolerancia se cobran 60: la gracia no suma.
+    expect(acumula(cuenta(62, SIN_PROMO))).toBe(60);
+  });
+  it("una hora fija jugada 58 min suma 58, aunque se cobró la hora", () => {
+    const c = cuenta(58, SIN_PROMO, { min: 60, precio: 20 });
+    expect(c.cobradoMin).toBe(60);
+    expect(minutosAcumulables(c, 20, 20)).toBe(58);
+  });
 });
 
 describe("textos", () => {
@@ -196,8 +213,21 @@ describe("textos", () => {
     expect(dondeSeUsaRecompensa([1, 2, 3, 4, 5, 6, 7])).toBe("Se usa al finalizar su mesa, en «Usar recompensa».");
   });
   it("las horas con coma y sin ceros de más", () => {
-    expect(fmtHorasClub(7.5)).toBe("7,5");
-    expect(fmtHorasClub(10)).toBe("10");
+    expect(fmtTiempoClub(7.5)).toBe("7 h 30 min");
+    expect(fmtTiempoClub(10)).toBe("10 h");
+    expect(fmtTiempoClub(0.5)).toBe("30 min");
+    expect(fmtTiempoClub(0)).toBe("0 min");
+  });
+  it("con las horas de 2 decimales del servidor vuelve a los minutos exactos", () => {
+    // 599 min = 9,98 h: tiene que decir que le falta un minuto, no «10 h».
+    expect(fmtTiempoClub(9.98)).toBe("9 h 59 min");
+    expect(fmtTiempoClub(0.63)).toBe("38 min");
+    expect(fmtTiempoClub(10 - 9.98)).toBe("1 min");
+  });
+  it("los movimientos llevan signo", () => {
+    expect(fmtTiempoClubConSigno(38)).toBe("+38 min");
+    expect(fmtTiempoClubConSigno(-600)).toBe("−10 h");
+    expect(fmtTiempoClubConSigno(0)).toBe("0 min");
   });
 });
 

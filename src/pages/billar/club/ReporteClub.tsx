@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Cargando, ErrorMsg, Input, Kpi } from "../../../components/ui";
 import { fmtMoney } from "../../../lib/format";
 import { apiClub, type ReporteClubApi } from "./apiClub";
-import { fmtHorasClub } from "./calculoClub";
+import { fmtTiempoClub } from "./calculoClub";
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
@@ -52,7 +52,7 @@ export default function ReporteClub() {
             <Kpi etiqueta="Vencidas" valor={String(r.vencidas.cantidad)} pie={fmtMoney(r.vencidas.bs)} icono="alert" tono="rojo" />
           </div>
           <div className="card space-y-1 px-4 py-3 text-[13px]">
-            <p className="font-semibold text-texto">Horas acumuladas: {fmtHorasClub(r.horasAcumuladas)} h</p>
+            <p className="font-semibold text-texto">Horas acumuladas: {fmtTiempoClub(r.horasAcumuladas)}</p>
             <p className="text-texto-2">
               Se dejó de cobrar {fmtMoney(r.impacto.descuentosBs)} en {r.impacto.sesionesMiembros} sesiones de clientes del
               club (vendieron {fmtMoney(r.impacto.ventasMiembrosBs)}).
@@ -66,7 +66,7 @@ export default function ReporteClub() {
                 {r.topHoras.map((x) => (
                   <li key={x.miembroId} className="flex justify-between gap-3">
                     <span className="min-w-0 truncate">{x.nombre}</span>
-                    <span className="shrink-0 tabular-nums">{fmtHorasClub(x.horas)} h</span>
+                    <span className="shrink-0 tabular-nums">{fmtTiempoClub(x.horas)}</span>
                   </li>
                 ))}
               </ul>

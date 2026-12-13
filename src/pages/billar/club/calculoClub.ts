@@ -96,14 +96,19 @@ export function canje(args: { c: Cuenta; prepago: PrepagoClub | null; t: TipoMes
 }
 
 /**
- * Minutos que acumula la visita: los cobrados, en proporción a lo que se pagó
- * del tiempo contra su precio de lista. Una hora pagada con recompensa no
- * acumula, y una con promo del 25 % acumula el 75 %.
+ * Minutos que acumula la visita: los JUGADOS (minutos enteros, sin pausas), no
+ * los cobrados. Kevin (13-dic): 8 min se cobran 30 y 38 se cobran 45, y el club
+ * sumaba eso; el cliente llegaba a las 10 h sin jugarlas. Nunca pasa de lo
+ * cobrado (la gracia de la tarifa no suma) y va en proporción a lo pagado del
+ * tiempo: una hora pagada con recompensa no acumula, y una con promo del 25 %
+ * acumula el 75 %. Igual que `calculo-club.ts` del backend.
  */
 export function minutosAcumulables(c: Cuenta, lista: number, tiempoCobrado: number): number {
   if (lista <= 0.005) return 0;
-  const minutos = Math.round((c.cobradoMin * tiempoCobrado) / lista);
-  return Math.min(c.cobradoMin, Math.max(0, minutos));
+  const jugados = Math.min(Math.floor(c.secs / 60), c.cobradoMin);
+  const pagado = Math.min(1, Math.max(0, tiempoCobrado / lista));
+  // El 1e-9 es para el punto flotante: 120 × (30/40) da 89,99999… y no 90.
+  return Math.max(0, Math.floor(jugados * pagado + 1e-9));
 }
 
 /**
@@ -139,9 +144,25 @@ export function dondeSeUsaRecompensa(dias: number[]): string {
   return `Se usa al finalizar su mesa, en «Usar recompensa»${cuando}.`;
 }
 
-/** "7,5" / "10": las horas del club como se leen (sin ceros de más). */
-export function fmtHorasClub(horas: number): string {
-  return String(round2(horas)).replace(".", ",");
+/**
+ * "9 h 59 min" / "10 h" / "38 min": el tiempo del club como se lee. Desde que
+ * el club suma los minutos jugados (13-dic) las horas ya no son medias o
+ * cuartos: «9,98 h» no le dice a nadie que le falta un minuto. El servidor manda
+ * las horas con 2 decimales; redondeadas a minutos vuelven exactas (el error
+ * de 2 decimales es de 0,3 min).
+ */
+export function fmtTiempoClub(horas: number): string {
+  const total = Math.max(0, Math.round(horas * 60));
+  const h = Math.floor(total / 60);
+  const min = total % 60;
+  if (h === 0) return `${min} min`;
+  return min === 0 ? `${h} h` : `${h} h ${min} min`;
+}
+
+/** Lo mismo con signo, para los movimientos: "+38 min" / "−10 h". */
+export function fmtTiempoClubConSigno(minutos: number): string {
+  const signo = minutos > 0 ? "+" : minutos < 0 ? "−" : "";
+  return `${signo}${fmtTiempoClub(Math.abs(minutos) / 60)}`;
 }
 
 /** "1 recompensa" / "2 recompensas". */

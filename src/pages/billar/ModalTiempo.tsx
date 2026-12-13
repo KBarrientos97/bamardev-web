@@ -18,7 +18,7 @@ import { CORTE_JORNADA_DEFECTO } from "../../lib/jornada";
 import type { Mesa, TipoMesa } from "./tipos";
 import { BotonB, ErrorAccion, Nota, Segmentado } from "./ui";
 import SelectorMiembro from "./club/SelectorMiembro";
-import { fmtHorasClub, textoRecompensasDeMiembro } from "./club/calculoClub";
+import { fmtTiempoClub, textoRecompensasDeMiembro } from "./club/calculoClub";
 import type { MiembroLista } from "./club/apiClub";
 
 /**
@@ -422,7 +422,7 @@ export function ModalAbrir({
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold text-texto">★ {miembro.nombre}</span>
                   <span className="block truncate text-[12px] text-texto-3">
-                    {fmtHorasClub(miembro.horas)} de {fmtHorasClub(miembro.metaHoras)} h
+                    {fmtTiempoClub(miembro.horas)} de {fmtTiempoClub(miembro.metaHoras)}
                     {textoRecompensasDeMiembro(
                       miembro.recompensasDisponibles,
                       e.club.diasCanje,

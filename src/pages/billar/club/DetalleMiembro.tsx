@@ -3,7 +3,7 @@ import { Boton, Cargando, ErrorMsg, Input, Modal } from "../../../components/ui"
 import { fmtFecha, fmtFechaHora, fmtMoney } from "../../../lib/format";
 import { ErrorAccion, Rotulo } from "../ui";
 import { apiClub, type DetalleMiembroApi, type EstadoRecompensa } from "./apiClub";
-import { dondeSeUsaRecompensa, fmtHorasClub } from "./calculoClub";
+import { dondeSeUsaRecompensa, fmtTiempoClub, fmtTiempoClubConSigno } from "./calculoClub";
 import { Barra } from "./Club";
 import { textoMovimientoClub } from "./movimientos.datos";
 
@@ -133,7 +133,7 @@ export default function DetalleMiembro({
                       {fmtFecha(v.fecha)}
                       {v.mesa ? ` · mesa ${v.mesa}` : ""}
                     </span>
-                    <span className="shrink-0 tabular-nums text-texto-2">{fmtHorasClub(v.horas)} h</span>
+                    <span className="shrink-0 tabular-nums text-texto-2">{fmtTiempoClub(v.horas)}</span>
                   </li>
                 ))}
               </ul>
@@ -154,8 +154,7 @@ export default function DetalleMiembro({
                       {x.motivo ? ` · ${x.motivo}` : ""}
                     </span>
                     <span className="shrink-0 pr-1 tabular-nums text-texto-3">
-                      {x.minutos > 0 ? "+" : ""}
-                      {fmtHorasClub(x.minutos / 60)} h
+                      {fmtTiempoClubConSigno(x.minutos)}
                     </span>
                   </li>
                 ))}

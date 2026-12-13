@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { dondeSeUsaRecompensa, fmtHorasClub } from "./calculoClub";
+import { dondeSeUsaRecompensa, fmtTiempoClub } from "./calculoClub";
 import { billar, useBillar } from "../store";
 import type { Mesa } from "../tipos";
 import { useAccion } from "../useAccion";
@@ -33,7 +33,7 @@ export default function ClubEnPanel({ mesa }: { mesa: Mesa }) {
           <span className="min-w-0 flex-1">
             <span className="block truncate font-semibold text-texto">★ {m.nombre}</span>
             <span className="block truncate text-[12px] text-texto-3">
-              {fmtHorasClub(m.horas)}/{fmtHorasClub(m.metaHoras)} h
+              {fmtTiempoClub(m.horas)} de {fmtTiempoClub(m.metaHoras)}
               {m.recompensas.length > 0
                 ? ` · ${m.recompensas.length} ${m.recompensas.length === 1 ? "recompensa" : "recompensas"}`
                 : ""}

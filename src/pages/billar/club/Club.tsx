@@ -6,7 +6,7 @@ import { tienePermiso } from "../../../lib/permisos";
 import { useAuth } from "../../../store/AuthContext";
 import { ChipFiltro, Nota } from "../ui";
 import { apiClub, type AjustesClub, type MiembroLista, type ResumenClub } from "./apiClub";
-import { fmtHorasClub } from "./calculoClub";
+import { fmtTiempoClub } from "./calculoClub";
 import DetalleMiembro from "./DetalleMiembro";
 import ReporteClub from "./ReporteClub";
 import SelectorMiembro from "./SelectorMiembro";
@@ -160,7 +160,7 @@ export function Barra({ horas, meta }: { horas: number; meta: number }) {
         <div className="h-full rounded-full bg-primary-boton" style={{ width: `${pct}%` }} />
       </div>
       <p className="mt-1 text-[12px] tabular-nums text-texto-3">
-        {fmtHorasClub(horas)} de {fmtHorasClub(meta)} h
+        {fmtTiempoClub(horas)} de {fmtTiempoClub(meta)}
       </p>
     </div>
   );
