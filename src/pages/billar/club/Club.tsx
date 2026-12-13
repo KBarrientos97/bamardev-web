@@ -47,7 +47,8 @@ export default function Club() {
   return (
     <div className="mx-auto w-full max-w-5xl space-y-4 p-4 sm:p-6">
       <header className="flex flex-wrap items-center gap-3">
-        <h1 className="min-w-0 flex-1 truncate text-xl font-bold text-texto">Club de jugadores</h1>
+        {/* `basis-48` y no `truncate`: a 360 px el título se achicaba a "Club de jugad…"; así reserva su ancho y el botón baja de renglón (como EncabezadoPagina). */}
+        <h1 className="min-w-0 flex-1 basis-48 text-xl font-bold text-texto">Club de jugadores</h1>
         <Boton icono="plus" onClick={() => setRegistrando(true)}>
           Registrar cliente
         </Boton>
@@ -85,8 +86,9 @@ export default function Club() {
               <Kpi etiqueta="Descontado" valor={fmtMoney(resumen.descuentosBs)} icono="tag" tono="rojo" />
             </div>
           )}
+          {/* El buscador ocupa su fila y Activos/Inactivos van juntos en la de abajo: antes «Activos» quedaba al lado del buscador e «Inactivos» solo en otra fila. */}
           <div className="flex flex-wrap items-center gap-2">
-            <div className="min-w-[12rem] flex-1">
+            <div className="min-w-[12rem] flex-1 max-sm:basis-full">
               <Input
                 type="search"
                 placeholder="Buscar por celular o nombre"

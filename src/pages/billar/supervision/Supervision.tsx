@@ -929,11 +929,12 @@ function TarjetaMesaSup({
           </p>
           <p className={`mt-1.5 flex items-center gap-1 text-[12px] ${subColor(estado, v.pausaSeg)}`}>{subLinea(v)}</p>
           <div className="my-2.5 border-t border-black/5" />
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="text-lg font-extrabold tabular-nums text-primary-700">{fmtMoney(cuenta.total)}</span>
+          {/* flex-wrap + nowrap: con el total y «FALTA Bs 16,00» lado a lado en 2 columnas, «Bs 66,00» se partía en «Bs» / «66,00». */}
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+            <span className="whitespace-nowrap text-lg font-extrabold tabular-nums text-primary-700">{fmtMoney(cuenta.total)}</span>
             {cuenta.pagado > 0 &&
               (cuenta.saldo > 0 ? (
-                <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+                <span className="whitespace-nowrap rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
                   FALTA <span className="tabular-nums">{fmtMoney(cuenta.saldo)}</span>
                 </span>
               ) : (

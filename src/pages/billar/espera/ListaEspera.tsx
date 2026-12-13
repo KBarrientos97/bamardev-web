@@ -32,8 +32,18 @@ export function BotonEspera() {
   const { abrir } = useDialogos();
   const { lista } = useEspera();
   return (
-    <BotonB icono="users" onClick={() => abrir({ tipo: "espera" })} aria-label={`Lista de espera${lista.length ? `: ${lista.length}` : ""}`}>
-      <span>{lista.length > 0 ? `Espera · ${lista.length}` : "Espera"}</span>
+    <BotonB icono="users" className="max-sm:gap-1.5 max-sm:px-3" onClick={() => abrir({ tipo: "espera" })} aria-label={`Lista de espera${lista.length ? `: ${lista.length}` : ""}`}>
+      {/* Bajo 400 px sólo el número ("1"): con la palabra el encabezado del tablero se pasaba de ancho y el candado caía a una segunda fila. El aria-label sigue diciendo todo. */}
+      <span>
+        {lista.length > 0 ? (
+          <>
+            <span className="max-[400px]:hidden">Espera · </span>
+            {lista.length}
+          </>
+        ) : (
+          "Espera"
+        )}
+      </span>
     </BotonB>
   );
 }

@@ -393,15 +393,16 @@ function Promociones({
               key={p.id}
               className={`rounded-2xl border p-3.5 ${p.activa ? "border-primary-200 bg-primary-50/50" : "border-borde bg-slate-50"}`}
             >
-              <div className="flex items-center gap-2">
+              {/* En el celular el nombre va en su propia fila: junto a «Activa» y la papelera quedaba en ~100 px y se leía "Hora feliz entre s". */}
+              <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
                 <Input
                   aria-label="Nombre de la promoción"
                   value={p.nombre}
                   maxLength={40}
                   onChange={(ev) => cambiar(p.id, { nombre: ev.target.value })}
-                  className="min-w-0 flex-1 font-semibold"
+                  className="min-w-0 basis-full font-semibold sm:flex-1 sm:basis-0"
                 />
-                <label className="flex min-h-10 shrink-0 cursor-pointer items-center gap-2 px-1 text-[13px] font-semibold text-texto">
+                <label className="flex min-h-10 shrink-0 max-sm:ml-auto cursor-pointer items-center gap-2 px-1 text-[13px] font-semibold text-texto">
                   <input
                     type="checkbox"
                     className="h-5 w-5 accent-primary"
@@ -460,7 +461,8 @@ function Promociones({
               {p.conHorario && (
                 <div className="mt-1 space-y-3">
                   <div>
-                    <div role="group" aria-label="Días en que rige" className="flex flex-wrap gap-1.5">
+                    <div role="group" aria-label="Días en que rige" className="grid grid-cols-7 gap-1.5 sm:flex sm:flex-wrap">
+                      {/* Siete columnas en el celular: con botones de 40 px el domingo caía solo a una segunda fila. */}
                       {DIAS.map((d) => {
                         const activo = p.dias.includes(d.numero);
                         return (
@@ -475,7 +477,7 @@ function Promociones({
                                 dias: activo ? p.dias.filter((x) => x !== d.numero) : [...p.dias, d.numero].sort((x, y) => x - y),
                               })
                             }
-                            className={`h-10 w-10 shrink-0 rounded-full text-[13px] font-semibold transition-colors ${
+                            className={`h-10 w-full min-w-0 shrink-0 rounded-xl text-[13px] sm:w-10 sm:rounded-full font-semibold transition-colors ${
                               activo ? "bg-primary-boton text-white" : "bg-white text-texto-2 ring-1 ring-inset ring-borde hover:bg-muted"
                             }`}
                           >

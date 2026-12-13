@@ -121,7 +121,8 @@ export default function DetalleMiembro({
             )}
           </section>
 
-          <section className="space-y-2">
+          {/* Con el formulario de ajuste abierto, en el celular se esconden Visitas y Movimientos: a 360x740 empujaban Cancelar y Ajustar fuera de la hoja y había que scrollear para confirmar. */}
+          <section className={`space-y-2 ${ajustando ? "max-sm:hidden" : ""}`}>
             <Rotulo icono="clock">Visitas</Rotulo>
             {d.visitas.length === 0 ? (
               <p className="text-texto-3">Sin visitas todavía.</p>
@@ -140,7 +141,7 @@ export default function DetalleMiembro({
             )}
           </section>
 
-          <section className="space-y-2">
+          <section className={`space-y-2 ${ajustando ? "max-sm:hidden" : ""}`}>
             <Rotulo icono="lista">Movimientos</Rotulo>
             {d.movimientos.length === 0 ? (
               <p className="text-texto-3">Todavía no hay movimientos.</p>

@@ -83,34 +83,41 @@ export default function PanelMesa({ v, ahora, onCerrar }: { v: VistaMesa; ahora:
         )}
       </div>
 
-      <footer className="shrink-0 space-y-3 border-t border-borde px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      {/* En el celular el pie se compacta (Total y Saldo en una fila, botones en
+          3 columnas): con 300 px de pie, a 360x740 el contenido que scrollea
+          quedaba en ~200 px y sólo se veía el cronómetro; consumos, club y
+          pagos había que buscarlos por una ventana chica. Desde `sm` no cambia. */}
+      <footer className="shrink-0 space-y-3 border-t border-borde px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] max-sm:space-y-1.5 max-sm:py-2 max-sm:pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         {cuenta ? (
           <>
-            <div className="space-y-1 text-[13px]">
+            <div className="space-y-1 text-[13px] max-sm:flex max-sm:items-baseline max-sm:justify-between max-sm:gap-3 max-sm:space-y-0">
               {/* En el celular la hoja es baja: el desglose ya está arriba, en el bloque del tiempo y en las listas. */}
               <div className="hidden space-y-1 sm:block">
                 <Fila etiqueta="Tiempo" valor={fmtMoney(cuenta.tiempoBs)} />
                 <Fila etiqueta="Consumos" valor={fmtMoney(cuenta.consumosBs)} />
               </div>
-              <div className="flex items-baseline justify-between sm:pt-1">
+              <div className="flex items-baseline justify-between max-sm:gap-2 sm:pt-1">
                 <span className="text-[15px] font-bold uppercase text-texto">Total</span>
                 <span className="text-xl font-extrabold tabular-nums text-primary-700">{fmtMoney(cuenta.total)}</span>
               </div>
               <div className="hidden sm:block">
                 <Fila etiqueta="PAGADO" valor={fmtMoney(cuenta.pagado)} />
               </div>
-              <div className="flex items-baseline justify-between">
+              <div className="flex items-baseline justify-between max-sm:gap-2">
                 <span className="font-bold uppercase text-amber-800">Saldo</span>
                 <span className="text-lg font-extrabold tabular-nums text-amber-800">{fmtMoney(cuenta.saldo)}</span>
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            {/* 3 columnas en el celular (Consumo, Pagar, Dividir / Pausar, Cambiar mesa x2) y las 2 de siempre desde sm.
+                Los botones achican relleno e ícono: con el de 16 px y px-4 "Registrar pago" no entraba en un tercio. */}
+            <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-2 sm:gap-2 [&>button]:max-sm:gap-1.5 [&>button]:max-sm:px-2 [&>button]:max-sm:text-[13px]">
               <BotonB icono="plus" onClick={() => navigate(`/billar/consumo/${mesa.id}`)}>
                 <span className="sm:hidden">Consumo</span>
                 <span className="hidden sm:inline">Agregar consumo</span>
               </BotonB>
               <BotonB icono="billetera" disabled={cuenta.saldo <= 0} onClick={() => abrir({ tipo: "pago", mesaId: mesa.id })}>
-                Registrar pago
+                <span className="sm:hidden">Pagar</span>
+                <span className="hidden sm:inline">Registrar pago</span>
               </BotonB>
               <BotonB icono="users" disabled={cuenta.saldo <= 0} onClick={() => abrir({ tipo: "dividir", mesaId: mesa.id })}>
                 Dividir
@@ -128,7 +135,7 @@ export default function PanelMesa({ v, ahora, onCerrar }: { v: VistaMesa; ahora:
                 Cambiar mesa
               </BotonB>
             </div>
-            <BotonB variante="verde" grande icono="check" className="w-full" onClick={() => navigate(`/billar/cerrar/${mesa.id}`)}>
+            <BotonB variante="verde" grande icono="check" className="w-full max-sm:min-h-11" onClick={() => navigate(`/billar/cerrar/${mesa.id}`)}>
               Finalizar mesa
             </BotonB>
           </>
@@ -366,7 +373,7 @@ export function ListaConsumos({
                   onClick={() => onPasar(it.id)}
                   aria-label={`Pasar ${it.nombre} a otra mesa o cuenta`}
                   title="Pasar a otra mesa o cuenta"
-                  className="flex h-8 shrink-0 items-center gap-1 rounded-full px-2 text-[12px] font-semibold text-texto-3 hover:bg-primary-50 hover:text-primary-700"
+                  className="flex h-9 min-w-9 shrink-0 items-center justify-center gap-1 rounded-full px-2 text-[12px] font-semibold text-texto-3 hover:bg-primary-50 hover:text-primary-700"
                 >
                   <Icon name="arrowRight" size={14} />
                   <span className="hidden sm:inline">Pasar</span>
@@ -378,7 +385,7 @@ export function ListaConsumos({
                   onClick={() => onAnular(it.id)}
                   aria-label={`Anular ${it.nombre}`}
                   title="Anular (pide PIN)"
-                  className="flex h-8 w-8 items-center justify-center rounded-full text-texto-4 hover:bg-rose-50 hover:text-rose-700"
+                  className="flex h-9 w-9 items-center justify-center rounded-full text-texto-4 hover:bg-rose-50 hover:text-rose-700"
                 >
                   <Icon name="trash" size={15} />
                 </button>

@@ -63,11 +63,13 @@ export default function TarjetaMesa({
           >
             Mesa {mesa.id}
           </button>
-          {mesa.alias && <p className="truncate text-[12px] font-semibold text-texto-2">{mesa.alias}</p>}
+          {/* Hasta 2 líneas: a 360 px la tarjeta es angosta y `truncate` dejaba "Carambola gra…". */}
+          {mesa.alias && <p className="line-clamp-2 break-words text-[12px] font-semibold text-texto-2">{mesa.alias}</p>}
           <p className={`text-[12px] ${apagada ? "text-slate-400" : "text-texto-3"}`}>
             {/* El precio entero en un renglón: a 375 px quedaba "Carambola · Bs"
                 arriba y "25/h" abajo (prueba profunda, 18-oct). */}
-            {tipo.nombre} · <span className="whitespace-nowrap">{fmtTarifaCorta(tipo.tarifa)}</span>
+            {/* El " · " viaja con el precio: si el renglón se parte, la línea de arriba no termina en un punto colgando ("Cacho (dados) ·"). */}
+            {tipo.nombre} <span className="whitespace-nowrap">· {fmtTarifaCorta(tipo.tarifa)}</span>
           </p>
         </div>
         <MenuMesa acciones={acciones} visible={seleccionada} nombre={`Mesa ${mesa.id}`} />
@@ -89,10 +91,10 @@ export default function TarjetaMesa({
             <Fila etiqueta="Consumos" valor={fmtMoney(cuenta.consumosBs)} />
           </div>
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-lg font-extrabold tabular-nums text-primary-700">{fmtMoney(cuenta.total)}</span>
+            <span className="whitespace-nowrap text-lg font-extrabold tabular-nums text-primary-700">{fmtMoney(cuenta.total)}</span>
             {cuenta.pagado > 0 &&
               (cuenta.saldo > 0 ? (
-                <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+                <span className="whitespace-nowrap rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
                   FALTA <span className="tabular-nums">{fmtMoney(cuenta.saldo)}</span>
                 </span>
               ) : (
