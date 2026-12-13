@@ -123,6 +123,8 @@ interface AuthValue {
    * mostrarlo) sin volver a entrar.
    */
   fijarRecetas: (recetas: SesionRecetas) => void;
+  /** La lista de features tras un ajuste del dueño que la cambia (insumos por servicio). */
+  refrescarFeatures: (features: string[]) => void;
   /**
    * Pisa `negocio.pedidosWeb` con lo que acaba de publicar Mi página («Recibir
    * pedidos en el sistema»): «Pedidos web» sale (o se va) del menú sin esperar
@@ -724,6 +726,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       fijarConfigPos,
       fijarConteo,
       fijarRecetas,
+      refrescarFeatures,
       fijarPedidosWeb,
       refrescarSucursalesActivas,
     }),
@@ -747,6 +750,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       fijarConfigPos,
       fijarConteo,
       fijarRecetas,
+      refrescarFeatures,
       fijarPedidosWeb,
       refrescarSucursalesActivas,
     ],

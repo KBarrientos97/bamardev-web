@@ -14,6 +14,7 @@ import type { Almacen } from "../../../types";
 import type { Recurso, Servicio } from "../../../lib/agenda/tiposConfigAgenda";
 import { useNombreProfesional, type Pestana, type Sucursal } from "./utilConfig";
 import { ReglasInternas, ReglasOnline } from "./ReglasNegocio";
+import TarjetaInsumos from "./TarjetaInsumos";
 import TabBloqueos from "./TabBloqueos";
 import TabExcepciones from "./TabExcepciones";
 import TabHorarios from "./TabHorarios";
@@ -632,6 +633,7 @@ function ContenidoTema({
                   aportaba). El registro sigue en el backend y el componente
                   (`HistorialReglas`) queda listo por si vuelve. */}
               <ReglasInternas />
+              <TarjetaInsumos />
             </>
           ) : (
             <p className="flex items-start gap-2 rounded-xl bg-primary-50 px-3.5 py-2.5 text-[13px] text-primary-700">

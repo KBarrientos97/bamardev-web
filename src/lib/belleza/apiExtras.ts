@@ -327,6 +327,10 @@ export const apiExtras = {
     }),
 
   // Consumo de insumos
+  /** El interruptor «Insumos por servicio» del negocio (sólo con `negocio.configurar`). */
+  ajusteConsumo: () => request<{ activos: boolean }>("/consumo-servicio/ajuste"),
+  cambiarAjusteConsumo: (activos: boolean) =>
+    request<{ activos: boolean }>("/consumo-servicio/ajuste", { method: "PATCH", ...json({ activos }) }),
   recetas: () => request<RecetaServicio[]>("/consumo-servicio/recetas"),
   insumos: () => request<InsumoElegible[]>("/consumo-servicio/insumos"),
   guardarReceta: (servicioId: number, items: { insumoId: number; cantidad: number }[]) =>
