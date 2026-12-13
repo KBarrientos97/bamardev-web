@@ -109,6 +109,7 @@ const Produccion = lazy(() => import("./pages/inventario/Produccion"));
 const MermasInventario = lazy(() => import("./pages/inventario/Mermas"));
 // Finanzas › «Día a día» y las metas de ahorro (2-dic): sólo en el restaurante.
 const DiaADia = lazy(() => import("./pages/finanzas/DiaADia"));
+const Socios = lazy(() => import("./pages/finanzas/socios/Socios"));
 const ConfigTickets = lazy(() => import("./pages/tickets/ConfigTickets"));
 // Reportes: veintipico de pantallas con sus gráficos; se bajan al entrar.
 const Reportes = lazy(() => import("./pages/reportes/Reportes"));
@@ -1072,6 +1073,17 @@ function Rutas() {
             <Protegida seccion="dia_a_dia">
               <Suspense fallback={null}>
                 <DiaADia />
+              </Suspense>
+            </Protegida>
+          }
+        />
+        {/* El reparto de la ganancia entre socios: sólo el dueño (`socios`). */}
+        <Route
+          path="/socios"
+          element={
+            <Protegida seccion="socios">
+              <Suspense fallback={null}>
+                <Socios />
               </Suspense>
             </Protegida>
           }

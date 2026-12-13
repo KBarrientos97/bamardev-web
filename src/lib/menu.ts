@@ -538,6 +538,9 @@ const ITEMS: (ItemNav & { bloque: Bloque })[] = [
       // Sólo en el restaurante y para quien además ve los costos (ver
       // `dia_a_dia` en permisos.ts): el menú de los demás no se mueve.
       { a: "/dia-a-dia", label: "Día a día", icono: "calendar", seccion: "dia_a_dia" },
+      // Cuánto le toca a cada socio de la ganancia del mes (12-dic). Sólo el
+      // dueño: ver `socios` en permisos.ts.
+      { a: "/socios", label: "Reparto entre socios", icono: "percent", seccion: "socios" },
     ],
   },
   // Reportes, suelto y de primer nivel (13-oct-2026): junta los de TODAS las
