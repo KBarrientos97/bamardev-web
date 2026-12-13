@@ -8,6 +8,7 @@ import PantallaCierre, { CierreOk } from "../pos/PantallaCierre";
 import { CajaCerradaAviso } from "./ModalesCaja";
 import { recargar } from "./store";
 import { Encabezado } from "./ui";
+import ClubEnCierreCaja, { useClubDeCaja } from "./club/ClubEnCierreCaja";
 
 /**
  * Cerrar caja (§7.13): el mismo cierre del POS, con su arqueo, sus
@@ -24,6 +25,7 @@ export default function CerrarCaja() {
   const navigate = useNavigate();
   const caja = useApi(() => api.cajaActual(), []);
   const [cerrada, setCerrada] = useState<Caja | null>(null);
+  const club = useClubDeCaja(caja.datos?.caja?.id);
   const volver = () => {
     void recargar(true);
     navigate("/billar");
@@ -40,5 +42,13 @@ export default function CerrarCaja() {
       </div>
     );
   }
-  return <PantallaCierre caja={caja.datos.caja} onAtras={volver} onCerrada={setCerrada} />;
+  const pantalla = <PantallaCierre caja={caja.datos.caja} onAtras={volver} onCerrada={setCerrada} />;
+  // Sin nada del Club el cierre queda exactamente como estaba (sin envoltorio).
+  if (!club.fallo && (!club.d || club.d.cantidad === 0)) return pantalla;
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <ClubEnCierreCaja d={club.d} fallo={club.fallo} />
+      <div className="min-h-0 flex-1">{pantalla}</div>
+    </div>
+  );
 }

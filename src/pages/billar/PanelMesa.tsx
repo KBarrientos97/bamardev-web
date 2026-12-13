@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { Icon, type NombreIcono } from "../../components/Icon";
 import { fmtMoney } from "../../lib/format";
+import ClubEnPanel from "./club/ClubEnPanel";
 import { useAccionesMesa } from "./acciones";
 import { etiquetaPagoFijo, fmtCobrado, fmtHace, fmtTiempoFijo, horaDe } from "./calculo";
 import { useDialogos } from "./dialogos";
@@ -283,6 +284,8 @@ function CuentaAbierta({ v, ahora }: { v: VistaMesa; ahora: number }) {
           {s.nota && <Fila etiqueta="Nota" valor={s.nota} />}
         </section>
       )}
+
+      <ClubEnPanel mesa={mesa} />
 
       <ListaConsumos
         consumos={s.consumos}

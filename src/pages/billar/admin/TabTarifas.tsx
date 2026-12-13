@@ -6,6 +6,7 @@ import { BotonB, Nota, Tarjeta } from "../ui";
 import { MINUTOS_AVISO, type BorradorTarifas, type ErroresTipo } from "./borrador";
 import { AyudaAvisos, AyudaPines } from "./ayudas";
 import { Casilla, Etiqueta } from "./piezas";
+import { TarjetaClub } from "../club/TarjetaClub";
 import { TarjetaJornada } from "./TarjetaJornada";
 import { TarjetaTipo } from "./TarjetaTipo";
 
@@ -55,6 +56,7 @@ export function TabTarifas({
       </div>
       <AjustesGenerales b={b} guardado={guardado} onCambiar={onCambiar} />
       <TarjetaJornada b={b} onCambiar={onCambiar} />
+      <TarjetaClub />
     </div>
   );
 }

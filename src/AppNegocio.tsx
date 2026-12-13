@@ -83,6 +83,7 @@ const RecetasServicio = lazy(() => import("./pages/belleza/RecetasServicio"));
 // Billar: sólo se baja en un negocio con el extra.
 const RutasBillar = lazy(() => import("./pages/billar/RutasBillar"));
 const SupervisionBillar = lazy(() => import("./pages/billar/supervision/Supervision"));
+const ClubBillar = lazy(() => import("./pages/billar/club/Club"));
 // Farmacia (11-nov): la Supervisión del administrador y la Toma de inventario.
 const SupervisionFarmacia = lazy(() => import("./pages/farmacia/supervision/Supervision"));
 const TomaInventario = lazy(() => import("./pages/farmacia/toma/TomaInventario"));
@@ -1013,6 +1014,18 @@ function Rutas() {
             <Protegida seccion="supervision_billar">
               <Suspense fallback={null}>
                 <SupervisionBillar />
+              </Suspense>
+            </Protegida>
+          }
+        />
+
+        {/* Billar: el Club de jugadores frecuentes. */}
+        <Route
+          path="/club-billar"
+          element={
+            <Protegida seccion="club_billar">
+              <Suspense fallback={null}>
+                <ClubBillar />
               </Suspense>
             </Protegida>
           }

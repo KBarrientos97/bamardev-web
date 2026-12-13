@@ -15,6 +15,9 @@ import { huellaExtension } from "./reintentos";
 import { billar, tipoDe, useBillar } from "./store";
 import type { Mesa, TipoMesa } from "./tipos";
 import { BotonB, ErrorAccion, Nota, Segmentado } from "./ui";
+import SelectorMiembro from "./club/SelectorMiembro";
+import { fmtHorasClub } from "./club/calculoClub";
+import type { MiembroLista } from "./club/apiClub";
 
 /**
  * Abrir una mesa (§7.2) y extender su tiempo fijo (§7.3). Comparten el
@@ -198,6 +201,10 @@ export function ModalAbrir({ mesa, onClose }: { mesa: Mesa; onClose: () => void 
   const [garantia, setGarantia] = useState<Garantia>("Ninguna");
   const [queDeja, setQueDeja] = useState("");
   const [nota, setNota] = useState("");
+  // El cliente frecuente del Club: opcional y vacío de fábrica. Sólo se ofrece
+  // con el Club prendido.
+  const [miembro, setMiembro] = useState<MiembroLista | null>(null);
+  const [eligiendoMiembro, setEligiendoMiembro] = useState(false);
   const { cobrando, setCobrando, recienAbierto } = useCobroSinDobleToque();
   const precio = precioTiempoFijo(tipo, minutos);
   const cobro = useCobro(precio.precio);
@@ -248,7 +255,10 @@ export function ModalAbrir({ mesa, onClose }: { mesa: Mesa; onClose: () => void 
           cliente,
           garantia: garantia === "Otro" ? queDeja.trim() || "Otro" : garantia,
           nota,
-          clienteRequestId: intento.actual(`abrir:${mesa.idInterno}:${modo}:${modo === "fijo" ? minutos : 0}:${!!pago}`),
+          miembroId: miembro?.id,
+          clienteRequestId: intento.actual(
+            `abrir:${mesa.idInterno}:${modo}:${modo === "fijo" ? minutos : 0}:${!!pago}${miembro ? `:club${miembro.id}` : ""}`,
+          ),
         });
         registrarConsumo(r);
       },
@@ -412,6 +422,47 @@ export function ModalAbrir({ mesa, onClose }: { mesa: Mesa; onClose: () => void 
           </span>
           <Input value={nota} onChange={(ev) => setNota(ev.target.value)} placeholder="Algo que el turno deba saber" />
         </label>
+        {e.club?.activo && (
+          <div>
+            <span className="mb-1.5 block text-[13px] font-semibold text-texto-2">
+              Cliente frecuente <span className="font-normal text-texto-4">(opcional)</span>
+            </span>
+            {miembro ? (
+              <div className="flex items-center gap-2 rounded-xl border border-borde px-3.5 py-2">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold text-texto">{miembro.nombre}</span>
+                  <span className="block truncate text-[12px] text-texto-3">
+                    {fmtHorasClub(miembro.horas)} de {fmtHorasClub(miembro.metaHoras)} h
+                    {miembro.recompensasDisponibles > 0 ? ` · ${miembro.recompensasDisponibles} recompensa(s)` : ""}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  className="shrink-0 text-[13px] font-semibold text-texto-3 underline"
+                  onClick={() => setMiembro(null)}
+                >
+                  Quitar
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="w-full rounded-xl border border-dashed border-borde px-3.5 py-2.5 text-left text-[13px] font-semibold text-texto-3 hover:bg-muted"
+                onClick={() => setEligiendoMiembro(true)}
+              >
+                Buscar por celular o nombre
+              </button>
+            )}
+            <SelectorMiembro
+              abierto={eligiendoMiembro}
+              onClose={() => setEligiendoMiembro(false)}
+              onElegir={(m) => {
+                setMiembro(m);
+                setEligiendoMiembro(false);
+              }}
+            />
+          </div>
+        )}
       </div>
       <ErrorAccion texto={accion.error} />
     </Modal>

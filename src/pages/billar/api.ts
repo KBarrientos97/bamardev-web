@@ -2,10 +2,12 @@ import { request } from "../../lib/api";
 import type { CodigoMotivoEfectivo, ConsumoVista, CreditoInput, FormaPago, PagoInput, ReporteCierreProductos } from "../../types";
 import type {
   AjustesBillar,
+  ClubTablero,
   CuentaSinMesa,
   Devolucion,
   EstadoMesa,
   Mesa,
+  MiembroDeMesa,
   Pago,
   Prepago,
   ProductoBillar,
@@ -60,6 +62,8 @@ export interface SesionApi {
   prepago: Prepago | null;
   prev: TiempoPrevio | null;
   tarifa: TipoMesa;
+  /** El cliente frecuente del Club (backend de dic-2026). */
+  miembro?: MiembroDeMesa | null;
   consumos: {
     id: number;
     productoId: number;
@@ -112,6 +116,8 @@ export interface TableroApi {
   mesas: MesaApi[];
   /** Las cuentas abiertas del local. Un backend anterior al 21-oct no las manda. */
   cuentas?: CuentaApi[];
+  /** Los ajustes del Club de Jugadores (backend de dic-2026). Null: nunca se configuró. */
+  club?: ClubTablero | null;
 }
 
 // ── Supervisión del administrador (backend del 21-oct) ─────────────────────
@@ -537,6 +543,8 @@ export const apiBillar = {
       cliente?: string;
       garantia?: string;
       nota?: string;
+      /** El cliente frecuente del Club (sólo con el club prendido). */
+      miembroId?: number;
       clienteRequestId: string;
     },
   ) =>
@@ -544,6 +552,9 @@ export const apiBillar = {
     // y viene con `consumo`, como una venta. Sin cupo ni créditos, 403
     // `CUPO_AGOTADO`. Básico y Profesional no lo traen nunca.
     enviar<MesaApi & { consumo?: ConsumoVista }>(`/billar/mesas/${idInterno}/abrir`, cuerpo),
+  /** Asociar (o quitar con null) el cliente frecuente del Club de una mesa abierta. */
+  asociarMiembro: (sesionId: string, miembroId: number | null) =>
+    enviar<MesaApi>(`${sesion(sesionId)}/miembro`, { miembroId }, "PATCH"),
   reservar: (idInterno: number, hora: number, nombre: string) =>
     enviar<MesaApi>(`/billar/mesas/${idInterno}/reservar`, { hora: new Date(hora).toISOString(), nombre }),
   cancelarReserva: (idInterno: number) => enviar<MesaApi>(`/billar/mesas/${idInterno}/reserva`, {}, "DELETE"),
@@ -592,6 +603,8 @@ export const apiBillar = {
       totalEsperado: number;
       pagos?: PagoInput[];
       credito?: CreditoInput;
+      /** Las recompensas del Club que se canjean en este cierre (`totalEsperado` ya las trae). */
+      recompensaIds?: number[];
       clienteRequestId: string;
     },
   ) =>
@@ -714,6 +727,7 @@ function aSesion(s: SesionApi): Sesion {
     prepago: s.prepago,
     prev: s.prev,
     tarifa: s.tarifa,
+    miembro: s.miembro ?? null,
     consumos: s.consumos.map((c) => ({
       id: String(c.id),
       productoId: c.productoId,

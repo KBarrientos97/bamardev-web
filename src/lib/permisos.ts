@@ -68,6 +68,7 @@ export type Seccion =
    * (cajas, mesas, ventas, con quién hizo cada cosa). Del administrador.
    */
   | "supervision_billar"
+  | "club_billar"
   /**
    * Supervisión de la farmacia (11-nov): lo que hace la auxiliar, en vivo y
    * sólo para mirar. Del dueño y el encargado (`caja.ver_todas`). Sólo farmacia.
@@ -421,6 +422,8 @@ const REQUISITOS: Record<Seccion, Requisito> = {
   // Supervisión: lo mismo que Mesas de billar. Quien administra el billar mira
   // cómo atienden, sin tener que atender él (no pide caja propia).
   supervision_billar: { permiso: "billar.admin", feature: "billar" },
+  // El Club de jugadores frecuentes: lo opera quien atiende el billar.
+  club_billar: { permiso: "billar.operar", feature: "billar" },
   // Supervisión de la farmacia: la misma llave que abre las cajas ajenas (el
   // dueño y el encargado). Sin permiso nuevo a propósito: así una farmacia dada
   // de alta ayer la tiene sin migración.
@@ -792,6 +795,7 @@ const FUERA_DE_RUBRO: Partial<Record<Seccion, Rubro[]>> = {
   billar: ["FARMACIA", ...RUBROS_BELLEZA, "ACADEMIA", "LICORERIA", "NUTRICION", "PASTELERIA"],
   mesas_billar: ["FARMACIA", ...RUBROS_BELLEZA, "ACADEMIA", "LICORERIA", "NUTRICION", "PASTELERIA"],
   supervision_billar: ["FARMACIA", ...RUBROS_BELLEZA, "ACADEMIA", "LICORERIA", "NUTRICION", "PASTELERIA"],
+  club_billar: ["FARMACIA", ...RUBROS_BELLEZA, "ACADEMIA", "LICORERIA", "NUTRICION", "PASTELERIA"],
   reportes_billar: ["FARMACIA", ...RUBROS_BELLEZA, "ACADEMIA", "LICORERIA", "NUTRICION", "PASTELERIA"],
   // La Supervisión del local va en la lista NEGRA y no en la blanca: el
   // minimarket o la ferretería que cobran en caja la necesitan igual que el

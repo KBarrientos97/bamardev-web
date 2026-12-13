@@ -124,6 +124,34 @@ export interface TiempoPrevio {
   hastaSecs?: number | null;
 }
 
+/**
+ * El cliente frecuente del Club de Jugadores asociado a una mesa, con lo que el
+ * cierre necesita: sus horas, sus recompensas sin usar y si hoy se pueden
+ * canjear (los días los fija el negocio). Backend de dic-2026; sin él, la mesa
+ * se comporta como antes del Club.
+ */
+export interface MiembroDeMesa {
+  id: number;
+  nombre: string;
+  /** Horas hacia la próxima recompensa. */
+  horas: number;
+  metaHoras: number;
+  /** Las que puede usar ahora (disponibles y sin vencer), de la más vieja a la más nueva. */
+  recompensas: { id: number; monto: number; venceEn: string | null }[];
+  canjeHoy: boolean;
+  /** Por qué hoy no se canjea ("Las recompensas se canjean lunes, martes y miércoles"). */
+  motivoNoCanje: string | null;
+}
+
+/** Los ajustes del Club que trae el tablero (null si el negocio nunca lo configuró). */
+export interface ClubTablero {
+  activo: boolean;
+  metaHoras: number;
+  premioBs: number;
+  /** 1 = lunes … 7 = domingo. */
+  diasCanje: number[];
+}
+
 /** Desde que se abre hasta que se cierra. Al cerrar se convierte en una venta. */
 export interface Sesion {
   id: string;
@@ -160,6 +188,8 @@ export interface Sesion {
    * con la de antes: el cambio corre para las que se abran después.
    */
   tarifa?: TipoMesa;
+  /** El cliente frecuente del Club (ver `MiembroDeMesa`). Null o ausente: nadie. */
+  miembro?: MiembroDeMesa | null;
 }
 
 export interface Mesa {

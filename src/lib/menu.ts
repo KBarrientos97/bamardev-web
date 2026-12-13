@@ -355,6 +355,9 @@ const ITEMS: (ItemNav & { bloque: Bloque })[] = [
     seccion: "supervision_billar",
     bloque: "vender",
   },
+  // Club de jugadores frecuentes (dic-2026): sus clientes, el avance hacia la
+  // recompensa y el reporte. Al lado del billar: lo usa quien atiende.
+  { a: "/club-billar", label: "Club de jugadores", icono: "userHeart", seccion: "club_billar", bloque: "vender" },
   // Supervisión de la farmacia (11-nov): lo mismo que la del billar, para el
   // dueño o el encargado. Debajo del Punto de venta: es lo que se mira todos
   // los días, y la auxiliar no lo ve (pide `caja.ver_todas`).
