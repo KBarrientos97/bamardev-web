@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
-import { bajarXlsx, type Exportacion, type SucursalDeArchivo } from "./contexto";
+import { bajarXlsx, type EncabezadoArchivo, type Exportacion, type SucursalDeArchivo } from "./contexto";
 
 /**
  * El "Exportar a Excel" del encabezado de Reportes.
@@ -22,11 +22,24 @@ import { bajarXlsx, type Exportacion, type SucursalDeArchivo } from "./contexto"
  * Va en un fragmento a propósito: el aviso es otro hijo del encabezado (que es
  * `flex-wrap`) y con `basis-full` baja a su propio renglón, a todo el ancho.
  */
-export function BotonExportar({ exportacion, sucursal = null }: { exportacion: Exportacion; sucursal?: SucursalDeArchivo | null }) {
+export function BotonExportar({
+  exportacion,
+  sucursal = null,
+  encabezado,
+}: {
+  exportacion: Exportacion;
+  sucursal?: SucursalDeArchivo | null;
+  /** Lo que va de portada en cada hoja (título, negocio, período). Sin él, las hojas salen como antes. */
+  encabezado?: EncabezadoArchivo;
+}) {
   const deArchivo = exportacion.sucursal !== undefined ? exportacion.sucursal : sucursal;
-  // Sin sucursal se llama con los dos argumentos de siempre.
+  // Sin sucursal ni encabezado se llama con los dos argumentos de siempre.
   const bajar = (hojas: Parameters<typeof bajarXlsx>[1]) =>
-    deArchivo ? bajarXlsx(exportacion.nombre, hojas, deArchivo) : bajarXlsx(exportacion.nombre, hojas);
+    encabezado
+      ? bajarXlsx(exportacion.nombre, hojas, deArchivo, encabezado)
+      : deArchivo
+        ? bajarXlsx(exportacion.nombre, hojas, deArchivo)
+        : bajarXlsx(exportacion.nombre, hojas);
   const [preparando, setPreparando] = useState(false);
   const [aviso, setAviso] = useState<{ texto: string; error: boolean } | null>(null);
   // `preparando` apaga el botón recién en el render siguiente: dos clics en el

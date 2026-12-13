@@ -107,12 +107,14 @@ export function lineaGasto(l: Pick<LineaGasto, "cantidad" | "sobreVentasPct">): 
 /** El Excel: la cuenta entera y, aparte, de qué está hecho cada lado. */
 export function hojasEquilibrio(pe: PuntoEquilibrio): HojaNueva[] {
   const cuenta: [string, number | null][] = [
-    ["Ventas", pe.ventas],
-    ["Costo de lo vendido", pe.costoVentas],
-    ["Gastos variables", pe.gastosVariables],
+    // "(Bs)" en la etiqueta: es lo que hace que la regla de formato los escriba
+    // como plata con 2 decimales y no como un número común. Sólo el Excel.
+    ["Ventas (Bs)", pe.ventas],
+    ["Costo de lo vendido (Bs)", pe.costoVentas],
+    ["Gastos variables (Bs)", pe.gastosVariables],
     ["Margen de contribución (Bs)", pe.margenContribucion],
     ["Margen de contribución (%)", pe.margenContribucionPct == null ? null : Math.round(pe.margenContribucionPct * 1000) / 10],
-    ["Gastos fijos", pe.gastosFijos],
+    ["Gastos fijos (Bs)", pe.gastosFijos],
     ["Punto de equilibrio (Bs)", pe.puntoEquilibrio],
     ["Por día (Bs)", pe.ventaDiariaNecesaria],
     ["Días del período", pe.dias],
@@ -130,6 +132,8 @@ export function hojasEquilibrio(pe: PuntoEquilibrio): HojaNueva[] {
         ["Valor", (f) => f[1]],
       ],
       cuenta,
+      // La primera celda es "Margen…"/"Punto…": la regla automática de "Total" no los ve.
+      { destacar: (f) => f[0] === "Margen de contribución (Bs)" || f[0] === "Punto de equilibrio (Bs)" },
     ),
   ];
   if (pe.lineasFijas.length > 0) hojas.push(hoja("Gastos fijos", columnasGasto, pe.lineasFijas));

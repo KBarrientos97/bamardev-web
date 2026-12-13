@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { Icon } from "../../../components/Icon";
-import { fmtMoney, fmtNum } from "../../../lib/format";
+import { fmtFechaHora, fmtMoney, fmtNum } from "../../../lib/format";
 import { useApi } from "../../../lib/useApi";
 import { useAuth } from "../../../store/AuthContext";
 import { apiReportes, type VendidoSinStockApi } from "../api";
@@ -48,9 +48,10 @@ export default function VendidoSinStock() {
           hoja<Linea>(
             "Venta por venta",
             [
-              ["Venta", (l) => l.ventaId],
+              // Como "Venta #123" de la pantalla: como número salía con separador de miles ("1.234").
+              ["Venta", (l) => `#${l.ventaId}`],
               ["Comprobante", (l) => l.comprobante],
-              ["Fecha", (l) => l.fecha],
+              ["Fecha", (l) => fmtFechaHora(l.fecha)],
               ["Artículo", (l) => l.producto],
               ["Sin stock", (l) => l.unidades],
               ["De la línea", (l) => l.cantidad],

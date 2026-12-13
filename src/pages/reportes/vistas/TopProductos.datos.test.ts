@@ -309,3 +309,14 @@ describe("la métrica que se recuerda", () => {
     guardar.mockRestore();
   });
 });
+
+describe("la planilla del restaurante: el total destacado", () => {
+  it("destaca la fila Total y no la del Filtro", () => {
+    const filas = armarTop(POLLERIA, "unidades", "RESTAURANTE").filas;
+    const h = hojaTopVisible(filtrarTop(filas, "", "Pollos"), "Unidades");
+    const total = h.filas.findIndex((f) => f[1] === "Total");
+    const filtro = h.filas.findIndex((f) => f[1] === "Filtro");
+    expect(h.destacadas).toEqual([total]);
+    expect(h.destacadas).not.toContain(filtro);
+  });
+});

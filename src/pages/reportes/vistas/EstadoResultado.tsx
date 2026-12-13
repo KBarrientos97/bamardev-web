@@ -1514,11 +1514,14 @@ function hojasExcel(
         ["% de las ventas", (f) => pv(esSubtotal(f) ? f[1] : Math.abs(f[1]))],
       ],
       filas,
+      // La regla automática mira sólo la primera celda y acá es el nombre del
+      // concepto: sin esto los subtotales no se destacan.
+      { destacar: esSubtotal },
     ),
     hoja(
       "Gastos",
       [
-        ["Fecha", (g: Gasto) => g.fecha],
+        ["Fecha", (g: Gasto) => fmtFecha(g.fecha)],
         ["Concepto", (g) => g.concepto],
         ["Categoría", (g) => g.categoriaNombre ?? g.categoria],
         ["Va en", (g) => ({ LOCAL: "Del local", BANCO: "Banco y deudas", IMPUESTOS: "Impuestos" })[grupoDe(g.categoria)]],

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BillarReporteApi, CreditosApi, ResumenApi, SugerenciaApi } from "../../api";
-import { billarConsolidado, consejos, detalleFecha, filasResumen, numeroWhatsapp, esMensual, horasDeJornada, partesVenta, pedidosPorCobrar, serie, textoResumen, tramoFlojo, tramoHoras } from "./datos";
+import { billarConsolidado, consejos, detalleFecha, fechaDeTendenciaExcel, filasResumen, numeroWhatsapp, esMensual, horasDeJornada, partesVenta, pedidosPorCobrar, serie, textoResumen, tramoFlojo, tramoHoras } from "./datos";
 
 const billar = (p: Partial<BillarReporteApi> = {}): BillarReporteApi => ({
   desde: 0,
@@ -332,5 +332,14 @@ describe("billar con «Todas las sucursales» (PLAN-SUCURSAL-TOTAL §9.6)", () =
     expect(b.anterior).toBeNull();
     // Sin mesas ni calor, no hay consejo de «mesa floja» ni de «tramo flojo» que lo contradiga.
     expect(consejos({ rubro: "BILLAR", ve: todoVisible, ventasDelta: null, contra: "x", billar: b }).map((c) => c.id)).not.toContain("mesa-floja");
+  });
+});
+
+describe("fechaDeTendenciaExcel", () => {
+  it("un día se escribe como fecha, un mes como mm/aaaa y sin fecha queda la etiqueta", () => {
+    // Antes la columna mezclaba "2026-12-13", "2026-12" y "12 oct".
+    expect(fechaDeTendenciaExcel({ etiqueta: "13 dic", monto: 1, fecha: "2026-12-13" })).toBe("13/12/2026");
+    expect(fechaDeTendenciaExcel({ etiqueta: "dic", monto: 1, fecha: "2026-12" })).toBe("12/2026");
+    expect(fechaDeTendenciaExcel({ etiqueta: "12 oct", monto: 1 })).toBe("12 oct");
   });
 });

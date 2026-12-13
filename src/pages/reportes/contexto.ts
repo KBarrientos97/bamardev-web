@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef } from "react";
 import { isoDia } from "../../lib/format";
-import { crearXlsx, type HojaNueva } from "../../lib/planilla";
+import { crearXlsx, type FormatoCelda, type HojaNueva } from "../../lib/planilla";
 import { hayVariasEntre } from "../../lib/useSucursales";
 import type { RangoReporte } from "../../types";
 import type { Comparacion, Periodo } from "./periodo";
@@ -210,7 +210,56 @@ export function hojasConSucursal(hojas: HojaNueva[], sucursal?: SucursalDeArchiv
     ...h,
     filas: [[`${sucursal.rotulo}: ${sucursal.nombre}`], ...h.filas],
     encabezadoEn: (h.encabezadoEn ?? 0) + 1,
+    // Todo baja una fila: sin esto el total destacado quedaría un renglón arriba.
+    ...(h.destacadas ? { destacadas: h.destacadas.map((i) => i + 1) } : {}),
     // Las columnas de texto se cuentan por columna, no por fila: no cambian.
+  }));
+}
+
+/**
+ * Lo que dice arriba de cada hoja del Excel: de qué reporte es, de qué negocio y
+ * de qué período. Es la portada (Kevin, 13-dic: "no se ve ordenado, más
+ * detallado"): un archivo suelto, mandado por WhatsApp, tiene que decir solo
+ * qué es. `periodo` en null = el reporte no tiene período propio.
+ */
+export interface EncabezadoArchivo {
+  titulo: string;
+  periodo: string | null;
+  negocio: string | null;
+}
+
+/** 13/12/2026 12:35, con la hora de la PC (la de quien baja el archivo). */
+function textoGenerado(ahora: Date): string {
+  const dos = (n: number) => String(n).padStart(2, "0");
+  return `Generado el ${dos(ahora.getDate())}/${dos(ahora.getMonth() + 1)}/${ahora.getFullYear()} a las ${dos(ahora.getHours())}:${dos(ahora.getMinutes())}`;
+}
+
+/**
+ * Las hojas tal como se escriben. Separada de `bajarXlsx` para poder probarla
+ * sin bajar un archivo. Con `encabezado`, cada hoja lleva su portada y la
+ * sucursal va ahí adentro, así que NO se le agrega la fila "Sucursal: …" de
+ * `hojasConSucursal` (saldría dos veces). Sin `encabezado`, como siempre.
+ */
+export function prepararHojas(
+  hojas: HojaNueva[],
+  sucursal?: SucursalDeArchivo | null,
+  encabezado?: EncabezadoArchivo | null,
+  ahora: Date = new Date(),
+): HojaNueva[] {
+  if (!encabezado) return hojasConSucursal(hojas, sucursal);
+  const contexto = [
+    encabezado.negocio,
+    encabezado.periodo ? `Período: ${encabezado.periodo}` : null,
+    sucursal ? `${sucursal.rotulo}: ${sucursal.nombre}` : null,
+  ].filter((t): t is string => !!t);
+  return hojas.map((h) => ({
+    ...h,
+    portada: {
+      // Con varias hojas, cada una dice cuál es (Resumen, Detalle…); con una sola
+      // el título del reporte ya lo es.
+      titulo: hojas.length > 1 && h.nombre !== encabezado.titulo ? `${encabezado.titulo} · ${h.nombre}` : encabezado.titulo,
+      lineas: [...(contexto.length ? [contexto.join(" · ")] : []), textoGenerado(ahora)],
+    },
   }));
 }
 
@@ -218,10 +267,15 @@ export function hojasConSucursal(hojas: HojaNueva[], sucursal?: SucursalDeArchiv
  * Baja el libro. Con la fecha en el nombre: tres exportaciones del mismo
  * reporte no quedan como "(1)" y "(2)". Con `sucursal` (un local elegido, o el
  * consolidado de una organización con varios) el nombre y la primera fila lo
- * dicen; sin ella, nada cambia.
+ * dicen; sin ella, nada cambia. Con `encabezado`, cada hoja lleva portada.
  */
-export function bajarXlsx(nombre: string, hojas: HojaNueva[], sucursal?: SucursalDeArchivo | null) {
-  const datos = crearXlsx(hojasConSucursal(hojas, sucursal));
+export function bajarXlsx(
+  nombre: string,
+  hojas: HojaNueva[],
+  sucursal?: SucursalDeArchivo | null,
+  encabezado?: EncabezadoArchivo | null,
+) {
+  const datos = crearXlsx(prepararHojas(hojas, sucursal, encabezado));
   const blob = new Blob([datos as BlobPart], {
     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   });
@@ -238,11 +292,28 @@ export function bajarXlsx(nombre: string, hojas: HojaNueva[], sucursal?: Sucursa
  * la pantalla y los montos van como número (se suman en Excel), no como texto
  * con "Bs".
  */
-export function hoja<T>(nombre: string, columnas: [string, (fila: T) => string | number | null][], filas: T[]): HojaNueva {
-  return {
+export function hoja<T>(
+  nombre: string,
+  columnas: [string, (fila: T) => string | number | null][],
+  filas: T[],
+  opciones?: {
+    /** Las filas que son subtotal o total (negrita, fondo, raya arriba). */
+    destacar?: (fila: T, i: number) => boolean;
+    /** Formato por columna, cuando el título no alcanza para deducirlo. */
+    formatos?: (FormatoCelda | null)[];
+  },
+): HojaNueva {
+  const h: HojaNueva = {
     // Excel no acepta hojas de más de 31 letras ni con / \ ? * [ ].
     nombre: nombre.replace(/[\\/?*[\]:]/g, " ").slice(0, 31),
     filas: [columnas.map(([titulo]) => titulo), ...filas.map((f) => columnas.map(([, valor]) => valor(f)))],
     anchos: columnas.map(([titulo]) => Math.max(12, titulo.length + 2)),
   };
+  if (opciones?.destacar) {
+    const destacar = opciones.destacar;
+    // filas[0] es el encabezado: la fila i de los datos está en el índice i + 1.
+    h.destacadas = filas.flatMap((f, i) => (destacar(f, i) ? [i + 1] : []));
+  }
+  if (opciones?.formatos) h.formatos = opciones.formatos;
+  return h;
 }

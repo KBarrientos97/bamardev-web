@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { bsEntero } from "../formato";
-import { bsPorHoraDeMesa, comoVas, lineaGasto, lineaUnidad, sobraOFalta, textoMargen } from "./PuntoEquilibrio.datos";
+import { formatoDeCelda } from "../../../lib/planilla";
+import type { PuntoEquilibrio } from "../../../lib/resultado";
+import { bsPorHoraDeMesa, comoVas, hojasEquilibrio, lineaGasto, lineaUnidad, sobraOFalta, textoMargen } from "./PuntoEquilibrio.datos";
 
 describe("punto de equilibrio: la meta en la unidad del rubro", () => {
   it("el Bs por hora de mesa suma el tiempo y lo que se consume en la mesa", () => {
@@ -79,5 +81,40 @@ describe("punto de equilibrio: los textos", () => {
   it("cada categoría del desglose dice cuántos gastos y cuánto pesa sobre las ventas", () => {
     expect(lineaGasto({ cantidad: 3, sobreVentasPct: 0.124 })).toBe("3 gastos · 12 % de las ventas");
     expect(lineaGasto({ cantidad: 1, sobreVentasPct: null })).toBe("1 gasto");
+  });
+});
+
+describe("punto de equilibrio: el Excel", () => {
+  const pe = {
+    ventas: 1000,
+    costoVentas: 400,
+    gastosVariables: 100,
+    gastosFijos: 300,
+    lineasFijas: [],
+    lineasVariables: [],
+    dias: 30,
+    margenContribucion: 500,
+    margenContribucionPct: 0.5,
+    puntoEquilibrio: 600,
+    ventaDiariaNecesaria: 20,
+  } as unknown as PuntoEquilibrio;
+
+  it("las cuatro cifras de plata llevan (Bs) en la etiqueta, y se destacan el margen y el punto de equilibrio", () => {
+    // Sin "(Bs)" la regla de formato las escribía como un número común.
+    const [h] = hojasEquilibrio(pe);
+    const etiquetas = h.filas.slice(1).map((f) => f[0]);
+    expect(etiquetas).toEqual([
+      "Ventas (Bs)",
+      "Costo de lo vendido (Bs)",
+      "Gastos variables (Bs)",
+      "Margen de contribución (Bs)",
+      "Margen de contribución (%)",
+      "Gastos fijos (Bs)",
+      "Punto de equilibrio (Bs)",
+      "Por día (Bs)",
+      "Días del período",
+    ]);
+    expect(h.destacadas?.map((i) => h.filas[i][0])).toEqual(["Margen de contribución (Bs)", "Punto de equilibrio (Bs)"]);
+    expect(formatoDeCelda(h, 1, 1)).toBe("bs");
   });
 });

@@ -393,7 +393,7 @@ function EncabezadoReporte({
 }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { rubro } = useAuth();
+  const { rubro, negocio } = useAuth();
   const titulo = ficha?.titulo ?? "Resumen";
   // "Cómo se calcula" (L5, 28-oct): cada reporte dice qué muestra y de dónde
   // salen sus números, con las palabras del rubro.
@@ -429,7 +429,15 @@ function EncabezadoReporte({
           Con clave: el aviso de una exportación ("vino recortada") es de ese
           reporte y ese período; al cambiar cualquiera de los dos se va. */}
       {puedeExportar && exportacion && (
-        <BotonExportar key={`${ficha?.id ?? ""}|${periodo.desde}|${periodo.hasta}`} exportacion={exportacion} sucursal={sucursal} />
+        <BotonExportar key={`${ficha?.id ?? ""}|${periodo.desde}|${periodo.hasta}`} exportacion={exportacion}
+          sucursal={sucursal}
+          // El período es el MISMO texto que se ve debajo del título; un reporte con período propio no lo lleva.
+          encabezado={{
+            titulo,
+            periodo: ficha?.periodoPropio ? null : ficha?.fotoDeHoy ? "al día de hoy" : textoRango(periodo.desde, periodo.hasta),
+            negocio: negocio?.nombre ?? null,
+          }}
+        />
       )}
     </header>
   );

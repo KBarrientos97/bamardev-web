@@ -15,5 +15,7 @@ export function hojaResultado(d: ResultadoAcademiaApi) {
       ["Monto (Bs)", (f) => f.monto],
     ],
     filas,
+    // La última línea es el resultado, y no empieza con "Total".
+    { destacar: (f) => f.concepto === "Resultado de la academia" },
   );
 }

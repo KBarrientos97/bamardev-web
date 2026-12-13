@@ -108,3 +108,17 @@ describe("Ventas y ganancia: el cuaderno del dueño", () => {
     expect(avisaSinCosto("PELUQUERIA")).toBe(false);
   });
 });
+
+describe("el Excel marca los totales", () => {
+  it("destaca el total de cada categoría y el TOTAL final, y no un producto que se llama «Total»", () => {
+    // Un producto "Total…" no es un total: se marca la fila, no el prefijo del nombre.
+    const v = armarVentasGanancia([prod("Total combo", "POLLOS", 100, 40, 2), prod("Brasa cuarto", "POLLOS", 52, 22, 2), prod("Coca", "BEBIDAS", 30, 10, 3)]);
+    const h = hojaVentasGanancia(v);
+    // Encabezado 0; POLLOS: combo 1, cuarto 2, total 3; BEBIDAS: coca 4, total 5; vacía 6; TOTAL 7.
+    expect(h.filas[1][1]).toBe("Total combo");
+    expect(h.filas[3][1]).toBe("Total POLLOS");
+    expect(h.filas[5][1]).toBe("Total BEBIDAS");
+    expect(h.filas[7][1]).toBe("TOTAL");
+    expect(h.destacadas).toEqual([3, 5, 7]);
+  });
+});

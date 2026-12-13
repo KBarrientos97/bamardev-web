@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { fmtMoney } from "../../../../lib/format";
+import { fmtFecha, fmtMoney } from "../../../../lib/format";
 import { useApi } from "../../../../lib/useApi";
 import { apiReportes, type SueldosReporteApi } from "../../api";
 import { hoja, useExportar, useReporte } from "../../contexto";
@@ -46,14 +46,14 @@ export default function Sueldos() {
           hoja<Pago>(
             "Pagos",
             [
-              ["Día", (p) => p.fecha.slice(0, 10)],
+              ["Día", (p) => fmtFecha(p.fecha)],
               ["Persona", (p) => p.nombre],
               ["Sueldo (Bs)", (p) => p.sueldoBs],
               ["Horas extra", (p) => p.horasExtra],
               ["Horas extra (Bs)", (p) => p.horasExtraBs],
               ["Total (Bs)", (p) => p.monto],
               ["Caja de", (p) => p.cajera],
-              ["Lo registró", (p) => p.quien ?? ""],
+              ["Lo registró", (p) => p.quien ?? null],
             ],
             r.pagos,
           ),

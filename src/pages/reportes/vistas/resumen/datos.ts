@@ -1,6 +1,6 @@
 import type { NombreIcono } from "../../../../components/Icon";
 import { aCentavos, esPositivo } from "../../../../lib/dinero";
-import { fmtCantidad, fmtNum } from "../../../../lib/format";
+import { fmtCantidad, fmtFecha, fmtNum } from "../../../../lib/format";
 import { esBelleza, esBillar, esFarmacia } from "../../../../lib/rubro";
 import type { ReporteAgenda } from "../../../../lib/agenda/tiposComisiones";
 import type { ReporteMermas } from "../../../../types";
@@ -30,6 +30,18 @@ export function detalleFecha(p: PuntoTendencia): string {
     const [a, m] = p.fecha.split("-").map(Number);
     return `${MESES_LARGOS[m - 1]} ${a}`;
   }
+  return p.etiqueta;
+}
+
+/**
+ * La fecha de un punto de la tendencia como se escribe en el Excel. Antes iba
+ * `p.fecha ?? p.etiqueta` y la columna mezclaba "2026-12-13", "2026-12" y
+ * "12 oct". Un día sale como fecha (dd/mm/aaaa), un mes como "mm/aaaa", y sin
+ * fecha queda la etiqueta del backend.
+ */
+export function fechaDeTendenciaExcel(p: PuntoTendencia): string {
+  if (p.fecha && /^\d{4}-\d{2}-\d{2}$/.test(p.fecha)) return fmtFecha(p.fecha);
+  if (p.fecha && /^\d{4}-\d{2}$/.test(p.fecha)) return `${p.fecha.slice(5, 7)}/${p.fecha.slice(0, 4)}`;
   return p.etiqueta;
 }
 

@@ -384,6 +384,9 @@ export function hojaTopVisible(v: VistaTop, etiquetaOrden: string): HojaNueva {
   const h = hojaTop(`Top productos (${etiquetaOrden})`, filasExportTop({ tiempoMesa: null, filas: v.visibles }));
   const t = totalesTop(v.visibles);
   const sinCosto = v.visibles.filter((f) => f.sinCosto).length;
+  // Su primera celda es null (el nombre va en la segunda), así que la regla
+  // automática no lo vería. Va tras la fila vacía; "Filtro" se empuja después y no se destaca.
+  h.destacadas = [...(h.destacadas ?? []), h.filas.length + 1];
   h.filas.push(
     [],
     [
