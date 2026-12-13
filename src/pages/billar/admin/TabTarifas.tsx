@@ -9,6 +9,7 @@ import { MAX_TIPOS, predefinidosQueFaltan } from "./tiposPredefinidos";
 import { MINUTOS_AVISO, type BorradorTarifas, type ErroresTipo } from "./borrador";
 import { AyudaAvisos, AyudaPines } from "./ayudas";
 import { Casilla, Etiqueta } from "./piezas";
+import { TarjetaClub } from "../club/TarjetaClub";
 import { TarjetaJornada } from "./TarjetaJornada";
 import { TarjetaSalon } from "./TarjetaSalon";
 import { TarjetaTipo } from "./TarjetaTipo";
@@ -69,6 +70,7 @@ export function TabTarifas({
       <AjustesGenerales b={b} guardado={guardado} onCambiar={onCambiar} />
       <TarjetaJornada b={b} onCambiar={onCambiar} />
       <TarjetaSalon b={b} onCambiar={onCambiar} />
+      <TarjetaClub />
     </div>
   );
 }

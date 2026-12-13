@@ -21,6 +21,7 @@ import { ahoraServidor, fijarDesfase } from "./reloj";
 import type {
   AjustesBillar,
   Caja,
+  ClubTablero,
   CuentaSinMesa,
   Devolucion,
   ItemVenta,
@@ -81,6 +82,8 @@ export interface EstadoBillar {
   /** Los del negocio, sin lo de este equipo: los que edita el administrador. */
   ajustesNegocio: AjustesBillar;
   caja: Caja;
+  /** Los ajustes del Club de Jugadores (null: el negocio nunca lo configuró). */
+  club: ClubTablero | null;
   mesas: Mesa[];
   /** Las cuentas abiertas del local (sin mesa ni tiempo), por orden de apertura. */
   cuentas: CuentaSinMesa[];
@@ -200,6 +203,7 @@ function inicial(): EstadoBillar {
     ajustes: conPrefs(ajustesNegocio),
     ajustesNegocio: { silencio: false, ...ajustesNegocio },
     caja: { abierta: false, desde: 0, inicial: 0 },
+    club: null,
     mesas: [],
     cuentas: [],
     ventas: [],
@@ -258,6 +262,7 @@ function aplicarTablero(t: TableroApi) {
     caja: t.caja.abierta
       ? { abierta: true, id: t.caja.id, desde: t.caja.desde, inicial: t.caja.inicial }
       : { abierta: false, desde: 0, inicial: 0 },
+    club: t.club ?? null,
     mesas: t.mesas.map(aMesa),
     cuentas: (t.cuentas ?? []).map(aCuenta),
   }));
@@ -526,6 +531,8 @@ export interface AbrirOpciones {
   cliente?: string;
   garantia?: string;
   nota?: string;
+  /** El cliente frecuente del Club al que se le acumulan las horas. */
+  miembroId?: number;
   /** El mismo en un reintento: el backend devuelve la mesa ya abierta. */
   clienteRequestId: string;
 }
@@ -552,9 +559,16 @@ export const billar = {
       cliente: o.cliente?.trim() || mesa.reserva?.nombre || undefined,
       garantia: o.garantia || undefined,
       nota: o.nota?.trim() || undefined,
+      ...(o.miembroId != null ? { miembroId: o.miembroId } : {}),
       clienteRequestId: o.clienteRequestId,
     });
     return { mesa: ponerMesa(r), consumo: r.consumo };
+  },
+
+  /** Asociar (o quitar, con null) el cliente frecuente del Club de la mesa. */
+  async asociarMiembro(mesaId: number, miembroId: number | null): Promise<Mesa> {
+    const { sesionId } = sesionDe(mesaId);
+    return ponerMesa(await apiBillar.asociarMiembro(sesionId, miembroId));
   },
 
   /** Carga a la cuenta. El stock se descuenta al cobrar, pero ya no se ofrece a otra mesa. */
@@ -692,6 +706,8 @@ export const billar = {
       pago?: PagoNuevo;
       /** Fiado: el saldo a Cuentas por cobrar (con un adelanto, si dejó algo). */
       credito?: { credito: CreditoInput; pagos: PagoInput[] };
+      /** Las recompensas del Club canjeadas: `totalEsperado` es el total CON ellas. */
+      recompensaIds?: number[];
       clienteRequestId: string;
     },
   ): Promise<{ codigo: string; ventaId: number; reintento: boolean }> {
@@ -706,6 +722,7 @@ export const billar = {
       totalEsperado: cobro.totalEsperado,
       ...(pagos?.length ? { pagos } : {}),
       ...(cobro.credito ? { credito: cobro.credito.credito } : {}),
+      ...(cobro.recompensaIds?.length ? { recompensaIds: cobro.recompensaIds } : {}),
       clienteRequestId: cobro.clienteRequestId,
     });
     // Un reintento de un cobro que ya había entrado devuelve sólo la venta.
