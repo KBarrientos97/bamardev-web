@@ -1,9 +1,11 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import ChipCupo from "../../components/ChipCupo";
 import { Chips } from "../../components/filtros";
 import { Icon } from "../../components/Icon";
 import { AvisoOk, Boton, Cargando, ErrorMsg, Select, useAviso } from "../../components/ui";
 import { apiAgenda, huecosDelConflicto, mensajeDe } from "../../lib/agenda/apiAgenda";
+import { useSolicitudesPendientes } from "../../lib/agenda/contadorSolicitudes";
 import { accionesRapidas, vaEnGrilla } from "../../lib/agenda/estadosCita";
 import {
   capitalizar,
@@ -59,6 +61,8 @@ function conCita(d: AgendaDia | null, c: Cita): AgendaDia | null {
   return { ...d, citas, cola };
 }
 
+type FiltroLista = "todas" | "cobrar" | "noshow" | "confirmar";
+
 /**
  * A1 · Agenda del día (Main.dc del lienzo), en dos vistas que se eligen arriba
  * y se recuerdan por usuario: **calendario** (columnas por profesional, que
@@ -73,14 +77,19 @@ function conCita(d: AgendaDia | null, c: Cita): AgendaDia | null {
  * una cita o hay un formulario abierto.
  */
 export default function Agenda() {
-  const { negocio, usuario } = useAuth();
+  const { negocio, usuario, puede } = useAuth();
   const cobrar = useCobrarCita();
   const suc = useSucursalAgenda();
   const [fecha, setFecha] = useState(fechaNegocio());
   const [abierta, setAbierta] = useState<Cita | null>(null);
   const [nueva, setNueva] = useState<PrecargaCita | null>(null);
   const [arrastrando, setArrastrando] = useState(false);
-  const [vistaElegida, setVista] = useState<VistaAgenda>(() => leerVista(usuario?.id));
+  const [vistaElegida, setVista] = useState<VistaAgenda>(() =>
+    // Quien atiende el mostrador arranca en la lista, con los botones a mano.
+    leerVista(usuario?.id, puede("agenda_config") ? "calendario" : "lista"),
+  );
+  const [filtro, setFiltro] = useState<FiltroLista>("todas");
+  const porAprobar = useSolicitudesPendientes(puede("solicitudes"));
   /** En el celular, a quién se mira (null = todos; en la grilla, el primero). */
   const [elegido, setElegido] = useState<number | null>(null);
   const [desdeColumna, setDesdeColumna] = useState(0);
@@ -200,7 +209,21 @@ export default function Agenda() {
   const personas = recursos.filter((r) => r.tipo !== "ESPACIO");
   const persona = personas.find((r) => r.id === elegido) ?? null;
   const citasDe = (id: number) => listaDelDia.filter((c) => c.lineas.some((l) => l.recursoId === id));
-  const listaVisible = angosto && persona ? citasDe(persona.id) : listaDelDia;
+  const deLaPersona = angosto && persona ? citasDe(persona.id) : listaDelDia;
+  // Lo que antes filtraba «Hoy»: sólo aparece cuando hay algo que resolver.
+  const filtrosLista = (
+    [
+      ["cobrar", "Por cobrar", deLaPersona.filter((c) => c.estado === "POR_COBRAR")],
+      ["noshow", "No llegaron", deLaPersona.filter((c) => c.noShowSugerido)],
+      [
+        "confirmar",
+        "Por confirmar",
+        simple ? [] : deLaPersona.filter((c) => c.estado === "RESERVADA" || c.estado === "SOLICITADA"),
+      ],
+    ] as const
+  ).filter(([, , suyas]) => suyas.length > 0);
+  const filtrada = filtrosLista.find(([id]) => id === filtro);
+  const listaVisible = filtrada ? filtrada[2] : deLaPersona;
   // Con una sola persona, «Todos» y ella son lo mismo: sus huecos se ven igual.
   const deQuien = persona?.id ?? (personas.length === 1 ? personas[0].id : null);
   const sinSucursal = !suc.sucursalId && !datos?.sucursalId;
@@ -459,11 +482,21 @@ export default function Agenda() {
     contenido = (
       <div className="mx-auto flex w-full max-w-5xl items-start gap-4 p-3 sm:p-4">
         <div className="min-w-0 flex-1 space-y-2.5">
+          {filtrosLista.length > 0 && (
+            <Chips
+              valor={filtrada?.[0] ?? "todas"}
+              opciones={[
+                ["todas", `Todas · ${deLaPersona.length}`] as const,
+                ...filtrosLista.map(([id, texto, suyas]) => [id, `${texto} · ${suyas.length}`] as const),
+              ]}
+              onChange={(v) => setFiltro(v)}
+            />
+          )}
           {listaVisible.length === 0 && <p className="py-8 text-center text-sm text-texto-3">No hay citas este día.</p>}
           {angosto ? (
             <ListaConHuecos
               citas={listaVisible}
-              recursoId={deQuien}
+              recursoId={filtrada ? null : deQuien}
               tarjeta={tarjeta}
               onAgendar={(hora) => setNueva({ fecha, recursoId: deQuien, hora })}
             />
@@ -518,6 +551,15 @@ export default function Agenda() {
           barra
         )}
         {mensajes}
+        {porAprobar > 0 && puede("solicitudes") && (
+          <Link
+            to="/solicitudes"
+            className="mx-3 mt-2 flex items-center justify-between gap-2 rounded-xl border border-warning/40 bg-warning-bg px-4 py-3 text-sm font-semibold text-warning-text sm:mx-4"
+          >
+            {porAprobar === 1 ? "1 reserva online por aprobar" : `${porAprobar} reservas online por aprobar`}
+            <span aria-hidden>→</span>
+          </Link>
+        )}
         {contenido}
       </div>
       {/* Sin lugar al costado, la cola va debajo: nunca empuja la grilla de costado. */}

@@ -228,9 +228,6 @@ const ITEMS: (ItemNav & { bloque: Bloque })[] = [
     bloque: "agenda",
     hijos: [
       { a: "/agenda", label: "Agenda del día", icono: "calendar", seccion: "agenda", exacto: true },
-      { a: "/hoy", label: "Hoy", icono: "clock", seccion: "hoy" },
-      // A9: con contador de pendientes (ver MenuLateral). Sólo con la reserva online.
-      { a: "/solicitudes", label: "Solicitudes online", icono: "bell", seccion: "solicitudes" },
       {
         a: "/configuracion/agenda",
         label: "Configuración",
@@ -903,6 +900,8 @@ function nodoDeRuta(planos: NodoMenu[], pathname: string): NodoMenu | null {
  * del menú que las contenga: el grupo 43 no es "Calendario" ni "Grupos".
  */
 const TITULOS_FUERA_DEL_MENU: [RegExp, string][] = [
+  // Las solicitudes online se abren desde la agenda, sólo cuando hay alguna (13-dic).
+  [/^\/solicitudes/, "Solicitudes online"],
   [/^\/academia\/grupos\/\d+\/notas\/?$/, "Notas"],
   [/^\/academia\/grupos\/\d+\/lista\/?$/, "Pasar lista"],
   // La del docente salió del menú (rediseño de noviembre): se llega desde Mis clases.

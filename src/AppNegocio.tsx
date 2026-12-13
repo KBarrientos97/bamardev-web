@@ -24,7 +24,6 @@ import Usuarios from "./pages/Usuarios";
 import Roles from "./pages/roles/Roles";
 import Personal from "./pages/Personal";
 import Agenda from "./pages/agenda/Agenda";
-import Hoy from "./pages/agenda/Hoy";
 import Clientes from "./pages/agenda/Clientes";
 import MiAgenda from "./pages/agenda/MiAgenda";
 import Solicitudes from "./pages/agenda/Solicitudes";
@@ -556,14 +555,8 @@ function Rutas() {
             </Protegida>
           }
         />
-        <Route
-          path="/hoy"
-          element={
-            <Protegida seccion="hoy">
-              <Hoy />
-            </Protegida>
-          }
-        />
+        {/* «Hoy» se unió con la agenda (13-dic): los accesos guardados siguen. */}
+        <Route path="/hoy" element={<Navigate to="/agenda" replace />} />
         <Route
           path="/clientes"
           element={

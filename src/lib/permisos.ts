@@ -1162,17 +1162,8 @@ export function rutaInicial(ctx: ContextoPermisos): string {
   // inicio: los enlaces directos y las recargas siguen en su pantalla.
   if (esPasteleria(ctx.rubro) && puedeVer(ctx, "pos")) return "/pos";
 
-  // En un salón, quien configura la agenda empieza el día mirándola entera;
-  // quien atiende el mostrador, en "Hoy" (la lista con los botones rápidos).
-  const agenda: [Seccion, string][] = tiene("agenda.configurar")
-    ? [
-        ["agenda", "/agenda"],
-        ["hoy", "/hoy"],
-      ]
-    : [
-        ["hoy", "/hoy"],
-        ["agenda", "/agenda"],
-      ];
+  // En un salón el día empieza en la agenda, que es una sola (13-dic).
+  const agenda: [Seccion, string][] = [["agenda", "/agenda"]];
   for (const [seccion, ruta] of [...agenda, ...ORDEN_INICIO]) {
     // En el instituto /inventario/almacenes redirige a Sedes (`AlmacenesORedirige`), que
     // pide otro permiso: un rol armado a mano con sólo `almacenes.administrar` entraba

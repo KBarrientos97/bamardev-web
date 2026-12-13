@@ -94,12 +94,12 @@ const claveVista = (usuarioId: number | null | undefined) => `bamar.agenda.vista
  * es una comodidad, no un dato. Sin almacenamiento (modo privado, vista
  * previa) arranca en calendario y listo.
  */
-export function leerVista(usuarioId: number | null | undefined): VistaAgenda {
+export function leerVista(usuarioId: number | null | undefined, sinElegir: VistaAgenda = "calendario"): VistaAgenda {
   try {
     const v = window.localStorage.getItem(claveVista(usuarioId));
-    return v === "lista" ? "lista" : "calendario";
+    return v === "lista" || v === "calendario" ? v : sinElegir;
   } catch {
-    return "calendario";
+    return sinElegir;
   }
 }
 
