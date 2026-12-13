@@ -146,7 +146,7 @@ export default function Club() {
           cargar();
         }}
       />
-      <DetalleMiembro id={abierto} admin={admin} onClose={() => setAbierto(null)} onCambio={cargar} />
+      <DetalleMiembro id={abierto} admin={admin} diasCanje={ajustes?.diasCanje ?? null} onClose={() => setAbierto(null)} onCambio={cargar} />
     </div>
   );
 }

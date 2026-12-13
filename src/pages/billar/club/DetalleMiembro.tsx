@@ -3,7 +3,7 @@ import { Boton, Cargando, ErrorMsg, Input, Modal } from "../../../components/ui"
 import { fmtFecha, fmtFechaHora, fmtMoney } from "../../../lib/format";
 import { ErrorAccion, Rotulo } from "../ui";
 import { apiClub, type DetalleMiembroApi, type EstadoRecompensa } from "./apiClub";
-import { fmtHorasClub } from "./calculoClub";
+import { dondeSeUsaRecompensa, fmtHorasClub } from "./calculoClub";
 import { Barra } from "./Club";
 import { textoMovimientoClub } from "./movimientos.datos";
 
@@ -22,11 +22,14 @@ const ESTADO: Record<EstadoRecompensa, { texto: string; color: string }> = {
 export default function DetalleMiembro({
   id,
   admin,
+  diasCanje,
   onClose,
   onCambio,
 }: {
   id: number | null;
   admin: boolean;
+  /** Los días de canje del club, para decir cuándo se usa la recompensa (null mientras cargan). */
+  diasCanje: number[] | null;
   onClose: () => void;
   onCambio: () => void;
 }) {
@@ -110,6 +113,11 @@ export default function DetalleMiembro({
                   </li>
                 ))}
               </ul>
+            )}
+            {m.activo && diasCanje && d.recompensas.some((r) => r.estado === "DISPONIBLE") && (
+              <p className="text-[12px] text-texto-3">
+                {dondeSeUsaRecompensa(diasCanje)} Descuenta sólo el tiempo de mesa: si juega menos, lo que sobra se pierde.
+              </p>
             )}
           </section>
 

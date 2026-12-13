@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { fmtHorasClub } from "./calculoClub";
+import { dondeSeUsaRecompensa, fmtHorasClub } from "./calculoClub";
 import { billar, useBillar } from "../store";
 import type { Mesa } from "../tipos";
 import { useAccion } from "../useAccion";
@@ -38,6 +38,9 @@ export default function ClubEnPanel({ mesa }: { mesa: Mesa }) {
                 ? ` · ${m.recompensas.length} ${m.recompensas.length === 1 ? "recompensa" : "recompensas"}`
                 : ""}
             </span>
+            {m.recompensas.length > 0 && (
+              <span className="block text-[12px] text-texto-3">{dondeSeUsaRecompensa(e.club.diasCanje)}</span>
+            )}
           </span>
           <button
             type="button"

@@ -5,6 +5,7 @@ import {
   acumular,
   canje,
   diaDeCanje,
+  dondeSeUsaRecompensa,
   fmtHorasClub,
   listaDeDias,
   minutosAcumulables,
@@ -185,6 +186,14 @@ describe("textos", () => {
   it("lista los días como se dicen", () => {
     expect(listaDeDias([3, 1, 2])).toBe("lunes, martes y miércoles");
     expect(listaDeDias([6])).toBe("sábado");
+  });
+  it("dice dónde se usa la recompensa y, si no son todos los días, cuáles", () => {
+    // Kevin (13-dic) vio la recompensa «Disponible» en la ficha y no encontró
+    // cómo canjearla: era sábado y el canje vive en «Finalizar mesa».
+    expect(dondeSeUsaRecompensa([1, 2, 3])).toBe(
+      "Se usa al finalizar su mesa, en «Usar recompensa» (lunes, martes y miércoles).",
+    );
+    expect(dondeSeUsaRecompensa([1, 2, 3, 4, 5, 6, 7])).toBe("Se usa al finalizar su mesa, en «Usar recompensa».");
   });
   it("las horas con coma y sin ceros de más", () => {
     expect(fmtHorasClub(7.5)).toBe("7,5");

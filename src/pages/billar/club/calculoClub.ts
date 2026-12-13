@@ -128,6 +128,17 @@ export function listaDeDias(dias: number[]): string {
   return `${nombres.slice(0, -1).join(", ")} y ${nombres[nombres.length - 1]}`;
 }
 
+/**
+ * Dónde y cuándo se usa una recompensa, para la ficha del cliente y el panel de
+ * la mesa. Kevin (13-dic) vio la recompensa «Disponible» en la ficha y no
+ * encontró cómo canjearla: el canje vive en «Finalizar mesa» y nada lo decía.
+ * Con todos los días habilitados no se nombran (sería una lista de siete).
+ */
+export function dondeSeUsaRecompensa(dias: number[]): string {
+  const cuando = dias.length > 0 && dias.length < 7 ? ` (${listaDeDias(dias)})` : "";
+  return `Se usa al finalizar su mesa, en «Usar recompensa»${cuando}.`;
+}
+
 /** "7,5" / "10": las horas del club como se leen (sin ceros de más). */
 export function fmtHorasClub(horas: number): string {
   return String(round2(horas)).replace(".", ",");
