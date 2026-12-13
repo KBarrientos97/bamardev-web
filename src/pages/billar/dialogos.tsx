@@ -15,14 +15,19 @@ export type Dialogo =
   | { tipo: "pausar"; mesaId: number }
   | { tipo: "fuera"; mesaId: number }
   | { tipo: "reservar"; mesaId: number }
-  | { tipo: "pago"; mesaId: number }
+  // `monto` y `pagador`: los pone «Dividir la cuenta» para cobrar la parte de uno.
+  | { tipo: "pago"; mesaId: number; monto?: number; pagador?: string }
+  | { tipo: "dividir"; mesaId: number }
+  | { tipo: "moverConsumo"; mesaId: number; itemId: string }
   | { tipo: "anularMesa"; mesaId: number }
   | { tipo: "editarInicio"; mesaId: number }
   | { tipo: "historial"; mesaId: number }
   | { tipo: "anularConsumo"; mesaId: number; itemId: string }
   // Las cuentas abiertas (sin mesa ni tiempo, 21-oct), por el id de la sesión.
   | { tipo: "nuevaCuenta" }
-  | { tipo: "pagoCuenta"; cuentaId: number }
+  | { tipo: "pagoCuenta"; cuentaId: number; monto?: number; pagador?: string }
+  | { tipo: "dividirCuenta"; cuentaId: number }
+  | { tipo: "moverConsumoCuenta"; cuentaId: number; itemId: string }
   | { tipo: "cobrarCuenta"; cuentaId: number }
   | { tipo: "anularConsumoCuenta"; cuentaId: number; itemId: string }
   | { tipo: "anularCuenta"; cuentaId: number }

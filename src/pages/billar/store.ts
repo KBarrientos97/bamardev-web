@@ -582,9 +582,29 @@ export const billar = {
   },
 
   /** Un adelanto o pago parcial: entra a la caja ahora y queda en la cuenta. */
-  async pagar(mesaId: number, pago: PagoNuevo, clienteRequestId: string): Promise<Mesa> {
+  async pagar(mesaId: number, pago: PagoNuevo, clienteRequestId: string, pagador?: string): Promise<Mesa> {
     const { sesionId } = sesionDe(mesaId);
-    return ponerMesa(await apiBillar.pagar(sesionId, aPagos(pago, await formasPago()), clienteRequestId));
+    return ponerMesa(await apiBillar.pagar(sesionId, aPagos(pago, await formasPago()), clienteRequestId, pagador));
+  },
+
+  /**
+   * Pasa un consumo de una mesa a otra mesa o cuenta (`destinoSesionId` es el
+   * id de la SESIÓN de destino). Las dos cuentas cambian: se recarga el tablero
+   * para que el destino también se vea al día.
+   */
+  async moverConsumo(
+    mesaId: number,
+    consumoId: string,
+    destinoSesionId: number,
+    cantidad: number | undefined,
+    clienteRequestId: string,
+  ): Promise<Mesa> {
+    const { sesionId } = sesionDe(mesaId);
+    const r = ponerMesa(
+      await apiBillar.moverConsumo(sesionId, consumoId, destinoSesionId, cantidad, clienteRequestId),
+    );
+    void recargar(true);
+    return r;
   },
 
   /** `cred`: el PIN del encargado si el negocio lo pide para pausar (`ajustes.pin.pausar`). */
@@ -731,9 +751,25 @@ export const billar = {
   },
 
   /** Un cobro parcial: entra a la caja ahora y se descuenta del saldo. */
-  async pagarCuenta(id: number, pago: PagoNuevo, clienteRequestId: string): Promise<CuentaSinMesa> {
+  async pagarCuenta(id: number, pago: PagoNuevo, clienteRequestId: string, pagador?: string): Promise<CuentaSinMesa> {
     cuentaPorId(id);
-    return ponerCuenta(await apiBillar.pagarCuenta(id, aPagos(pago, await formasPago()), clienteRequestId));
+    return ponerCuenta(await apiBillar.pagarCuenta(id, aPagos(pago, await formasPago()), clienteRequestId, pagador));
+  },
+
+  /** Pasa un consumo de una cuenta abierta a una mesa u otra cuenta. */
+  async moverConsumoDeCuenta(
+    id: number,
+    consumoId: string,
+    destinoSesionId: number,
+    cantidad: number | undefined,
+    clienteRequestId: string,
+  ): Promise<CuentaSinMesa> {
+    cuentaPorId(id);
+    const r = ponerCuenta(
+      await apiBillar.moverConsumoDeCuenta(id, consumoId, destinoSesionId, cantidad, clienteRequestId),
+    );
+    void recargar(true);
+    return r;
   },
 
   /** Sin consumos: se abrió por error o se fueron sin pedir. Devuelve cuánto devolver, si cobraron algo. */
@@ -974,6 +1010,17 @@ export const billar = {
       await apiBillar.eliminarMesa(m.idInterno);
     } catch (err) {
       return mensaje(err, "No se pudo eliminar la mesa");
+    }
+    await billar.cargarAdmin();
+    return null;
+  },
+
+  /** Quita un tipo guardado. Devuelve el error del servidor tal cual (p. ej. «Este tipo tiene mesas…»). */
+  async eliminarTipo(codigo: string): Promise<string | null> {
+    try {
+      await apiBillar.eliminarTipo(codigo);
+    } catch (err) {
+      return mensaje(err, "No se pudo quitar el tipo");
     }
     await billar.cargarAdmin();
     return null;

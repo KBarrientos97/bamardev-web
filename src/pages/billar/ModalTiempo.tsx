@@ -13,6 +13,8 @@ import { useCobro } from "./useCobro";
 import { useAccion } from "./useAccion";
 import { huellaExtension } from "./reintentos";
 import { billar, tipoDe, useBillar } from "./store";
+import { conPromosVigentes } from "./promosHorario";
+import { CORTE_JORNADA_DEFECTO } from "../../lib/jornada";
 import type { Mesa, TipoMesa } from "./tipos";
 import { BotonB, ErrorAccion, Nota, Segmentado } from "./ui";
 
@@ -190,7 +192,10 @@ type Garantia = "Ninguna" | "Carnet" | "Otro";
 export function ModalAbrir({ mesa, onClose }: { mesa: Mesa; onClose: () => void }) {
   const e = useBillar();
   const navigate = useNavigate();
-  const tipo = tipoDe(e, mesa);
+  // Sólo las promos de horario que valen AHORA: la sesión congela la tarifa al
+  // abrir y el servidor hace esta misma cuenta con su reloj. Mostrar una «hora
+  // feliz» fuera de hora prometía un precio que después no se cobraba.
+  const tipo = conPromosVigentes(tipoDe(e, mesa), new Date(), e.ajustesNegocio.horaCorteMin ?? CORTE_JORNADA_DEFECTO);
   const [modo, setModo] = useState<"libre" | "fijo">("libre");
   const [minutos, setMinutos] = useState(120);
   const [otra, setOtra] = useState(false);

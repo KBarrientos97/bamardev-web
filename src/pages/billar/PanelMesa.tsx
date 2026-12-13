@@ -4,7 +4,11 @@ import { Icon, type NombreIcono } from "../../components/Icon";
 import { fmtMoney } from "../../lib/format";
 import { useAccionesMesa } from "./acciones";
 import { etiquetaPagoFijo, fmtCobrado, fmtHace, fmtTiempoFijo, horaDe } from "./calculo";
+import { iconoDeTipo } from "./admin/tiposPredefinidos";
 import { useDialogos } from "./dialogos";
+import { conPromosVigentes } from "./promosHorario";
+import { useBillar } from "./store";
+import { CORTE_JORNADA_DEFECTO } from "../../lib/jornada";
 import type { ItemConsumo, Pago } from "./tipos";
 import { BotonB, Circulo, EstadoBadge, Fila, Nota, Rotulo } from "./ui";
 import type { VistaMesa } from "./vista";
@@ -25,7 +29,7 @@ export default function PanelMesa({ v, ahora, onCerrar }: { v: VistaMesa; ahora:
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="flex shrink-0 items-center gap-3 border-b border-borde px-5 py-4">
-        <Circulo icono="bola" />
+        <Circulo icono={iconoDeTipo(mesa.tipo)} />
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-[17px] font-bold text-texto">
             Mesa {mesa.id} · {tipo.nombre}
@@ -107,6 +111,9 @@ export default function PanelMesa({ v, ahora, onCerrar }: { v: VistaMesa; ahora:
               <BotonB icono="billetera" disabled={cuenta.saldo <= 0} onClick={() => abrir({ tipo: "pago", mesaId: mesa.id })}>
                 Registrar pago
               </BotonB>
+              <BotonB icono="users" disabled={cuenta.saldo <= 0} onClick={() => abrir({ tipo: "dividir", mesaId: mesa.id })}>
+                Dividir
+              </BotonB>
               {estado === "pausada" ? (
                 <BotonB variante="ambar" icono="play" onClick={() => accion("reanudar")?.hacer()}>
                   Reanudar
@@ -116,7 +123,7 @@ export default function PanelMesa({ v, ahora, onCerrar }: { v: VistaMesa; ahora:
                   Pausar
                 </BotonB>
               )}
-              <BotonB icono="swap" onClick={() => abrir({ tipo: "cambiar", mesaId: mesa.id })}>
+              <BotonB icono="swap" className="col-span-2" onClick={() => abrir({ tipo: "cambiar", mesaId: mesa.id })}>
                 Cambiar mesa
               </BotonB>
             </div>
@@ -164,8 +171,12 @@ export default function PanelMesa({ v, ahora, onCerrar }: { v: VistaMesa; ahora:
 
 /** Tarifa, regla y paquetes de la mesa: lo que el cajero le dice al cliente. */
 function TarjetaTarifa({ v }: { v: VistaMesa }) {
+  const e = useBillar();
   const t = v.tipo;
-  const promos = t.promos.filter((p) => p.activa);
+  // Sólo las de horario que valen ahora: lo que el cajero le dice al cliente es lo que se cobra si abre ya.
+  const promos = conPromosVigentes(t, new Date(), e.ajustesNegocio.horaCorteMin ?? CORTE_JORNADA_DEFECTO).promos.filter(
+    (p) => p.activa,
+  );
   return (
     <div className="space-y-1.5 rounded-xl border border-borde bg-muted px-4 py-3 text-[13px]">
       <Fila etiqueta="Tarifa" valor={`${fmtMoney(t.tarifa)}/h`} />
@@ -288,6 +299,7 @@ function CuentaAbierta({ v, ahora }: { v: VistaMesa; ahora: number }) {
         consumos={s.consumos}
         total={c.consumosBs}
         onAnular={(itemId) => abrir({ tipo: "anularConsumo", mesaId: mesa.id, itemId })}
+        onPasar={(itemId) => abrir({ tipo: "moverConsumo", mesaId: mesa.id, itemId })}
       />
 
       <ListaPagos pagos={s.pagos} total={c.pagado} />
@@ -313,10 +325,13 @@ export function ListaConsumos({
   consumos,
   total,
   onAnular,
+  onPasar,
 }: {
   consumos: ItemConsumo[];
   total: number;
   onAnular: (itemId: string) => void;
+  /** Pasar el consumo a otra mesa o cuenta (sin PIN: la plata no cambia, sólo de quién es). */
+  onPasar?: (itemId: string) => void;
 }) {
   return (
     <section>
@@ -342,6 +357,18 @@ export function ListaConsumos({
                 </p>
               </div>
               <span className="text-[13px] font-bold tabular-nums text-texto">{fmtMoney(it.precio * it.cant)}</span>
+              {!it.anulado && onPasar && (
+                <button
+                  type="button"
+                  onClick={() => onPasar(it.id)}
+                  aria-label={`Pasar ${it.nombre} a otra mesa o cuenta`}
+                  title="Pasar a otra mesa o cuenta"
+                  className="flex h-8 shrink-0 items-center gap-1 rounded-full px-2 text-[12px] font-semibold text-texto-3 hover:bg-primary-50 hover:text-primary-700"
+                >
+                  <Icon name="arrowRight" size={14} />
+                  <span className="hidden sm:inline">Pasar</span>
+                </button>
+              )}
               {!it.anulado && (
                 <button
                   type="button"
@@ -376,7 +403,10 @@ export function ListaPagos({ pagos, total }: { pagos: Pago[]; total: number }) {
             <li key={p.id} className="flex items-center gap-3 py-2.5">
               <IconoPago metodo={p.metodo} />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[13px] font-semibold text-texto">{p.nota ?? "Pago"}</p>
+                <p className="truncate text-[13px] font-semibold text-texto">
+                  {/* Dividir la cuenta: de quién es esta plata («Adelanto · Juan»). */}
+                  {p.pagador ? `${p.nota ?? "Pago"} · ${p.pagador}` : (p.nota ?? "Pago")}
+                </p>
                 <p className="text-[11px] text-texto-3">
                   {textoMetodo(p)} · {horaDe(p.hora)}
                 </p>

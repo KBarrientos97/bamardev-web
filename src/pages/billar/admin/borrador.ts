@@ -104,6 +104,13 @@ export interface BorradorPromo {
   pct: string;
   activa: boolean;
   fijo: boolean;
+  /** «Sólo algunos días y horas»: sin la casilla la promo rige siempre, como antes. */
+  conHorario: boolean;
+  /** 1 = lunes … 7 = domingo. */
+  dias: number[];
+  /** 'HH:MM', como lo da un campo type="time". */
+  horaDesde: string;
+  horaHasta: string;
 }
 
 export interface BorradorTipo {
@@ -141,7 +148,20 @@ export function borradorTarifas(tipos: Record<string, TipoMesa>, ajustes: Ajuste
       minimo: String(t.minimo),
       tolerancia: String(t.tolerancia),
       paquetes: [...t.paquetes].sort((a, b) => a.min - b.min),
-      promos: t.promos.map((p) => ({ ...p, desde: texto(p.desde), pct: texto(p.pct) })),
+      promos: t.promos.map(
+        (p): BorradorPromo => ({
+          id: p.id,
+          nombre: p.nombre,
+          desde: texto(p.desde),
+          pct: texto(p.pct),
+          activa: p.activa,
+          fijo: p.fijo,
+          conHorario: !!(p.dias?.length || p.horaDesde || p.horaHasta),
+          dias: [...(p.dias ?? [])].sort((a, b) => a - b),
+          horaDesde: p.horaDesde ?? "",
+          horaHasta: p.horaHasta ?? "",
+        }),
+      ),
     })),
     avisos: [...ajustes.avisos].sort((a, b) => b - a),
     sonido: ajustes.sonido,
@@ -151,6 +171,8 @@ export function borradorTarifas(tipos: Record<string, TipoMesa>, ajustes: Ajuste
     horaCorteMin: ajustes.horaCorteMin ?? CORTE_JORNADA_DEFECTO,
   };
 }
+
+const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** Clave del error: "tarifa", "minimo", "tolerancia", "promo:<id>:desde"… */
 export type ErroresTipo = Record<string, string>;
@@ -168,9 +190,15 @@ export function erroresTipo(b: BorradorTipo): ErroresTipo {
   for (const p of b.promos) {
     if (!p.nombre.trim()) out[`promo:${p.id}:nombre`] = "Ponele un nombre.";
     const desde = decimal(p.desde);
-    if (desde === null || desde <= 0 || desde > 24) out[`promo:${p.id}:desde`] = "De 1 a 24 h.";
+    // 0 vale: una hora feliz rige desde el primer minuto, sin esperar a la hora de juego.
+    if (desde === null || desde < 0 || desde > 24) out[`promo:${p.id}:desde`] = "De 0 a 24 h.";
     const pct = decimal(p.pct);
     if (pct === null || pct <= 0 || pct > 90) out[`promo:${p.id}:pct`] = "De 1 a 90 %.";
+    if (p.conHorario) {
+      if (!p.dias.length) out[`promo:${p.id}:dias`] = "Elegí al menos un día.";
+      if (!HORA.test(p.horaDesde) || !HORA.test(p.horaHasta)) out[`promo:${p.id}:horas`] = "Poné la hora de inicio y la de fin.";
+      else if (p.horaDesde === p.horaHasta) out[`promo:${p.id}:horas`] = "La hora de inicio y la de fin no pueden ser iguales.";
+    }
   }
   return out;
 }
@@ -194,6 +222,8 @@ export function tipoDeBorrador(b: BorradorTipo): TipoMesa | null {
         pct: decimal(p.pct)!,
         activa: p.activa,
         fijo: p.fijo,
+        // Sólo con la casilla: sin ella el servidor guarda la promo de siempre.
+        ...(p.conHorario ? { dias: [...p.dias].sort((a, c) => a - c), horaDesde: p.horaDesde, horaHasta: p.horaHasta } : {}),
       }),
     ),
   };
@@ -268,23 +298,55 @@ export function paquetesQueNoConvienen(tarifa: number, paquetes: Paquete[]): { m
 
 /** "Promo 3 h o más": el nombre que se sugiere y que sigue a las horas mientras no se lo cambie. */
 export function nombrePromo(desde: string): string {
+  // Desde 0 horas no es «promo 0 h o más»: es una hora feliz.
+  if (decimal(desde) === 0) return "Hora feliz";
   return `Promo ${desde.trim() || "?"} h o más`;
 }
 
 export function nuevaPromo(promos: BorradorPromo[], id: string): BorradorPromo {
   const mayor = Math.max(2, ...promos.map((p) => decimal(p.desde) ?? 0));
   const desde = String(Math.min(24, Math.floor(mayor) + 1));
-  return { id, nombre: nombrePromo(desde), desde, pct: "10", activa: true, fijo: false };
+  return {
+    id,
+    nombre: nombrePromo(desde),
+    desde,
+    pct: "10",
+    activa: true,
+    fijo: false,
+    conHorario: false,
+    dias: [],
+    horaDesde: "",
+    horaHasta: "",
+  };
 }
 
-/** "Ej.: 3 h a Bs 20,00/h = Bs 60,00 →" y "Bs 54,00" (el resultado va resaltado). */
-export function ejemploPromo(tarifa: number | null, p: BorradorPromo): { cuenta: string; total: string } | null {
+const DIAS_CORTOS = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"];
+
+/** "lun, mar y mié" (los días de una promo de horario, en el orden de la semana). */
+export function textoDias(dias: number[]): string {
+  const nombres = [...dias].sort((a, b) => a - b).map((d) => DIAS_CORTOS[d - 1]).filter(Boolean);
+  if (nombres.length <= 1) return nombres.join("");
+  return `${nombres.slice(0, -1).join(", ")} y ${nombres[nombres.length - 1]}`;
+}
+
+/** "Ej.: 3 h a Bs 20,00/h = Bs 60,00 →" y "Bs 54,00" (el resultado va resaltado), más el horario si lo tiene. */
+export function ejemploPromo(
+  tarifa: number | null,
+  p: BorradorPromo,
+): { cuenta: string; total: string; horario?: string } | null {
   const desde = decimal(p.desde);
   const pct = decimal(p.pct);
-  if (tarifa === null || desde === null || pct === null || desde <= 0 || pct <= 0 || pct > 90) return null;
-  const bruto = round2(tarifa * desde);
+  if (tarifa === null || desde === null || pct === null || desde < 0 || pct <= 0 || pct > 90) return null;
+  // Con 0 h el ejemplo sería «0 h = Bs 0»: se muestra con la primera hora.
+  const horas = desde === 0 ? 1 : desde;
+  const bruto = round2(tarifa * horas);
+  const horario =
+    p.conHorario && p.dias.length && HORA.test(p.horaDesde) && HORA.test(p.horaHasta) && p.horaDesde !== p.horaHasta
+      ? `Mesas que se abren ${textoDias(p.dias)} de ${p.horaDesde} a ${p.horaHasta}: ${texto(pct)} % menos en el tiempo`
+      : undefined;
   return {
-    cuenta: `Ej.: ${texto(desde)} h a ${fmtMoney(tarifa)}/h = ${fmtMoney(bruto)} →`,
+    cuenta: `Ej.: ${texto(horas)} h a ${fmtMoney(tarifa)}/h = ${fmtMoney(bruto)} →`,
     total: fmtMoney(round2(bruto - (bruto * pct) / 100)),
+    ...(horario ? { horario } : {}),
   };
 }

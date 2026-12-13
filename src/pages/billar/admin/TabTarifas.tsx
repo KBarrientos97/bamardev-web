@@ -1,8 +1,11 @@
+import { useState } from "react";
+import { Input } from "../../../components/ui";
 import { useSucursales } from "../../../lib/useSucursales";
 import { useAuth } from "../../../store/AuthContext";
 import { desbloquearAudio, hablar, zumbido } from "../alertas";
 import type { PinesBillar } from "../tipos";
 import { BotonB, Nota, Tarjeta } from "../ui";
+import { MAX_TIPOS, predefinidosQueFaltan } from "./tiposPredefinidos";
 import { MINUTOS_AVISO, type BorradorTarifas, type ErroresTipo } from "./borrador";
 import { AyudaAvisos, AyudaPines } from "./ayudas";
 import { Casilla, Etiqueta } from "./piezas";
@@ -28,6 +31,8 @@ export function TabTarifas({
   errores,
   mostrarErrores,
   onCambiar,
+  onAgregarTipo,
+  onQuitarTipo,
 }: {
   b: BorradorTarifas;
   /** Lo que está guardado: un PIN guardado lo saca sólo el administrador. */
@@ -35,6 +40,10 @@ export function TabTarifas({
   errores: Record<string, ErroresTipo>;
   mostrarErrores: boolean;
   onCambiar: (b: BorradorTarifas) => void;
+  /** `nombre`: el de un predefinido, o el que escribió el dueño en «Otro…». */
+  onAgregarTipo: (nombre: string) => void;
+  /** Los guardados se borran en el servidor (puede fallar con 409); los nuevos sólo salen del borrador. */
+  onQuitarTipo: (id: string) => Promise<void>;
 }) {
   // La nota es de quien administra el negocio entero: el asignado a un local no
   // ve más que el suyo (PLAN-SUCURSAL-TOTAL §1).
@@ -50,12 +59,90 @@ export function TabTarifas({
             errores={errores[t.id] ?? {}}
             mostrarErrores={mostrarErrores}
             onCambiar={(nuevo) => onCambiar({ ...b, tipos: b.tipos.map((x) => (x.id === t.id ? nuevo : x)) })}
+            nuevo={!guardado.tipos.some((x) => x.id === t.id)}
+            onQuitar={b.tipos.length > 1 ? () => onQuitarTipo(t.id) : undefined}
           />
         ))}
       </div>
+      <AgregarTipo existentes={b.tipos.map((t) => t.id)} onAgregar={onAgregarTipo} />
       <AjustesGenerales b={b} guardado={guardado} onCambiar={onCambiar} />
       <TarjetaJornada b={b} onCambiar={onCambiar} />
     </div>
+  );
+}
+
+/**
+ * «Agregar tipo de mesa»: los predefinidos que todavía no están y «Otro…»
+ * con nombre libre. El tipo entra al borrador con la tarifa VACÍA (la pide el
+ * guardado) y se crea en el servidor con «Guardar cambios».
+ */
+function AgregarTipo({ existentes, onAgregar }: { existentes: string[]; onAgregar: (nombre: string) => void }) {
+  const [abierto, setAbierto] = useState(false);
+  const [otro, setOtro] = useState(false);
+  const [nombre, setNombre] = useState("");
+  if (existentes.length >= MAX_TIPOS) {
+    return <Nota tono="gris">Llegaste al máximo de {MAX_TIPOS} tipos.</Nota>;
+  }
+  const cerrar = () => {
+    setAbierto(false);
+    setOtro(false);
+    setNombre("");
+  };
+  if (!abierto) {
+    return (
+      <BotonB icono="plus" onClick={() => setAbierto(true)}>
+        Agregar tipo de mesa
+      </BotonB>
+    );
+  }
+  const listo = nombre.trim().length >= 2;
+  return (
+    <Tarjeta icono="plus" titulo="Agregar tipo de mesa">
+      <div className="flex flex-wrap gap-2">
+        {predefinidosQueFaltan(existentes).map((t) => (
+          <BotonB
+            key={t.codigo}
+            onClick={() => {
+              onAgregar(t.nombre);
+              cerrar();
+            }}
+          >
+            {t.nombre}
+          </BotonB>
+        ))}
+        <BotonB onClick={() => setOtro(true)} className={otro ? "ring-2 ring-primary" : ""}>
+          Otro…
+        </BotonB>
+      </div>
+      {otro && (
+        <form
+          className="mt-3 flex flex-wrap items-end gap-2"
+          onSubmit={(ev) => {
+            ev.preventDefault();
+            if (!listo) return;
+            onAgregar(nombre.trim());
+            cerrar();
+          }}
+        >
+          <label className="block min-w-0 flex-1">
+            <span className="mb-1 block text-[13px] font-semibold text-texto-2">Nombre del tipo</span>
+            <Input
+              autoFocus
+              value={nombre}
+              maxLength={40}
+              onChange={(ev) => setNombre(ev.target.value)}
+              placeholder="Ej. Tejo"
+            />
+          </label>
+          <BotonB variante="verde" icono="check" type="submit" disabled={!listo}>
+            Agregar
+          </BotonB>
+        </form>
+      )}
+      <div className="mt-3">
+        <BotonB onClick={cerrar}>Cancelar</BotonB>
+      </div>
+    </Tarjeta>
   );
 }
 

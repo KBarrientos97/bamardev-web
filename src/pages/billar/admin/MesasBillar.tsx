@@ -7,7 +7,8 @@ import { useAuth } from "../../../store/AuthContext";
 import { billar, leerBillar, usarNegocio, useBillar } from "../store";
 import type { TipoMesa } from "../tipos";
 import { BotonB, Nota, SelectorSucursal } from "../ui";
-import { borradorTarifas, erroresTipo, tipoDeBorrador, type BorradorTarifas } from "./borrador";
+import { borradorTarifas, erroresTipo, tipoDeBorrador, type BorradorTarifas, type BorradorTipo } from "./borrador";
+import { codigoDeNombre } from "./tiposPredefinidos";
 import { FormMesa } from "./FormMesa";
 import { Pestanas, type Pestana } from "./piezas";
 import { TabMesas } from "./TabMesas";
@@ -91,6 +92,34 @@ function MesasBillarCargadas() {
       },
       { replace: true },
     );
+
+  // Un tipo nuevo entra al borrador con la tarifa vacía: es lo único que el dueño
+  // tiene que poner, y `erroresTipo` no deja guardar sin ella.
+  const agregarTipo = (nombre: string) => {
+    const nuevo: BorradorTipo = {
+      id: codigoDeNombre(nombre, borrador.tipos.map((t) => t.id)),
+      nombre,
+      tarifa: "",
+      fraccion: 15,
+      minimo: "30",
+      tolerancia: "3",
+      paquetes: [],
+      promos: [],
+    };
+    setBorrador({ ...borrador, tipos: [...borrador.tipos, nuevo] });
+  };
+
+  const quitarTipo = async (id: string) => {
+    setErrorTarifas("");
+    // Uno que todavía no se guardó no existe en el servidor: sólo sale del borrador.
+    if (guardado.tipos.some((t) => t.id === id)) {
+      const error = await billar.eliminarTipo(id);
+      if (error) return setErrorTarifas(error);
+      // Sale también de lo guardado, así lo demás que se venía editando no se pierde.
+      setGuardado((g) => ({ ...g, tipos: g.tipos.filter((t) => t.id !== id) }));
+    }
+    setBorrador((b) => ({ ...b, tipos: b.tipos.filter((t) => t.id !== id) }));
+  };
 
   const guardar = async () => {
     setIntento(true);
@@ -192,6 +221,8 @@ function MesasBillarCargadas() {
                 errores={errores}
                 mostrarErrores={intento}
                 onCambiar={setBorrador}
+                onAgregarTipo={agregarTipo}
+                onQuitarTipo={quitarTipo}
               />
             )}
           </div>

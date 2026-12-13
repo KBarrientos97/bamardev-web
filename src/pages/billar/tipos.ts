@@ -30,6 +30,15 @@ export interface Promo {
   activa: boolean;
   /** ¿Aplica también al tiempo fijo? */
   fijo: boolean;
+  /**
+   * Días en que rige (1 = lunes … 7 = domingo). Sin días ni horario rige
+   * siempre. Sólo cuenta al ABRIR la mesa: la sesión congela las promos
+   * vigentes y la cuenta las aplica a todo su tiempo (`promosHorario.ts`).
+   */
+  dias?: number[];
+  /** 'HH:MM'; van las dos o ninguna. Puede cruzar la medianoche. */
+  horaDesde?: string;
+  horaHasta?: string;
 }
 
 /** La tarifa de un tipo de mesa: Pool, Carambola… */
@@ -91,6 +100,8 @@ export interface Pago {
   /** Pagos de una mesa abierta: la caja donde entró y quién lo cobró. */
   cajaId?: number;
   cobradoPor?: string;
+  /** Quién puso esta plata al dividir la cuenta («Juan»). */
+  pagador?: string;
 }
 
 /** Tiempo fijo: lo contratado, con las extensiones sumadas. */
