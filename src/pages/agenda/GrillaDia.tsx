@@ -148,7 +148,10 @@ export default function GrillaDia({
   function tocarColumna(e: MouseEvent<HTMLDivElement>, r: RecursoDelDia) {
     const rect = e.currentTarget.getBoundingClientRect();
     const min = rango.desde + (e.clientY - rect.top) / PX_POR_MIN;
-    const alineado = Math.floor(min / granularidad) * granularidad;
+    // Turnos de más de una hora: se cuentan desde que abre el tramo tocado.
+    const tramo = granularidad > 60 ? r.tramos.find((t) => min >= aMinutos(t.desde) && min < aMinutos(t.hasta)) : undefined;
+    const base = tramo ? aMinutos(tramo.desde) : 0;
+    const alineado = base + Math.floor((min - base) / granularidad) * granularidad;
     onTocarHueco(r.id, deMinutos(Math.min(Math.max(alineado, rango.desde), rango.hasta - granularidad)));
   }
 

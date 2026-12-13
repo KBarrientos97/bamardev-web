@@ -366,9 +366,11 @@ export default function NuevaCita({
         return setError("En un sobre-turno elegí el profesional de cada servicio.");
       // La hora libre del sobre-turno también cae en la grilla del negocio
       // (QA M-07): una cita a las 12:07 se dibujaba desalineada.
-      if (granularidad && aMinutos(horaManual) % granularidad !== 0)
+      if (granularidad && aMinutos(horaManual) % (granularidad > 60 ? 5 : granularidad) !== 0)
         return setError(
-          `Elegí una hora en la grilla de ${granularidad} min (por ejemplo ${horaManual.slice(0, 2)}:00 o ${horaManual.slice(0, 2)}:${String(granularidad).padStart(2, "0")}).`,
+          granularidad > 60
+            ? "Elegí una hora redonda, de 5 en 5 minutos."
+            : `Elegí una hora en la grilla de ${granularidad} min (por ejemplo ${horaManual.slice(0, 2)}:00 o ${horaManual.slice(0, 2)}:${String(granularidad).padStart(2, "0")}).`,
         );
       lineasCita = lineasManuales(
         fecha,
@@ -469,7 +471,7 @@ export default function NuevaCita({
       <Input
         type="time"
         value={horaManual}
-        step={granularidad ? granularidad * 60 : undefined}
+        step={granularidad ? (granularidad > 60 ? 5 : granularidad) * 60 : undefined}
         onChange={(e) => setHoraManual(e.target.value)}
       />
     </Campo>

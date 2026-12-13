@@ -52,8 +52,8 @@ export const META_REGLAS: Record<CampoRegla, MetaRegla> = {
     etiqueta: "Los turnos empiezan cada",
     unidad: "min",
     min: 5,
-    max: 60,
-    ayuda: "9:00, 9:15, 9:30… En barbería suele ser 10.",
+    max: 120,
+    ayuda: "9:00, 9:15, 9:30… En barbería suele ser 10. Pasada la hora (80, 100, 120) se cuentan desde que abre cada turno.",
   },
   bufferGeneralMin: {
     grupo: "interna",
