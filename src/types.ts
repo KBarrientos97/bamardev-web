@@ -1533,7 +1533,7 @@ export interface RegistroDeCena {
  * Es el `origen` del movimiento; ver `motivos-efectivo.ts` en el backend y
  * `motivosMovimiento.ts` acá.
  */
-export type CodigoMotivoEfectivo = "CENA" | "GASTO" | "PROVEEDOR" | "RETIRO" | "OTRA_SALIDA" | "SENCILLO" | "OTRA_ENTRADA";
+export type CodigoMotivoEfectivo = "CENA" | "GASTO" | "PROVEEDOR" | "RETIRO" | "OTRA_SALIDA" | "SENCILLO" | "OTRA_ENTRADA" | "SUELDO";
 
 /** Billar (25-oct): un movimiento con motivo de una caja, con quién lo registró y quién lo anuló, si se anuló. */
 export interface RegistroDeEfectivo {

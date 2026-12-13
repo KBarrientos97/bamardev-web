@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Modal } from "../../../components/ui";
 import { api } from "../../../lib/api";
 import { fmtMoney } from "../../../lib/format";
-import { MOTIVO_CENA } from "../../pos/motivosMovimiento";
+import { MOTIVO_CENA, MOTIVO_SUELDO } from "../../pos/motivosMovimiento";
 import { bsResta } from "../../reportes/formato";
 import type { CajaSupervisionApi, EfectivoSupervisionApi, MovimientoSupervisionApi } from "../api";
 import { BotonB, Circulo, ErrorAccion, Nota } from "../ui";
@@ -28,6 +28,7 @@ export function TarjetaEfectivo({
   efectivo,
   caja,
   puedeRegistrar,
+  puedeSueldo = false,
   esMia,
   vaA,
   variasAbiertas,
@@ -38,6 +39,12 @@ export function TarjetaEfectivo({
   efectivo: EfectivoSupervisionApi;
   caja: CajaSupervisionApi;
   puedeRegistrar: boolean;
+  /**
+   * Puede pagar sueldos (`billar.admin`, Kevin 13-dic). Aparte de
+   * `puedeRegistrar`: el servidor rechaza el Sueldo con 403 a quien no es
+   * administrador, y un botón que sólo sabe fallar no se ofrece.
+   */
+  puedeSueldo?: boolean;
   /** La caja es de quien mira: entonces no se le dice "sólo vos" sobre su propio cierre. */
   esMia: boolean;
   /**
@@ -88,6 +95,11 @@ export function TarjetaEfectivo({
               <BotonB variante="violeta" icono="cubiertos" onClick={() => onRegistrar(MOTIVO_CENA.etiqueta)}>
                 Cena
               </BotonB>
+              {puedeSueldo && (
+                <BotonB variante="menta" icono="billetera" onClick={() => onRegistrar(MOTIVO_SUELDO.etiqueta)}>
+                  Sueldo
+                </BotonB>
+              )}
             </div>
           </>
         ) : !efectivo.abierta ? (
@@ -145,7 +157,7 @@ function FilaMovimiento({
   const anulada = esCena || m.codigo === "OTRA_SALIDA" || m.codigo === "OTRA_ENTRADA";
   return (
     <li className="flex items-start gap-3 py-3">
-      <Circulo icono={esCena ? "cubiertos" : "swap"} tono={esCena ? "violeta" : "gris"} size={36} />
+      <Circulo icono={esCena ? "cubiertos" : m.codigo === "SUELDO" ? "billetera" : "swap"} tono={esCena ? "violeta" : "gris"} size={36} />
       <div className="min-w-0 flex-1">
         {/* El monto en el renglón del título y "Anular" abajo, a la derecha: con
             los dos al costado, en el celular "Pago a proveedor · Distribuidora

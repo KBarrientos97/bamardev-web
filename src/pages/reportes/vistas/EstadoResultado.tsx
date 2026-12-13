@@ -235,7 +235,8 @@ function Contenido({
         ventas: er.ventas,
         utilidadBruta: er.utilidadBruta,
         gastosDelMes: desglose.total + er.mermas,
-        gastosDiarios: er.cenasPersonal,
+        // El sueldo del día sale cada día como la cena (Kevin, 13-dic).
+        gastosDiarios: aCentavos(er.cenasPersonal + er.sueldosCaja),
         gastosDeCaja: er.gastosCaja,
       })
     : null;
@@ -282,7 +283,7 @@ function Contenido({
           mes={mes}
           nombreMes={mesDe(periodo)}
           cosas={perfil.cosas}
-          nota={notaMeta({ cargados: desglose.total, mermas: er.mermas, cenas: er.cenasPersonal, gastosCaja: er.gastosCaja, mes })}
+          nota={notaMeta({ cargados: desglose.total, mermas: er.mermas, cenas: er.cenasPersonal, sueldos: er.sueldosCaja, gastosCaja: er.gastosCaja, mes })}
         />
       )}
 
@@ -439,6 +440,20 @@ function Contenido({
                 valor={bsResta(er.gastosCaja)}
                 resta
                 onClick={() => setDetalle({ tipo: "gastosCaja" })}
+              />
+            )}
+            {/* Billar (Kevin, 13-dic): el sueldo por día (y las horas extra) que el
+                administrador pagó de la caja. Como las cenas, sólo si hubo, y toca
+                y va al reporte, si lo ve. Va aparte de Gastos operativos →
+                Sueldos: es la misma plata y restaría dos veces. */}
+            {esPositivo(er.sueldosCaja) && (
+              <Paso
+                signo="−"
+                titulo="Sueldos pagados de la caja"
+                detalle="Sueldo por día y horas extra del personal, en efectivo"
+                valor={bsResta(er.sueldosCaja)}
+                resta
+                onClick={ir("sueldos")}
               />
             )}
             <Paso
@@ -1478,6 +1493,7 @@ function hojasExcel(
     ...(academia ? ([["Sueldos docentes (pagados)", -sueldos]] as [string, number][]) : []),
     ...(esPositivo(er.cenasPersonal) ? ([["Cenas del personal", -er.cenasPersonal]] as [string, number][]) : []),
     ...(esPositivo(er.gastosCaja) ? ([["Gastos pagados de la caja", -er.gastosCaja]] as [string, number][]) : []),
+    ...(esPositivo(er.sueldosCaja) ? ([["Sueldos pagados de la caja", -er.sueldosCaja]] as [string, number][]) : []),
     ["Resultado del local (utilidad operativa)", er.utilidadOperativa],
     ...(esPositivo(er.gastosFinancieros) ? ([["Banco y deudas", -er.gastosFinancieros]] as [string, number][]) : []),
     ...(esPositivo(er.impuestos) ? ([["Impuestos", -er.impuestos]] as [string, number][]) : []),

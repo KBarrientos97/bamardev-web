@@ -8,7 +8,9 @@ import PantallaCierre, { CierreOk } from "../pos/PantallaCierre";
 import { CajaCerradaAviso } from "./ModalesCaja";
 import { recargar } from "./store";
 import { Encabezado } from "./ui";
-import { MOTIVOS_BILLAR } from "../pos/motivosMovimiento";
+import { MOTIVOS_BILLAR, motivosParaQuien } from "../pos/motivosMovimiento";
+import { tienePermiso } from "../../lib/permisos";
+import { useAuth } from "../../store/AuthContext";
 import ClubEnCierreCaja, { useClubDeCaja } from "./club/ClubEnCierreCaja";
 
 /**
@@ -24,6 +26,7 @@ import ClubEnCierreCaja, { useClubDeCaja } from "./club/ClubEnCierreCaja";
  */
 export default function CerrarCaja() {
   const navigate = useNavigate();
+  const { usuario } = useAuth();
   const caja = useApi(() => api.cajaActual(), []);
   const [cerrada, setCerrada] = useState<Caja | null>(null);
   const club = useClubDeCaja(caja.datos?.caja?.id);
@@ -53,7 +56,9 @@ export default function CerrarCaja() {
       onCerrada={setCerrada}
       extraResumen={<ClubEnCierreCaja d={club.d} fallo={club.fallo} />}
       // Con los motivos del billar sale el selector de socio y no hay «Otro» preseleccionado.
-      motivosMovimiento={MOTIVOS_BILLAR}
+      // El Sueldo sólo se ofrece al administrador (Kevin, 13-dic): a la cajera
+      // el servidor se lo rechazaría con 403.
+      motivosMovimiento={motivosParaQuien(MOTIVOS_BILLAR, tienePermiso(usuario, "billar.admin"))}
     />
   );
 }

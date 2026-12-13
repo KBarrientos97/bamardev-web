@@ -93,14 +93,16 @@ export function Etiqueta({ children, opcional, ayuda }: { children: ReactNode; o
   );
 }
 
-export type Pestana = "mesas" | "tarifas";
+export type Pestana = "mesas" | "tarifas" | "personal";
 
 const PESTANAS: { valor: Pestana; texto: string; icono: NombreIcono }[] = [
   { valor: "mesas", texto: "Mesas", icono: "numeral" },
   { valor: "tarifas", texto: "Tarifas y paquetes", icono: "perillas" },
+  // Kevin, 13-dic: lo que se le paga a cada persona (el pago va en Supervisión).
+  { valor: "personal", texto: "Personal", icono: "users" },
 ];
 
-/** Las dos pestañas, subrayadas. Un punto ámbar si las tarifas tienen cambios sin guardar. */
+/** Las pestañas, subrayadas. Un punto ámbar si las tarifas tienen cambios sin guardar. */
 export function Pestanas({
   valor,
   onCambiar,

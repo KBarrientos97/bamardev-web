@@ -3,10 +3,11 @@ import { Desplegable } from "../../../components/Desplegable";
 import { Icon, type NombreIcono } from "../../../components/Icon";
 import { AvisoOk, Cargando, ErrorMsg, Modal, useAviso, Vacio } from "../../../components/ui";
 import { fmtMoney } from "../../../lib/format";
+import { tienePermiso } from "../../../lib/permisos";
 import { useSucursales } from "../../../lib/useSucursales";
 import { useAuth } from "../../../store/AuthContext";
 import DialogoMovimiento from "../../pos/DialogoMovimiento";
-import { MOTIVOS_BILLAR } from "../../pos/motivosMovimiento";
+import { MOTIVOS_BILLAR, motivosParaQuien } from "../../pos/motivosMovimiento";
 import { bsResta } from "../../reportes/formato";
 import type {
   ActividadApi,
@@ -100,6 +101,8 @@ export default function Supervision() {
   const [pausando, setPausando] = useState<{ numero: number; sesionId: number } | null>(null);
   // Movimientos de efectivo (24-oct): el cuadro abierto (con el motivo que arranca elegido) y la cena que se va a anular.
   const { incluye, usuario } = useAuth();
+  // El Sueldo es sólo del administrador (Kevin, 13-dic): el servidor lo exige.
+  const esAdminBillar = tienePermiso(usuario, "billar.admin");
   // La caja a la que va (y su cajero y su esperado) se fija al ABRIR el cuadro
   // (25-oct). Antes se releía del sondeo de 5 s: si en el cambio de turno una
   // caja cerraba y otra abría con el cuadro abierto, la cena de una cajera
@@ -277,6 +280,7 @@ export default function Supervision() {
                 efectivo={datos.efectivo}
                 caja={turno.caja}
                 puedeRegistrar={incluye("movimientos_caja")}
+                puedeSueldo={esAdminBillar}
                 esMia={turno.caja.cajeroId != null && turno.caja.cajeroId === usuario?.id}
                 vaA={destino.cajaId !== datos.efectivo.cajaId ? destino.deQuien.nombre : null}
                 variasAbiertas={(destino.cajas?.length ?? 0) > 1}
@@ -471,7 +475,7 @@ export default function Supervision() {
           // sigue al sondeo: una mesa cobrada mientras se escribe lo cambia.
           esperado={datos.efectivo?.cajaId === registrando.cajaId ? datos.efectivo.esperado : registrando.esperado}
           cajas={registrando.cajas}
-          motivos={MOTIVOS_BILLAR}
+          motivos={motivosParaQuien(MOTIVOS_BILLAR, esAdminBillar)}
           motivoInicial={registrando.motivo}
           onClose={() => setRegistrando(null)}
           onGuardado={(cajaId) => {

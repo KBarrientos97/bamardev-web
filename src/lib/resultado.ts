@@ -130,6 +130,12 @@ export interface GastosDeCaja {
   cenas: number;
   /** Los gastos pagados de la caja: el hielo, la tiza, un arreglo. */
   gastos: number;
+  /**
+   * Los sueldos del día pagados de la caja (Kevin, 13-dic): `porMotivo.SUELDO`,
+   * sin lo anulado. Opcional para que un llamador anterior siga compilando; sin
+   * él no resta nada.
+   */
+  sueldos?: number;
 }
 
 export interface EstadoResultado {
@@ -161,6 +167,16 @@ export interface EstadoResultado {
    * si no hubo.
    */
   gastosCaja: number;
+  /**
+   * Billar (Kevin, 13-dic): los sueldos por día (y horas extra) que el
+   * administrador pagó de la caja desde Supervisión. Resta como las cenas y en
+   * su propia línea, separada de Gastos operativos → Sueldos: es la misma
+   * plata, y cargarla en los dos lados la restaría dos veces (por eso el
+   * diálogo lo avisa). Como el Reparto entre socios parte de esta utilidad, el
+   * reparto queda bien solo. Cero si no hubo: la pantalla no dibuja un
+   * renglón en cero.
+   */
+  sueldosCaja: number;
   gastosOperativos: number;
   lineas: LineaGasto[];
   utilidadOperativa: number;
@@ -205,7 +221,8 @@ export interface EstadoResultado {
  * utilidad que si esa mercadería siguiera en el estante.
  *
  * Lo que el billar paga de la caja (`caja`: las cenas del personal desde el
- * 24-oct, los gastos pagados de la caja desde el 25-oct) resta igual que los
+ * 24-oct, los gastos pagados de la caja desde el 25-oct, los sueldos del día
+ * desde el 13-dic) resta igual que los
  * gastos del local, pero cada uno en su línea: sale de un movimiento de
  * efectivo, no de un gasto cargado, y no hay que cargarlo dos veces. Lo que la
  * caja movió sin ser un gasto (pagos a proveedores, retiros, el sencillo) no
@@ -229,7 +246,10 @@ export function estadoResultado(fin: FinancieroBase, gastos: Gasto[], caja?: Gas
   // monto negativo restado le sumaría a la ganancia plata que no entró.
   const cenasPersonal = aCentavos(Math.max(0, caja?.cenas ?? 0));
   const gastosCaja = aCentavos(Math.max(0, caja?.gastos ?? 0));
-  const utilidadOperativa = aCentavos(utilidadBruta - mermas - comidaPersonal - gastosOperativos - cenasPersonal - gastosCaja);
+  const sueldosCaja = aCentavos(Math.max(0, caja?.sueldos ?? 0));
+  const utilidadOperativa = aCentavos(
+    utilidadBruta - mermas - comidaPersonal - gastosOperativos - cenasPersonal - gastosCaja - sueldosCaja,
+  );
   const antesDeImpuestos = aCentavos(utilidadOperativa - financieros);
   const utilidadNeta = aCentavos(antesDeImpuestos - impuestos);
   const ventasSinCosto = fin.ventasSinCosto ?? 0;
@@ -246,6 +266,7 @@ export function estadoResultado(fin: FinancieroBase, gastos: Gasto[], caja?: Gas
     comidaPersonal,
     cenasPersonal,
     gastosCaja,
+    sueldosCaja,
     gastosOperativos,
     lineas: lineasDe(operativos, ventas, gastosOperativos),
     utilidadOperativa,
@@ -269,6 +290,7 @@ export function estadoResultado(fin: FinancieroBase, gastos: Gasto[], caja?: Gas
       esCero(comidaPersonal) &&
       esCero(cenasPersonal) &&
       esCero(gastosCaja) &&
+      esCero(sueldosCaja) &&
       esCero(comprasTotal) &&
       esCero(gastosOperativos) &&
       esCero(financieros) &&

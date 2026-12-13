@@ -200,11 +200,27 @@ function efectivo(montos: Partial<Record<CodigoMotivoEfectivo, number>>, gastos:
 
 describe("lo que el billar paga de la caja (25-oct)", () => {
   it("resta las cenas y los gastos; sin el reporte la cuenta es la de siempre", () => {
-    expect(gastosDeCaja(efectivo({ CENA: 40, GASTO: 30, PROVEEDOR: 800, RETIRO: 300, SENCILLO: 200 }))).toEqual({ cenas: 40, gastos: 30 });
+    expect(gastosDeCaja(efectivo({ CENA: 40, GASTO: 30, PROVEEDOR: 800, RETIRO: 300, SENCILLO: 200 }))).toEqual({ cenas: 40, gastos: 30, sueldos: 0 });
     expect(gastosDeCaja(null)).toBeUndefined();
     // Un pago a proveedor, un retiro o el sencillo no tocan la ganancia.
     const er = estadoResultado(FIN_BILLAR, [gasto(250)], gastosDeCaja(efectivo({ PROVEEDOR: 800, RETIRO: 300, SENCILLO: 200 })));
     expect(er.utilidadNeta).toBe(130);
+  });
+
+  it("los sueldos pagados de la caja restan en su línea y los lee de porMotivo.SUELDO (Kevin, 13-dic)", () => {
+    expect(gastosDeCaja(efectivo({ CENA: 40, GASTO: 30, SUELDO: 180 }))).toEqual({ cenas: 40, gastos: 30, sueldos: 180 });
+    const er = estadoResultado(FIN_BILLAR, [gasto(250)], gastosDeCaja(efectivo({ SUELDO: 180 })));
+    expect(er.sueldosCaja).toBe(180);
+    // 380 − 250 − 180: el sueldo pagado del cajón resta como cualquier gasto del local.
+    expect(er.utilidadNeta).toBe(-50);
+    // Un backend anterior no manda la clave: no resta nada, como antes.
+    const viejo = { desde: "2026-10-01", hasta: "2026-10-31", porMotivo: { CENA: { monto: 40, cantidad: 1 } }, gastos: [] } as unknown as EfectivoBillarApi;
+    expect(gastosDeCaja(viejo)?.sueldos).toBe(0);
+  });
+
+  it("el sueldo va entre lo que resta: el SUELDO es gasto y no cae en lo informativo", () => {
+    expect(CODIGOS_GASTO.has("SUELDO")).toBe(true);
+    expect(MOTIVOS_SIN_EFECTO.map((m) => m.codigo)).not.toContain("SUELDO");
   });
 
   it("cada motivo del billar o resta de la ganancia o va en lo informativo", () => {
@@ -243,6 +259,16 @@ describe("la fórmula de la meta del mes", () => {
     expect(notaMeta({ cargados: 7978, mermas: 0, cenas: 0, gastosCaja: 0, mes })).toBe(
       "Meta = gastos cargados del mes (Bs 7.978,00) ÷ lo que te deja cada venta (31,1 %).",
     );
+  });
+
+  it("con sueldos de la caja la meta los lleva al mes entero, como la cena (Kevin, 13-dic)", () => {
+    const mes = mesEnCurso({ ...base, gastosDelMes: 7978, gastosDiarios: 220 })!;
+    // Sólo sueldos: 220 hasta hoy → 620 en el mes.
+    expect(notaMeta({ cargados: 7978, mermas: 0, cenas: 0, sueldos: 220, gastosCaja: 0, mes })).toMatch(
+      /los sueldos del personal del mes entero, al ritmo de hasta hoy \(Bs 620,00: van Bs 220,00 en 11 días\)/,
+    );
+    // Cenas y sueldos juntos se dicen juntos.
+    expect(notaMeta({ cargados: 7978, mermas: 0, cenas: 100, sueldos: 120, gastosCaja: 0, mes })).toMatch(/las cenas y los sueldos del personal del mes entero/);
   });
 
   it("con cenas dice qué suma: lo cargado y las cenas del mes entero, con lo que va", () => {

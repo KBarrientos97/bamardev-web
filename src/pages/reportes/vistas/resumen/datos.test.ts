@@ -258,6 +258,10 @@ describe("los pedidos por cobrar (C2)", () => {
       "Banco e impuestos (Bs)",
       "Ganancia real (Bs)",
     ]);
+    // Los sueldos de la caja (Kevin, 13-dic) también, antes de «Banco e impuestos».
+    const conSueldos = filasResumen(resumen(), { ...base, sueldosCaja: 80 }).map(([c]) => c);
+    expect(conSueldos).toContain("Sueldos pagados de la caja (Bs)");
+    expect(conSueldos.indexOf("Sueldos pagados de la caja (Bs)")).toBeLessThan(conSueldos.indexOf("Banco e impuestos (Bs)"));
     // Restaurante, farmacia, belleza: las cenas y los gastos de la caja en cero no agregan filas.
     const otros = filasResumen(resumen(), { ...base, cenasPersonal: 0, gastosCaja: 0 }).map(([c]) => c);
     expect(otros).toEqual(filasResumen(resumen(), base).map(([c]) => c));

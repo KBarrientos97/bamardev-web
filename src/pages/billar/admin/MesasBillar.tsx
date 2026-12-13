@@ -13,6 +13,7 @@ import { horasDeAviso } from "./salon.datos";
 import { FormMesa } from "./FormMesa";
 import { Pestanas, type Pestana } from "./piezas";
 import { TabMesas } from "./TabMesas";
+import { TabPersonal } from "./TabPersonal";
 import { TabTarifas } from "./TabTarifas";
 import { TarjetaPantallaSalon } from "./TarjetaPantallaSalon";
 
@@ -49,7 +50,8 @@ function MesasBillarCargadas() {
   const e = useBillar();
   const { usuario } = useAuth();
   const [params, setParams] = useSearchParams();
-  const pestana: Pestana = params.get("tab") === "tarifas" ? "tarifas" : "mesas";
+  const tab = params.get("tab");
+  const pestana: Pestana = tab === "tarifas" ? "tarifas" : tab === "personal" ? "personal" : "mesas";
   const ancha = useCoincideMedia("(min-width: 1024px)");
   const [aviso, setAviso] = useAviso();
 
@@ -251,6 +253,9 @@ function MesasBillarCargadas() {
                   sucursal={suc.elegir ? sucursal : undefined}
                 />
               </>
+            ) : pestana === "personal" ? (
+              // Guarda por fila, aparte del «Guardar cambios» de las tarifas (Kevin, 13-dic).
+              <TabPersonal />
             ) : (
               <TabTarifas
                 b={borrador}

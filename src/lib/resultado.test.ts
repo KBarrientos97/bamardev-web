@@ -365,11 +365,36 @@ describe("lo que el billar paga de la caja: cenas (24-oct) y gastos (25-oct)", (
     expect(er.margenNetoPct!).toBeCloseTo(54.5 / 520, 6);
   });
 
+  it("los sueldos pagados de la caja restan en su línea, aparte de las cenas, los gastos y los cargados (Kevin, 13-dic)", () => {
+    // Es la misma plata que Gastos operativos → Sueldos si se carga en los dos
+    // lados: por eso tiene su renglón y el diálogo avisa.
+    const er = estadoResultado(financiero(520, 140), [gasto(250, "ALQUILER")], { cenas: 40, gastos: 35.5, sueldos: 60 });
+    expect(er.sueldosCaja).toBe(60);
+    expect(er.cenasPersonal).toBe(40);
+    expect(er.gastosCaja).toBe(35.5);
+    expect(er.gastosOperativos).toBe(250);
+    // 380 − 250 − 40 − 35,50 − 60.
+    expect(er.utilidadOperativa).toBe(-5.5);
+    expect(er.enPerdida).toBe(true);
+  });
+
+  it("sólo con sueldos de la caja el período no está vacío", () => {
+    const er = estadoResultado({ ventas: 0, costoVentas: 0, utilidadBruta: 0 }, [], { cenas: 0, gastos: 0, sueldos: 80 });
+    expect(er.vacio).toBe(false);
+    expect(er.utilidadNeta).toBe(-80);
+  });
+
+  it("un sueldo negativo no suma plata a la ganancia, y sin la clave no resta", () => {
+    expect(estadoResultado(financiero(520, 140), [], { cenas: 0, gastos: 0, sueldos: -30 }).utilidadNeta).toBe(380);
+    expect(estadoResultado(financiero(520, 140), [], caja(0, 0)).sueldosCaja).toBe(0);
+  });
+
   it("sin caja la cuenta es exactamente la de siempre", () => {
     // Restaurante, farmacia y belleza no la mandan: nada puede moverles el resultado.
     const er = estadoResultado(financiero(520, 140), [gasto(250, "ALQUILER")]);
     expect(er.cenasPersonal).toBe(0);
     expect(er.gastosCaja).toBe(0);
+    expect(er.sueldosCaja).toBe(0);
     expect(er.utilidadOperativa).toBe(130);
     expect(er.utilidadNeta).toBe(130);
     expect(estadoResultado(financiero(520, 140), [gasto(250, "ALQUILER")], caja(0, 0))).toEqual(er);

@@ -105,7 +105,7 @@ export function perfilResultado(rubro: string | undefined): PerfilResultado {
       costoDetalle: "Lo que te costaron · el tiempo de mesa no tiene costo",
       gananciaTitulo: "Ganancia de mesas y productos",
       queVaLocal:
-        "Lo que cuesta tener el billar abierto: alquiler, sueldos del personal, luz, agua, internet y el mantenimiento de las mesas (paños, tacos, bolas). Cuenta lo gastado aunque todavía no esté pagado. Las bebidas que comprás para vender no van acá: entran por el costo de los productos. La cena y lo que se paga de la caja desde Supervisión tampoco: tienen su propia línea, y cargarlos también acá los restaría dos veces.",
+        "Lo que cuesta tener el billar abierto: alquiler, sueldos del personal, luz, agua, internet y el mantenimiento de las mesas (paños, tacos, bolas). Cuenta lo gastado aunque todavía no esté pagado. Las bebidas que comprás para vender no van acá: entran por el costo de los productos. La cena, el sueldo por día y lo que se paga de la caja desde Supervisión tampoco: tienen su propia línea, y cargarlos también acá los restaría dos veces.",
       queVaCosto: `Lo que te costaron las bebidas y productos que vendiste, según el costo cargado en cada uno. El tiempo de mesa no tiene costo de mercadería: lo que cobrás por las mesas queda entero para pagar los gastos. ${NO_SON_COMPRAS}`,
       comprasNoRestan: COMPRAS_NO_RESTAN,
       nombraSinCosto: false,
@@ -392,6 +392,7 @@ export function explicarResultado(
       [sueldos, "los sueldos docentes"],
       [er.cenasPersonal, "las cenas del personal"],
       [er.gastosCaja, "los gastos pagados de la caja"],
+      [er.sueldosCaja, "los sueldos pagados de la caja"],
       [er.gastosFinancieros, "el banco"],
       [er.impuestos, "los impuestos"],
     ] as [number, string][]
@@ -424,14 +425,19 @@ export function explicarResultado(
 // ── Lo que el billar paga de la caja (25-oct) ───────────────────────────────
 
 /**
- * Lo que resta de la ganancia del efectivo del billar: las cenas y los gastos
- * pagados de la caja (`CODIGOS_GASTO` en `motivosMovimiento.ts`). Sin el
+ * Lo que resta de la ganancia del efectivo del billar: las cenas, los gastos y
+ * los sueldos del día (Kevin, 13-dic) pagados de la caja (`CODIGOS_GASTO` en `motivosMovimiento.ts`). Sin el
  * reporte (cualquier otro rubro), undefined: la cuenta es la de siempre. El
  * Estado de resultado y el Resumen lo arman igual, para dar el mismo número.
  */
 export function gastosDeCaja(efectivo: Pick<EfectivoBillarApi, "porMotivo"> | null | undefined): GastosDeCaja | undefined {
   if (!efectivo) return undefined;
-  return { cenas: efectivo.porMotivo?.CENA?.monto ?? 0, gastos: efectivo.porMotivo?.GASTO?.monto ?? 0 };
+  return {
+    cenas: efectivo.porMotivo?.CENA?.monto ?? 0,
+    gastos: efectivo.porMotivo?.GASTO?.monto ?? 0,
+    // Con un backend anterior no viene la clave: no resta nada, como antes.
+    sueldos: efectivo.porMotivo?.SUELDO?.monto ?? 0,
+  };
 }
 
 /**
@@ -508,18 +514,31 @@ export function notaMeta(p: {
   mermas: number;
   /** Las cenas del personal hasta hoy: la meta las lleva al mes entero. */
   cenas: number;
+  /**
+   * Los sueldos del día pagados de la caja hasta hoy (Kevin, 13-dic): salen
+   * cada día como la cena, así que la meta los lleva al mes entero igual.
+   */
+  sueldos?: number;
   /** Lo pagado de la caja en el mes: cuenta una vez, tal cual. */
   gastosCaja: number;
   mes: Pick<MesEnCurso, "margen" | "gastosMeta" | "diariosDelMes" | "diaActual">;
 }): string {
   const margen = `${fmtNum(p.mes.margen * 100, 1)} %`;
   const dias = p.mes.diaActual === 1 ? "1 día" : `${p.mes.diaActual} días`;
+  // Lo que sale cada día: la cena y, desde el 13-dic, el sueldo del día.
+  const sueldos = p.sueldos ?? 0;
+  const hastaHoy = aCentavos(p.cenas + sueldos);
+  const deQue = esPositivo(sueldos)
+    ? esPositivo(p.cenas)
+      ? "las cenas y los sueldos del personal"
+      : "los sueldos del personal"
+    : "las cenas del personal";
   const partes = [
     esPositivo(p.cargados) ? `los gastos cargados (${fmtMoney(p.cargados)})` : null,
     esPositivo(p.mermas) ? `las mermas (${fmtMoney(p.mermas)})` : null,
     esPositivo(p.gastosCaja) ? `los gastos pagados de la caja (${fmtMoney(p.gastosCaja)})` : null,
-    esPositivo(p.cenas)
-      ? `las cenas del personal del mes entero, al ritmo de hasta hoy (${fmtMoney(p.mes.diariosDelMes)}: van ${fmtMoney(p.cenas)} en ${dias})`
+    esPositivo(hastaHoy)
+      ? `${deQue} del mes entero, al ritmo de hasta hoy (${fmtMoney(p.mes.diariosDelMes)}: van ${fmtMoney(hastaHoy)} en ${dias})`
       : null,
   ].filter((x): x is string => x != null);
   const soloCargados = partes.length === 1 && esPositivo(p.cargados);

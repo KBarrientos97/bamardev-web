@@ -466,6 +466,7 @@ export function filasResumen(
     /** Billar: lo que se pagó de la caja. */
     cenasPersonal?: number;
     gastosCaja?: number;
+    sueldosCaja?: number;
     /** Restaurante: lo que comió el personal. */
     comidaPersonal?: number;
   } | null,
@@ -498,6 +499,7 @@ export function filasResumen(
           // La ganancia real de abajo ya lo resta.
           ...(esPositivo(er.cenasPersonal ?? 0) ? ([["Cenas del personal (Bs)", er.cenasPersonal ?? 0]] as [string, number][]) : []),
           ...(esPositivo(er.gastosCaja ?? 0) ? ([["Gastos pagados de la caja (Bs)", er.gastosCaja ?? 0]] as [string, number][]) : []),
+          ...(esPositivo(er.sueldosCaja ?? 0) ? ([["Sueldos pagados de la caja (Bs)", er.sueldosCaja ?? 0]] as [string, number][]) : []),
           ["Banco e impuestos (Bs)", er.gastosFinancieros + er.impuestos],
           ["Ganancia real (Bs)", er.utilidadNeta],
         ] as [string, number][])

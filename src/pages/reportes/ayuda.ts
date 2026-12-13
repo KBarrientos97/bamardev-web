@@ -63,7 +63,7 @@ export function ayudaDeReporte(id: string, rubro: string | undefined): TextoAyud
         : {
             queMuestra: "Cuánto ganaste de verdad: lo vendido, menos lo que costó, menos los gastos del local, el banco y los impuestos.",
             deDonde: `Las ventas y su costo salen de lo vendido (el costo cargado en cada ${palabraProductos(rubro, false)} o, si salió de un lote, lo que costó ese lote). Los gastos salen de Gastos, del mismo período, y cuentan aunque todavía no estén pagados.${
-              billar ? " En el billar, el tiempo de mesa va aparte de las bebidas, y las cenas y lo pagado de la caja restan en su propia línea." : ""
+              billar ? " En el billar, el tiempo de mesa va aparte de las bebidas, y las cenas, los sueldos y lo pagado de la caja restan cada uno en su propia línea." : ""
             }`,
             incluye: ["Lo fiado: ya es una venta, aunque la plata no haya entrado.", "Las mermas (lo vencido o dañado), al costo."],
             noIncluye: ["Las compras del período: comprar para tres meses no hunde este mes, el costo entra cuando se vende.", ANULADAS],
@@ -149,6 +149,13 @@ export function ayudaDeReporte(id: string, rubro: string | undefined): TextoAyud
         queMuestra: "Lo que salió de la caja para la cena del personal, noche por noche.",
         deDonde: "Son las salidas de caja con el motivo Cena. Cada caja es una noche y cuenta en la jornada en que se abrió.",
         noIncluye: ["Las cenas anuladas."],
+      };
+    case "sueldos":
+      return {
+        queMuestra: "Lo que se le pagó al personal del billar de sueldo por día y de horas extra, persona por persona.",
+        deDonde:
+          "Son las salidas de caja con el motivo Sueldo que registró el administrador en Supervisión. Cada pago cuenta en la jornada en que se hizo, con el valor de la hora extra que tenía ese día.",
+        noIncluye: ["Los sueldos anulados.", "Lo cargado en Gastos operativos → Sueldos: es otra carga y no se junta con esto."],
       };
     case "meseros":
       return {

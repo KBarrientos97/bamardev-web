@@ -1128,6 +1128,13 @@ export const api = {
       origen?: CodigoMotivoEfectivo;
       /** Reparto entre socios: qué socio retira. Sólo con el motivo Retiro; el servidor crea su retiro en la misma operación. */
       socioId?: number;
+      /**
+       * Billar (Kevin, 13-dic): a quién se le paga y cuánto. Sólo con el motivo
+       * Sueldo. `monto` tiene que ser sueldo + horas extra × valor de la hora:
+       * el servidor lo recalcula y, si el valor cambió, contesta 409
+       * `SUELDO_CAMBIO`.
+       */
+      sueldo?: { personalId: number; sueldoBs: number; horasExtra: number };
     },
   ) =>
     request<MovimientoCaja>(`/caja/${id}/movimientos`, {

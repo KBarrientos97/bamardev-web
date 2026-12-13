@@ -187,6 +187,7 @@ function ResumenFinanciero({ d, res }: { d: Datos; res: ResumenApi }) {
               la ganancia de abajo; sin el renglón, la cuenta no cerraba a la vista. */}
           {esPositivo(er.cenasPersonal) && <Renglon etiqueta="− Cenas del personal" valor={bsResta(er.cenasPersonal)} resta />}
           {esPositivo(er.gastosCaja) && <Renglon etiqueta="− Gastos pagados de la caja" valor={bsResta(er.gastosCaja)} resta />}
+          {esPositivo(er.sueldosCaja) && <Renglon etiqueta="− Sueldos pagados de la caja" valor={bsResta(er.sueldosCaja)} resta />}
           {esPositivo(bancoEImpuestos) && <Renglon etiqueta="− Banco e impuestos" valor={bsResta(bancoEImpuestos)} resta />}
           <Renglon
             etiqueta={er.enPerdida ? "Pérdida real" : "Ganancia real"}
