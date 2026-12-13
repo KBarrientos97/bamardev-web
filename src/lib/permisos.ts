@@ -199,6 +199,13 @@ export type Seccion =
    * `gastos`. Sólo en el restaurante en esta primera versión.
    */
   | "dia_a_dia"
+  /**
+   * Finanzas › «Reparto entre socios» (12-dic): cuánto le toca a cada dueño de la
+   * ganancia del mes. Sólo el dueño (`socios.gestionar`, que ninguna plantilla
+   * salvo la del Administrador trae) y además `reportes.rentabilidad`: el
+   * número sale del Estado de resultado, que pide esa llave.
+   */
+  | "socios"
   /** El QR de cobro del negocio, la cuenta a la que entra la plata (18-oct). */
   | "qr_cobro"
   // ── Agenda de belleza: configuración ──
@@ -465,6 +472,10 @@ const REQUISITOS: Record<Seccion, Requisito> = {
   // permisos ni features nuevos): la feature y el permiso de Gastos, y además
   // `costos.ver`, porque lo que queda cada día es la ganancia del dueño.
   dia_a_dia: { permiso: "gastos.gestionar", ademas: "costos.ver", feature: "gastos" },
+  // El mismo permiso y la misma feature que el backend (`SociosController`), y
+  // además `reportes.rentabilidad`: sin poder ver el Estado de resultado no hay
+  // ganancia que repartir (la carga pide `/reportes/financiero`).
+  socios: { permiso: "socios.gestionar", ademas: "reportes.rentabilidad", feature: "reportes_rentabilidad" },
   // El mismo permiso que pide el backend para cambiarlo (de fábrica, sólo el
   // Administrador desde el 16-oct) y la feature de los cobros por QR.
   qr_cobro: { permiso: "qr.configurar", feature: "pago_qr_mixto" },
@@ -802,6 +813,9 @@ const FUERA_DE_RUBRO: Partial<Record<Seccion, Rubro[]>> = {
   // En un instituto lo que se debe son cuotas, y eso es Cobranza
   // (PLAN-ACADEMIAS §4): "Cuentas por cobrar" no aparece.
   creditos: ["ACADEMIA"],
+  // El resultado de un instituto es otro (cuotas, planilla docente): este
+  // reparto se arma con el Estado de resultado común y no le sirve.
+  socios: ["ACADEMIA"],
 };
 
 export interface ContextoPermisos {

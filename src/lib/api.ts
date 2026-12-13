@@ -1126,6 +1126,8 @@ export const api = {
       descripcion: string;
       /** Billar: el motivo (la cena, un gasto, un retiro…), que le dice al Estado de resultado qué es la plata. */
       origen?: CodigoMotivoEfectivo;
+      /** Reparto entre socios: qué socio retira. Sólo con el motivo Retiro; el servidor crea su retiro en la misma operación. */
+      socioId?: number;
     },
   ) =>
     request<MovimientoCaja>(`/caja/${id}/movimientos`, {

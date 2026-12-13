@@ -7,6 +7,7 @@ import { fmtHora, fmtMoney } from "../../lib/format";
 import { leerMonto, montoParaEditar } from "../../lib/montoTecleado";
 import { useApi } from "../../lib/useApi";
 
+import { apiSocios } from "../finanzas/socios/apiSocios";
 import { MOTIVOS, type MotivoMovimiento } from "./motivosMovimiento";
 
 /** Motivo libre: es el único que pide escribir la descripción y el sentido. */
@@ -73,6 +74,8 @@ export default function DialogoMovimiento({
   const [monto, setMonto] = useState("");
   const [descripcion, setDescripcion] = useState(inicial && !inicial.detalle ? inicial.etiqueta : "");
   const [destino, setDestino] = useState(cajaId);
+  // Reparto entre socios: con el motivo Retiro, qué socio retira (opcional).
+  const [socioId, setSocioId] = useState("");
   const [error, setError] = useState("");
   const [enviando, setEnviando] = useState(false);
   const elegido = lista.find((m) => m.etiqueta === motivo);
@@ -80,6 +83,15 @@ export default function DialogoMovimiento({
   // Bs 1,50, y un pago a proveedor quedaba registrado por mil veces menos (26-oct).
   const montoNum = leerMonto(monto) ?? NaN;
   const montoValido = Number.isFinite(montoNum) && montoNum > 0;
+  // Sólo un billar (con códigos) y sólo el Retiro piden el socio. Si el pedido
+  // falla (sin permiso, retiros apagados) la lista queda vacía y el selector
+  // no se dibuja: la caja anda igual que antes.
+  const esRetiro = conCodigo && elegido?.origen === "RETIRO";
+  const socios = useApi(
+    () => (esRetiro ? apiSocios.paraRetiro().catch(() => []) : Promise.resolve([])),
+    [esRetiro],
+  );
+  const listaSocios = esRetiro ? (socios.datos ?? []) : [];
 
   // La caja elegida y lo que debería tener: la que llega con su esperado no
   // se vuelve a pedir; cualquier otra se pide al elegirla.
@@ -122,6 +134,8 @@ export default function DialogoMovimiento({
         monto: m,
         descripcion: final,
         ...(elegido?.origen ? { origen: elegido.origen } : {}),
+        // Un socio elegido y luego un motivo que no es retiro no viaja.
+        ...(esRetiro && socioId ? { socioId: Number(socioId) } : {}),
       });
       onGuardado(destino);
     } catch (err) {
@@ -246,6 +260,22 @@ export default function DialogoMovimiento({
             </span>
             <span>{elegido.efecto}</span>
           </p>
+        )}
+
+        {/* Reparto entre socios: el retiro de un socio se descuenta de lo que le
+            toca, no de la ganancia. Sin socios cargados (o con los retiros
+            apagados) no se dibuja y el retiro es el de siempre. */}
+        {listaSocios.length > 0 && (
+          <Campo label="¿Qué socio retira? (opcional)">
+            <Select value={socioId} onChange={(e) => setSocioId(e.target.value)}>
+              <option value="">Ninguno</option>
+              {listaSocios.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.nombre}
+                </option>
+              ))}
+            </Select>
+          </Campo>
         )}
 
         {motivo === OTRO && (
