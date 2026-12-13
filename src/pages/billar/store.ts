@@ -982,7 +982,10 @@ export const billar = {
   /** PUT tipos + PUT ajustes, juntos: es un solo "Guardar cambios". */
   async guardarTarifas(
     tipos: Record<string, TipoMesa>,
-    ajustes: Pick<AjustesBillar, "avisos" | "sonido" | "voz" | "pin" | "horaCorteMin">,
+    ajustes: Pick<
+      AjustesBillar,
+      "avisos" | "sonido" | "voz" | "pin" | "horaCorteMin" | "mantenimientoHoras" | "cuentaPublica"
+    >,
   ): Promise<string | null> {
     try {
       await apiBillar.guardarTipos(
@@ -1007,9 +1010,37 @@ export const billar = {
         ...(ajustes.pin.pausar != null ? { pinPausar: ajustes.pin.pausar } : {}),
         // La hora en que termina la jornada (reportes); sin ella no se toca.
         ...(ajustes.horaCorteMin != null ? { horaCorteMin: ajustes.horaCorteMin } : {}),
+        // null apaga el aviso de mantenimiento; sin el campo no se toca.
+        ...(ajustes.mantenimientoHoras !== undefined ? { mantenimientoHoras: ajustes.mantenimientoHoras } : {}),
+        ...(ajustes.cuentaPublica != null ? { cuentaPublica: ajustes.cuentaPublica } : {}),
       });
     } catch (err) {
       return mensaje(err, "No se pudieron guardar las tarifas");
+    }
+    await billar.cargarAdmin();
+    return null;
+  },
+
+  /**
+   * Mantenimiento (G): las horas de juego de la mesa vuelven a cero. Devuelve
+   * el error para el diálogo, o null si se guardó.
+   */
+  async registrarMantenimiento(idInterno: number, nota: string): Promise<string | null> {
+    try {
+      await apiBillar.registrarMantenimiento(idInterno, nota);
+    } catch (err) {
+      return mensaje(err, "No se pudo registrar el mantenimiento");
+    }
+    await billar.cargarAdmin();
+    return null;
+  },
+
+  /** «Mirá tu cuenta» (H): genera o cambia la llave del QR. Devuelve el error, o null. */
+  async nuevoQrCuenta(idInterno: number): Promise<string | null> {
+    try {
+      await apiBillar.nuevoQrCuenta(idInterno);
+    } catch (err) {
+      return mensaje(err, "No se pudo generar el QR");
     }
     await billar.cargarAdmin();
     return null;

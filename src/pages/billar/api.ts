@@ -417,6 +417,11 @@ export interface MesaAdminApi {
   enJuego: boolean;
   /** Si está reservada: el formulario avisa que dejarla fuera de servicio la cancela. */
   reserva?: { hora: number; nombre: string };
+  /** Mantenimiento (G) y «Mirá tu cuenta» (H): sólo en esta lista del administrador. */
+  horasDeJuego?: number;
+  mantenimientoEn?: string | null;
+  mantenimientoNota?: string | null;
+  tokenCuenta?: string | null;
 }
 
 /** Un pago de una venta del billar como lo manda el backend. */
@@ -656,7 +661,16 @@ export const apiBillar = {
     pinPausar?: boolean;
     /** A qué hora termina la jornada (minutos, 0 a 720). Sin él, el backend no lo toca. */
     horaCorteMin?: number;
+    /** Aviso de mantenimiento en horas de juego; null lo apaga y sin el campo no se toca. */
+    mantenimientoHoras?: number | null;
+    /** «Mirá tu cuenta»; sin el campo no se toca. */
+    cuentaPublica?: boolean;
   }) => enviar<AjustesApi>("/billar/admin/ajustes", cuerpo, "PUT"),
+  /** Mantenimiento (G): las horas de juego de la mesa vuelven a cero desde ahora. */
+  registrarMantenimiento: (idInterno: number, nota: string) =>
+    enviar<{ id: number }>(`/billar/admin/mesas/${idInterno}/mantenimiento`, { nota }),
+  /** «Mirá tu cuenta» (H): la llave nueva del QR de la mesa; la impresa deja de andar. */
+  nuevoQrCuenta: (idInterno: number) => enviar<{ token: string }>(`/billar/admin/mesas/${idInterno}/qr-cuenta`),
   /** La llave de la TV del salón que está andando (null si nunca se generó). */
   llaveSalon: () => request<{ token: string | null }>("/billar/admin/pantalla-salon"),
   nuevaLlaveSalon: () => enviar<{ token: string }>("/billar/admin/pantalla-salon"),
@@ -788,6 +802,10 @@ export function aMesaAdmin(m: MesaAdminApi): Mesa {
     // Sin esto el aviso de FormMesa ("se cancela al guardar") no salía nunca y
     // la reserva se borraba en silencio al dejar la mesa fuera de servicio.
     reserva: m.reserva,
+    horasDeJuego: m.horasDeJuego,
+    mantenimientoEn: m.mantenimientoEn,
+    mantenimientoNota: m.mantenimientoNota,
+    tokenCuenta: m.tokenCuenta,
   };
 }
 

@@ -8,6 +8,8 @@ import { useCoincideMedia } from "../../lib/useCoincideMedia";
 import { useSucursales } from "../../lib/useSucursales";
 import { round2 } from "./calculo";
 import { useDialogos } from "./dialogos";
+import { AvisoEspera, BotonEspera } from "./espera/ListaEspera";
+import { useSondeoEspera } from "./espera/storeEspera";
 import ListaMesas from "./ListaMesas";
 import { CajaCerradaAviso } from "./ModalesCaja";
 import PanelCuenta from "./PanelCuenta";
@@ -136,6 +138,8 @@ export default function Tablero() {
   // Varias sucursales (13-oct): el dueño elige el local en el encabezado. Con
   // un solo local, o para el cajero, `elegir` es falso y no aparece nada.
   const suc = useSucursales();
+  // La lista de espera es del local que se está mirando.
+  useSondeoEspera(e.sucursalId);
   const otraSucursal = mirandoOtraSucursal(e);
   // Sin "Vender" la venta rápida la rechaza el backend al confirmar: no se ofrece.
   const { usuario } = useAuth();
@@ -230,6 +234,7 @@ export default function Tablero() {
               <span aria-hidden className="absolute right-2 top-2 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-white" />
             )}
           </button>
+          <BotonEspera />
           {/* Mirando otro local no: la venta cae en la caja (la de otro local)
               con el catálogo y los precios de éste, y el cobro no cuadra. */}
           {!otraSucursal && puedeVender && (
@@ -270,6 +275,7 @@ export default function Tablero() {
               </button>
             </Nota>
           )}
+          <AvisoEspera />
           <div className="grid grid-cols-2 gap-3 sm:gap-4">
             <Resumen
               icono="fileText"

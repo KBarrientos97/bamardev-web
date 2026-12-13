@@ -112,6 +112,7 @@ function SalonConLlave({ llave, sucursalId }: { llave: string; sucursalId?: numb
       vistas={vistas}
       tipos={Object.values(tipos)}
       cargado={!!datos}
+      espera={datos?.espera?.map((x) => x.nombre)}
       mensaje={s.sinConexion ? "No se pudo conectar con el servidor. Se vuelve a intentar solo…" : null}
       ahora={ahora}
       acciones={<BotonPantallaCompleta />}

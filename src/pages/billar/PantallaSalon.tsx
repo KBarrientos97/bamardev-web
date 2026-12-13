@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Icon } from "../../components/Icon";
 import { useAuth } from "../../store/AuthContext";
 import { MotorAvisos } from "./Avisos";
+import { useEspera, useSondeoEspera } from "./espera/storeEspera";
 import { useAhora } from "./reloj";
 import { AvisoSinConexionTv, MarcoSalon } from "./SalonTv";
 import { mesasEnUso, recargar, useBillar, useSondeoBillar } from "./store";
@@ -24,6 +25,10 @@ export default function PantallaSalon() {
   const navigate = useNavigate();
   const { negocio } = useAuth();
   useSondeoBillar(negocio?.alias);
+  // La franja «En espera»: con la lista del endpoint de la sesión (la pública
+  // la trae en el mismo pedido de la TV).
+  useSondeoEspera(e.sucursalId);
+  const { lista: enEspera } = useEspera();
   const vistas = mesasEnUso(e).map((m) => vistaDe(e, m, ahora));
 
   useEffect(() => {
@@ -40,6 +45,7 @@ export default function PantallaSalon() {
       vistas={vistas}
       tipos={Object.values(e.tipos)}
       cargado={e.cargado}
+      espera={enEspera.map((f) => f.nombre)}
       mensaje={e.error}
       ahora={ahora}
       acciones={
