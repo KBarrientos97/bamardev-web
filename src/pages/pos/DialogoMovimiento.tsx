@@ -7,6 +7,10 @@ import { fmtHora, fmtMoney } from "../../lib/format";
 import { leerMonto, montoParaEditar } from "../../lib/montoTecleado";
 import { useApi } from "../../lib/useApi";
 
+import { apiSocios } from "../finanzas/socios/apiSocios";
+import { apiSueldos, type PersonaSueldo } from "../billar/sueldos/apiSueldos";
+import FormSueldo from "../billar/sueldos/FormSueldo";
+import { BORRADOR_VACIO, CODIGO_SUELDO_CAMBIO, calcularSueldo, type BorradorSueldo } from "../billar/sueldos/FormSueldo.datos";
 import { MOTIVOS, type MotivoMovimiento } from "./motivosMovimiento";
 
 /** Motivo libre: es el único que pide escribir la descripción y el sentido. */
@@ -73,13 +77,35 @@ export default function DialogoMovimiento({
   const [monto, setMonto] = useState("");
   const [descripcion, setDescripcion] = useState(inicial && !inicial.detalle ? inicial.etiqueta : "");
   const [destino, setDestino] = useState(cajaId);
+  // Reparto entre socios: con el motivo Retiro, qué socio retira (opcional).
+  const [socioId, setSocioId] = useState("");
+  // Sueldo (Kevin, 13-dic): a quién, cuánto y las horas extra. Arranca vacío.
+  const [sueldo, setSueldo] = useState<BorradorSueldo>(BORRADOR_VACIO);
   const [error, setError] = useState("");
   const [enviando, setEnviando] = useState(false);
   const elegido = lista.find((m) => m.etiqueta === motivo);
   // Como en el cierre: "1.500" son mil quinientos. Con el campo de antes eran
   // Bs 1,50, y un pago a proveedor quedaba registrado por mil veces menos (26-oct).
-  const montoNum = leerMonto(monto) ?? NaN;
-  const montoValido = Number.isFinite(montoNum) && montoNum > 0;
+  const esSueldo = conCodigo && elegido?.origen === "SUELDO";
+  // El sueldo no tiene un campo de monto libre: el monto es la cuenta del bloque
+  // (sueldo del día + horas extra × su valor), la misma que el servidor repite.
+  const personal = useApi(
+    () => (esSueldo ? apiSueldos.personal() : Promise.resolve<PersonaSueldo[]>([])),
+    [esSueldo],
+  );
+  const personaSueldo = personal.datos?.find((p) => p.id === sueldo.personalId) ?? null;
+  const calculoSueldo = calcularSueldo(sueldo, personaSueldo, leerMonto);
+  const montoNum = esSueldo ? calculoSueldo.total : (leerMonto(monto) ?? NaN);
+  const montoValido = Number.isFinite(montoNum) && montoNum > 0 && (!esSueldo || calculoSueldo.listo);
+  // Sólo un billar (con códigos) y sólo el Retiro piden el socio. Si el pedido
+  // falla (sin permiso, retiros apagados) la lista queda vacía y el selector
+  // no se dibuja: la caja anda igual que antes.
+  const esRetiro = conCodigo && elegido?.origen === "RETIRO";
+  const socios = useApi(
+    () => (esRetiro ? apiSocios.paraRetiro().catch(() => []) : Promise.resolve([])),
+    [esRetiro],
+  );
+  const listaSocios = esRetiro ? (socios.datos ?? []) : [];
 
   // La caja elegida y lo que debería tener: la que llega con su esperado no
   // se vuelve a pedir; cualquier otra se pide al elegirla.
@@ -109,6 +135,7 @@ export default function DialogoMovimiento({
     setError("");
     if (conCodigo && !elegido) return setError("Elegí el motivo.");
     const m = montoNum;
+    if (esSueldo && !calculoSueldo.listo) return setError(calculoSueldo.falta);
     if (!montoValido) return setError("Poné un monto mayor a cero.");
     const texto = descripcion.trim();
     if (elegido?.detalle?.obligatorio && !texto) return setError(`Falta el detalle: ${elegido.detalle.label}`);
@@ -122,9 +149,18 @@ export default function DialogoMovimiento({
         monto: m,
         descripcion: final,
         ...(elegido?.origen ? { origen: elegido.origen } : {}),
+        // Un socio elegido y luego un motivo que no es retiro no viaja.
+        ...(esRetiro && socioId ? { socioId: Number(socioId) } : {}),
+        ...(esSueldo && calculoSueldo.listo
+          ? { sueldo: { personalId: calculoSueldo.personalId, sueldoBs: calculoSueldo.sueldoBs, horasExtra: calculoSueldo.horasExtra } }
+          : {}),
       });
       onGuardado(destino);
     } catch (err) {
+      // El dueño le cambió el valor de la hora extra con el cuadro abierto: se
+      // trae la lista de nuevo y el total nuevo queda a la vista antes de
+      // reintentar, en vez de pagar una cifra que nadie vio (Kevin, 13-dic).
+      if ((err as { codigo?: string } | null)?.codigo === CODIGO_SUELDO_CAMBIO) personal.recargar();
       setError(err instanceof Error ? err.message : "No se pudo registrar");
     } finally {
       setEnviando(false);
@@ -248,6 +284,22 @@ export default function DialogoMovimiento({
           </p>
         )}
 
+        {/* Reparto entre socios: el retiro de un socio se descuenta de lo que le
+            toca, no de la ganancia. Sin socios cargados (o con los retiros
+            apagados) no se dibuja y el retiro es el de siempre. */}
+        {listaSocios.length > 0 && (
+          <Campo label="¿Qué socio retira? (opcional)">
+            <Select value={socioId} onChange={(e) => setSocioId(e.target.value)}>
+              <option value="">Ninguno</option>
+              {listaSocios.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.nombre}
+                </option>
+              ))}
+            </Select>
+          </Campo>
+        )}
+
         {motivo === OTRO && (
           <Campo label="Tipo">
             <Select value={tipo} onChange={(e) => setTipo(e.target.value as "INGRESO" | "EGRESO")}>
@@ -257,6 +309,23 @@ export default function DialogoMovimiento({
           </Campo>
         )}
 
+        {/* Sueldo (Kevin, 13-dic): en vez del monto libre, el bloque que lo arma. */}
+        {esSueldo && (
+          <FormSueldo
+            borrador={sueldo}
+            onCambiar={(b) => {
+              setSueldo(b);
+              setError("");
+            }}
+            personal={personal.datos}
+            cargando={personal.cargando && personal.datos == null}
+            error={personal.error}
+            onReintentar={personal.recargar}
+            total={calculoSueldo.total}
+          />
+        )}
+
+        {!esSueldo && (
         <Campo label="Monto">
           <InputMonto value={monto} onChange={setMonto} placeholder="0,00" autoFocus className="font-bold" />
           {/* La cena casi siempre es de unos pocos montos: se toca en vez de escribir. */}
@@ -279,6 +348,7 @@ export default function DialogoMovimiento({
             </div>
           )}
         </Campo>
+        )}
 
         {/* Billar: el detalle del motivo ("¿En qué?" de un gasto). */}
         {elegido?.detalle && (

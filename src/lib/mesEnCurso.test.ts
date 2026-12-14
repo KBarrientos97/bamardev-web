@@ -81,6 +81,12 @@ describe("la tarjeta del mes en curso", () => {
     expect(m.meta).toBeGreaterThan(mesEnCurso(OCTUBRE)!.meta!);
   });
 
+  it("el sueldo del día se proyecta como la cena: sale cada día (Kevin, 13-dic)", () => {
+    // Quien llama suma las cenas y los sueldos de caja en `gastosDiarios`.
+    const cena = mesEnCurso({ ...OCTUBRE, gastosDiarios: 100 + 120 })!;
+    expect(cena.diariosDelMes).toBe(620);
+  });
+
   it("la ganancia a la fecha resta lo que salió de verdad, no lo proyectado", () => {
     const m = mesEnCurso({ ...OCTUBRE, ventas: 30000, utilidadBruta: 9334, gastosDiarios: 220 })!;
     // 9.334 − 7.978 − 220: las cenas de las noches que faltan todavía no salieron.

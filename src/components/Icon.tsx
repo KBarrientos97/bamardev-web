@@ -438,6 +438,17 @@ const paths: Record<string, ReactNode> = {
       <circle cx="12" cy="12" r="4" />
     </>
   ),
+  /** Un dado (cara de cinco): el cacho, los dados y los juegos de azar que no son billar. */
+  dado: (
+    <>
+      <rect x="3" y="3" width="18" height="18" rx="3" />
+      <circle cx="8" cy="8" r="1" />
+      <circle cx="16" cy="8" r="1" />
+      <circle cx="12" cy="12" r="1" />
+      <circle cx="8" cy="16" r="1" />
+      <circle cx="16" cy="16" r="1" />
+    </>
+  ),
   pausa: (
     <>
       <rect x="6" y="4" width="4" height="16" rx="1" />

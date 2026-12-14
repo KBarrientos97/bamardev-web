@@ -19,6 +19,10 @@ import {
 import { detalleAnularVenta, efectivoEnOtraCaja, sePuedeCorregirPago } from "./Avisos.datos";
 import { ModalCorregirPago } from "./CorregirPago";
 import { useDialogos, type Dialogo } from "./dialogos";
+import { DividirCuenta } from "./DividirCuenta";
+import { MoverConsumo } from "./MoverConsumo";
+import { ModalEspera } from "./espera/ListaEspera";
+import { atenderEspera } from "./espera/storeEspera";
 import { ModalAbrir, ModalExtender } from "./ModalTiempo";
 import { ModalAvisos } from "./ModalesCaja";
 import { ModalCobrarCuenta, ModalNuevaCuenta, ModalPagoCuenta } from "./ModalesCuenta";
@@ -238,7 +242,15 @@ function dibujar(actual: Dialogo, e: EstadoBillar, cerrar: () => void, abrir: (d
     case "nuevaCuenta":
       return <ModalNuevaCuenta onClose={cerrar} />;
     case "pagoCuenta":
-      return cuenta ? <ModalPagoCuenta cuenta={cuenta} onClose={cerrar} /> : null;
+      return cuenta ? <ModalPagoCuenta cuenta={cuenta} monto={actual.monto} pagador={actual.pagador} onClose={cerrar} /> : null;
+    case "dividirCuenta":
+      return cuenta ? <DividirCuenta cuenta={cuenta} onClose={cerrar} /> : null;
+    case "moverConsumoCuenta":
+      return cuenta ? <MoverConsumo cuenta={cuenta} itemId={actual.itemId} onClose={cerrar} /> : null;
+    case "dividir":
+      return enJuego ? <DividirCuenta mesa={enJuego} onClose={cerrar} /> : null;
+    case "moverConsumo":
+      return enJuego ? <MoverConsumo mesa={enJuego} itemId={actual.itemId} onClose={cerrar} /> : null;
     case "cobrarCuenta":
       // Aunque la cuenta ya no esté: el modal dice que se cobró o se anuló
       // (pudo ser este mismo cobro, con la respuesta perdida) en vez de
@@ -302,7 +314,21 @@ function dibujar(actual: Dialogo, e: EstadoBillar, cerrar: () => void, abrir: (d
     }
     case "abrir":
       return mesa && (mesa.estado === "libre" || mesa.estado === "reservada") ? (
-        <ModalAbrir mesa={mesa} onClose={cerrar} />
+        <ModalAbrir
+          mesa={mesa}
+          onClose={cerrar}
+          espera={actual.espera}
+          alAbrir={
+            actual.espera
+              ? (idInterno) => {
+                  const quien = actual.espera!;
+                  // Éste es el único diálogo de la pila (la lista se cerró al elegir mesa).
+                  cerrar();
+                  void atenderEspera(quien, idInterno, e.sucursalId);
+                }
+              : undefined
+          }
+        />
       ) : null;
     case "extender":
       return enJuego?.sesion?.prepago ? <ModalExtender mesa={enJuego} onClose={cerrar} /> : null;
@@ -333,7 +359,7 @@ function dibujar(actual: Dialogo, e: EstadoBillar, cerrar: () => void, abrir: (d
     case "reservar":
       return mesa ? <ModalReservar mesa={mesa} onClose={cerrar} /> : null;
     case "pago":
-      return enJuego ? <ModalPago mesa={enJuego} onClose={cerrar} /> : null;
+      return enJuego ? <ModalPago mesa={enJuego} monto={actual.monto} pagador={actual.pagador} onClose={cerrar} /> : null;
     case "editarInicio":
       return enJuego ? <ModalEditarInicio mesa={enJuego} onClose={cerrar} /> : null;
     case "historial":
@@ -461,5 +487,7 @@ function dibujar(actual: Dialogo, e: EstadoBillar, cerrar: () => void, abrir: (d
     }
     case "avisos":
       return <ModalAvisos onClose={cerrar} />;
+    case "espera":
+      return <ModalEspera onClose={cerrar} />;
   }
 }

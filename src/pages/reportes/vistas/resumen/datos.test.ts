@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BillarReporteApi, CreditosApi, ResumenApi, SugerenciaApi } from "../../api";
-import { billarConsolidado, consejos, detalleFecha, filasResumen, numeroWhatsapp, esMensual, horasDeJornada, partesVenta, pedidosPorCobrar, serie, textoResumen, tramoFlojo, tramoHoras } from "./datos";
+import { billarConsolidado, consejos, detalleFecha, fechaDeTendenciaExcel, filasResumen, numeroWhatsapp, esMensual, horasDeJornada, partesVenta, pedidosPorCobrar, serie, textoResumen, tramoFlojo, tramoHoras } from "./datos";
 
 const billar = (p: Partial<BillarReporteApi> = {}): BillarReporteApi => ({
   desde: 0,
@@ -258,6 +258,10 @@ describe("los pedidos por cobrar (C2)", () => {
       "Banco e impuestos (Bs)",
       "Ganancia real (Bs)",
     ]);
+    // Los sueldos de la caja (Kevin, 13-dic) también, antes de «Banco e impuestos».
+    const conSueldos = filasResumen(resumen(), { ...base, sueldosCaja: 80 }).map(([c]) => c);
+    expect(conSueldos).toContain("Sueldos pagados de la caja (Bs)");
+    expect(conSueldos.indexOf("Sueldos pagados de la caja (Bs)")).toBeLessThan(conSueldos.indexOf("Banco e impuestos (Bs)"));
     // Restaurante, farmacia, belleza: las cenas y los gastos de la caja en cero no agregan filas.
     const otros = filasResumen(resumen(), { ...base, cenasPersonal: 0, gastosCaja: 0 }).map(([c]) => c);
     expect(otros).toEqual(filasResumen(resumen(), base).map(([c]) => c));
@@ -328,5 +332,14 @@ describe("billar con «Todas las sucursales» (PLAN-SUCURSAL-TOTAL §9.6)", () =
     expect(b.anterior).toBeNull();
     // Sin mesas ni calor, no hay consejo de «mesa floja» ni de «tramo flojo» que lo contradiga.
     expect(consejos({ rubro: "BILLAR", ve: todoVisible, ventasDelta: null, contra: "x", billar: b }).map((c) => c.id)).not.toContain("mesa-floja");
+  });
+});
+
+describe("fechaDeTendenciaExcel", () => {
+  it("un día se escribe como fecha, un mes como mm/aaaa y sin fecha queda la etiqueta", () => {
+    // Antes la columna mezclaba "2026-12-13", "2026-12" y "12 oct".
+    expect(fechaDeTendenciaExcel({ etiqueta: "13 dic", monto: 1, fecha: "2026-12-13" })).toBe("13/12/2026");
+    expect(fechaDeTendenciaExcel({ etiqueta: "dic", monto: 1, fecha: "2026-12" })).toBe("12/2026");
+    expect(fechaDeTendenciaExcel({ etiqueta: "12 oct", monto: 1 })).toBe("12 oct");
   });
 });

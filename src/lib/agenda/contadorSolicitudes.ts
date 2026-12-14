@@ -14,6 +14,7 @@ export const EVENTO_SOLICITUDES = "solicitudes-cambiaron";
 const CADA_MS = 60_000;
 
 let valor = 0;
+let porAprobar = 0;
 let reloj: ReturnType<typeof setInterval> | null = null;
 const oyentes = new Set<() => void>();
 
@@ -22,6 +23,7 @@ async function consultar() {
   try {
     const c = await apiReservaOnline.contador();
     valor = c.pendientes + c.nuevas;
+    porAprobar = c.pendientes;
   } catch {
     // Sin red o sin la feature: el menú sigue con lo último que supo.
     return;
@@ -51,4 +53,9 @@ const sinSuscripcion = () => () => {};
 /** Pendientes + nuevas sin mirar. 0 (y sin consultar) si la sección no se ve. */
 export function useContadorSolicitudes(activo: boolean): number {
   return useSyncExternalStore(activo ? suscribir : sinSuscripcion, () => (activo ? valor : 0));
+}
+
+/** Sólo las que esperan respuesta: el aviso de la agenda y el número del menú. */
+export function useSolicitudesPendientes(activo: boolean): number {
+  return useSyncExternalStore(activo ? suscribir : sinSuscripcion, () => (activo ? porAprobar : 0));
 }

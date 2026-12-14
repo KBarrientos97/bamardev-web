@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { AvisoOk, Cargando, ErrorMsg, useAviso } from "../../../components/ui";
 import { useCoincideMedia } from "../../../lib/useCoincideMedia";
@@ -7,10 +7,13 @@ import { useAuth } from "../../../store/AuthContext";
 import { billar, leerBillar, usarNegocio, useBillar } from "../store";
 import type { TipoMesa } from "../tipos";
 import { BotonB, Nota, SelectorSucursal } from "../ui";
-import { borradorTarifas, erroresTipo, tipoDeBorrador, type BorradorTarifas } from "./borrador";
+import { borradorTarifas, erroresTipo, tipoDeBorrador, type BorradorTarifas, type BorradorTipo } from "./borrador";
+import { codigoDeNombre } from "./tiposPredefinidos";
+import { horasDeAviso } from "./salon.datos";
 import { FormMesa } from "./FormMesa";
 import { Pestanas, type Pestana } from "./piezas";
 import { TabMesas } from "./TabMesas";
+import { TabPersonal } from "./TabPersonal";
 import { TabTarifas } from "./TabTarifas";
 import { TarjetaPantallaSalon } from "./TarjetaPantallaSalon";
 
@@ -47,7 +50,8 @@ function MesasBillarCargadas() {
   const e = useBillar();
   const { usuario } = useAuth();
   const [params, setParams] = useSearchParams();
-  const pestana: Pestana = params.get("tab") === "tarifas" ? "tarifas" : "mesas";
+  const tab = params.get("tab");
+  const pestana: Pestana = tab === "tarifas" ? "tarifas" : tab === "personal" ? "personal" : "mesas";
   const ancha = useCoincideMedia("(min-width: 1024px)");
   const [aviso, setAviso] = useAviso();
 
@@ -67,19 +71,31 @@ function MesasBillarCargadas() {
   const [borrador, setBorrador] = useState<BorradorTarifas>(guardado);
   const [intento, setIntento] = useState(false);
   const sinGuardar = JSON.stringify(borrador) !== JSON.stringify(guardado);
+  // El Club guarda aparte (su propia tarjeta), pero «Guardar cambios» también lo
+  // guarda: el probador (12-dic) prendió el club, tocó «Guardar cambios» y lo
+  // perdió sin aviso. La tarjeta avisa si tiene cambios y entrega su guardado.
+  const [clubSucio, setClubSucio] = useState(false);
+  const guardarClub = useRef<(() => Promise<string | null>) | null>(null);
+  const registrarGuardadoClub = useCallback((fn: (() => Promise<string | null>) | null) => {
+    guardarClub.current = fn;
+    // Sin tarjeta (se cambió de pestaña) no queda nada del club por guardar.
+    if (!fn) setClubSucio(false);
+  }, []);
+  const hayCambios = sinGuardar || clubSucio;
   const errores = useMemo(
     () => Object.fromEntries(borrador.tipos.map((t) => [t.id, erroresTipo(t)])),
     [borrador],
   );
-  const hayErrores = Object.values(errores).some((x) => Object.keys(x).length > 0);
+  const hayErrores =
+    Object.values(errores).some((x) => Object.keys(x).length > 0) || !horasDeAviso(borrador.mantenimientoHoras).ok;
 
   // Si se va de la página con cambios sin guardar, el navegador pregunta.
   useEffect(() => {
-    if (!sinGuardar) return;
+    if (!hayCambios) return;
     const avisar = (ev: BeforeUnloadEvent) => ev.preventDefault();
     window.addEventListener("beforeunload", avisar);
     return () => window.removeEventListener("beforeunload", avisar);
-  }, [sinGuardar]);
+  }, [hayCambios]);
 
   const irA = (p: Pestana) =>
     setParams(
@@ -92,30 +108,82 @@ function MesasBillarCargadas() {
       { replace: true },
     );
 
-  const guardar = async () => {
-    setIntento(true);
-    if (hayErrores || guardando) return;
-    const tipos: Record<string, TipoMesa> = {};
-    for (const t of borrador.tipos) tipos[t.id] = tipoDeBorrador(t)!;
-    const ajustes = {
-      avisos: borrador.avisos,
-      sonido: borrador.sonido,
-      voz: borrador.voz,
-      pin: borrador.pin,
-      horaCorteMin: borrador.horaCorteMin,
+  // Un tipo nuevo entra al borrador con la tarifa vacía: es lo único que el dueño
+  // tiene que poner, y `erroresTipo` no deja guardar sin ella.
+  const agregarTipo = (nombre: string) => {
+    const nuevo: BorradorTipo = {
+      id: codigoDeNombre(nombre, borrador.tipos.map((t) => t.id)),
+      nombre,
+      tarifa: "",
+      fraccion: 15,
+      minimo: "30",
+      tolerancia: "3",
+      paquetes: [],
+      promos: [],
     };
-    setGuardando(true);
+    setBorrador({ ...borrador, tipos: [...borrador.tipos, nuevo] });
+  };
+
+  const quitarTipo = async (id: string) => {
     setErrorTarifas("");
-    const error = await billar.guardarTarifas(tipos, ajustes);
+    // Uno que todavía no se guardó no existe en el servidor: sólo sale del borrador.
+    if (guardado.tipos.some((t) => t.id === id)) {
+      const error = await billar.eliminarTipo(id);
+      if (error) return setErrorTarifas(error);
+      // Sale también de lo guardado, así lo demás que se venía editando no se pierde.
+      setGuardado((g) => ({ ...g, tipos: g.tipos.filter((t) => t.id !== id) }));
+    }
+    setBorrador((b) => ({ ...b, tipos: b.tipos.filter((t) => t.id !== id) }));
+  };
+
+  const guardar = async () => {
+    if (guardando) return;
+    if (sinGuardar) {
+      setIntento(true);
+      if (hayErrores) return;
+      const tipos: Record<string, TipoMesa> = {};
+      for (const t of borrador.tipos) tipos[t.id] = tipoDeBorrador(t)!;
+      const avisoHoras = horasDeAviso(borrador.mantenimientoHoras);
+      const ajustes = {
+        avisos: borrador.avisos,
+        sonido: borrador.sonido,
+        voz: borrador.voz,
+        pin: borrador.pin,
+        horaCorteMin: borrador.horaCorteMin,
+        mantenimientoHoras: avisoHoras.ok ? avisoHoras.horas : null,
+        cuentaPublica: borrador.cuentaPublica,
+      };
+      setGuardando(true);
+      setErrorTarifas("");
+      const error = await billar.guardarTarifas(tipos, ajustes);
+      if (error) {
+        setGuardando(false);
+        return setErrorTarifas(error);
+      }
+      // Lo que quedó guardado de verdad (el backend ordena los avisos y los paquetes).
+      const ahora = leerBillar();
+      const nuevo = borradorTarifas(ahora.tipos, ahora.ajustesNegocio);
+      setGuardado(nuevo);
+      setBorrador(nuevo);
+      setIntento(false);
+    }
+    // Después de las tarifas, lo del Club. Si falla, las tarifas ya quedaron
+    // guardadas: el error dice que lo que falta es el club.
+    if (clubSucio && guardarClub.current) {
+      setGuardando(true);
+      setErrorTarifas("");
+      const errorClub = await guardarClub.current();
+      if (errorClub) {
+        setGuardando(false);
+        return setErrorTarifas(sinGuardar ? `Las tarifas se guardaron, pero el club no: ${errorClub}` : errorClub);
+      }
+    }
     setGuardando(false);
-    if (error) return setErrorTarifas(error);
-    // Lo que quedó guardado de verdad (el backend ordena los avisos y los paquetes).
-    const ahora = leerBillar();
-    const nuevo = borradorTarifas(ahora.tipos, ahora.ajustesNegocio);
-    setGuardado(nuevo);
-    setBorrador(nuevo);
-    setIntento(false);
-    setAviso("Cambios guardados. Las mesas en juego siguen con la tarifa con que se abrieron.");
+    setAviso(
+      sinGuardar
+        ? "Cambios guardados. Las mesas en juego siguen con la tarifa con que se abrieron."
+        : "Cambios del club guardados.",
+    );
   };
 
   // Las mesas son de un local; las tarifas, del negocio entero. El dueño con
@@ -172,7 +240,7 @@ function MesasBillarCargadas() {
       <div className="flex min-h-0 flex-1">
         <div className="min-w-0 flex-1 overflow-y-auto">
           <div className="mx-auto max-w-5xl space-y-4 px-4 py-4 sm:px-6 sm:py-5">
-            <Pestanas valor={pestana} onCambiar={irA} sinGuardar={sinGuardar} />
+            <Pestanas valor={pestana} onCambiar={irA} sinGuardar={hayCambios} />
             <AvisoOk>{aviso}</AvisoOk>
             {pestana === "mesas" ? (
               <>
@@ -185,6 +253,9 @@ function MesasBillarCargadas() {
                   sucursal={suc.elegir ? sucursal : undefined}
                 />
               </>
+            ) : pestana === "personal" ? (
+              // Guarda por fila, aparte del «Guardar cambios» de las tarifas (Kevin, 13-dic).
+              <TabPersonal />
             ) : (
               <TabTarifas
                 b={borrador}
@@ -192,6 +263,10 @@ function MesasBillarCargadas() {
                 errores={errores}
                 mostrarErrores={intento}
                 onCambiar={setBorrador}
+                onAgregarTipo={agregarTipo}
+                onQuitarTipo={quitarTipo}
+                onClubSucio={setClubSucio}
+                registrarGuardadoClub={registrarGuardadoClub}
               />
             )}
           </div>
@@ -199,7 +274,7 @@ function MesasBillarCargadas() {
           {pestana === "tarifas" && (
             <div
               className={`bottom-0 z-10 border-t border-borde px-4 py-3 sm:px-6 ${
-                sinGuardar ? "sticky bg-white/95 backdrop-blur" : ""
+                hayCambios ? "sticky bg-white/95 backdrop-blur" : ""
               }`}
             >
               <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-end gap-2">
@@ -217,7 +292,7 @@ function MesasBillarCargadas() {
                   </div>
                 ) : (
                   <p className="mr-auto text-[13px] text-texto-3">
-                    {sinGuardar
+                    {hayCambios
                       ? "Tenés cambios sin guardar."
                       : "Los cambios corren para las mesas que se abran desde que se guardan."}
                   </p>
@@ -232,7 +307,7 @@ function MesasBillarCargadas() {
                     Descartar
                   </BotonB>
                 )}
-                <BotonB variante="verde" icono="check" disabled={!sinGuardar || guardando} onClick={() => void guardar()}>
+                <BotonB variante="verde" icono="check" disabled={!hayCambios || guardando} onClick={() => void guardar()}>
                   {guardando ? "Guardando…" : "Guardar cambios"}
                 </BotonB>
               </div>

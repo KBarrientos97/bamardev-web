@@ -93,14 +93,16 @@ export function Etiqueta({ children, opcional, ayuda }: { children: ReactNode; o
   );
 }
 
-export type Pestana = "mesas" | "tarifas";
+export type Pestana = "mesas" | "tarifas" | "personal";
 
 const PESTANAS: { valor: Pestana; texto: string; icono: NombreIcono }[] = [
   { valor: "mesas", texto: "Mesas", icono: "numeral" },
   { valor: "tarifas", texto: "Tarifas y paquetes", icono: "perillas" },
+  // Kevin, 13-dic: lo que se le paga a cada persona (el pago va en Supervisión).
+  { valor: "personal", texto: "Personal", icono: "users" },
 ];
 
-/** Las dos pestañas, subrayadas. Un punto ámbar si las tarifas tienen cambios sin guardar. */
+/** Las pestañas, subrayadas. Un punto ámbar si las tarifas tienen cambios sin guardar. */
 export function Pestanas({
   valor,
   onCambiar,
@@ -125,12 +127,20 @@ export function Pestanas({
             role="tab"
             aria-selected={activa}
             onClick={() => onCambiar(p.valor)}
-            className={`-mb-px flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-4 text-sm font-semibold transition-colors ${
+            className={`-mb-px flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-4 text-sm font-semibold transition-colors max-sm:gap-1.5 max-sm:px-3 ${
               activa ? "border-primary-boton text-primary-700" : "border-transparent text-texto-3 hover:text-texto"
             }`}
           >
             <Icon name={p.icono} size={16} />
-            {p.texto}
+            {/* A 360 px «Tarifas y paquetes» empujaba «Personal» fuera de la barra y quedaba cortada ("Persona"); en el celular la pestaña dice sólo «Tarifas». */}
+            {p.valor === "tarifas" ? (
+              <>
+                <span className="sm:hidden">Tarifas</span>
+                <span className="hidden sm:inline">{p.texto}</span>
+              </>
+            ) : (
+              p.texto
+            )}
             {p.valor === "tarifas" && sinGuardar && (
               <span className="h-2 w-2 rounded-full bg-amber-500" title="Cambios sin guardar" />
             )}

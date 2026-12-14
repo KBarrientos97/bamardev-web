@@ -30,6 +30,15 @@ export interface Promo {
   activa: boolean;
   /** ¿Aplica también al tiempo fijo? */
   fijo: boolean;
+  /**
+   * Días en que rige (1 = lunes … 7 = domingo). Sin días ni horario rige
+   * siempre. Sólo cuenta al ABRIR la mesa: la sesión congela las promos
+   * vigentes y la cuenta las aplica a todo su tiempo (`promosHorario.ts`).
+   */
+  dias?: number[];
+  /** 'HH:MM'; van las dos o ninguna. Puede cruzar la medianoche. */
+  horaDesde?: string;
+  horaHasta?: string;
 }
 
 /** La tarifa de un tipo de mesa: Pool, Carambola… */
@@ -91,6 +100,8 @@ export interface Pago {
   /** Pagos de una mesa abierta: la caja donde entró y quién lo cobró. */
   cajaId?: number;
   cobradoPor?: string;
+  /** Quién puso esta plata al dividir la cuenta («Juan»). */
+  pagador?: string;
 }
 
 /** Tiempo fijo: lo contratado, con las extensiones sumadas. */
@@ -122,6 +133,34 @@ export interface TiempoPrevio {
    * (ver `cobroTramo`). Null o ausente con un backend de antes del 18-oct.
    */
   hastaSecs?: number | null;
+}
+
+/**
+ * El cliente frecuente del Club de Jugadores asociado a una mesa, con lo que el
+ * cierre necesita: sus horas, sus recompensas sin usar y si hoy se pueden
+ * canjear (los días los fija el negocio). Backend de dic-2026; sin él, la mesa
+ * se comporta como antes del Club.
+ */
+export interface MiembroDeMesa {
+  id: number;
+  nombre: string;
+  /** Horas hacia la próxima recompensa. */
+  horas: number;
+  metaHoras: number;
+  /** Las que puede usar ahora (disponibles y sin vencer), de la más vieja a la más nueva. */
+  recompensas: { id: number; monto: number; venceEn: string | null }[];
+  canjeHoy: boolean;
+  /** Por qué hoy no se canjea ("Las recompensas se canjean lunes, martes y miércoles"). */
+  motivoNoCanje: string | null;
+}
+
+/** Los ajustes del Club que trae el tablero (null si el negocio nunca lo configuró). */
+export interface ClubTablero {
+  activo: boolean;
+  metaHoras: number;
+  premioBs: number;
+  /** 1 = lunes … 7 = domingo. */
+  diasCanje: number[];
 }
 
 /** Desde que se abre hasta que se cierra. Al cerrar se convierte en una venta. */
@@ -160,6 +199,8 @@ export interface Sesion {
    * con la de antes: el cambio corre para las que se abran después.
    */
   tarifa?: TipoMesa;
+  /** El cliente frecuente del Club (ver `MiembroDeMesa`). Null o ausente: nadie. */
+  miembro?: MiembroDeMesa | null;
 }
 
 export interface Mesa {
@@ -182,6 +223,15 @@ export interface Mesa {
    * pero sigue en Mesas de billar para volver a activarla.
    */
   inactiva?: boolean;
+  /**
+   * Sólo en Mesas de billar (administrador). Las horas jugadas desde el último
+   * mantenimiento (o desde que se creó la mesa), cuándo fue y qué se le hizo.
+   */
+  horasDeJuego?: number;
+  mantenimientoEn?: string | null;
+  mantenimientoNota?: string | null;
+  /** La llave del QR de «Mirá tu cuenta»; null si todavía no se generó. */
+  tokenCuenta?: string | null;
 }
 
 /**
@@ -227,6 +277,11 @@ export interface VentaBillar {
   tiempoPrevioMin?: number;
   tiempoBs: number;
   promo?: { nombre: string; pct: number; descuento: number };
+  /**
+   * Lo que el Club de jugadores descontó del tiempo (recompensas usadas). Con
+   * club, `tiempoBs` ya viene NETO y `promo` null; ausente en ventas viejas.
+   */
+  club?: { descuento: number; recompensas: number };
   items: ItemVenta[];
   consumosBs: number;
   total: number;
@@ -308,6 +363,13 @@ export interface AjustesBillar {
    * `lib/jornada.ts`). Opcional: un backend anterior no lo manda.
    */
   horaCorteMin?: number;
+  /**
+   * Cada cuántas horas de juego le toca mantenimiento a una mesa; null o sin
+   * el campo = sin aviso. Opcional: un backend anterior no lo manda.
+   */
+  mantenimientoHoras?: number | null;
+  /** «Mirá tu cuenta»: si el QR de cada mesa muestra la cuenta (apagado de fábrica). */
+  cuentaPublica?: boolean;
 }
 
 /** Una línea de la auditoría (§4.7): pausas, anulaciones, cambios de mesa. */

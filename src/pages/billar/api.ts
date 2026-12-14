@@ -2,10 +2,12 @@ import { request } from "../../lib/api";
 import type { CodigoMotivoEfectivo, ConsumoVista, CreditoInput, FormaPago, PagoInput, ReporteCierreProductos } from "../../types";
 import type {
   AjustesBillar,
+  ClubTablero,
   CuentaSinMesa,
   Devolucion,
   EstadoMesa,
   Mesa,
+  MiembroDeMesa,
   Pago,
   Prepago,
   ProductoBillar,
@@ -39,6 +41,8 @@ interface PagoApi {
   /** Desde el 16-oct: en qué caja entró y quién lo cobró. */
   cajaId?: number;
   cobradoPor?: string;
+  /** Desde la tanda de dividir la cuenta (12-dic). */
+  pagador?: string | null;
 }
 
 export interface SesionApi {
@@ -60,6 +64,8 @@ export interface SesionApi {
   prepago: Prepago | null;
   prev: TiempoPrevio | null;
   tarifa: TipoMesa;
+  /** El cliente frecuente del Club (backend de dic-2026). */
+  miembro?: MiembroDeMesa | null;
   consumos: {
     id: number;
     productoId: number;
@@ -112,6 +118,8 @@ export interface TableroApi {
   mesas: MesaApi[];
   /** Las cuentas abiertas del local. Un backend anterior al 21-oct no las manda. */
   cuentas?: CuentaApi[];
+  /** Los ajustes del Club de Jugadores (backend de dic-2026). Null: nunca se configuró. */
+  club?: ClubTablero | null;
 }
 
 // ── Supervisión del administrador (backend del 21-oct) ─────────────────────
@@ -417,6 +425,11 @@ export interface MesaAdminApi {
   enJuego: boolean;
   /** Si está reservada: el formulario avisa que dejarla fuera de servicio la cancela. */
   reserva?: { hora: number; nombre: string };
+  /** Mantenimiento (G) y «Mirá tu cuenta» (H): sólo en esta lista del administrador. */
+  horasDeJuego?: number;
+  mantenimientoEn?: string | null;
+  mantenimientoNota?: string | null;
+  tokenCuenta?: string | null;
 }
 
 /** Un pago de una venta del billar como lo manda el backend. */
@@ -537,6 +550,8 @@ export const apiBillar = {
       cliente?: string;
       garantia?: string;
       nota?: string;
+      /** El cliente frecuente del Club (sólo con el club prendido). */
+      miembroId?: number;
       clienteRequestId: string;
     },
   ) =>
@@ -544,6 +559,9 @@ export const apiBillar = {
     // y viene con `consumo`, como una venta. Sin cupo ni créditos, 403
     // `CUPO_AGOTADO`. Básico y Profesional no lo traen nunca.
     enviar<MesaApi & { consumo?: ConsumoVista }>(`/billar/mesas/${idInterno}/abrir`, cuerpo),
+  /** Asociar (o quitar con null) el cliente frecuente del Club de una mesa abierta. */
+  asociarMiembro: (sesionId: string, miembroId: number | null) =>
+    enviar<MesaApi>(`${sesion(sesionId)}/miembro`, { miembroId }, "PATCH"),
   reservar: (idInterno: number, hora: number, nombre: string) =>
     enviar<MesaApi>(`/billar/mesas/${idInterno}/reservar`, { hora: new Date(hora).toISOString(), nombre }),
   cancelarReserva: (idInterno: number) => enviar<MesaApi>(`/billar/mesas/${idInterno}/reserva`, {}, "DELETE"),
@@ -558,8 +576,33 @@ export const apiBillar = {
     enviar<MesaApi>(`${sesion(sesionId)}/consumos`, { items, clienteRequestId }),
   anularConsumo: (sesionId: string, consumoId: string, motivo: string, cred: Credenciales) =>
     enviar<MesaApi>(`${sesion(sesionId)}/consumos/${consumoId}/anular`, { motivo, ...cred }),
-  pagar: (sesionId: string, pagos: PagoInput[], clienteRequestId: string) =>
-    enviar<MesaApi>(`${sesion(sesionId)}/pagos`, { pagos, clienteRequestId }),
+  pagar: (sesionId: string, pagos: PagoInput[], clienteRequestId: string, pagador?: string) =>
+    enviar<MesaApi>(`${sesion(sesionId)}/pagos`, { pagos, clienteRequestId, ...(pagador ? { pagador } : {}) }),
+  /** Pasar un consumo (todo el renglón o una parte) a otra mesa o cuenta: devuelve la mesa de origen. */
+  moverConsumo: (
+    sesionId: string,
+    consumoId: string,
+    destinoSesionId: number,
+    cantidad: number | undefined,
+    clienteRequestId: string,
+  ) =>
+    enviar<MesaApi>(`${sesion(sesionId)}/consumos/${consumoId}/mover`, {
+      destinoSesionId,
+      ...(cantidad ? { cantidad } : {}),
+      clienteRequestId,
+    }),
+  moverConsumoDeCuenta: (
+    id: number,
+    consumoId: string,
+    destinoSesionId: number,
+    cantidad: number | undefined,
+    clienteRequestId: string,
+  ) =>
+    enviar<CuentaApi>(`/billar/cuentas/${id}/consumos/${consumoId}/mover`, {
+      destinoSesionId,
+      ...(cantidad ? { cantidad } : {}),
+      clienteRequestId,
+    }),
   pausar: (sesionId: string, motivo: string, cred: Credenciales) =>
     enviar<MesaApi>(`${sesion(sesionId)}/pausar`, { motivo, ...cred }),
   reanudar: (sesionId: string) => enviar<MesaApi>(`${sesion(sesionId)}/reanudar`),
@@ -592,6 +635,8 @@ export const apiBillar = {
       totalEsperado: number;
       pagos?: PagoInput[];
       credito?: CreditoInput;
+      /** Las recompensas del Club que se canjean en este cierre (`totalEsperado` ya las trae). */
+      recompensaIds?: number[];
       clienteRequestId: string;
     },
   ) =>
@@ -616,8 +661,8 @@ export const apiBillar = {
     enviar<CuentaApi>(`/billar/cuentas/${id}/consumos`, { items, clienteRequestId }),
   anularConsumoCuenta: (id: number, consumoId: string, motivo: string, cred: Credenciales) =>
     enviar<CuentaApi>(`/billar/cuentas/${id}/consumos/${consumoId}/anular`, { motivo, ...cred }),
-  pagarCuenta: (id: number, pagos: PagoInput[], clienteRequestId: string) =>
-    enviar<CuentaApi>(`/billar/cuentas/${id}/pagos`, { pagos, clienteRequestId }),
+  pagarCuenta: (id: number, pagos: PagoInput[], clienteRequestId: string, pagador?: string) =>
+    enviar<CuentaApi>(`/billar/cuentas/${id}/pagos`, { pagos, clienteRequestId, ...(pagador ? { pagador } : {}) }),
   anularCuenta: (id: number, motivo: string, cred: Credenciales, clienteRequestId: string) =>
     enviar<{ cuenta: CuentaApi; devolver: number; devolverDetalle?: Devolucion }>(`/billar/cuentas/${id}/anular`, {
       motivo,
@@ -645,6 +690,9 @@ export const apiBillar = {
   editarMesa: (idInterno: number, cuerpo: DatosMesaApi) =>
     enviar<{ id: number }>(`/billar/admin/mesas/${idInterno}`, cuerpo, "PATCH"),
   eliminarMesa: (idInterno: number) => enviar<{ id: number }>(`/billar/admin/mesas/${idInterno}`, {}, "DELETE"),
+  /** Borra un tipo sin mesas; 409 TIPO_EN_USO / ULTIMO_TIPO si no se puede. */
+  eliminarTipo: (codigo: string) =>
+    enviar<TipoMesa[]>(`/billar/admin/tipos/${encodeURIComponent(codigo)}`, {}, "DELETE"),
   guardarTipos: (tipos: TipoMesaApi[]) => enviar<TipoMesa[]>("/billar/admin/tipos", { tipos }, "PUT"),
   guardarAjustes: (cuerpo: {
     avisos: number[];
@@ -656,7 +704,16 @@ export const apiBillar = {
     pinPausar?: boolean;
     /** A qué hora termina la jornada (minutos, 0 a 720). Sin él, el backend no lo toca. */
     horaCorteMin?: number;
+    /** Aviso de mantenimiento en horas de juego; null lo apaga y sin el campo no se toca. */
+    mantenimientoHoras?: number | null;
+    /** «Mirá tu cuenta»; sin el campo no se toca. */
+    cuentaPublica?: boolean;
   }) => enviar<AjustesApi>("/billar/admin/ajustes", cuerpo, "PUT"),
+  /** Mantenimiento (G): las horas de juego de la mesa vuelven a cero desde ahora. */
+  registrarMantenimiento: (idInterno: number, nota: string) =>
+    enviar<{ id: number }>(`/billar/admin/mesas/${idInterno}/mantenimiento`, { nota }),
+  /** «Mirá tu cuenta» (H): la llave nueva del QR de la mesa; la impresa deja de andar. */
+  nuevoQrCuenta: (idInterno: number) => enviar<{ token: string }>(`/billar/admin/mesas/${idInterno}/qr-cuenta`),
   /** La llave de la TV del salón que está andando (null si nunca se generó). */
   llaveSalon: () => request<{ token: string | null }>("/billar/admin/pantalla-salon"),
   nuevaLlaveSalon: () => enviar<{ token: string }>("/billar/admin/pantalla-salon"),
@@ -714,6 +771,7 @@ function aSesion(s: SesionApi): Sesion {
     prepago: s.prepago,
     prev: s.prev,
     tarifa: s.tarifa,
+    miembro: s.miembro ?? null,
     consumos: s.consumos.map((c) => ({
       id: String(c.id),
       productoId: c.productoId,
@@ -733,6 +791,7 @@ function aSesion(s: SesionApi): Sesion {
         nota: NOTA_PAGO[p.concepto],
         cajaId: p.cajaId,
         cobradoPor: p.cobradoPor,
+        pagador: p.pagador || undefined,
       }),
     ),
   };
@@ -788,6 +847,10 @@ export function aMesaAdmin(m: MesaAdminApi): Mesa {
     // Sin esto el aviso de FormMesa ("se cancela al guardar") no salía nunca y
     // la reserva se borraba en silencio al dejar la mesa fuera de servicio.
     reserva: m.reserva,
+    horasDeJuego: m.horasDeJuego,
+    mantenimientoEn: m.mantenimientoEn,
+    mantenimientoNota: m.mantenimientoNota,
+    tokenCuenta: m.tokenCuenta,
   };
 }
 

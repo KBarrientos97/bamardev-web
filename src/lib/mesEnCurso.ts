@@ -81,7 +81,8 @@ export function mesEnCurso(p: {
   /** Lo que se carga una vez para el mes: los gastos cargados y las mermas. */
   gastosDelMes: number;
   /**
-   * Billar: las cenas del personal HASTA HOY. Para la meta y la proyección se
+   * Billar: lo que sale de la caja cada día HASTA HOY: las cenas del personal y,
+   * desde el 13-dic (Kevin), el sueldo por día. Para la meta y la proyección se
    * llevan al mes entero; la ganancia a la fecha resta lo real.
    */
   gastosDiarios?: number;

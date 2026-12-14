@@ -313,6 +313,12 @@ export default function PantallaVenta({
   const idsFiltrados = useMemo(() => filtrados.map(idDe), [filtrados]);
   /** Lo que scrollea la grilla: se desplaza sola al llevar una card a su borde. */
   const grillaRef = useRef<HTMLDivElement>(null);
+  // En el teléfono se desliza la columna entera y no la grilla sola: con la
+  // caja y los avisos fijos arriba, a los productos les quedaban dos filas a
+  // medias. Lo de arriba se va al deslizar y quedan el buscador y las
+  // categorías. La farmacia tiene su propio catálogo y sigue como estaba.
+  const deslizaTodo = useCoincideMedia("not all and (min-width: 640px)") && !esFarmacia(rubro);
+  const columnaRef = useRef<HTMLDivElement>(null);
   /** La lista de cada producto en la vista en columnas (su categoría). */
   const bloqueDe = useMemo(() => new Map(productos.map((p) => [p.id, claveDeBloque(p)])), [productos]);
   const arrastre = useArrastreGrilla({
@@ -322,7 +328,7 @@ export default function PantallaVenta({
     // arrastrar y el gesto sólo estorbaría al scroll de la hoja. Mientras se
     // registra el cobro incrustado, tampoco (ver `quieto`).
     activo: !carritoAbierto && !quieto,
-    contenedor: grillaRef,
+    contenedor: deslizaTodo ? columnaRef : grillaRef,
     // En la lista en columnas (17-nov) cada fila se acomoda dentro de su
     // categoría: las alitas suben o bajan entre los pollos, pero no se van a
     // las bebidas. El orden de las columnas lo elige el dueño en Configuración.
@@ -386,7 +392,7 @@ export default function PantallaVenta({
     ids: idsBloques,
     onReordenar: alSoltarCategoria,
     activo: activoCategorias && enColumnas,
-    contenedor: ordenaCategorias ? grillaRef : SIN_CONTENEDOR,
+    contenedor: ordenaCategorias ? (deslizaTodo ? columnaRef : grillaRef) : SIN_CONTENEDOR,
     atributo: "data-arrastre-bloque",
     antiRebote: true,
   });
@@ -775,9 +781,10 @@ export default function PantallaVenta({
           toques ni foco. Se nota recién si tarda (el apagado arranca a los
           200 ms), así un cobro rápido no hace parpadear la pantalla. */}
       <div
+        ref={columnaRef}
         inert={quieto}
         aria-busy={quieto || undefined}
-        className={`flex min-h-0 min-w-0 flex-1 flex-col${quieto ? " opacity-80 transition-opacity delay-200 duration-200" : ""}`}
+        className={`min-h-0 min-w-0 flex-1 ${deslizaTodo ? "overflow-y-auto" : "flex flex-col"}${quieto ? " opacity-80 transition-opacity delay-200 duration-200" : ""}`}
       >
         {cabecera}
 
@@ -793,7 +800,9 @@ export default function PantallaVenta({
           />
         ) : (
           <>
-        <div className="space-y-3 border-b border-borde bg-white px-4 py-3">
+        <div
+          className={`border-b border-borde bg-white px-4 ${deslizaTodo ? "sticky top-0 z-20 space-y-2 py-2" : "space-y-3 py-3"}`}
+        >
           <div className="relative">
             <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-texto-4">
               <Icon name="search" size={18} />
@@ -840,7 +849,7 @@ export default function PantallaVenta({
           )}
         </div>
 
-        <div ref={grillaRef} className="min-h-0 flex-1 overflow-y-auto p-4 pb-24 lg:pb-4">
+        <div ref={grillaRef} className={deslizaTodo ? "p-4 pb-24" : "min-h-0 flex-1 overflow-y-auto p-4 pb-24 lg:pb-4"}>
           {filtrados.length === 0 ? (
             <Vacio
               icono="search"

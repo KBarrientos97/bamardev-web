@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { excedeTope, NOMBRE_PRESET, periodoDe, rangoElegido, type Periodo, type Preset } from "./periodo";
 
-const CLAVE_PERIODO = "bamardev_reportes_periodo";
+export const CLAVE_PERIODO = "bamardev_reportes_periodo";
 
 /**
  * El período elegido, guardado en la pestaña: recargar la página o volver de

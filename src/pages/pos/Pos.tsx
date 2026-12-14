@@ -700,6 +700,9 @@ function PuntoDeVenta() {
     { cadaMs: 30_000, pausado: pantalla !== "venta" && pantalla !== "citasPorCobrar" },
   );
   const citasEsperando = (citasPorCobrar.datos ?? []).filter((c) => c.id !== citaCobrando?.citaId);
+  // En el teléfono, mientras se cobra una cita no se avisa de las otras: se
+  // llevaba el lugar de los productos y el botón «Citas» sigue ahí.
+  const avisoCitas = citasEsperando.length > 0 && !(encabezadoCompacto && citaCobrando);
   const { refrescar: refrescarCitas } = citasPorCobrar;
 
   /**
@@ -2037,7 +2040,7 @@ function PuntoDeVenta() {
             en medio del servicio, y un ícono chico en la esquina no se ve.
             Un negocio sin salón no ve ninguno de los dos. */}
         {(citaCobrando || errorCita) && (
-          <div className="space-y-2 border-b border-borde bg-white px-4 py-3">
+          <div className="space-y-2 border-b border-borde bg-white px-4 py-3 max-sm:py-1.5">
             {citaCobrando && (
               <BannerCita
                 cita={citaCobrando}
@@ -2098,8 +2101,8 @@ function PuntoDeVenta() {
             />
           </div>
         )}
-        {(mesasEsperando.length > 0 || pendientesEntrega.length > 0 || citasEsperando.length > 0 || pedidosWeb.nuevos > 0 || enEsperaDeCaja.length > 0) && (
-          <div className="space-y-2 border-b border-borde bg-white px-4 py-3">
+        {(mesasEsperando.length > 0 || pendientesEntrega.length > 0 || avisoCitas || pedidosWeb.nuevos > 0 || enEsperaDeCaja.length > 0) && (
+          <div className="space-y-2 border-b border-borde bg-white px-4 py-3 max-sm:space-y-1.5 max-sm:py-1.5">
             {/* El repartidor no pudo entregar y espera qué hacer con el pedido. */}
             {enEsperaDeCaja.length > 0 && (
               <AvisoSalon
@@ -2132,7 +2135,7 @@ function PuntoDeVenta() {
                 onClick={() => navigate("/pedidos-web")}
               />
             )}
-            {citasEsperando.length > 0 && (
+            {avisoCitas && (
               <AvisoSalon
                 tono="ambar"
                 icono="calendar"
@@ -2240,11 +2243,12 @@ function BannerCita({ cita, onSoltar }: { cita: CarritoCita; onSoltar: () => voi
   const yaCobrada = cita.ventaId != null || cita.estado === "COMPLETADA";
   const cerrada = cita.estado === "CANCELADA" || cita.estado === "NO_ASISTIO";
   return (
-    <div className="flex items-start gap-3 rounded-xl border border-primary/30 bg-primary-50 px-3.5 py-2.5 text-primary-700">
+    <div className="flex items-start gap-3 rounded-xl border border-primary/30 bg-primary-50 px-3.5 py-2.5 text-primary-700 max-sm:gap-2 max-sm:px-3 max-sm:py-1.5">
       <Icon name="calendar" size={20} />
       <div className="min-w-0 flex-1">
-        <p className="text-[13px] font-bold">
-          Cobrando la cita de {cita.cliente.nombre} · {cita.codigo}
+        <p className="text-[13px] font-bold max-sm:truncate">
+          Cobrando la cita de {cita.cliente.nombre}
+          <span className="max-sm:hidden"> · {cita.codigo}</span>
         </p>
         <p className="truncate text-xs opacity-90">{servicios}</p>
         {(yaCobrada || cerrada) && (
@@ -2266,6 +2270,7 @@ function BannerCita({ cita, onSoltar }: { cita: CarritoCita; onSoltar: () => voi
   );
 }
 
+/** En el teléfono, de un renglón; el rojo conserva el detalle porque dice qué pasó. */
 function AvisoSalon({
   tono,
   icono,
@@ -2289,12 +2294,12 @@ function AvisoSalon({
     <button
       type="button"
       onClick={onClick}
-      className={`flex w-full items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors ${colores}`}
+      className={`flex w-full items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors max-sm:py-2 ${colores}`}
     >
       <Icon name={icono} size={20} />
       <span className="min-w-0 flex-1">
         <span className="block text-[13px] font-bold">{titulo}</span>
-        <span className="block truncate text-xs opacity-90">{detalle}</span>
+        <span className={`block truncate text-xs opacity-90${tono === "rojo" ? "" : " max-sm:hidden"}`}>{detalle}</span>
       </span>
       <Icon name="chevronRight" size={18} />
     </button>

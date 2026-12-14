@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { horaCorta } from "../../../billar/reportes/datosReporte";
+import type { FormatoCelda } from "../../../../lib/planilla";
 import type { BillarReporteApi } from "../../api";
 import { hoja, useExportar, useReporte } from "../../contexto";
 import { horas, pct } from "../../formato";
@@ -83,6 +84,9 @@ function hojaCalor(calor: MapaDeCalor) {
     "Día y hora",
     [["Día", (i) => calor.filas[i]], ...calor.horas.map((h, j): [string, (i: number) => number | null] => [horaCorta(h), (i) => enteroPct(calor.valores[i][j])])],
     indices,
+    // Los títulos de las horas ("18:00") no dicen "%" y los valores son 0-100:
+    // sin esto salían como números comunes.
+    { formatos: ["texto", ...calor.horas.map((): FormatoCelda => "pct")] },
   );
 }
 

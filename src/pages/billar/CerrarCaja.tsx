@@ -8,6 +8,10 @@ import PantallaCierre, { CierreOk } from "../pos/PantallaCierre";
 import { CajaCerradaAviso } from "./ModalesCaja";
 import { recargar } from "./store";
 import { Encabezado } from "./ui";
+import { MOTIVOS_BILLAR, motivosParaQuien } from "../pos/motivosMovimiento";
+import { tienePermiso } from "../../lib/permisos";
+import { useAuth } from "../../store/AuthContext";
+import ClubEnCierreCaja, { useClubDeCaja } from "./club/ClubEnCierreCaja";
 
 /**
  * Cerrar caja (§7.13): el mismo cierre del POS, con su arqueo, sus
@@ -22,8 +26,10 @@ import { Encabezado } from "./ui";
  */
 export default function CerrarCaja() {
   const navigate = useNavigate();
+  const { usuario } = useAuth();
   const caja = useApi(() => api.cajaActual(), []);
   const [cerrada, setCerrada] = useState<Caja | null>(null);
+  const club = useClubDeCaja(caja.datos?.caja?.id);
   const volver = () => {
     void recargar(true);
     navigate("/billar");
@@ -40,5 +46,19 @@ export default function CerrarCaja() {
       </div>
     );
   }
-  return <PantallaCierre caja={caja.datos.caja} onAtras={volver} onCerrada={setCerrada} />;
+  // Lo del Club va al pie de la tarjeta de totales: de franja arriba de toda la
+  // página (el probador, 12-dic) quedaba lejos de los números que explica. Sin
+  // nada del Club no dibuja nada y el cierre queda como estaba.
+  return (
+    <PantallaCierre
+      caja={caja.datos.caja}
+      onAtras={volver}
+      onCerrada={setCerrada}
+      extraResumen={<ClubEnCierreCaja d={club.d} fallo={club.fallo} />}
+      // Con los motivos del billar sale el selector de socio y no hay «Otro» preseleccionado.
+      // El Sueldo sólo se ofrece al administrador (Kevin, 13-dic): a la cajera
+      // el servidor se lo rechazaría con 403.
+      motivosMovimiento={motivosParaQuien(MOTIVOS_BILLAR, tienePermiso(usuario, "billar.admin"))}
+    />
+  );
 }

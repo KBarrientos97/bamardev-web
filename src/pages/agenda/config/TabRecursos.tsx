@@ -175,16 +175,15 @@ export default function TabRecursos({
           servicios={servicios}
           sucursales={sucursales}
           onClose={() => setEditando(null)}
-          onGuardado={(r, citas) => {
+          onGuardado={(r, citas, nota) => {
             setEditando(null);
             // Un profesional recién creado nace sin horario: sin avisarlo, no
             // aparece en la reserva ni en "Nueva cita" y nadie sabe por qué
             // (QA DIA-16).
-            setAviso(
-              sinHorario(r)
-                ? `"${r.nombre}" quedó guardado. Todavía no tiene horario: cargalo en la pestaña Horarios para que se le puedan dar turnos.`
-                : `"${r.nombre}" quedó guardado.`,
-            );
+            const base = sinHorario(r)
+              ? `"${r.nombre}" quedó guardado. Todavía no tiene horario: cargalo en la pestaña Horarios para que se le puedan dar turnos.`
+              : `"${r.nombre}" quedó guardado.`;
+            setAviso(nota ? `${base} ${nota}` : base);
             setAfectadas(citas.length ? { nombre: r.nombre, citas } : null);
             onCambio();
           }}
@@ -209,7 +208,8 @@ function FormRecurso({
   servicios: Servicio[];
   sucursales: Sucursal[];
   onClose: () => void;
-  onGuardado: (r: Recurso, citasAfectadas: CitaAfectada[]) => void;
+  /** `nota`: lo que además se hizo (o no) al darlo de alta. */
+  onGuardado: (r: Recurso, citasAfectadas: CitaAfectada[], nota?: string) => void;
 }) {
   const nombres = useNombreProfesional();
   const usuarios = useApi(() => api.getUsuarios(), []);
@@ -246,7 +246,12 @@ function FormRecurso({
   const [sucursalIds, setSucursalIds] = useState<number[]>(
     recurso?.sucursalIds ?? (sucursales.length === 1 ? [sucursales[0].id] : []),
   );
-  const [servicioIds, setServicioIds] = useState<number[]>(recurso?.servicioIds ?? []);
+  // Quien entra a trabajar suele hacer de todo: vienen marcados y se destilda.
+  const [servicioIds, setServicioIds] = useState<number[]>(
+    () =>
+      recurso?.servicioIds ??
+      (tipoInicial === "PROFESIONAL" ? servicios.filter((s) => s.activo).map((s) => s.id) : []),
+  );
   // Fase 2: duración y precio propios por servicio ("" = los del servicio).
   const [propios, setPropios] = useState<Record<number, { duracion: string; precio: string }>>(() =>
     Object.fromEntries(
@@ -272,6 +277,18 @@ function FormRecurso({
   );
 
   const esProfesional = tipo === "PROFESIONAL";
+
+  // El alta en una sola pantalla: a la vista lo que hay que decidir, el resto
+  // en "Más opciones". Al editar se ve todo, como siempre.
+  const [mas, setMas] = useState(false);
+  const verTodo = !!recurso || !esProfesional || mas;
+  // El horario se copia de alguien que ya lo tiene: sin horario no se le ofrece
+  // ningún turno y había que ir a cargarlo a otra pestaña.
+  const conTurnos = recursos.filter((r) => r.tipo === "PROFESIONAL" && r.activo && r.conHorario !== false);
+  const [horarioDe, setHorarioDe] = useState(() => String(conTurnos[0]?.id ?? ""));
+  const [conAcceso, setConAcceso] = useState(false);
+  const [username, setUsername] = useState("");
+  const [clave, setClave] = useState("");
 
   // PLAN-ROLES §9: un profesional nuevo puede ser alguien que ya está en
   // Personal (con o sin login). Su comisión y sus propinas son de esa
@@ -334,6 +351,60 @@ function FormRecurso({
     ? (fichas.datos ?? []).find((p) => String(p.usuarioId) === usuarioId && p.id !== recurso?.personalId)
     : undefined;
 
+  const rolProfesional = (roles.datos ?? []).find((r) => veSoloSuAgendaRol(r));
+  // Darle usuario acá mismo pide el permiso de Personal, como en esa pantalla.
+  const puedeDarAcceso =
+    !recurso && esProfesional && !persona && !usuarioId && !!rolProfesional && tienePermiso(usuario, "personal.gestionar");
+  const darleAcceso = puedeDarAcceso && conAcceso;
+  const marcarAcceso = (si: boolean) => {
+    setConAcceso(si);
+    // Se propone el primer nombre, sin acentos ni espacios.
+    if (si && !username) {
+      const propuesto = nombre
+        .trim()
+        .split(/\s+/)[0]
+        .normalize("NFD")
+        .toLowerCase()
+        .replace(/[^a-z0-9._-]/g, "");
+      setUsername(propuesto);
+    }
+  };
+
+  /** Lo que se hace después de crearlo. Si algo falla, ya quedó guardado: se dice. */
+  const completarAlta = async (creado: Recurso): Promise<[Recurso, string]> => {
+    let final = creado;
+    const notas: string[] = [];
+    if (horarioDe) {
+      try {
+        const tramos = (await apiConfigAgenda.horarios(Number(horarioDe))).filter((t) =>
+          sucursalIds.includes(t.sucursalId),
+        );
+        if (tramos.length) {
+          await apiConfigAgenda.guardarHorarios(creado.id, tramos);
+          final = { ...final, conHorario: true };
+        }
+      } catch (e) {
+        notas.push(`No se pudo copiar el horario: ${mensajeDe(e)}`);
+      }
+    }
+    if (darleAcceso) {
+      const login = username.trim().toLowerCase();
+      try {
+        if (creado.personalId == null) throw new Error("dáselo desde Personal.");
+        await apiPersonal.darAcceso(creado.personalId, {
+          username: login,
+          password: clave,
+          rolId: rolProfesional!.id,
+          sucursalId: sucursalIds[0],
+        });
+        notas.push(`Ya puede entrar como @${login}.`);
+      } catch (e) {
+        notas.push(`No se le pudo dar el usuario: ${mensajeDe(e)}`);
+      }
+    }
+    return [final, notas.join(" ")];
+  };
+
   const guardar = async () => {
     const com = comision.trim() === "" ? null : Number(comision);
     const ord = Number(orden);
@@ -343,6 +414,11 @@ function FormRecurso({
       return setError("La comisión va de 0 a 100 %.");
     }
     if (!Number.isInteger(ord) || ord < 0) return setError("El orden es un número entero, cero o más.");
+    // Antes de crear nada: un usuario mal puesto no deja el alta a medias.
+    if (darleAcceso && !/^[a-z0-9._-]{3,30}$/.test(username.trim().toLowerCase())) {
+      return setError("El usuario lleva 3 a 30 letras, números, punto o guion.");
+    }
+    if (darleAcceso && clave.length < 6) return setError("La contraseña necesita al menos 6 caracteres.");
     const lista = servicioIds.map((id) => {
       const p = propios[id];
       const d = p?.duracion.trim() ? Number(p.duracion) : null;
@@ -393,10 +469,10 @@ function FormRecurso({
       const r = recurso
         ? await apiConfigAgenda.actualizarRecurso(recurso.id, input)
         : await apiConfigAgenda.crearRecurso(input);
-      onGuardado(
-        conPropios ? await apiConfigAgenda.guardarServiciosRecurso(r.id, lista) : r,
-        r.citasAfectadas ?? [],
-      );
+      let guardado = conPropios ? await apiConfigAgenda.guardarServiciosRecurso(r.id, lista) : r;
+      let nota = "";
+      if (!recurso && esProfesional) [guardado, nota] = await completarAlta(guardado);
+      onGuardado(guardado, r.citasAfectadas ?? [], nota);
     } catch (e) {
       setError(mensajeDe(e));
     } finally {
@@ -429,30 +505,36 @@ function FormRecurso({
       }
     >
       <div className="space-y-4">
-        <Campo label="Tipo">
-          <Select value={tipo} onChange={(e) => setTipo(e.target.value as TipoRecurso)}>
-            <option value="PROFESIONAL">{nombres.singular}</option>
-            <option value="ESPACIO">Espacio (cabina, sillón, sala)</option>
-          </Select>
-        </Campo>
+        {verTodo && (
+          <Campo label="Tipo">
+            <Select value={tipo} onChange={(e) => setTipo(e.target.value as TipoRecurso)}>
+              <option value="PROFESIONAL">{nombres.singular}</option>
+              <option value="ESPACIO">Espacio (cabina, sillón, sala)</option>
+            </Select>
+          </Campo>
+        )}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Campo label="Nombre">
             <Input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder={esProfesional ? "Ana" : "Cabina 1"} />
           </Campo>
-          <Campo label="Nombre público" hint="Cómo lo ve el cliente al reservar online.">
-            <Input value={nombrePublico} onChange={(e) => setNombrePublico(e.target.value)} placeholder="Opcional" />
-          </Campo>
+          {verTodo && (
+            <Campo label="Nombre público" hint="Cómo lo ve el cliente al reservar online.">
+              <Input value={nombrePublico} onChange={(e) => setNombrePublico(e.target.value)} placeholder="Opcional" />
+            </Campo>
+          )}
         </div>
 
-        <SelectorColor
-          etiqueta="Color en la agenda"
-          valor={color}
-          libre
-          vistaPrevia={(hex) => <PreviaColorAgenda nombre={nombre} color={hex} />}
-          onCambio={(hex) => hex && setColor(hex)}
-        />
+        {verTodo && (
+          <SelectorColor
+            etiqueta="Color en la agenda"
+            valor={color}
+            libre
+            vistaPrevia={(hex) => <PreviaColorAgenda nombre={nombre} color={hex} />}
+            onCambio={(hex) => hex && setColor(hex)}
+          />
+        )}
 
-        {esProfesional && !recurso && (personas.datos ?? []).length > 0 && (
+        {verTodo && esProfesional && !recurso && (personas.datos ?? []).length > 0 && (
           <Campo
             label="¿Quién es?"
             hint="Alguien que ya está en Personal (con o sin usuario), o una persona nueva sin usuario."
@@ -473,7 +555,7 @@ function FormRecurso({
         )}
         {esProfesional && (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {persona ? (
+            {!verTodo ? null : persona ? (
               <Campo label="Usuario" hint="El de la persona. El acceso se da o se quita en Personal.">
                 <p className="py-2 text-sm text-texto-2">
                   {persona.acceso ? `@${persona.acceso.username}` : "Sin usuario"}
@@ -536,17 +618,21 @@ function FormRecurso({
                 )}
               </Campo>
             )}
-            <Campo label="Teléfono" hint="Opcional, para el equipo.">
-              <Input type="tel" value={telefono} onChange={(e) => setTelefono(e.target.value)} />
-            </Campo>
+            {verTodo && (
+              <Campo label="Teléfono" hint="Opcional, para el equipo.">
+                <Input type="tel" value={telefono} onChange={(e) => setTelefono(e.target.value)} />
+              </Campo>
+            )}
             {cambiaComision && (
               <Campo label="Comisión (%)" hint="Sobre sus servicios. El % por servicio y de productos, en Comisiones.">
                 <Input type="number" value={comision} onChange={(e) => setComision(e.target.value)} placeholder="Opcional" />
               </Campo>
             )}
-            <Campo label="Orden en la agenda" hint="Las columnas van de menor a mayor.">
-              <Input type="number" inputMode="numeric" value={orden} onChange={(e) => setOrden(e.target.value)} />
-            </Campo>
+            {verTodo && (
+              <Campo label="Orden en la agenda" hint="Las columnas van de menor a mayor.">
+                <Input type="number" inputMode="numeric" value={orden} onChange={(e) => setOrden(e.target.value)} />
+              </Campo>
+            )}
           </div>
         )}
         {!esProfesional && (
@@ -576,16 +662,18 @@ function FormRecurso({
           </Campo>
         )}
 
-        <div>
-          <p className="mb-1.5 text-[13px] font-semibold text-texto-2">Sucursales donde atiende</p>
-          <SelectorVarios
-            etiqueta="Sucursales donde atiende"
-            opciones={sucursales}
-            elegidos={sucursalIds}
-            onChange={setSucursalIds}
-            vacio="No hay sucursales activas."
-          />
-        </div>
+        {(verTodo || sucursales.length !== 1) && (
+          <div>
+            <p className="mb-1.5 text-[13px] font-semibold text-texto-2">Sucursales donde atiende</p>
+            <SelectorVarios
+              etiqueta="Sucursales donde atiende"
+              opciones={sucursales}
+              elegidos={sucursalIds}
+              onChange={setSucursalIds}
+              vacio="No hay sucursales activas."
+            />
+          </div>
+        )}
         <div>
           <p className="mb-1.5 text-[13px] font-semibold text-texto-2">
             {esProfesional ? "Servicios que hace" : "Servicios que se hacen acá"}
@@ -600,7 +688,7 @@ function FormRecurso({
             vacio="Todavía no hay servicios: cargalos en la pestaña Servicios."
           />
         </div>
-        {esProfesional && servicioIds.length > 0 && (
+        {verTodo && esProfesional && servicioIds.length > 0 && (
           <div>
             <Casilla
               checked={verPropios}
@@ -645,18 +733,59 @@ function FormRecurso({
           </div>
         )}
 
-        <div className="space-y-1">
-          <Casilla checked={activo} onChange={setActivo} ayuda="Inactivo no aparece en la agenda; sus citas no se tocan.">
-            Activo
-          </Casilla>
-          {/* Con `espacios` la cabina la asigna el sistema: no se elige al
-              reservar (QA S2-15). */}
-          {(esProfesional || !spa.espacios) && (
-            <Casilla checked={publicado} onChange={setPublicado} ayuda="Aparece en tu página de reservas con su nombre público.">
-              Se puede elegir al reservar online
+        {!recurso && esProfesional && conTurnos.length > 0 && (
+          <Campo label="Horario" hint="Después se puede cambiar en Horarios.">
+            <Select value={horarioDe} onChange={(e) => setHorarioDe(e.target.value)} aria-label="Horario">
+              {conTurnos.map((r) => (
+                <option key={r.id} value={r.id}>
+                  El mismo que {r.nombre}
+                </option>
+              ))}
+              <option value="">Lo cargo después</option>
+            </Select>
+          </Campo>
+        )}
+        {puedeDarAcceso && (
+          <div className="space-y-2">
+            <Casilla checked={conAcceso} onChange={marcarAcceso} ayuda="Ve sólo su agenda y marca cuando empieza y termina.">
+              Que entre desde su celular
             </Casilla>
-          )}
-        </div>
+            {conAcceso && (
+              <div className="grid grid-cols-2 gap-3">
+                <Campo label="Usuario">
+                  <Input value={username} onChange={(e) => setUsername(e.target.value)} autoCapitalize="none" autoComplete="off" />
+                </Campo>
+                <Campo label="Contraseña">
+                  <Input value={clave} onChange={(e) => setClave(e.target.value)} autoCapitalize="none" autoComplete="off" />
+                </Campo>
+              </div>
+            )}
+          </div>
+        )}
+
+        {verTodo && (
+          <div className="space-y-1">
+            <Casilla checked={activo} onChange={setActivo} ayuda="Inactivo no aparece en la agenda; sus citas no se tocan.">
+              Activo
+            </Casilla>
+            {/* Con `espacios` la cabina la asigna el sistema: no se elige al
+                reservar (QA S2-15). */}
+            {(esProfesional || !spa.espacios) && (
+              <Casilla checked={publicado} onChange={setPublicado} ayuda="Aparece en tu página de reservas con su nombre público.">
+                Se puede elegir al reservar online
+              </Casilla>
+            )}
+          </div>
+        )}
+        {!recurso && esProfesional && !mas && (
+          <button
+            type="button"
+            onClick={() => setMas(true)}
+            className="text-[13px] font-semibold text-primary-700 hover:underline"
+          >
+            Más opciones
+          </button>
+        )}
         <ErrorMsg>{error}</ErrorMsg>
       </div>
     </Modal>

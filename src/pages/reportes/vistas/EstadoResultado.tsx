@@ -3,14 +3,12 @@ import { Link, useNavigate } from "react-router-dom";
 import { Icon } from "../../../components/Icon";
 import { Badge, Boton, Modal } from "../../../components/ui";
 import { horarioGrupo } from "../../../lib/academia/formato";
-import { api } from "../../../lib/api";
 import { aCentavos, esCero, esPositivo } from "../../../lib/dinero";
 import { fmtFecha, fmtFechaHora, fmtMoney, fmtNum } from "../../../lib/format";
 import { badgeEstado } from "../../../lib/gastos";
 import { desgloseGastos, estadoLinea, grupoDe, listaNombres, pareceDeBanco, type EstadoLinea, type GrupoGasto } from "../../../lib/grupoGasto";
 import { mesEnCurso, type MesEnCurso } from "../../../lib/mesEnCurso";
 import { tieneFeature } from "../../../lib/permisos";
-import { rangoParaApi, sinJornada } from "../../../lib/rangoApi";
 import { estadoResultado, type EstadoResultado as Er } from "../../../lib/resultado";
 import { termino } from "../../../lib/rubro";
 import { useApi } from "../../../lib/useApi";
@@ -43,6 +41,7 @@ import {
   type PerfilResultado,
   type VentasPartidas,
 } from "./EstadoResultado.datos";
+import { cargarResultado } from "./EstadoResultado.carga";
 
 /**
  * Estado de resultado: cuánto ganaste de verdad.
@@ -86,39 +85,16 @@ export default function EstadoResultado() {
   const { rubro, negocio } = useAuth();
   const perfil = perfilResultado(rubro);
   const suc = useSucursales();
-  // Billar: lo que el administrador registró en la caja desde Supervisión, por
-  // motivo. Las cenas (24-oct) y los gastos pagados de la caja (25-oct) son
-  // gastos que no están entre los cargados. Sólo un billar lo pide: los demás
-  // rubros no hacen ninguna consulta más ni ven ninguna línea nueva.
+  // La carga (financiero, gastos, resumen, efectivo del billar y clases) vive en
+  // `EstadoResultado.carga.ts`: el Reparto entre socios pide la MISMA, para que
+  // la ganancia sea una sola cuenta y no dos que un día no coinciden.
   const pideEfectivo = perfil.partir === "billar";
-  // Academia (L5, 28-oct): el detalle de lo cobrado por curso y módulo y qué
-  // gastos son la planilla docente. No es una mitad de la cuenta: sin él la
-  // cuenta da lo mismo y sólo se pierde el detalle (la planilla queda dentro
-  // de los gastos del local, como antes), así que si falla, el reporte sigue.
   const pideClases = perfil.partir === "clases";
 
-  const datos = useApi(() => {
-    // Los gastos de los MISMOS días que las ventas: medianoche local del
-    // primer día a medianoche local del día siguiente al último. Sin el corte
-    // de la jornada de un billar: el gasto lleva fecha, no hora (ver `sinJornada`).
-    const { desde, hasta } = rangoParaApi(sinJornada(rango));
-    return Promise.all([
-      apiReportes.financiero(rango, rangoAnterior),
-      api.getGastos({ desde: desde ?? "", hasta: hasta ?? "", sucursalId: rango.sucursalId ?? null }),
-      // Cuántas ventas fueron y de dónde vino la plata (tiempo de mesa,
-      // servicios). Sólo cuenta y parte la primera línea: no entra a ninguna
-      // resta. Si no llega, la línea de ventas va entera, como antes, y el
-      // reporte sigue (no es una mitad de la cuenta).
-      apiReportes.resumen(rango, rangoAnterior).catch(() => null),
-      // Sí es una mitad de la cuenta: sin las cenas y los gastos de la caja la
-      // ganancia sale inflada, así que si falla, falla el reporte entero (como
-      // los gastos). Una sola llamada, y no la de las cenas: ésa va por local y
-      // con "Todas las sucursales" restaba sólo las de la principal contra las
-      // ventas de todos los locales.
-      pideEfectivo ? apiReportes.efectivoBillar(rango) : Promise.resolve(null),
-      pideClases ? apiReportes.clasesAcademia(rango).catch(() => null) : Promise.resolve(null),
-    ]);
-  }, [rango.desde, rango.hasta, rango.sucursalId, rangoAnterior.desde, rangoAnterior.hasta, pideEfectivo, pideClases]);
+  const datos = useApi(
+    () => cargarResultado(rango, rangoAnterior, perfil),
+    [rango.desde, rango.hasta, rango.sucursalId, rangoAnterior.desde, rangoAnterior.hasta, pideEfectivo, pideClases],
+  );
 
   // Las horas jugadas, para el renglón del tiempo de mesa. El reporte del
   // billar no tiene consolidado (ver NotaSucursal): con "Todas las sucursales"
@@ -259,7 +235,8 @@ function Contenido({
         ventas: er.ventas,
         utilidadBruta: er.utilidadBruta,
         gastosDelMes: desglose.total + er.mermas,
-        gastosDiarios: er.cenasPersonal,
+        // El sueldo del día sale cada día como la cena (Kevin, 13-dic).
+        gastosDiarios: aCentavos(er.cenasPersonal + er.sueldosCaja),
         gastosDeCaja: er.gastosCaja,
       })
     : null;
@@ -306,7 +283,7 @@ function Contenido({
           mes={mes}
           nombreMes={mesDe(periodo)}
           cosas={perfil.cosas}
-          nota={notaMeta({ cargados: desglose.total, mermas: er.mermas, cenas: er.cenasPersonal, gastosCaja: er.gastosCaja, mes })}
+          nota={notaMeta({ cargados: desglose.total, mermas: er.mermas, cenas: er.cenasPersonal, sueldos: er.sueldosCaja, gastosCaja: er.gastosCaja, mes })}
         />
       )}
 
@@ -463,6 +440,20 @@ function Contenido({
                 valor={bsResta(er.gastosCaja)}
                 resta
                 onClick={() => setDetalle({ tipo: "gastosCaja" })}
+              />
+            )}
+            {/* Billar (Kevin, 13-dic): el sueldo por día (y las horas extra) que el
+                administrador pagó de la caja. Como las cenas, sólo si hubo, y toca
+                y va al reporte, si lo ve. Va aparte de Gastos operativos →
+                Sueldos: es la misma plata y restaría dos veces. */}
+            {esPositivo(er.sueldosCaja) && (
+              <Paso
+                signo="−"
+                titulo="Sueldos pagados de la caja"
+                detalle="Sueldo por día y horas extra del personal, en efectivo"
+                valor={bsResta(er.sueldosCaja)}
+                resta
+                onClick={ir("sueldos")}
               />
             )}
             <Paso
@@ -1502,6 +1493,7 @@ function hojasExcel(
     ...(academia ? ([["Sueldos docentes (pagados)", -sueldos]] as [string, number][]) : []),
     ...(esPositivo(er.cenasPersonal) ? ([["Cenas del personal", -er.cenasPersonal]] as [string, number][]) : []),
     ...(esPositivo(er.gastosCaja) ? ([["Gastos pagados de la caja", -er.gastosCaja]] as [string, number][]) : []),
+    ...(esPositivo(er.sueldosCaja) ? ([["Sueldos pagados de la caja", -er.sueldosCaja]] as [string, number][]) : []),
     ["Resultado del local (utilidad operativa)", er.utilidadOperativa],
     ...(esPositivo(er.gastosFinancieros) ? ([["Banco y deudas", -er.gastosFinancieros]] as [string, number][]) : []),
     ...(esPositivo(er.impuestos) ? ([["Impuestos", -er.impuestos]] as [string, number][]) : []),
@@ -1522,11 +1514,14 @@ function hojasExcel(
         ["% de las ventas", (f) => pv(esSubtotal(f) ? f[1] : Math.abs(f[1]))],
       ],
       filas,
+      // La regla automática mira sólo la primera celda y acá es el nombre del
+      // concepto: sin esto los subtotales no se destacan.
+      { destacar: esSubtotal },
     ),
     hoja(
       "Gastos",
       [
-        ["Fecha", (g: Gasto) => g.fecha],
+        ["Fecha", (g: Gasto) => fmtFecha(g.fecha)],
         ["Concepto", (g) => g.concepto],
         ["Categoría", (g) => g.categoriaNombre ?? g.categoria],
         ["Va en", (g) => ({ LOCAL: "Del local", BANCO: "Banco y deudas", IMPUESTOS: "Impuestos" })[grupoDe(g.categoria)]],

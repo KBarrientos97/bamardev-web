@@ -478,3 +478,29 @@ export function cuentaDelPorCobrar(d: Pick<DesglosePorCobrar, "tiempo" | "consum
 export function seVeLoPedido(t: { situacion: SituacionTurno; caja?: Pick<CajaSupervisionApi, "abierta"> }): boolean {
   return t.situacion !== "hoy" && t.caja?.abierta === true;
 }
+
+// ── El texto de un renglón de la actividad ──────────────────────────────────
+
+const TEXTO_POR_CODIGO: Record<string, string> = {
+  // El detalle (cantidad, nombre, destino) no viaja en la actividad: sólo el texto.
+  MOVER_CONSUMO: "Pasó un consumo a otra mesa o cuenta",
+  // La actividad no trae el `miembroId`: no se sabe si asoció o quitó al cliente, así que se dice lo neutro.
+  CLUB_MIEMBRO: "Cambió el cliente del club de la mesa",
+};
+
+/**
+ * Lo que dice un renglón de la actividad. El backend arma el texto, pero para
+ * una acción que todavía no conoce devuelve el código crudo («MOVER_CONSUMO»,
+ * «CLUB_MIEMBRO»): el probador (12-dic) lo veía en mayúsculas con guion bajo.
+ * Si el texto es el código, se traduce; uno desconocido sale legible y nunca
+ * crudo. Un texto normal se deja tal cual.
+ */
+export function textoDeActividad(a: Pick<ActividadApi, "texto" | "codigo">): string {
+  const crudo = !a.texto || a.texto === a.codigo || /^[A-Z][A-Z0-9_]+$/.test(a.texto);
+  if (!crudo) return a.texto;
+  const codigo = a.codigo || a.texto;
+  const conocido = TEXTO_POR_CODIGO[codigo];
+  if (conocido) return conocido;
+  const legible = codigo.toLowerCase().replace(/_/g, " ").trim();
+  return legible ? legible.charAt(0).toUpperCase() + legible.slice(1) : "Hizo un cambio";
+}

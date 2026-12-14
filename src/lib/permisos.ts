@@ -68,6 +68,7 @@ export type Seccion =
    * (cajas, mesas, ventas, con quién hizo cada cosa). Del administrador.
    */
   | "supervision_billar"
+  | "club_billar"
   /**
    * Supervisión de la farmacia (11-nov): lo que hace la auxiliar, en vivo y
    * sólo para mirar. Del dueño y el encargado (`caja.ver_todas`). Sólo farmacia.
@@ -199,6 +200,13 @@ export type Seccion =
    * `gastos`. Sólo en el restaurante en esta primera versión.
    */
   | "dia_a_dia"
+  /**
+   * Finanzas › «Reparto entre socios» (12-dic): cuánto le toca a cada dueño de la
+   * ganancia del mes. Sólo el dueño (`socios.gestionar`, que ninguna plantilla
+   * salvo la del Administrador trae) y además `reportes.rentabilidad`: el
+   * número sale del Estado de resultado, que pide esa llave.
+   */
+  | "socios"
   /** El QR de cobro del negocio, la cuenta a la que entra la plata (18-oct). */
   | "qr_cobro"
   // ── Agenda de belleza: configuración ──
@@ -421,6 +429,8 @@ const REQUISITOS: Record<Seccion, Requisito> = {
   // Supervisión: lo mismo que Mesas de billar. Quien administra el billar mira
   // cómo atienden, sin tener que atender él (no pide caja propia).
   supervision_billar: { permiso: "billar.admin", feature: "billar" },
+  // El Club de jugadores frecuentes: lo opera quien atiende el billar.
+  club_billar: { permiso: "billar.operar", feature: "billar" },
   // Supervisión de la farmacia: la misma llave que abre las cajas ajenas (el
   // dueño y el encargado). Sin permiso nuevo a propósito: así una farmacia dada
   // de alta ayer la tiene sin migración.
@@ -465,6 +475,10 @@ const REQUISITOS: Record<Seccion, Requisito> = {
   // permisos ni features nuevos): la feature y el permiso de Gastos, y además
   // `costos.ver`, porque lo que queda cada día es la ganancia del dueño.
   dia_a_dia: { permiso: "gastos.gestionar", ademas: "costos.ver", feature: "gastos" },
+  // El mismo permiso y la misma feature que el backend (`SociosController`), y
+  // además `reportes.rentabilidad`: sin poder ver el Estado de resultado no hay
+  // ganancia que repartir (la carga pide `/reportes/financiero`).
+  socios: { permiso: "socios.gestionar", ademas: "reportes.rentabilidad", feature: "reportes_rentabilidad" },
   // El mismo permiso que pide el backend para cambiarlo (de fábrica, sólo el
   // Administrador desde el 16-oct) y la feature de los cobros por QR.
   qr_cobro: { permiso: "qr.configurar", feature: "pago_qr_mixto" },
@@ -792,6 +806,7 @@ const FUERA_DE_RUBRO: Partial<Record<Seccion, Rubro[]>> = {
   billar: ["FARMACIA", ...RUBROS_BELLEZA, "ACADEMIA", "LICORERIA", "NUTRICION", "PASTELERIA"],
   mesas_billar: ["FARMACIA", ...RUBROS_BELLEZA, "ACADEMIA", "LICORERIA", "NUTRICION", "PASTELERIA"],
   supervision_billar: ["FARMACIA", ...RUBROS_BELLEZA, "ACADEMIA", "LICORERIA", "NUTRICION", "PASTELERIA"],
+  club_billar: ["FARMACIA", ...RUBROS_BELLEZA, "ACADEMIA", "LICORERIA", "NUTRICION", "PASTELERIA"],
   reportes_billar: ["FARMACIA", ...RUBROS_BELLEZA, "ACADEMIA", "LICORERIA", "NUTRICION", "PASTELERIA"],
   // La Supervisión del local va en la lista NEGRA y no en la blanca: el
   // minimarket o la ferretería que cobran en caja la necesitan igual que el
@@ -802,6 +817,9 @@ const FUERA_DE_RUBRO: Partial<Record<Seccion, Rubro[]>> = {
   // En un instituto lo que se debe son cuotas, y eso es Cobranza
   // (PLAN-ACADEMIAS §4): "Cuentas por cobrar" no aparece.
   creditos: ["ACADEMIA"],
+  // El resultado de un instituto es otro (cuotas, planilla docente): este
+  // reparto se arma con el Estado de resultado común y no le sirve.
+  socios: ["ACADEMIA"],
 };
 
 export interface ContextoPermisos {
@@ -1144,17 +1162,8 @@ export function rutaInicial(ctx: ContextoPermisos): string {
   // inicio: los enlaces directos y las recargas siguen en su pantalla.
   if (esPasteleria(ctx.rubro) && puedeVer(ctx, "pos")) return "/pos";
 
-  // En un salón, quien configura la agenda empieza el día mirándola entera;
-  // quien atiende el mostrador, en "Hoy" (la lista con los botones rápidos).
-  const agenda: [Seccion, string][] = tiene("agenda.configurar")
-    ? [
-        ["agenda", "/agenda"],
-        ["hoy", "/hoy"],
-      ]
-    : [
-        ["hoy", "/hoy"],
-        ["agenda", "/agenda"],
-      ];
+  // En un salón el día empieza en la agenda, que es una sola (13-dic).
+  const agenda: [Seccion, string][] = [["agenda", "/agenda"]];
   for (const [seccion, ruta] of [...agenda, ...ORDEN_INICIO]) {
     // En el instituto /inventario/almacenes redirige a Sedes (`AlmacenesORedirige`), que
     // pide otro permiso: un rol armado a mano con sólo `almacenes.administrar` entraba

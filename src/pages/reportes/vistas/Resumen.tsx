@@ -12,7 +12,7 @@ import { BarrasVerticales, LineaComparada } from "../graficos";
 import { NotaGenerales } from "../NotaGenerales";
 import { enElPeriodo, leyendaDe } from "../periodo";
 import { Cargador, CifraClara, Cifras, Delta, DeltaClaro, Destacado, FichaIcono, KpiR, Leyenda, Renglon, Tarjeta } from "../ui";
-import { consejos, esMensual, estadisticas, filasResumen, partesVenta, pedidosPorCobrar, serie, textoPedidos, type Consejo } from "./resumen/datos";
+import { consejos, esMensual, estadisticas, fechaDeTendenciaExcel, filasResumen, partesVenta, pedidosPorCobrar, serie, textoPedidos, type Consejo } from "./resumen/datos";
 import { horasDeJornada } from "./resumen/datos";
 import { useDatosResumen } from "./resumen/useResumen";
 
@@ -187,6 +187,7 @@ function ResumenFinanciero({ d, res }: { d: Datos; res: ResumenApi }) {
               la ganancia de abajo; sin el renglón, la cuenta no cerraba a la vista. */}
           {esPositivo(er.cenasPersonal) && <Renglon etiqueta="− Cenas del personal" valor={bsResta(er.cenasPersonal)} resta />}
           {esPositivo(er.gastosCaja) && <Renglon etiqueta="− Gastos pagados de la caja" valor={bsResta(er.gastosCaja)} resta />}
+          {esPositivo(er.sueldosCaja) && <Renglon etiqueta="− Sueldos pagados de la caja" valor={bsResta(er.sueldosCaja)} resta />}
           {esPositivo(bancoEImpuestos) && <Renglon etiqueta="− Banco e impuestos" valor={bsResta(bancoEImpuestos)} resta />}
           <Renglon
             etiqueta={er.enPerdida ? "Pérdida real" : "Ganancia real"}
@@ -328,11 +329,14 @@ function ParaTenerEnCuenta({ avisos, cual }: { avisos: Consejo[]; cual: string }
 function hojasResumen(r: ResumenApi, er: EstadoResultado | null) {
   const filas = filasResumen(r, er);
   return [
-    hoja("Resumen", [["Concepto", (f: [string, number | null]) => f[0]], ["Valor", (f) => f[1]]], filas),
+    hoja("Resumen", [["Concepto", (f: [string, number | null]) => f[0]], ["Valor", (f) => f[1]]], filas, {
+      // La utilidad bruta y la ganancia real son los dos renglones que cierran un tramo.
+      destacar: (f) => f[0] === "Utilidad bruta (Bs)" || f[0] === "Ganancia real (Bs)",
+    }),
     hoja(
       "Tendencia",
       [
-        ["Fecha", (p: ResumenApi["tendencia"][number] & { anterior: number | null }) => p.fecha ?? p.etiqueta],
+        ["Fecha", (p: ResumenApi["tendencia"][number] & { anterior: number | null }) => fechaDeTendenciaExcel(p)],
         ["Ventas (Bs)", (p) => p.monto],
         ["Período anterior (Bs)", (p) => p.anterior],
       ],

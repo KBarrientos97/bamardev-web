@@ -13,8 +13,13 @@ import { useCobro } from "./useCobro";
 import { useAccion } from "./useAccion";
 import { huellaExtension } from "./reintentos";
 import { billar, tipoDe, useBillar } from "./store";
+import { conPromosVigentes } from "./promosHorario";
+import { CORTE_JORNADA_DEFECTO } from "../../lib/jornada";
 import type { Mesa, TipoMesa } from "./tipos";
 import { BotonB, ErrorAccion, Nota, Segmentado } from "./ui";
+import SelectorMiembro from "./club/SelectorMiembro";
+import { fmtTiempoClub, textoRecompensasDeMiembro } from "./club/calculoClub";
+import type { MiembroLista } from "./club/apiClub";
 
 /**
  * Abrir una mesa (§7.2) y extender su tiempo fijo (§7.3). Comparten el
@@ -187,17 +192,39 @@ function TarjetaRadio({
 
 type Garantia = "Ninguna" | "Carnet" | "Otro";
 
-export function ModalAbrir({ mesa, onClose }: { mesa: Mesa; onClose: () => void }) {
+export function ModalAbrir({
+  mesa,
+  onClose,
+  espera,
+  alAbrir,
+}: {
+  mesa: Mesa;
+  onClose: () => void;
+  /** Se abre para alguien de la lista de espera: arranca con su nombre. */
+  espera?: { id: number; nombre: string };
+  /**
+   * Quien abre desde la lista de espera cierra y marca atendido por su cuenta:
+   * con esto, terminar de abrir no hace `onClose` (que es sólo para cancelar).
+   */
+  alAbrir?: (mesaIdInterno: number) => void;
+}) {
   const e = useBillar();
   const navigate = useNavigate();
-  const tipo = tipoDe(e, mesa);
+  // Sólo las promos de horario que valen AHORA: la sesión congela la tarifa al
+  // abrir y el servidor hace esta misma cuenta con su reloj. Mostrar una «hora
+  // feliz» fuera de hora prometía un precio que después no se cobraba.
+  const tipo = conPromosVigentes(tipoDe(e, mesa), new Date(), e.ajustesNegocio.horaCorteMin ?? CORTE_JORNADA_DEFECTO);
   const [modo, setModo] = useState<"libre" | "fijo">("libre");
   const [minutos, setMinutos] = useState(120);
   const [otra, setOtra] = useState(false);
-  const [cliente, setCliente] = useState(mesa.reserva?.nombre ?? "");
+  const [cliente, setCliente] = useState(espera?.nombre ?? mesa.reserva?.nombre ?? "");
   const [garantia, setGarantia] = useState<Garantia>("Ninguna");
   const [queDeja, setQueDeja] = useState("");
   const [nota, setNota] = useState("");
+  // El cliente frecuente del Club: opcional y vacío de fábrica. Sólo se ofrece
+  // con el Club prendido.
+  const [miembro, setMiembro] = useState<MiembroLista | null>(null);
+  const [eligiendoMiembro, setEligiendoMiembro] = useState(false);
   const { cobrando, setCobrando, recienAbierto } = useCobroSinDobleToque();
   const precio = precioTiempoFijo(tipo, minutos);
   const cobro = useCobro(precio.precio);
@@ -248,7 +275,10 @@ export function ModalAbrir({ mesa, onClose }: { mesa: Mesa; onClose: () => void 
           cliente,
           garantia: garantia === "Otro" ? queDeja.trim() || "Otro" : garantia,
           nota,
-          clienteRequestId: intento.actual(`abrir:${mesa.idInterno}:${modo}:${modo === "fijo" ? minutos : 0}:${!!pago}`),
+          miembroId: miembro?.id,
+          clienteRequestId: intento.actual(
+            `abrir:${mesa.idInterno}:${modo}:${modo === "fijo" ? minutos : 0}:${!!pago}${miembro ? `:club${miembro.id}` : ""}`,
+          ),
         });
         registrarConsumo(r);
       },
@@ -266,7 +296,8 @@ export function ModalAbrir({ mesa, onClose }: { mesa: Mesa; onClose: () => void 
     if (!ok) return;
     abrirEnDuda.current = false;
     intento.registrado();
-    onClose();
+    if (alAbrir) alAbrir(mesa.idInterno);
+    else onClose();
     navigate(`/billar?mesa=${mesa.id}`, { replace: true });
   };
 
@@ -376,6 +407,64 @@ export function ModalAbrir({ mesa, onClose }: { mesa: Mesa; onClose: () => void 
           </Nota>
         )}
         <ReglaTarifa tipo={tipo} />
+
+        {/* Lo primero que se pregunta del cliente, antes que el nombre: elegido
+            del club, el nombre se llena solo. Iba al final, debajo de la nota, y
+            el cajero escribía el nombre a mano sin ver que podía buscarlo
+            (Kevin, 13-dic). */}
+        {e.club?.activo && (
+          <div>
+            <span className="mb-1.5 block text-[13px] font-semibold text-texto-2">
+              ¿Es del club de jugadores? <span className="font-normal text-texto-4">(opcional)</span>
+            </span>
+            {miembro ? (
+              <div className="flex items-center gap-2 rounded-xl border border-borde px-3.5 py-2">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold text-texto">★ {miembro.nombre}</span>
+                  <span className="block truncate text-[12px] text-texto-3">
+                    {fmtTiempoClub(miembro.horas)} de {fmtTiempoClub(miembro.metaHoras)}
+                    {textoRecompensasDeMiembro(
+                      miembro.recompensasDisponibles,
+                      e.club.diasCanje,
+                      new Date(),
+                      e.ajustesNegocio.horaCorteMin ?? CORTE_JORNADA_DEFECTO,
+                    )}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  className="shrink-0 text-[13px] font-semibold text-texto-3 underline"
+                  onClick={() => {
+                    // El nombre que se llenó solo se va con él; uno escrito a
+                    // mano queda.
+                    if (cliente === miembro.nombre) setCliente("");
+                    setMiembro(null);
+                  }}
+                >
+                  Quitar
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="w-full rounded-xl border border-dashed border-borde px-3.5 py-2.5 text-left text-[13px] font-semibold text-texto-3 hover:bg-muted"
+                onClick={() => setEligiendoMiembro(true)}
+              >
+                Buscar por celular o nombre, o registrarlo
+              </button>
+            )}
+            <SelectorMiembro
+              abierto={eligiendoMiembro}
+              onClose={() => setEligiendoMiembro(false)}
+              onElegir={(m) => {
+                // Un nombre ya escrito (el de la reserva o la espera) no se pisa.
+                if (!cliente.trim() || (miembro && cliente === miembro.nombre)) setCliente(m.nombre);
+                setMiembro(m);
+                setEligiendoMiembro(false);
+              }}
+            />
+          </div>
+        )}
 
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block">

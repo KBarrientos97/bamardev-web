@@ -50,6 +50,9 @@ export default function RendimientoMesas() {
               ...(r.anterior ? [[`Total ${comparacion.leyenda} (Bs)`, (f: FilaMesa) => f.totalAnterior] as [string, (f: FilaMesa) => number | null]] : []),
             ],
             filas,
+            // "Bs por hora abierta" es plata y su título no dice "(Bs)". Es la columna 9, antes de la opcional
+            // «Total <leyenda> (Bs)», que va al final y sigue por la regla de siempre.
+            { formatos: [null, null, null, null, null, null, null, null, null, "bs"] },
           ),
           // Con «Todas» y 2+ locales con mesas: cada local y el total.
           ...(r.porSucursal ? [hojaPorSucursalBillar(r.porSucursal, sucursalArchivo?.rotulo)] : []),
@@ -67,6 +70,8 @@ export default function RendimientoMesas() {
                     ["Bs por mesa y hora abierta", (t) => t.bsPorHoraAbierta],
                   ],
                   tipos,
+                  // Plata sin "(Bs)" en el título; es la columna 6.
+                  { formatos: [null, null, null, null, null, null, "bs"] },
                 ),
               ]
             : []),

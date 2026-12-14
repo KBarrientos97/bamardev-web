@@ -27,6 +27,8 @@ const ReservaPublica = lazy(() => import("./publico/ReservaPublica"));
 const RutasLink = lazy(() => import("./pages/pagina/RutasLink"));
 /** La TV del salón del billar con su llave (`/tv/billar/<llave>`), sin sesión. */
 const RutasTv = lazy(() => import("./publico/tv/TvBillar"));
+/** «Mirá tu cuenta» (`/mesa/<llave>`): la cuenta de una mesa del billar para quien escanea su QR, sin sesión. */
+const CuentaMesa = lazy(() => import("./publico/cuenta/CuentaMesa"));
 
 /** El gris de la página pública mientras llega su pantalla. */
 const ESPERA_PAGINA = <div style={{ minHeight: "100dvh", background: "#F6F7F9" }} />;
@@ -71,6 +73,17 @@ export default function App() {
             element={
               <Suspense fallback={<div className="min-h-dvh bg-[#06281D]" />}>
                 <RutasTv />
+              </Suspense>
+            }
+          />
+          {/* «Mirá tu cuenta»: lo abre un jugador desde el QR de la mesa. Fuera
+              del AuthProvider como la TV: no lee ni toca la sesión que ese
+              celular tenga guardada. */}
+          <Route
+            path="/mesa/:llave"
+            element={
+              <Suspense fallback={<div className="min-h-dvh bg-fondo" aria-busy="true" />}>
+                <CuentaMesa />
               </Suspense>
             }
           />

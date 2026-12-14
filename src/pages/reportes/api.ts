@@ -641,6 +641,47 @@ export interface CenasReporteApi {
 }
 
 /**
+ * Los sueldos del personal del billar (`GET /billar/reportes/sueldos`, Kevin,
+ * 13-dic): lo que el administrador pagó de la caja como sueldo del día y horas
+ * extra, sin lo anulado. Da el MISMO total que `porMotivo.SUELDO` de
+ * `efectivoBillar` (el que resta el Estado de resultado): son los mismos
+ * movimientos, unidos con el pago de cada persona.
+ */
+export interface SueldosReporteApi {
+  /** Todo lo pagado en el período, sin lo anulado. */
+  total: number;
+  /** Cuántos pagos en pie. */
+  dias: number;
+  /** Las horas extra pagadas, en total. */
+  horasExtra: number;
+  /** De mayor a menor total. */
+  porPersona: {
+    personalId: number;
+    nombre: string;
+    pagos: number;
+    sueldoBs: number;
+    horasExtra: number;
+    horasExtraBs: number;
+    total: number;
+  }[];
+  /** Del más viejo al más nuevo. `id` es el del movimiento de caja. */
+  pagos: {
+    id: number;
+    /** La jornada del negocio en que se pagó, AAAA-MM-DD. */
+    fecha: string;
+    nombre: string;
+    sueldoBs: number;
+    horasExtra: number;
+    horasExtraBs: number;
+    monto: number;
+    /** De quién era la caja de la que salió. */
+    cajera: string;
+    /** Quién registró el pago. */
+    quien: string | null;
+  }[];
+}
+
+/**
  * Lo que movió la caja del billar en el período, por motivo (`GET
  * /billar/reportes/efectivo`, backend del 25-oct): lo que el administrador
  * registró desde Supervisión, sin lo anulado. Cuenta como las cenas: cada caja
@@ -648,7 +689,8 @@ export interface CenasReporteApi {
  * reporte de cenas dicen lo mismo. Sin sucursal es el consolidado de las que ve
  * quien pregunta, como el financiero (las cenas, en cambio, van por local).
  *
- * El Estado de resultado resta `porMotivo.CENA` y `porMotivo.GASTO`; el resto
+ * El Estado de resultado resta `porMotivo.CENA`, `porMotivo.GASTO` y (desde el
+ * 13-dic) `porMotivo.SUELDO`; el resto
  * es efectivo que cambió de lugar (`motivosMovimiento.ts`) y va como informativo.
  */
 export interface EfectivoBillarApi {
@@ -779,6 +821,9 @@ export const apiReportes = {
         ...(ant?.desde && ant.hasta ? { antDesde: ant.desde, antHasta: ant.hasta } : {}),
       })}`,
     ),
+  /** Los sueldos del personal del billar (Kevin, 13-dic): mismo rango y mismos días que `efectivoBillar`. */
+  sueldos: (r: RangoReporte) =>
+    request<SueldosReporteApi>(`/billar/reportes/sueldos${qs({ desde: r.desde, hasta: r.hasta, sucursalId: r.sucursalId })}`),
   /**
    * El efectivo del billar por motivo (cenas, gastos, pagos a proveedor…): por
    * días, como `cenas`. Lo piden el Estado de resultado y el Resumen de un

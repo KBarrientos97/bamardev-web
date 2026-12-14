@@ -1,5 +1,5 @@
 import { request } from "../api";
-import type { ModoAgenda } from "./tiposAgenda";
+import type { ModoAgenda, VistaCelular } from "./tiposAgenda";
 import type {
   Bloqueo,
   BloqueoCreado,
@@ -125,6 +125,13 @@ export const apiConfigAgenda = {
   // del negocio sino la llave de arriba de Configuración de la agenda, y vale
   // para todo el negocio ("¿cómo trabajás?" no cambia de un local a otro).
   modoAgenda: () => request<{ modoAgenda?: ModoAgenda }>("/agenda/reglas"),
+  /** La regla `vistaCelular` del negocio; un backend anterior no la manda. */
+  vistaCelular: () => request<{ vistaCelular?: VistaCelular }>("/agenda/reglas"),
+  guardarVistaCelular: (vistaCelular: VistaCelular) =>
+    request<{ vistaCelular?: VistaCelular }>("/agenda/reglas", {
+      method: "PUT",
+      body: json({ sucursalId: null, vistaCelular }),
+    }),
   guardarModoAgenda: (modoAgenda: ModoAgenda) =>
     request<{ modoAgenda?: ModoAgenda }>("/agenda/reglas", {
       method: "PUT",

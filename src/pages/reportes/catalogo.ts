@@ -89,6 +89,7 @@ const v = {
   tiempoFijo: lazy(() => import("./vistas/billar/TiempoFijo")),
   pausas: lazy(() => import("./vistas/billar/PausasAjustes")),
   cenas: lazy(() => import("./vistas/billar/Cenas")),
+  sueldos: lazy(() => import("./vistas/billar/Sueldos")),
   meseros: lazy(() => import("./vistas/Meseros")),
   mermas: lazy(() => import("./vistas/farmacia/MermasVista")),
   sugerencia: lazy(() => import("./vistas/farmacia/SugerenciaVista")),
@@ -202,6 +203,8 @@ export function catalogo(rubro: string | undefined): FichaReporte[] {
     { id: "pausas-ajustes", titulo: "Pausas y ajustes", descripcion: "Quién pausó, anuló o movió una cuenta", icono: "pausa", tono: "rosa", grupo: "rubro", seccion: "reportes_billar", vista: v.pausas },
     // Lo que sale de la caja para la cena de la cajera (24-oct): lo registra el administrador en Supervisión.
     { id: "cenas", titulo: "Cenas del personal", descripcion: "Lo que sale de la caja para la cena", icono: "cubiertos", tono: "morado", grupo: "rubro", seccion: "reportes_billar", vista: v.cenas },
+    // El sueldo por día y las horas extra del personal (Kevin, 13-dic): lo registra el administrador en Supervisión.
+    { id: "sueldos", titulo: "Sueldos del personal", descripcion: "Sueldo por día y horas extra pagados de la caja", icono: "billetera", tono: "azul", grupo: "rubro", seccion: "reportes_billar", vista: v.sueldos },
 
     // ── Restaurante (salón) ──
     {
@@ -373,8 +376,6 @@ export function esVisible(f: FichaReporte, ctx: ContextoCatalogo): boolean {
 export interface GrupoVisible {
   id: IdGrupo;
   titulo: string;
-  /** El grupo del rubro recién llegado lleva la etiqueta "Nuevo". */
-  nuevo: boolean;
   fichas: FichaReporte[];
 }
 
@@ -410,6 +411,8 @@ export function gruposVisibles(ctx: ContextoCatalogo): GrupoVisible[] {
   };
   const orden: IdGrupo[] = ["plata", "rubro", "productos", "operacion", "inventario"];
   return orden
-    .map((id) => ({ id, titulo: titulos[id], nuevo: id === "rubro" && esBillar(ctx.rubro), fichas: fichas.filter((f) => f.grupo === id) }))
+    // Sin etiqueta "Nuevo" en el grupo del billar: Kevin la pidió sacar el
+    // 13-dic, quedaba pegada al título para siempre y se veía fea.
+    .map((id) => ({ id, titulo: titulos[id], fichas: fichas.filter((f) => f.grupo === id) }))
     .filter((g) => g.fichas.length > 0);
 }

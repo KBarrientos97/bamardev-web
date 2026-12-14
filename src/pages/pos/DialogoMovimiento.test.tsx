@@ -74,7 +74,7 @@ describe("los movimientos desde Supervisión del billar", () => {
 
   it("los motivos van agrupados por sentido, sin «Otro» ni «Devolución»", async () => {
     const d = await abrir({ ...supervision, motivoInicial: "Cena" });
-    expect(grupo(d, "Sale de la caja")).toEqual(["Cena", "Gasto", "Pago a proveedor", "Retiro", "Otra salida"]);
+    expect(grupo(d, "Sale de la caja")).toEqual(["Cena", "Sueldo", "Gasto", "Pago a proveedor", "Retiro", "Otra salida"]);
     expect(grupo(d, "Entra a la caja")).toEqual(["Sencillo", "Otra entrada"]);
     // Un "Otro" no diría si es un gasto; una devolución se hace anulando la venta.
     expect(within(d).queryByRole("button", { name: "Otro" })).toBeNull();

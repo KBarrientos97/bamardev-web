@@ -17,7 +17,7 @@ import {
   type Menu,
   type NodoMenu,
 } from "../lib/menu";
-import { useContadorSolicitudes } from "../lib/agenda/contadorSolicitudes";
+import { useSolicitudesPendientes } from "../lib/agenda/contadorSolicitudes";
 import { useContadorBillar } from "../lib/billar/contador";
 import { useContadorPreinscripciones } from "../lib/academia/contadorPreinscripciones";
 import { useContadorPagos } from "../lib/nutricion/seguimiento/contadorPagos";
@@ -96,8 +96,10 @@ export default function MenuLateral({
   // Con un solo bloque (el repartidor, que ve "Mis entregas" y nada más) el
   // rótulo no separa nada de nada.
   const conTitulos = bloques.length > 1;
-  // Solicitudes online por atender (A9): el número va al lado del ítem.
-  const solicitudes = useContadorSolicitudes(menu.planos.some((n) => n.item.seccion === "solicitudes"));
+  // Reservas online por aprobar (A9): el número va al lado de la agenda.
+  const solicitudes = useSolicitudesPendientes(
+    puede("solicitudes") && menu.planos.some((n) => n.item.seccion === "agenda"),
+  );
   // Billar: las mesas abiertas, en ámbar si alguna está por vencer (§2).
   const billar = useContadorBillar(menu.planos.some((n) => n.item.seccion === "billar"));
   // Educación: las preinscripciones que llegaron por la página (E20).
@@ -116,7 +118,7 @@ export default function MenuLateral({
   const contadorDe = (n: NodoMenu) =>
     n.item.a === RUTA_PAGOS_PENDIENTES
       ? pagos.deben
-      : n.item.seccion === "solicitudes"
+      : n.item.seccion === "agenda"
       ? solicitudes
       : seccionQueCuenta(n) === "academia_preinscripciones"
         ? preinscripciones

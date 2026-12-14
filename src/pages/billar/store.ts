@@ -21,6 +21,7 @@ import { ahoraServidor, fijarDesfase } from "./reloj";
 import type {
   AjustesBillar,
   Caja,
+  ClubTablero,
   CuentaSinMesa,
   Devolucion,
   ItemVenta,
@@ -81,6 +82,8 @@ export interface EstadoBillar {
   /** Los del negocio, sin lo de este equipo: los que edita el administrador. */
   ajustesNegocio: AjustesBillar;
   caja: Caja;
+  /** Los ajustes del Club de Jugadores (null: el negocio nunca lo configuró). */
+  club: ClubTablero | null;
   mesas: Mesa[];
   /** Las cuentas abiertas del local (sin mesa ni tiempo), por orden de apertura. */
   cuentas: CuentaSinMesa[];
@@ -200,6 +203,7 @@ function inicial(): EstadoBillar {
     ajustes: conPrefs(ajustesNegocio),
     ajustesNegocio: { silencio: false, ...ajustesNegocio },
     caja: { abierta: false, desde: 0, inicial: 0 },
+    club: null,
     mesas: [],
     cuentas: [],
     ventas: [],
@@ -258,6 +262,7 @@ function aplicarTablero(t: TableroApi) {
     caja: t.caja.abierta
       ? { abierta: true, id: t.caja.id, desde: t.caja.desde, inicial: t.caja.inicial }
       : { abierta: false, desde: 0, inicial: 0 },
+    club: t.club ?? null,
     mesas: t.mesas.map(aMesa),
     cuentas: (t.cuentas ?? []).map(aCuenta),
   }));
@@ -526,6 +531,8 @@ export interface AbrirOpciones {
   cliente?: string;
   garantia?: string;
   nota?: string;
+  /** El cliente frecuente del Club al que se le acumulan las horas. */
+  miembroId?: number;
   /** El mismo en un reintento: el backend devuelve la mesa ya abierta. */
   clienteRequestId: string;
 }
@@ -552,9 +559,16 @@ export const billar = {
       cliente: o.cliente?.trim() || mesa.reserva?.nombre || undefined,
       garantia: o.garantia || undefined,
       nota: o.nota?.trim() || undefined,
+      ...(o.miembroId != null ? { miembroId: o.miembroId } : {}),
       clienteRequestId: o.clienteRequestId,
     });
     return { mesa: ponerMesa(r), consumo: r.consumo };
+  },
+
+  /** Asociar (o quitar, con null) el cliente frecuente del Club de la mesa. */
+  async asociarMiembro(mesaId: number, miembroId: number | null): Promise<Mesa> {
+    const { sesionId } = sesionDe(mesaId);
+    return ponerMesa(await apiBillar.asociarMiembro(sesionId, miembroId));
   },
 
   /** Carga a la cuenta. El stock se descuenta al cobrar, pero ya no se ofrece a otra mesa. */
@@ -582,9 +596,29 @@ export const billar = {
   },
 
   /** Un adelanto o pago parcial: entra a la caja ahora y queda en la cuenta. */
-  async pagar(mesaId: number, pago: PagoNuevo, clienteRequestId: string): Promise<Mesa> {
+  async pagar(mesaId: number, pago: PagoNuevo, clienteRequestId: string, pagador?: string): Promise<Mesa> {
     const { sesionId } = sesionDe(mesaId);
-    return ponerMesa(await apiBillar.pagar(sesionId, aPagos(pago, await formasPago()), clienteRequestId));
+    return ponerMesa(await apiBillar.pagar(sesionId, aPagos(pago, await formasPago()), clienteRequestId, pagador));
+  },
+
+  /**
+   * Pasa un consumo de una mesa a otra mesa o cuenta (`destinoSesionId` es el
+   * id de la SESIÓN de destino). Las dos cuentas cambian: se recarga el tablero
+   * para que el destino también se vea al día.
+   */
+  async moverConsumo(
+    mesaId: number,
+    consumoId: string,
+    destinoSesionId: number,
+    cantidad: number | undefined,
+    clienteRequestId: string,
+  ): Promise<Mesa> {
+    const { sesionId } = sesionDe(mesaId);
+    const r = ponerMesa(
+      await apiBillar.moverConsumo(sesionId, consumoId, destinoSesionId, cantidad, clienteRequestId),
+    );
+    void recargar(true);
+    return r;
   },
 
   /** `cred`: el PIN del encargado si el negocio lo pide para pausar (`ajustes.pin.pausar`). */
@@ -672,6 +706,8 @@ export const billar = {
       pago?: PagoNuevo;
       /** Fiado: el saldo a Cuentas por cobrar (con un adelanto, si dejó algo). */
       credito?: { credito: CreditoInput; pagos: PagoInput[] };
+      /** Las recompensas del Club canjeadas: `totalEsperado` es el total CON ellas. */
+      recompensaIds?: number[];
       clienteRequestId: string;
     },
   ): Promise<{ codigo: string; ventaId: number; reintento: boolean }> {
@@ -686,6 +722,7 @@ export const billar = {
       totalEsperado: cobro.totalEsperado,
       ...(pagos?.length ? { pagos } : {}),
       ...(cobro.credito ? { credito: cobro.credito.credito } : {}),
+      ...(cobro.recompensaIds?.length ? { recompensaIds: cobro.recompensaIds } : {}),
       clienteRequestId: cobro.clienteRequestId,
     });
     // Un reintento de un cobro que ya había entrado devuelve sólo la venta.
@@ -731,9 +768,25 @@ export const billar = {
   },
 
   /** Un cobro parcial: entra a la caja ahora y se descuenta del saldo. */
-  async pagarCuenta(id: number, pago: PagoNuevo, clienteRequestId: string): Promise<CuentaSinMesa> {
+  async pagarCuenta(id: number, pago: PagoNuevo, clienteRequestId: string, pagador?: string): Promise<CuentaSinMesa> {
     cuentaPorId(id);
-    return ponerCuenta(await apiBillar.pagarCuenta(id, aPagos(pago, await formasPago()), clienteRequestId));
+    return ponerCuenta(await apiBillar.pagarCuenta(id, aPagos(pago, await formasPago()), clienteRequestId, pagador));
+  },
+
+  /** Pasa un consumo de una cuenta abierta a una mesa u otra cuenta. */
+  async moverConsumoDeCuenta(
+    id: number,
+    consumoId: string,
+    destinoSesionId: number,
+    cantidad: number | undefined,
+    clienteRequestId: string,
+  ): Promise<CuentaSinMesa> {
+    cuentaPorId(id);
+    const r = ponerCuenta(
+      await apiBillar.moverConsumoDeCuenta(id, consumoId, destinoSesionId, cantidad, clienteRequestId),
+    );
+    void recargar(true);
+    return r;
   },
 
   /** Sin consumos: se abrió por error o se fueron sin pedir. Devuelve cuánto devolver, si cobraron algo. */
@@ -979,10 +1032,24 @@ export const billar = {
     return null;
   },
 
+  /** Quita un tipo guardado. Devuelve el error del servidor tal cual (p. ej. «Este tipo tiene mesas…»). */
+  async eliminarTipo(codigo: string): Promise<string | null> {
+    try {
+      await apiBillar.eliminarTipo(codigo);
+    } catch (err) {
+      return mensaje(err, "No se pudo quitar el tipo");
+    }
+    await billar.cargarAdmin();
+    return null;
+  },
+
   /** PUT tipos + PUT ajustes, juntos: es un solo "Guardar cambios". */
   async guardarTarifas(
     tipos: Record<string, TipoMesa>,
-    ajustes: Pick<AjustesBillar, "avisos" | "sonido" | "voz" | "pin" | "horaCorteMin">,
+    ajustes: Pick<
+      AjustesBillar,
+      "avisos" | "sonido" | "voz" | "pin" | "horaCorteMin" | "mantenimientoHoras" | "cuentaPublica"
+    >,
   ): Promise<string | null> {
     try {
       await apiBillar.guardarTipos(
@@ -1007,9 +1074,37 @@ export const billar = {
         ...(ajustes.pin.pausar != null ? { pinPausar: ajustes.pin.pausar } : {}),
         // La hora en que termina la jornada (reportes); sin ella no se toca.
         ...(ajustes.horaCorteMin != null ? { horaCorteMin: ajustes.horaCorteMin } : {}),
+        // null apaga el aviso de mantenimiento; sin el campo no se toca.
+        ...(ajustes.mantenimientoHoras !== undefined ? { mantenimientoHoras: ajustes.mantenimientoHoras } : {}),
+        ...(ajustes.cuentaPublica != null ? { cuentaPublica: ajustes.cuentaPublica } : {}),
       });
     } catch (err) {
       return mensaje(err, "No se pudieron guardar las tarifas");
+    }
+    await billar.cargarAdmin();
+    return null;
+  },
+
+  /**
+   * Mantenimiento (G): las horas de juego de la mesa vuelven a cero. Devuelve
+   * el error para el diálogo, o null si se guardó.
+   */
+  async registrarMantenimiento(idInterno: number, nota: string): Promise<string | null> {
+    try {
+      await apiBillar.registrarMantenimiento(idInterno, nota);
+    } catch (err) {
+      return mensaje(err, "No se pudo registrar el mantenimiento");
+    }
+    await billar.cargarAdmin();
+    return null;
+  },
+
+  /** «Mirá tu cuenta» (H): genera o cambia la llave del QR. Devuelve el error, o null. */
+  async nuevoQrCuenta(idInterno: number): Promise<string | null> {
+    try {
+      await apiBillar.nuevoQrCuenta(idInterno);
+    } catch (err) {
+      return mensaje(err, "No se pudo generar el QR");
     }
     await billar.cargarAdmin();
     return null;

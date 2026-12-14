@@ -558,6 +558,7 @@ export function plantillaMedicamentos(): Uint8Array {
       anchos: COLUMNAS.map((c) => c.ancho),
       columnasTexto: COLUMNAS.flatMap((c, i) => (c.texto ? [i] : [])),
     },
-    { nombre: "Ayuda", filas: ayuda, anchos: [110] },
+    // "simple": es texto corrido, no una tabla; con el estilo nuevo su primera línea saldría como un encabezado verde.
+    { nombre: "Ayuda", filas: ayuda, anchos: [110], estilo: "simple" },
   ]);
 }

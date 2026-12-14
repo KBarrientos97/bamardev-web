@@ -8,7 +8,7 @@ import { BotonB, Fila, Nota, Rotulo } from "../ui";
 import { porMedio, textoPorMedio, tipoDeMedio } from "./Cobros.datos";
 import { IconoMedio, PuntoMedio } from "./Cobros";
 import { cuandoSeCobro, subtituloVenta, textoJuego } from "./DetalleVenta.datos";
-import { cuando, duracion, tonoDeActividad, type TonoActividad } from "./Supervision.datos";
+import { cuando, duracion, textoDeActividad, tonoDeActividad, type TonoActividad } from "./Supervision.datos";
 
 /**
  * El "Detalle de venta" del billar (26-oct): todo lo que se completó en una
@@ -74,7 +74,7 @@ export function ListaHistorial({ historial, ahora }: { historial: ActividadApi[]
           <IconoDeActividad codigo={h.codigo} />
           <div className="min-w-0 flex-1">
             <p className="leading-snug text-texto">
-              <b className="font-bold">{h.quien || "Alguien"}</b> · {h.texto}
+              <b className="font-bold">{h.quien || "Alguien"}</b> · {textoDeActividad(h)}
             </p>
             <p className="flex flex-wrap items-center gap-x-2 text-[12px] text-texto-3">
               <span className="tabular-nums">{cuando(h.hora, ahora)}</span>

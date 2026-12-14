@@ -228,9 +228,6 @@ const ITEMS: (ItemNav & { bloque: Bloque })[] = [
     bloque: "agenda",
     hijos: [
       { a: "/agenda", label: "Agenda del día", icono: "calendar", seccion: "agenda", exacto: true },
-      { a: "/hoy", label: "Hoy", icono: "clock", seccion: "hoy" },
-      // A9: con contador de pendientes (ver MenuLateral). Sólo con la reserva online.
-      { a: "/solicitudes", label: "Solicitudes online", icono: "bell", seccion: "solicitudes" },
       {
         a: "/configuracion/agenda",
         label: "Configuración",
@@ -355,6 +352,9 @@ const ITEMS: (ItemNav & { bloque: Bloque })[] = [
     seccion: "supervision_billar",
     bloque: "vender",
   },
+  // Club de jugadores frecuentes (dic-2026): sus clientes, el avance hacia la
+  // recompensa y el reporte. Al lado del billar: lo usa quien atiende.
+  { a: "/club-billar", label: "Club de jugadores", icono: "userHeart", seccion: "club_billar", bloque: "vender" },
   // Supervisión de la farmacia (11-nov): lo mismo que la del billar, para el
   // dueño o el encargado. Debajo del Punto de venta: es lo que se mira todos
   // los días, y la auxiliar no lo ve (pide `caja.ver_todas`).
@@ -538,6 +538,9 @@ const ITEMS: (ItemNav & { bloque: Bloque })[] = [
       // Sólo en el restaurante y para quien además ve los costos (ver
       // `dia_a_dia` en permisos.ts): el menú de los demás no se mueve.
       { a: "/dia-a-dia", label: "Día a día", icono: "calendar", seccion: "dia_a_dia" },
+      // Cuánto le toca a cada socio de la ganancia del mes (12-dic). Sólo el
+      // dueño: ver `socios` en permisos.ts.
+      { a: "/socios", label: "Reparto entre socios", icono: "percent", seccion: "socios" },
     ],
   },
   // Reportes, suelto y de primer nivel (13-oct-2026): junta los de TODAS las
@@ -897,6 +900,8 @@ function nodoDeRuta(planos: NodoMenu[], pathname: string): NodoMenu | null {
  * del menú que las contenga: el grupo 43 no es "Calendario" ni "Grupos".
  */
 const TITULOS_FUERA_DEL_MENU: [RegExp, string][] = [
+  // Las solicitudes online se abren desde la agenda, sólo cuando hay alguna (13-dic).
+  [/^\/solicitudes/, "Solicitudes online"],
   [/^\/academia\/grupos\/\d+\/notas\/?$/, "Notas"],
   [/^\/academia\/grupos\/\d+\/lista\/?$/, "Pasar lista"],
   // La del docente salió del menú (rediseño de noviembre): se llega desde Mis clases.

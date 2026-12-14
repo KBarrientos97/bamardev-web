@@ -3,10 +3,11 @@ import { Desplegable } from "../../../components/Desplegable";
 import { Icon, type NombreIcono } from "../../../components/Icon";
 import { AvisoOk, Cargando, ErrorMsg, Modal, useAviso, Vacio } from "../../../components/ui";
 import { fmtMoney } from "../../../lib/format";
+import { tienePermiso } from "../../../lib/permisos";
 import { useSucursales } from "../../../lib/useSucursales";
 import { useAuth } from "../../../store/AuthContext";
 import DialogoMovimiento from "../../pos/DialogoMovimiento";
-import { MOTIVOS_BILLAR } from "../../pos/motivosMovimiento";
+import { MOTIVOS_BILLAR, motivosParaQuien } from "../../pos/motivosMovimiento";
 import { bsResta } from "../../reportes/formato";
 import type {
   ActividadApi,
@@ -41,6 +42,7 @@ import {
   resumenSupervision,
   seVeLoPedido,
   situacionDelTurno,
+  textoDeActividad,
   textoDiferencia,
   type CuentaSup,
   type EstadoCaja,
@@ -99,6 +101,8 @@ export default function Supervision() {
   const [pausando, setPausando] = useState<{ numero: number; sesionId: number } | null>(null);
   // Movimientos de efectivo (24-oct): el cuadro abierto (con el motivo que arranca elegido) y la cena que se va a anular.
   const { incluye, usuario } = useAuth();
+  // El Sueldo es sólo del administrador (Kevin, 13-dic): el servidor lo exige.
+  const esAdminBillar = tienePermiso(usuario, "billar.admin");
   // La caja a la que va (y su cajero y su esperado) se fija al ABRIR el cuadro
   // (25-oct). Antes se releía del sondeo de 5 s: si en el cambio de turno una
   // caja cerraba y otra abría con el cuadro abierto, la cena de una cajera
@@ -276,6 +280,7 @@ export default function Supervision() {
                 efectivo={datos.efectivo}
                 caja={turno.caja}
                 puedeRegistrar={incluye("movimientos_caja")}
+                puedeSueldo={esAdminBillar}
                 esMia={turno.caja.cajeroId != null && turno.caja.cajeroId === usuario?.id}
                 vaA={destino.cajaId !== datos.efectivo.cajaId ? destino.deQuien.nombre : null}
                 variasAbiertas={(destino.cajas?.length ?? 0) > 1}
@@ -470,7 +475,7 @@ export default function Supervision() {
           // sigue al sondeo: una mesa cobrada mientras se escribe lo cambia.
           esperado={datos.efectivo?.cajaId === registrando.cajaId ? datos.efectivo.esperado : registrando.esperado}
           cajas={registrando.cajas}
-          motivos={MOTIVOS_BILLAR}
+          motivos={motivosParaQuien(MOTIVOS_BILLAR, esAdminBillar)}
           motivoInicial={registrando.motivo}
           onClose={() => setRegistrando(null)}
           onGuardado={(cajaId) => {
@@ -924,11 +929,12 @@ function TarjetaMesaSup({
           </p>
           <p className={`mt-1.5 flex items-center gap-1 text-[12px] ${subColor(estado, v.pausaSeg)}`}>{subLinea(v)}</p>
           <div className="my-2.5 border-t border-black/5" />
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="text-lg font-extrabold tabular-nums text-primary-700">{fmtMoney(cuenta.total)}</span>
+          {/* flex-wrap + nowrap: con el total y «FALTA Bs 16,00» lado a lado en 2 columnas, «Bs 66,00» se partía en «Bs» / «66,00». */}
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+            <span className="whitespace-nowrap text-lg font-extrabold tabular-nums text-primary-700">{fmtMoney(cuenta.total)}</span>
             {cuenta.pagado > 0 &&
               (cuenta.saldo > 0 ? (
-                <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+                <span className="whitespace-nowrap rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
                   FALTA <span className="tabular-nums">{fmtMoney(cuenta.saldo)}</span>
                 </span>
               ) : (
@@ -1307,7 +1313,7 @@ function RenglonActividad({ a, ahora, onVer }: { a: ActividadApi; ahora: number;
       <IconoDeActividad codigo={a.codigo} grande />
       <div className="min-w-0 flex-1">
         <p className="text-[13px] leading-snug text-texto">
-          <b className="font-bold">{a.quien || "Alguien"}</b> · {a.texto}
+          <b className="font-bold">{a.quien || "Alguien"}</b> · {textoDeActividad(a)}
         </p>
         <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-texto-3">
           <span className="tabular-nums">{cuando(a.hora, ahora)}</span>
@@ -1329,7 +1335,7 @@ function RenglonActividad({ a, ahora, onVer }: { a: ActividadApi; ahora: number;
         <button
           type="button"
           onClick={onVer}
-          aria-label={`Ver el detalle: ${a.quien} · ${a.texto}`}
+          aria-label={`Ver el detalle: ${a.quien} · ${textoDeActividad(a)}`}
           className="flex w-full gap-3 px-4 py-3 text-left transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none sm:px-5"
         >
           {cuerpo}

@@ -24,7 +24,6 @@ import Usuarios from "./pages/Usuarios";
 import Roles from "./pages/roles/Roles";
 import Personal from "./pages/Personal";
 import Agenda from "./pages/agenda/Agenda";
-import Hoy from "./pages/agenda/Hoy";
 import Clientes from "./pages/agenda/Clientes";
 import MiAgenda from "./pages/agenda/MiAgenda";
 import Solicitudes from "./pages/agenda/Solicitudes";
@@ -83,6 +82,7 @@ const RecetasServicio = lazy(() => import("./pages/belleza/RecetasServicio"));
 // Billar: sólo se baja en un negocio con el extra.
 const RutasBillar = lazy(() => import("./pages/billar/RutasBillar"));
 const SupervisionBillar = lazy(() => import("./pages/billar/supervision/Supervision"));
+const ClubBillar = lazy(() => import("./pages/billar/club/Club"));
 // Farmacia (11-nov): la Supervisión del administrador y la Toma de inventario.
 const SupervisionFarmacia = lazy(() => import("./pages/farmacia/supervision/Supervision"));
 const TomaInventario = lazy(() => import("./pages/farmacia/toma/TomaInventario"));
@@ -109,6 +109,7 @@ const Produccion = lazy(() => import("./pages/inventario/Produccion"));
 const MermasInventario = lazy(() => import("./pages/inventario/Mermas"));
 // Finanzas › «Día a día» y las metas de ahorro (2-dic): sólo en el restaurante.
 const DiaADia = lazy(() => import("./pages/finanzas/DiaADia"));
+const Socios = lazy(() => import("./pages/finanzas/socios/Socios"));
 const ConfigTickets = lazy(() => import("./pages/tickets/ConfigTickets"));
 // Reportes: veintipico de pantallas con sus gráficos; se bajan al entrar.
 const Reportes = lazy(() => import("./pages/reportes/Reportes"));
@@ -554,14 +555,8 @@ function Rutas() {
             </Protegida>
           }
         />
-        <Route
-          path="/hoy"
-          element={
-            <Protegida seccion="hoy">
-              <Hoy />
-            </Protegida>
-          }
-        />
+        {/* «Hoy» se unió con la agenda (13-dic): los accesos guardados siguen. */}
+        <Route path="/hoy" element={<Navigate to="/agenda" replace />} />
         <Route
           path="/clientes"
           element={
@@ -1018,6 +1013,18 @@ function Rutas() {
           }
         />
 
+        {/* Billar: el Club de jugadores frecuentes. */}
+        <Route
+          path="/club-billar"
+          element={
+            <Protegida seccion="club_billar">
+              <Suspense fallback={null}>
+                <ClubBillar />
+              </Suspense>
+            </Protegida>
+          }
+        />
+
         {/* Billar: las mesas, las tarifas y los avisos (del administrador). */}
         <Route
           path="/mesas-billar"
@@ -1072,6 +1079,17 @@ function Rutas() {
             <Protegida seccion="dia_a_dia">
               <Suspense fallback={null}>
                 <DiaADia />
+              </Suspense>
+            </Protegida>
+          }
+        />
+        {/* El reparto de la ganancia entre socios: sólo el dueño (`socios`). */}
+        <Route
+          path="/socios"
+          element={
+            <Protegida seccion="socios">
+              <Suspense fallback={null}>
+                <Socios />
               </Suspense>
             </Protegida>
           }

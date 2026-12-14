@@ -54,12 +54,27 @@ export const MOTIVO_CENA: MotivoMovimiento = {
 };
 
 /**
+ * El sueldo del día del personal del billar (Kevin, 13-dic): sale del cajón y
+ * resta de la ganancia, en su propia línea. Lo registra sólo el administrador
+ * (`billar.admin`), nunca la cajera. No lleva `montosRapidos` ni `detalle`:
+ * el monto lo arma el bloque del sueldo (sueldo del día + horas extra) y la
+ * descripción la arma el servidor con el nombre de la persona.
+ */
+export const MOTIVO_SUELDO: MotivoMovimiento = {
+  etiqueta: "Sueldo",
+  tipo: "EGRESO",
+  origen: "SUELDO",
+  efecto:
+    "Resta de la ganancia del mes, en «Sueldos pagados de la caja». No lo cargues también en Gastos operativos → Sueldos: se restaría dos veces.",
+};
+
+/**
  * Los motivos de Supervisión del billar (25-oct). Cada uno con su código, que
  * es lo que el Estado de resultado lee para saber si la plata es un gasto del
  * local o efectivo que sólo cambió de lugar (`motivos-efectivo.ts` del backend,
  * con el porqué de cada uno):
  *
- *   - Cena y Gasto restan de la ganancia.
+ *   - Cena, Gasto y Sueldo restan de la ganancia.
  *   - Pago a proveedor NO: es mercadería, y su costo ya resta en "Costo de lo
  *     vendido" cada vez que se vende. Restarlo también al pagarlo lo contaría
  *     dos veces.
@@ -72,6 +87,7 @@ export const MOTIVO_CENA: MotivoMovimiento = {
  */
 export const MOTIVOS_BILLAR: MotivoMovimiento[] = [
   MOTIVO_CENA,
+  MOTIVO_SUELDO,
   {
     etiqueta: "Gasto",
     tipo: "EGRESO",
@@ -126,4 +142,14 @@ export function motivoDeCodigo(codigo: string | null | undefined): MotivoMovimie
  * Los códigos que restan de la ganancia (Estado de resultado). Tiene que ser lo
  * mismo que `esGasto` en `motivos-efectivo.ts` del backend.
  */
-export const CODIGOS_GASTO: ReadonlySet<CodigoMotivoEfectivo> = new Set<CodigoMotivoEfectivo>(["CENA", "GASTO"]);
+export const CODIGOS_GASTO: ReadonlySet<CodigoMotivoEfectivo> = new Set<CodigoMotivoEfectivo>(["CENA", "GASTO", "SUELDO"]);
+
+/**
+ * Los motivos que puede ofrecer quien mira (Kevin, 13-dic): el Sueldo es sólo
+ * del administrador (`billar.admin`), y el backend lo rechaza con 403 si lo
+ * manda otro. Ofrecérselo a la cajera en Cerrar caja era un botón que sólo
+ * sabía fallar.
+ */
+export function motivosParaQuien(motivos: MotivoMovimiento[], esAdminBillar: boolean): MotivoMovimiento[] {
+  return esAdminBillar ? motivos : motivos.filter((m) => m.origen !== "SUELDO");
+}

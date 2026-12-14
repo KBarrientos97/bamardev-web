@@ -52,6 +52,7 @@ export default function PanelCuenta({ v, ahora, onCerrar }: { v: VistaCuenta; ah
           consumos={s.consumos}
           total={calc.consumosBs}
           onAnular={(itemId) => abrir({ tipo: "anularConsumoCuenta", cuentaId: cuenta.id, itemId })}
+          onPasar={(itemId) => abrir({ tipo: "moverConsumoCuenta", cuentaId: cuenta.id, itemId })}
         />
 
         <ListaPagos pagos={s.pagos} total={calc.pagado} />
@@ -92,6 +93,14 @@ export default function PanelCuenta({ v, ahora, onCerrar }: { v: VistaCuenta; ah
           </BotonB>
           <BotonB icono="billetera" disabled={calc.saldo <= 0} onClick={() => abrir({ tipo: "pagoCuenta", cuentaId: cuenta.id })}>
             Registrar cobro
+          </BotonB>
+          <BotonB
+            icono="users"
+            className="col-span-2"
+            disabled={calc.saldo <= 0}
+            onClick={() => abrir({ tipo: "dividirCuenta", cuentaId: cuenta.id })}
+          >
+            Dividir
           </BotonB>
         </div>
         <BotonB

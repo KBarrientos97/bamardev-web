@@ -247,7 +247,7 @@ function aValores(b: Borrador): ValoresReglas {
 }
 
 /** Granularidades que se ofrecen; si el backend trae otra, se suma. */
-const GRANULARIDADES = [5, 10, 15, 20, 30, 60];
+const GRANULARIDADES = [5, 10, 15, 20, 30, 60, 80, 100, 120];
 
 function FormReglas({
   grupo,

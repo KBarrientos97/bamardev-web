@@ -557,7 +557,9 @@ export function Kpi({
     // Las clases sin alerta son, letra por letra, las de siempre: esta tarjeta
     // está en todos los reportes y no tiene por qué cambiar en ninguno.
     <div className={alerta ? "card border-danger/40 p-4" : "card p-4"}>
-      <div className="flex items-center justify-between">
+      {/* gap-2: con una etiqueta larga («RECOMPENSAS DISPONIBLES», 12-dic) el texto
+          quedaba pegado al ícono. Con lugar de sobra no cambia nada. */}
+      <div className="flex items-center justify-between gap-2">
         <span className="text-[12px] font-semibold uppercase tracking-wide text-texto-4">
           {etiqueta}
         </span>

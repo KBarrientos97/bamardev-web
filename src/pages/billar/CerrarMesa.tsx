@@ -28,6 +28,10 @@ import { useCobro } from "./useCobro";
 import { useAccion } from "./useAccion";
 import { CajaCerradaAviso } from "./ModalesCaja";
 import { ahoraServidor, useAhora } from "./reloj";
+import BloqueClub from "./club/BloqueClub";
+import SumarAlClub from "./club/SumarAlClub";
+import { cuentaConClub, planDeClub } from "./club/cierreClub.datos";
+import type { Sesion } from "./tipos";
 import { agruparItems, billar, leerBillar, tipoDe, useBillar } from "./store";
 import {
   avisoCuentaRecalculada,
@@ -143,11 +147,33 @@ export default function CerrarMesa() {
   }, [sVivo, foto, vioSinCuenta]);
   const s = foto ? (sVivo?.id === foto.id ? foto : undefined) : vioSinCuenta ? undefined : sVivo;
   const tipo = mesa ? tipoDe(e, mesa) : null;
-  const c = s && tipo ? cuentaDe(s, tipo, hasta) : null;
+  // Las recompensas del Club que el cajero decidió usar. Arranca en 0: la
+  // recompensa no se aplica sola (con una promo en juego, o un cliente que
+  // prefiere guardarla, no es lo que él querría).
+  const [usarClub, setUsarClub] = useState(0);
+  // La cuenta con el Club aplicado. Sin recompensas elegidas `cuentaConClub`
+  // devuelve la misma cuenta: una venta sin Club no cambia en nada.
+  const cuentaConElClub = (ses: Sesion, ms: number) => {
+    const base = cuentaDe(ses, tipo!, ms);
+    const plan = planDeClub({
+      club: e.club,
+      miembro: ses.miembro,
+      cuenta: base,
+      prepago: ses.prepago ? { min: ses.prepago.min, precio: ses.prepago.precio } : null,
+      tipo: tipo!,
+      usar: usarClub,
+      hasta: ms,
+      corteMin: e.ajustes.horaCorteMin ?? 0,
+    });
+    return { c: cuentaConClub(base, plan.canje), plan, base };
+  };
+  const calculo = s && tipo ? cuentaConElClub(s, hasta) : null;
+  const c = calculo?.c ?? null;
+  const planClub = calculo?.plan ?? null;
   const cobro = useCobro(c?.saldo ?? 0);
   // Lo que debe la mesa con lo último que llegó. Si no es lo de la foto, se
   // avisa y no se cobra hasta que el cajero mire el monto nuevo.
-  const cVivo = sVivo && tipo ? cuentaDe(sVivo, tipo, hasta) : null;
+  const cVivo = sVivo && tipo ? cuentaConElClub(sVivo, hasta).c : null;
   const cambioLaCuenta =
     !!c && !!cVivo && (aCentavos(cVivo.total) !== aCentavos(c.total) || aCentavos(cVivo.saldo) !== aCentavos(c.saldo));
   const { setError } = accion;
@@ -446,7 +472,7 @@ export default function CerrarMesa() {
     // Nunca antes de la reanudación, como en `vencida`: con el reloj de la
     // pantalla un poco atrasado el servidor la rechazaba (revisión del 18-oct).
     const ahoraMs = Math.max(ahoraServidor(), ultimaReanudacion + 1);
-    const cAhora = cuentaDe(s, tipo, ahoraMs);
+    const cAhora = cuentaConElClub(s, ahoraMs).c;
     if (aCentavos(cAhora.total) !== aCentavos(c.total) || aCentavos(cAhora.saldo) !== aCentavos(c.saldo)) return hasta;
     setHasta(ahoraMs);
     return ahoraMs;
@@ -512,7 +538,14 @@ export default function CerrarMesa() {
     if (c.saldo > 0 && !pago) return;
     const h = horaDelEnvio();
     void cobrar(
-      { hasta: h, totalEsperado: c.total, pago: pago ?? undefined, clienteRequestId: intento.actual(huellaDe(h)) },
+      {
+        hasta: h,
+        totalEsperado: c.total,
+        pago: pago ?? undefined,
+        // Con Club, la recompensa viaja con otra clave: es otra cuenta.
+        recompensaIds: planClub && planClub.ids.length > 0 ? planClub.ids : undefined,
+        clienteRequestId: intento.actual(huellaDe(h) + (planClub && planClub.ids.length > 0 ? ":club" + planClub.ids.join("-") : "")),
+      },
       pago?.metodo === "Efectivo"
         ? `Cambio ${fmtMoney(cobro.cambio)}`
         : pago
@@ -532,7 +565,10 @@ export default function CerrarMesa() {
         hasta: h,
         totalEsperado: c.total,
         credito: { credito, pagos },
-        clienteRequestId: intento.actual(`${huellaDe(h)}:fiado`),
+        recompensaIds: planClub && planClub.ids.length > 0 ? planClub.ids : undefined,
+        clienteRequestId: intento.actual(
+          `${huellaDe(h)}:fiado${planClub && planClub.ids.length > 0 ? ":club" + planClub.ids.join("-") : ""}`,
+        ),
       },
       `${fmtMoney(c.saldo - adelanto)} a cuentas por cobrar${credito.clienteNombre ? ` (${credito.clienteNombre})` : ""}.`,
     );
@@ -602,9 +638,15 @@ export default function CerrarMesa() {
                       </p>
                     </div>
                     <span className="font-bold tabular-nums text-texto">
-                      {fmtMoney(c.tiempoBs + (c.promo?.descuento ?? 0))}
+                      {fmtMoney(planClub?.canje ? planClub.canje.base : c.tiempoBs + (c.promo?.descuento ?? 0))}
                     </span>
                   </div>
+                  {planClub?.canje && (
+                    <div className="mt-1 flex justify-between gap-3 text-primary-700">
+                      <span className="min-w-0 truncate">Club de jugadores</span>
+                      <span className="font-semibold tabular-nums">−{fmtMoney(planClub.canje.descuento)}</span>
+                    </div>
+                  )}
                   {c.promo && (
                     <div className="mt-1 flex justify-between text-primary-700">
                       <span>
@@ -614,6 +656,30 @@ export default function CerrarMesa() {
                     </div>
                   )}
                 </div>
+                {s.miembro && e.club?.activo && planClub && (
+                  <BloqueClub
+                    miembro={s.miembro}
+                    plan={planClub}
+                    usar={planClub.usar}
+                    onUsar={setUsarClub}
+                    deshabilitado={accion.enviando}
+                    descuentoPromo={
+                      calculo?.base.promo
+                        ? { nombre: calculo.base.promo.nombre, monto: calculo.base.promo.descuento }
+                        : null
+                    }
+                  />
+                )}
+                {!s.miembro && e.club?.activo && (
+                  <SumarAlClub
+                    mesaId={mesa.id}
+                    deshabilitado={accion.enviando}
+                    // Sólo el cliente entra a la foto: traer la sesión entera
+                    // metería lo que otro equipo cargó mientras tanto y la
+                    // cuenta cambiaría sola mientras se cobra (ver `foto`).
+                    onAsociado={(m) => setFoto((f) => (f ? { ...f, miembro: m } : f))}
+                  />
+                )}
                 <div className="border-t border-borde-soft pt-4">
                   <Rotulo icono="cart" extra={fmtMoney(c.consumosBs)}>
                     Consumos
@@ -648,6 +714,8 @@ export default function CerrarMesa() {
                       <span>
                         {textoMetodo(p)}
                         {p.nota ? ` · ${p.nota}` : ""}
+                        {/* Quién puso la plata (Dividir): como el panel de la mesa, «Adelanto · Ana». */}
+                        {p.pagador ? ` · ${p.pagador}` : ""}
                       </span>
                       <span className="tabular-nums">{fmtMoney(p.monto)}</span>
                     </div>

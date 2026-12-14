@@ -52,8 +52,8 @@ export const META_REGLAS: Record<CampoRegla, MetaRegla> = {
     etiqueta: "Los turnos empiezan cada",
     unidad: "min",
     min: 5,
-    max: 60,
-    ayuda: "9:00, 9:15, 9:30… En barbería suele ser 10.",
+    max: 120,
+    ayuda: "9:00, 9:15, 9:30… En barbería suele ser 10. Pasada la hora (80, 100, 120) se cuentan desde que abre cada turno.",
   },
   bufferGeneralMin: {
     grupo: "interna",
@@ -292,6 +292,7 @@ export function esCampoRetirado(campo: string): boolean {
 /** Nombre de un campo para la bitácora; uno desconocido se muestra tal cual. */
 export function etiquetaCampo(campo: string): string {
   if (campo === "modoAgenda") return "Modo de la agenda";
+  if (campo === "vistaCelular") return "Agenda en el celular";
   const meta = META_REGLAS[campo as CampoRegla];
   if (!meta) return campo;
   if (campo === "anticipacionMaxDias") return "Anticipación máxima";
@@ -307,8 +308,9 @@ export function fmtValorRegla(campo: string, valor: unknown): string {
     return MODOS_CONFIRMACION.find((m) => m.modo === valor)?.titulo ?? String(valor);
   }
   if (campo === "modoAgenda") {
-    return valor === "COMPLETO" ? "Con personal (completo)" : valor === "SIMPLE" ? "Solo/a (simple)" : String(valor);
+    return valor === "COMPLETO" ? "Completo" : valor === "SIMPLE" ? "Rápido" : String(valor);
   }
+  if (campo === "vistaCelular") return valor === "CALENDARIO" ? "Calendario" : "Tarjetas";
   const meta = META_REGLAS[campo as CampoRegla];
   if (meta?.tipo === "numero") return `${String(valor)} ${meta.unidad}`;
   return String(valor);

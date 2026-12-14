@@ -14,6 +14,8 @@ import type { Almacen } from "../../../types";
 import type { Recurso, Servicio } from "../../../lib/agenda/tiposConfigAgenda";
 import { useNombreProfesional, type Pestana, type Sucursal } from "./utilConfig";
 import { ReglasInternas, ReglasOnline } from "./ReglasNegocio";
+import TarjetaInsumos from "./TarjetaInsumos";
+import TarjetaVistaCelular from "./TarjetaVistaCelular";
 import TabBloqueos from "./TabBloqueos";
 import TabExcepciones from "./TabExcepciones";
 import TabHorarios from "./TabHorarios";
@@ -106,6 +108,16 @@ export default function ConfigAgenda() {
   const modo: ModoAgenda = modoElegido ?? modoDe(modoGuardado.datos);
   const simple = modo === "SIMPLE";
 
+  const recursos = useApi(
+    () => (veAgenda ? apiConfigAgenda.recursos(true) : Promise.resolve([] as Recurso[])),
+    [veAgenda],
+  );
+  // Con una sola persona el tema es "Horario"; con equipo, se entra al equipo.
+  const solo =
+    simple &&
+    recursos.datos != null &&
+    recursos.datos.filter((r) => r.tipo === "PROFESIONAL" && r.activo).length <= 1;
+
   /** Las secciones de cada tema, ya filtradas por las features del spa. */
   const secciones: Record<Tema, Pestana[]> = {
     servicios: [
@@ -120,7 +132,7 @@ export default function ConfigAgenda() {
   };
   // El que trabaja solo entra a su horario; el equipo queda a un toque.
   const seccionPorDefecto = (t: Tema): Pestana | null =>
-    t === "equipo" && simple ? "horarios" : (secciones[t][0] ?? null);
+    t === "equipo" && solo ? "horarios" : (secciones[t][0] ?? null);
 
   // Qué temas puede ver: la agenda con `agenda_config`; Reserva online y
   // Reglas también con sólo las reglas (entra por /configuracion/negocio).
@@ -185,10 +197,6 @@ export default function ConfigAgenda() {
     () => (veAgenda ? apiConfigAgenda.servicios() : Promise.resolve([] as Servicio[])),
     [veAgenda],
   );
-  const recursos = useApi(
-    () => (veAgenda ? apiConfigAgenda.recursos(true) : Promise.resolve([] as Recurso[])),
-    [veAgenda],
-  );
   const almacenes = useApi(() => (veAgenda ? api.getSucursales() : Promise.resolve([] as Almacen[])), [veAgenda]);
 
   // Un depósito no atiende a nadie: no tiene agenda. Quien está atado a una
@@ -218,7 +226,7 @@ export default function ConfigAgenda() {
               ? "Qué ofrecés y lo que se firma antes."
               : "Qué ofrecés, cuánto dura y cuánto cuesta.",
     },
-    equipo: simple
+    equipo: solo
       ? { etiqueta: "Horario", descripcion: "Los días y horas en que atendés." }
       : { etiqueta: "Equipo y horarios", descripcion: "Quién atiende y en qué horario." },
     dias: { etiqueta: "Días libres", descripcion: "Feriados, vacaciones y horas bloqueadas." },
@@ -294,7 +302,7 @@ export default function ConfigAgenda() {
                       : "border-borde bg-white text-texto-2 hover:bg-muted lg:bg-transparent"
                   }`}
                 >
-                  <Icon name={t === "equipo" && simple ? "clock" : ICONO[t]} size={17} className="shrink-0 lg:mt-0.5" />
+                  <Icon name={t === "equipo" && solo ? "clock" : ICONO[t]} size={17} className="shrink-0 lg:mt-0.5" />
                   <span className="min-w-0">
                     <span className="block">{temaInfo[t].etiqueta}</span>
                     <span
@@ -349,7 +357,7 @@ export default function ConfigAgenda() {
               seccion={seccion}
               secciones={secciones[tema]}
               seccionInfo={seccionInfo}
-              simple={simple}
+              simple={solo}
               veAgenda={veAgenda}
               veReglas={veReglas}
               servicios={servicios.datos ?? []}
@@ -370,19 +378,19 @@ export default function ConfigAgenda() {
   );
 }
 
-/** "Modo: Solo/a · Cambiar": dice cómo está la agenda y lleva a cambiarlo. */
+/** "Modo: Rápido · Cambiar": dice cómo está la agenda y lleva a cambiarlo. */
 function ChipModo({ simple, onClick }: { simple: boolean; onClick: () => void }) {
   return (
     <button
       type="button"
       onClick={onClick}
       // Los trozos van en spans separados por el gap: sin esto el lector los leía pegados.
-      aria-label={`Modo: ${simple ? "Solo/a" : "Con personal"} · Cambiar`}
+      aria-label={`Modo: ${simple ? "Rápido" : "Completo"} · Cambiar`}
       className="inline-flex items-center gap-1.5 rounded-full border border-primary-200 bg-primary-50 px-3 py-1.5 text-[13px] text-primary-700 transition-colors hover:bg-primary-100"
     >
       <Icon name={simple ? "user" : "users"} size={15} />
       <span>
-        Modo: <strong className="font-bold">{simple ? "Solo/a" : "Con personal"}</strong>
+        Modo: <strong className="font-bold">{simple ? "Rápido" : "Completo"}</strong>
       </span>
       <span aria-hidden>·</span>
       <span className="font-semibold underline">Cambiar</span>
@@ -474,12 +482,12 @@ function ComoTrabajas({
       <div role="radiogroup" aria-labelledby="como-trabajas" className="flex flex-wrap gap-2">
         {opcion(
           "SIMPLE",
-          "Solo/a (simple)",
+          "Rápido",
           "Agendás en tres toques, la cita nace confirmada y se cierra con Cobrar o No vino.",
         )}
         {opcion(
           "COMPLETO",
-          "Con personal (completo)",
+          "Completo",
           "Recepción confirma, marca Llegó, Atender y Finalizar, y ve todas las opciones.",
         )}
       </div>
@@ -631,6 +639,8 @@ function ContenidoTema({
               {/* Sin "Historial de cambios" (decisión del dueño, 14-oct: no
                   aportaba). El registro sigue en el backend y el componente
                   (`HistorialReglas`) queda listo por si vuelve. */}
+              <TarjetaVistaCelular />
+              <TarjetaInsumos />
               <ReglasInternas />
             </>
           ) : (

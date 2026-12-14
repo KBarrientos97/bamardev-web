@@ -247,6 +247,7 @@ export function Segmentado<T extends string>({
 }) {
   return (
     <div role="radiogroup" aria-label={etiqueta} className="flex rounded-full bg-slate-100 p-1">
+      {/* En el celular menos relleno y 12 px: a 360 «Partes iguales / Cada uno lo suyo / Montos libres» (Dividir) se partían en dos renglones dentro de la píldora. */}
       {opciones.map((o) => (
         <button
           key={o.valor}
@@ -254,7 +255,7 @@ export function Segmentado<T extends string>({
           role="radio"
           aria-checked={valor === o.valor}
           onClick={() => onCambiar(o.valor)}
-          className={`min-h-9 flex-1 rounded-full px-3 text-[13px] font-semibold transition-colors ${
+          className={`min-h-9 flex-1 rounded-full px-3 text-[13px] font-semibold transition-colors max-sm:px-1 max-sm:text-[12px] ${
             valor === o.valor ? "bg-white text-texto shadow-sm" : "text-texto-3 hover:text-texto"
           }`}
         >

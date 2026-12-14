@@ -8,6 +8,8 @@ import { useCoincideMedia } from "../../lib/useCoincideMedia";
 import { useSucursales } from "../../lib/useSucursales";
 import { round2 } from "./calculo";
 import { useDialogos } from "./dialogos";
+import { AvisoEspera, BotonEspera } from "./espera/ListaEspera";
+import { useSondeoEspera } from "./espera/storeEspera";
 import ListaMesas from "./ListaMesas";
 import { CajaCerradaAviso } from "./ModalesCaja";
 import PanelCuenta from "./PanelCuenta";
@@ -136,6 +138,8 @@ export default function Tablero() {
   // Varias sucursales (13-oct): el dueño elige el local en el encabezado. Con
   // un solo local, o para el cajero, `elegir` es falso y no aparece nada.
   const suc = useSucursales();
+  // La lista de espera es del local que se está mirando.
+  useSondeoEspera(e.sucursalId);
   const otraSucursal = mirandoOtraSucursal(e);
   // Sin "Vender" la venta rápida la rechaza el backend al confirmar: no se ofrece.
   const { usuario } = useAuth();
@@ -182,7 +186,8 @@ export default function Tablero() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <Encabezado titulo="Billar" sucursal={selector}>
-        <div className="flex w-full flex-wrap items-center gap-2 xl:w-auto">
+        {/* En el celular los botones sin texto son cuadrados de 40 px y la separación baja a 6: con el padding de siempre el candado (Cerrar caja) caía solo a una segunda fila. */}
+        <div className="flex w-full flex-wrap items-center gap-2 max-sm:gap-1.5 xl:w-auto">
           <label className="relative order-last w-full sm:order-none sm:w-56">
             <span className="sr-only">{verCuentas ? "Buscar cuenta" : "Buscar mesa o cliente"}</span>
             <span className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-texto-4">
@@ -230,14 +235,15 @@ export default function Tablero() {
               <span aria-hidden className="absolute right-2 top-2 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-white" />
             )}
           </button>
+          <BotonEspera />
           {/* Mirando otro local no: la venta cae en la caja (la de otro local)
               con el catálogo y los precios de éste, y el cobro no cuadra. */}
           {!otraSucursal && puedeVender && (
-            <BotonB variante="menta" icono="cart" onClick={() => navigate("/billar/venta-rapida")} aria-label="Venta rápida">
+            <BotonB variante="menta" icono="cart" className="max-sm:w-10 max-sm:px-0" onClick={() => navigate("/billar/venta-rapida")} aria-label="Venta rápida">
               <span className="hidden sm:inline">Venta rápida</span>
             </BotonB>
           )}
-          <BotonB icono="fileText" onClick={() => navigate("/billar/ventas")} aria-label="Ventas del turno">
+          <BotonB icono="fileText" className="max-sm:w-10 max-sm:px-0" onClick={() => navigate("/billar/ventas")} aria-label="Ventas del turno">
             <span className="hidden sm:inline">Ventas</span>
           </BotonB>
           <button
@@ -249,7 +255,7 @@ export default function Tablero() {
           >
             <Icon name="tarjetas" size={18} />
           </button>
-          <BotonB icono="lock" onClick={() => navigate("/billar/caja")} aria-label="Cerrar caja">
+          <BotonB icono="lock" className="max-sm:w-10 max-sm:px-0" onClick={() => navigate("/billar/caja")} aria-label="Cerrar caja">
             <span className="hidden sm:inline">Cerrar caja</span>
           </BotonB>
         </div>
@@ -270,6 +276,7 @@ export default function Tablero() {
               </button>
             </Nota>
           )}
+          <AvisoEspera />
           <div className="grid grid-cols-2 gap-3 sm:gap-4">
             <Resumen
               icono="fileText"
@@ -418,7 +425,8 @@ function Resumen({
       <div className="min-w-0">
         <p className="text-[10px] font-bold uppercase tracking-wider text-texto-3 sm:text-[11px]">{etiqueta}</p>
         <p className="text-lg font-extrabold leading-tight tabular-nums text-texto sm:text-[22px]">{valor}</p>
-        <p className="truncate text-[11px] text-texto-3 sm:text-[12px]">{pie}</p>
+        {/* Hasta 2 líneas: con `truncate` a 360 px se perdía "…en juego o pau" y "Saldo pendiente de toda". */}
+        <p className="line-clamp-2 text-[11px] text-texto-3 sm:text-[12px]">{pie}</p>
       </div>
     </div>
   );

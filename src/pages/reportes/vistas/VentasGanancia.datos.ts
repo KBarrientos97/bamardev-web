@@ -268,11 +268,11 @@ export function resumenVentasGanancia(v: VentasGanancia, cajero?: string | null)
 
 /** El Excel: una fila por producto, con su categoría, y los subtotales y el total. */
 export function hojaVentasGanancia(v: VentasGanancia, cajero?: string | null): HojaNueva {
-  type Fila = { categoria: string; nombre: string; c: CifrasGanancia; nota: string | null };
+  type Fila = { categoria: string; nombre: string; c: CifrasGanancia; nota: string | null; esTotal: boolean };
   const filas: Fila[] = [];
   for (const cat of v.categorias) {
-    for (const p of cat.productos) filas.push({ categoria: cat.nombre, nombre: p.nombre, c: p, nota: sinCosto(p) ? "Sin costo cargado" : null });
-    filas.push({ categoria: cat.nombre, nombre: `Total ${cat.nombre}`, c: cat, nota: null });
+    for (const p of cat.productos) filas.push({ categoria: cat.nombre, nombre: p.nombre, c: p, nota: sinCosto(p) ? "Sin costo cargado" : null, esTotal: false });
+    filas.push({ categoria: cat.nombre, nombre: `Total ${cat.nombre}`, c: cat, nota: null, esTotal: true });
   }
   const columnas: [string, (f: Fila) => string | number | null][] = [
     ["Categoría", (f) => f.categoria],
@@ -283,7 +283,9 @@ export function hojaVentasGanancia(v: VentasGanancia, cajero?: string | null): H
     ["Ganancia (Bs)", (f) => f.c.ganancia],
     ["Nota", (f) => f.nota],
   ];
-  const h = hoja<Fila>("Ventas y ganancia", columnas, filas);
+  // Se marca la fila y no se mira el prefijo "Total": un producto puede llamarse
+  // "Total…". La regla automática mira sólo la primera celda y acá es la categoría.
+  const h = hoja<Fila>("Ventas y ganancia", columnas, filas, { destacar: (f) => f.esTotal });
   h.filas.push([], [
     null,
     "TOTAL",
@@ -293,6 +295,9 @@ export function hojaVentasGanancia(v: VentasGanancia, cajero?: string | null): H
     v.ganancia,
     cajero ? `Cajero: ${cajero}` : null,
   ]);
+  // La primera celda del TOTAL es null (el nombre va en la segunda): la regla
+  // automática no lo vería.
+  h.destacadas = [...(h.destacadas ?? []), h.filas.length - 1];
   return h;
 }
 
