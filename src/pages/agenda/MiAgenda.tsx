@@ -13,7 +13,7 @@ import {
   fechaLarga,
   fechaNegocio,
   horaNegocio,
-  lunesDe,
+  inicioDeTira,
   minutosEntre,
   sumarDias,
 } from "../../lib/agenda/horaAgenda";
@@ -39,7 +39,7 @@ function conCita(d: MiAgendaRespuesta | null, c: Cita): MiAgendaRespuesta | null
 
 /**
  * A10 · Mi agenda (MiAgenda.dc del lienzo): lo del profesional que entró y
- * nada más. El día, la semana corta para saltar de día, la próxima cita bien
+ * nada más. El día, los 7 que vienen para saltar de día, la próxima cita bien
  * grande y los botones para marcar sus citas.
  *
  * Sólo lo suyo lo decide el backend (`/agenda/mi-agenda` trae las citas de los
@@ -59,11 +59,11 @@ export default function MiAgenda() {
   const [pidiendoLocal, setPidiendoLocal] = useState(false);
   const [localElegido, setLocalElegido] = useState<number | null>(null);
   const [aviso, setAviso] = useAviso(5000);
-  const lunes = lunesDe(dia);
+  const inicio = inicioDeTira(dia, hoy);
 
   const agenda = useConsultaPeriodica(
-    () => apiAgenda.miAgenda(lunes, sumarDias(lunes, 6)),
-    [lunes],
+    () => apiAgenda.miAgenda(inicio, sumarDias(inicio, 6)),
+    [inicio],
     { pausado: abierta !== null || nueva },
   );
   const rapida = useAccionRapida((c) => agenda.setDatos((d) => conCita(d, c)));
@@ -181,7 +181,7 @@ export default function MiAgenda() {
               >
                 <Icon name="chevronLeft" size={18} />
               </button>
-              {Array.from({ length: 7 }, (_, i) => sumarDias(lunes, i)).map((f) => {
+              {Array.from({ length: 7 }, (_, i) => sumarDias(inicio, i)).map((f) => {
                 const activo = f === dia;
                 return (
                   <button

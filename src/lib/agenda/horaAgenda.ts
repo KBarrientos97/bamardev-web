@@ -94,6 +94,16 @@ export function diaSemana(fecha: string): number {
   return js === 0 ? 7 : js;
 }
 
+/**
+ * El primer día de la tira de 7 del celular que contiene a `fecha`. Las tiras
+ * se cuentan desde HOY y no desde el lunes: en domingo, hoy quedaba último y
+ * los días que se pueden agendar recién aparecían con la flecha.
+ */
+export function inicioDeTira(fecha: string, hoy: string): string {
+  const dias = Math.round((Date.parse(fecha) - Date.parse(hoy)) / 86_400_000);
+  return sumarDias(hoy, 7 * Math.floor(dias / 7));
+}
+
 /** El lunes de la semana de esa fecha. */
 export function lunesDe(fecha: string): string {
   return sumarDias(fecha, 1 - diaSemana(fecha));

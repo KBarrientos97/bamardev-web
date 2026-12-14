@@ -6,14 +6,14 @@ import {
   fechaLarga,
   fechaNegocio,
   horaNegocio,
-  lunesDe,
+  inicioDeTira,
   sumarDias,
 } from "../../lib/agenda/horaAgenda";
 import type { Cita } from "../../lib/agenda/tiposAgenda";
 
 /**
- * La agenda en el celular (pedido del dueño, 12-dic): el día arriba con la
- * semana para saltar, un botón por profesional y «Nueva cita» flotando al
+ * La agenda en el celular (pedido del dueño, 12-dic): el día arriba con los
+ * próximos 7 para saltar, un botón por profesional y «Nueva cita» flotando al
  * alcance del pulgar. Debajo van las tarjetas o la grilla de UN profesional,
  * según la regla `vistaCelular` del negocio.
  */
@@ -32,7 +32,7 @@ export function CabeceraCelular({
   acciones: ReactNode;
 }) {
   const hoy = fechaNegocio();
-  const lunes = lunesDe(fecha);
+  const inicio = inicioDeTira(fecha, hoy);
   const flecha = (dir: -1 | 1) => (
     <button
       type="button"
@@ -60,9 +60,9 @@ export function CabeceraCelular({
         </div>
         {acciones}
       </div>
-      <nav aria-label="Días de la semana" className="mt-2 flex items-center gap-0.5">
+      <nav aria-label="Elegir el día" className="mt-2 flex items-center gap-0.5">
         {flecha(-1)}
-        {Array.from({ length: 7 }, (_, i) => sumarDias(lunes, i)).map((f) => (
+        {Array.from({ length: 7 }, (_, i) => sumarDias(inicio, i)).map((f) => (
           <button
             key={f}
             type="button"
