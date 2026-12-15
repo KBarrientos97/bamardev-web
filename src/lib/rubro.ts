@@ -91,6 +91,33 @@ export function esPasteleria(rubro: string | null | undefined): boolean {
   return rubro === "PASTELERIA";
 }
 
+// ── Venta suelta y combos que descuentan (15-dic-2026) ─────────────────────
+// Las listas van juntas, en UN lugar: sumar un rubro es una línea. Son las
+// mismas del backend (`src/common/rubros-de-tienda.ts`).
+
+/** Rubros donde la caja se puede vender también por unidad (el cigarro suelto). */
+const RUBROS_CON_VENTA_SUELTA: readonly string[] = ["BILLAR", "LICORERIA", "MINIMARKET"];
+
+/** Rubros donde un combo descuenta el stock de lo que lleva (la pastelería ya lo tenía). */
+const RUBROS_CON_COMBO_QUE_DESCUENTA: readonly string[] = ["PASTELERIA", "BILLAR", "LICORERIA", "MINIMARKET"];
+
+export function admiteVentaSuelta(rubro: string | null | undefined): boolean {
+  return !!rubro && RUBROS_CON_VENTA_SUELTA.includes(rubro);
+}
+
+export function admiteComboQueDescuenta(rubro: string | null | undefined): boolean {
+  return !!rubro && RUBROS_CON_COMBO_QUE_DESCUENTA.includes(rubro);
+}
+
+/**
+ * ¿El costo del combo lo calcula el sistema (suma el de lo que lleva)? En todos
+ * los rubros con combo MENOS la pastelería, donde el costo se sigue escribiendo
+ * a mano.
+ */
+export function costoDeComboAutomatico(rubro: string | null | undefined): boolean {
+  return admiteComboQueDescuenta(rubro) && !esPasteleria(rubro);
+}
+
 /**
  * ¿Las líneas de la venta dicen si son para la mesa o para llevar? Es cosa de
  * la comanda de un restaurante: una farmacia no tiene mesas, y un corte de

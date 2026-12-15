@@ -5,6 +5,7 @@ import type { DetalleVentaInput, FormaPago, Producto, Venta } from "../../types"
 import { tieneHijas } from "../../lib/agregados/hijas";
 import { tienePreciosPropios } from "../../lib/pasteleria/linea";
 import { normalizarArmado } from "../../lib/recetas/armado";
+import { devolverAlCatalogo, hayConsumoCruzado } from "../../lib/consumoCruzado";
 import { claveDeLinea, type LineaCarrito } from "./useCarrito";
 
 /**
@@ -96,9 +97,16 @@ function vendidoPorProducto(venta: Venta): Map<number, { cantidad: number; preci
  */
 export function catalogoParaModificar(catalogo: Producto[], venta: Venta): Producto[] {
   const vendido = vendidoPorProducto(venta);
-  const salida = catalogo.map((p) => {
+  // Con cajas con suelto o combos que descuentan, devolver al estante lo vendido
+  // toca más que el propio renglón (un combo devuelve lo que llevaba, una caja
+  // devuelve sus sueltas): lo hace `devolverAlCatalogo`. Sin ellos, la cuenta de siempre.
+  const cruce = hayConsumoCruzado(catalogo);
+  const base = cruce
+    ? devolverAlCatalogo(catalogo, new Map([...vendido].map(([id, v]) => [id, v.cantidad])))
+    : catalogo;
+  const salida = base.map((p) => {
     const v = vendido.get(p.id);
-    return v ? { ...p, precio: v.precio, stockTotal: p.stockTotal + v.cantidad } : p;
+    return v ? { ...p, precio: v.precio, ...(cruce ? {} : { stockTotal: p.stockTotal + v.cantidad }) } : p;
   });
   const enCatalogo = new Set(catalogo.map((p) => p.id));
   for (const [id, v] of vendido) {

@@ -54,6 +54,17 @@ async function precargar(opts: { catalogo: boolean; fiado: boolean }) {
   ]);
 }
 
+/**
+ * Vuelve a guardar la copia del catálogo para vender sin señal, ahora. Después de
+ * cambiar el catálogo desde Artículos (una caja con venta suelta, un combo): sin
+ * esto la copia no ve al hijo nuevo hasta la próxima vez que la app entra con
+ * internet. Sin la app instalada, sin red o sin caja abierta, no hace nada.
+ */
+export async function refrescarCopiaDelCatalogo(): Promise<void> {
+  if (!ventaSinInternet() || navigator.onLine === false) return;
+  await precargar({ catalogo: true, fiado: false }).catch(() => {});
+}
+
 const REINTENTOS_AL_VOLVER_LA_RED = [0, 5_000, 15_000, 40_000];
 const CADA_MS = 30_000;
 

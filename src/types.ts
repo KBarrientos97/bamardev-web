@@ -676,6 +676,51 @@ export interface Producto extends FichaFarmaceutica {
    */
   tamanos?: TamanosDeProducto;
   precioLibre?: boolean;
+  /**
+   * Venta suelta (15-dic): en la CAJA, su artículo hijo (el cigarro suelto), aunque
+   * esté apagado, para que el formulario recuerde lo cargado. Sólo viaja en los
+   * rubros que la admiten (`precio` no llega a quien no ve precios).
+   */
+  suelto?: SueltoDeCaja | null;
+  /**
+   * Venta suelta (15-dic): en el SUELTO, de qué caja sale y cuántas trae. Su
+   * `stockTotal` ya dice cuántas unidades se pueden vender (las sueltas más las
+   * que salen de abrir cajas); `cajas` y `sueltas` son el detalle de la sucursal.
+   */
+  sueltoDe?: CajaDelSuelto | null;
+}
+
+/** `Producto.suelto`: el hijo que vende la caja por unidad. */
+export interface SueltoDeCaja {
+  id: number;
+  nombre: string;
+  precio?: number | null;
+  contenido: number;
+  /** Habilitado y sin baja. */
+  activo: boolean;
+}
+
+/** `Producto.sueltoDe`: la caja de la que sale un suelto. */
+export interface CajaDelSuelto {
+  id: number;
+  nombre: string;
+  /** Cuántas unidades trae la caja. */
+  contenido: number;
+  /** Cajas que hay (se cuentan las enteras). */
+  cajas: number;
+  /** Unidades sueltas ya abiertas. */
+  sueltas: number;
+}
+
+/** `ProductoInput.ventaSuelta`: la venta por unidad, dentro del artículo de la caja. */
+export interface VentaSueltaInput {
+  activo: boolean;
+  /** Entero, de 2 a 10000. Obligatorio con `activo: true`. */
+  contenido?: number;
+  /** Mayor a 0. Obligatorio con `activo: true`. */
+  precio?: number;
+  /** Hasta 200 letras; sin él, «<caja> (suelto)». */
+  nombre?: string;
 }
 
 /** Una guarnición del plato, como la ve el punto de venta. */
@@ -864,6 +909,11 @@ export interface ProductoInput {
   produccionPropia?: boolean;
   /** Combo que descuenta lo que lleva (pastelería): va con `tipoProducto: "SERVICIO"` y `componentes`. En pastelería se manda siempre, también false. */
   descuentaComponentes?: boolean;
+  /**
+   * Venta suelta (15-dic): crea, actualiza o apaga el artículo hijo de esta caja.
+   * Omitido = no se toca; sólo viaja si algo cambió y quien lo manda ve precios.
+   */
+  ventaSuelta?: VentaSueltaInput;
   // Ficha farmacéutica: la manda el formulario de farmacia y nadie más.
   principioActivo?: string;
   concentracion?: string;

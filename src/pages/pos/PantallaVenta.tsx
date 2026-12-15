@@ -872,6 +872,7 @@ export default function PantallaVenta({
                 return p ? rotuloDe(p) : textoIncluyeDe(catalogoAgregados, id);
               }}
               disponiblesDe={sesionRecetas ? disponiblesDe : undefined}
+              sinLugarDe={carrito.sinLugarPara}
               conteoDe={saldosConteo ? conteoDe : undefined}
               onAgregar={tocarProducto}
               onQuitar={quitarUna}
@@ -894,6 +895,7 @@ export default function PantallaVenta({
                   onQuitar={() => quitarUna(p)}
                   incluye={rotuloDe(p)}
                   disponibles={disponiblesDe(p)}
+                  sinLugar={carrito.sinLugarPara?.(p)}
                   arrastre={arrastre.props(p.id)}
                   // Un tap que terminó siendo arrastre no debe agregar al
                   // carrito: cobrar de más es peor que tener que tocar de nuevo.
@@ -1224,6 +1226,7 @@ function TarjetaVenta({
   onMas,
   conteo,
   disponibles = null,
+  sinLugar,
 }: {
   producto: Producto;
   /** Cuánto hay de este producto en el carrito. 0 = no está. */
@@ -1234,6 +1237,8 @@ function TarjetaVenta({
    * frena. null o ausente = la tarjeta de siempre.
    */
   disponibles?: number | null;
+  /** Stock compartido (cajas y sueltos, combos): ya no entra otra unidad contando lo que llevan los demás renglones. Ausente = por `cantidad`. */
+  sinLugar?: boolean;
   /**
    * Lo que el conteo por categoría dice de su tamaño (18-nov): cuántos vasos
    * quedan, o que no queda ninguno. null o ausente = la tarjeta de siempre.
@@ -1284,7 +1289,10 @@ function TarjetaVenta({
   // toque, pero en silencio: el cajero tocaba y no pasaba nada, sin saber por
   // qué. Es el mismo tope del carrito, como en la app. Con el conteo, también
   // cuando el carrito ya lleva todos los vasos que quedan de ese tamaño.
-  const alTope = cantidad >= topeStock(p) || !!conteo?.lleno;
+  const alTope = (sinLugar ?? cantidad >= topeStock(p)) || !!conteo?.lleno;
+  // Stock compartido (15-dic): no está en el carrito e igual no entra, porque lo que queda
+  // se lo lleva otro renglón (las 4 cajas, y el suelto sale de ellas). Hay que decirlo.
+  const yaEnLaVenta = sinLugar === true && !enCarrito && !agotado;
   /** «45 u.» en el renglón del precio; agotada (por lo que sea) ya lo dice «Agotado». */
   const rotuloConteo = conteo && !agotado ? conteo : null;
   /** Por qué el conteo no la deja sumar, al pasar el mouse: el mismo texto que el servidor. */
@@ -1334,7 +1342,7 @@ function TarjetaVenta({
             if (!ignorarClic()) onAgregar();
           }}
           disabled={agotado}
-          title={avisoConteo}
+          title={avisoConteo ?? (yaEnLaVenta ? "Lo que queda ya está en esta venta" : undefined)}
           className="flex flex-1 flex-col text-left"
         >
           {conFila && (
@@ -1375,12 +1383,12 @@ function TarjetaVenta({
             {!agotado && controla && (
               <span
                 className={`inline-flex items-center whitespace-nowrap rounded-lg px-2 py-0.5 text-[11px] font-bold ${
-                  p.stockTotal <= p.stockMinimo
+                  p.stockTotal <= p.stockMinimo || yaEnLaVenta
                     ? "bg-warning-bg text-warning-text"
                     : "bg-primary-50 text-primary-700"
                 }`}
               >
-                {fmtCantidad(p.stockTotal)} disp.
+                {yaEnLaVenta ? "Ya en la venta" : `${fmtCantidad(p.stockTotal)} disp.`}
               </span>
             )}
             {/* Plato con receta: los platos que salen, con el mismo rótulo y
@@ -2098,7 +2106,11 @@ function FilaCarrito({
             // es del producto: lo que ya hay en otras líneas con otros toppings
             // cuenta. Y el del conteo, que es del tamaño: lo que llevan las
             // demás líneas de ese tamaño también cuenta (18-nov).
-            disabled={enOtrasLineas(carrito, l) + l.cantidad >= topeStock(l.producto) || sinLugarEnConteo}
+            disabled={
+              (carrito.sinLugarPara
+                ? carrito.sinLugarPara(l.producto)
+                : enOtrasLineas(carrito, l) + l.cantidad >= topeStock(l.producto)) || sinLugarEnConteo
+            }
             title={sinLugarEnConteo ? "No hay más disponibles" : undefined}
             aria-label="Agregar una unidad"
             className="p-2.5 text-texto-2 hover:bg-muted disabled:opacity-30 disabled:hover:bg-transparent"
