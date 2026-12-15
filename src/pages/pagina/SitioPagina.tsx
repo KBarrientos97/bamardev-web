@@ -3,7 +3,7 @@ import { urlDeImagen } from "../../lib/pagina/apiPagina";
 import { ICONO_RED, ICONO_RESERVAR, iconoDe, mezcla, type Paleta } from "../../lib/pagina/aspecto";
 import { formatoPrecio } from "../../lib/pagina/catalogo";
 import { estiloLetra, type Letra } from "../../lib/pagina/estilos";
-import { anclaDe, destacadoVigente, textoMenu, textoRestante, videoDe, type TonosSitio } from "../../lib/pagina/sitio";
+import { anclaDe, destacadoVigente, esBellezaClara, textoMenu, textoRestante, videoDe, type TonosSitio } from "../../lib/pagina/sitio";
 import type { BloquePublico, DestacadoDia, EnlacePublico, FotoPublica, PaginaPublica, SitioPublico } from "../../lib/pagina/tipos";
 import { useCoincideMedia } from "../../lib/useCoincideMedia";
 import { EstadoSucursal } from "./HorarioSucursal";
@@ -1062,7 +1062,13 @@ export default function SitioPagina(x: PiezasSitio) {
         WhatsApp
       </Enlace>
     ) : null;
-  const primera = reservar && (belleza || !verCatalogo) ? reservar : (verCatalogo ?? reservar ?? accionWhatsapp(lleno, true));
+  // Belleza clara con WhatsApp: se atiende por chat; reservar queda al lado.
+  const porChat = esBellezaClara(plantilla, p.estilo) && !!wa;
+  const primera = porChat
+    ? accionWhatsapp(lleno, true)
+    : reservar && (belleza || !verCatalogo)
+      ? reservar
+      : (verCatalogo ?? reservar ?? accionWhatsapp(lleno, true));
   // Sin reservas ni catálogo, la primera ya es el WhatsApp: la segunda no lo
   // repite (salían dos botones iguales, 25-nov).
   const primeraEsWhatsapp = !reservar && !verCatalogo;
@@ -1071,20 +1077,30 @@ export default function SitioPagina(x: PiezasSitio) {
       Cómo llegar
     </a>
   ) : null;
-  const segunda = escritorio
-    ? primera === reservar
-      ? verCatalogo
-      : primeraEsWhatsapp
-        ? comoLlegar
-        : accionWhatsapp(claro, false)
-    : comoLlegar;
+  const segunda = porChat
+    ? p.reservar
+      ? (
+          <a href={x.urlReservar} style={claro}>
+            Reservá tu turno
+          </a>
+        )
+      : comoLlegar
+    : escritorio
+      ? primera === reservar
+        ? verCatalogo
+        : primeraEsWhatsapp
+          ? comoLlegar
+          : accionWhatsapp(claro, false)
+      : comoLlegar;
   const accionesPortada = (
     <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
       {primera && <span style={{ display: "contents" }}>{primera}</span>}
       {segunda && <span style={{ display: "contents" }}>{segunda}</span>}
     </div>
   );
-  const accionMenu = p.reservar ? (
+  const accionMenu = porChat ? (
+    accionWhatsapp({ ...lleno, minHeight: 44, fontSize: 15 }, true)
+  ) : p.reservar ? (
     <a href={x.urlReservar} style={{ ...lleno, minHeight: 44, fontSize: 15 }}>
       Reservar
     </a>
@@ -1217,10 +1233,11 @@ export default function SitioPagina(x: PiezasSitio) {
 
   // Belleza: la barra fija de abajo con "Reservar" (como en el diseño). Si
   // hay carrito, abajo va su barra: entonces va el botón redondo.
-  const barraReservar = belleza && p.reservar && !x.conPedido;
+  // En la clara por chat no va nada flotando: el WhatsApp ya es el botón grande.
+  const barraReservar = belleza && p.reservar && !x.conPedido && !porChat;
   const principal = p.sucursales[0];
   const pie = (
-    <footer style={{ background: t.pie, color: t.textoPie, padding: `28px 0 ${barraReservar || wa || x.conPedido ? 100 : 28}px` }}>
+    <footer style={{ background: t.pie, color: t.textoPie, padding: `28px 0 ${barraReservar || (wa && !porChat) || x.conPedido ? 100 : 28}px` }}>
       <Contenedor escritorio={escritorio} style={{ display: "flex", flexDirection: "column", gap: 10, fontSize: 14 }}>
         <span style={{ ...estiloLetra(x.letra, 24), color: "#ffffff" }}>{p.nombre}</span>
         {principal?.direccion && <span>{principal.direccion}</span>}
@@ -1257,7 +1274,7 @@ export default function SitioPagina(x: PiezasSitio) {
   // pedido armado se va: la barra del pedido ya lleva al WhatsApp, y dos
   // botones verdes abajo se pisan.
   const flotante =
-    wa && !barraReservar && !x.hayPedido ? (
+    wa && !porChat && !barraReservar && !x.hayPedido ? (
       <Enlace
         href={wa.url}
         onClick={x.clic(wa)}

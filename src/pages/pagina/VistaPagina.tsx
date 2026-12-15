@@ -385,7 +385,7 @@ export default function VistaPagina({
   const clasico = !sitio && estilo.clave === "CLASICO";
   const logo = urlDeImagen(p.logoUrl);
   const portada = urlDeImagen(p.portadaUrl);
-  const tSitio = sitio ? tonosSitio(sitio.plantilla, c) : null;
+  const tSitio = sitio ? tonosSitio(sitio.plantilla, c, p.estilo) : null;
   const t = tSitio ?? tonosPagina(estilo.clave, c, !!portada);
   // La portada es lo más grande que se pinta arriba: se pide antes que el
   // resto. Donde es fondo de CSS (Clásico, Vitrina, Noche) el navegador la

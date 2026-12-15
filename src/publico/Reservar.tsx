@@ -8,9 +8,9 @@ import {
   type NegocioPublico,
   type SucursalPublica,
 } from "./apiReserva";
-import Captcha from "./Captcha";
 import Confirmada from "./Confirmada";
-import { siteKeyTurnstile } from "../lib/turnstile";
+import { useVerificacion } from "./useVerificacion";
+import Verificacion from "./Verificacion";
 import {
   Aviso,
   BotonPrincipal,
@@ -127,14 +127,14 @@ function Asistente({ datos, sucursal, sub }: { datos: NegocioPublico; sucursal: 
   const [error, setError] = useState("");
   const [version, setVersion] = useState(0);
   const [hecha, setHecha] = useState<{ token: string; cita: CitaPublica } | null>(null);
-  // Turnstile, sólo si el build trae la site key. `vueltaCaptcha` remonta el
-  // widget para pedir otro token: el backend gasta el anterior en cada intento.
-  const siteKey = siteKeyTurnstile();
-  const [captcha, setCaptcha] = useState<string | null>(null);
-  const [vueltaCaptcha, setVueltaCaptcha] = useState(0);
   const errorRef = useRef<HTMLDivElement>(null);
   // Sin servicios elegidos (recargó estando en el horario) se vuelve a P2.
   const paso = params.get("paso") === "horario" && elegidos.length ? "horario" : "servicios";
+  // Turnstile, sólo si el build trae la site key: invisible salvo que
+  // Cloudflare dude, como en los demás formularios de la página.
+  const verificacion = useVerificacion(() => void enviar(), paso === "horario" && !hecha);
+  // Un negocio donde atiende «el equipo» apaga la pregunta en sus reglas.
+  const preguntaQuien = sucursal.reglas.preguntarProfesional !== false;
 
   // El error del pie queda debajo de la barra fija: se lo lleva a la vista
   // para que no parezca que el botón no hace nada (B17).
@@ -194,13 +194,20 @@ function Asistente({ datos, sucursal, sub }: { datos: NegocioPublico; sucursal: 
   if (nombre.trim().length < 2) faltan.push("escribí tu nombre");
   if (telefono.replace(/\D/g, "").length < 7) faltan.push("escribí tu teléfono");
   if (!aceptaCancelacion || !aceptaPrivacidad) faltan.push("marcá las dos casillas");
-  if (siteKey && !captcha) faltan.push("completá la verificación anti-robots");
 
-  async function reservar() {
+  function reservar() {
     if (!inicio || faltan.length) {
       setError(`Para reservar, ${faltan.join(", ")}.`);
       return;
     }
+    setError("");
+    // Con el token en la mano manda ya; si no, apenas Cloudflare lo dé.
+    verificacion.correr();
+  }
+
+  async function enviar() {
+    // Pudo tocar algo mientras se verificaba.
+    if (!inicio || faltan.length) return;
     setEnviando(true);
     setError("");
     try {
@@ -215,7 +222,7 @@ function Asistente({ datos, sucursal, sub }: { datos: NegocioPublico; sucursal: 
         aceptaPrivacidad,
         privacidadVersion: datos.privacidadVersion,
         sitioWeb: trampa || undefined,
-        ...(siteKey && captcha ? { captcha } : {}),
+        ...(verificacion.token ? { captcha: verificacion.token } : {}),
       });
       ultimaReserva.guardar(sub, r.token);
       setHecha(r);
@@ -228,12 +235,9 @@ function Asistente({ datos, sucursal, sub }: { datos: NegocioPublico; sucursal: 
         setInicio(null);
         setVersion((v) => v + 1);
       }
-      if (siteKey) {
-        // El token ya se gastó (con un 400 CAPTCHA o con cualquier otro
-        // error): el próximo intento necesita uno nuevo.
-        setCaptcha(null);
-        setVueltaCaptcha((v) => v + 1);
-      }
+      // El token ya se gastó (con un 400 CAPTCHA o con cualquier otro error):
+      // el próximo intento necesita uno nuevo.
+      verificacion.reiniciar();
       setError((e as Error).message);
     } finally {
       setEnviando(false);
@@ -251,6 +255,7 @@ function Asistente({ datos, sucursal, sub }: { datos: NegocioPublico; sucursal: 
   const lateral = (
     <ResumenReserva
       servicios={servicios}
+      conQuien={preguntaQuien}
       profesional={
         paso === "servicios"
           ? null
@@ -384,7 +389,7 @@ function Asistente({ datos, sucursal, sub }: { datos: NegocioPublico; sucursal: 
           sub={sub}
           sucursal={sucursal.slug}
           servicioIds={elegidos}
-          profesionales={quienes}
+          profesionales={preguntaQuien ? quienes : []}
           profesional={profesional}
           onProfesional={(id) => {
             setProfesional(id);
@@ -420,7 +425,7 @@ function Asistente({ datos, sucursal, sub }: { datos: NegocioPublico; sucursal: 
               onChange={(e) => setNota(e.target.value)}
               maxLength={300}
               rows={2}
-              className="rounded-xl border border-[#E5E7EB] px-3.5 py-2.5 text-[15px] outline-none focus:border-primary"
+              className="rounded-xl border border-[#E5E7EB] px-3.5 py-2.5 text-base outline-none focus:border-primary"
             />
             <span className="text-xs text-[#6B7280]">
               No escribas datos de salud (alergias, tratamientos): contalos en el local.
@@ -455,15 +460,15 @@ function Asistente({ datos, sucursal, sub }: { datos: NegocioPublico; sucursal: 
             </Link>{" "}
             de {datos.negocio.nombre}: usan mi nombre y teléfono sólo para gestionar mis citas.
           </Casilla>
-          {siteKey && <Captcha key={vueltaCaptcha} siteKey={siteKey} onToken={setCaptcha} />}
+          <Verificacion v={verificacion} color="var(--color-primary-boton)" />
           <div ref={errorRef} className="scroll-mb-28">
             <Aviso>{error}</Aviso>
           </div>
         </section>
       </div>
       <footer className="sticky bottom-0 border-t border-[#F0F1F4] bg-white px-5 pb-5 pt-3.5 lg:flex lg:justify-end lg:px-8 lg:py-4">
-        <BotonPrincipal onClick={reservar} disabled={enviando} className="lg:w-auto lg:min-w-[320px]">
-          {enviando
+        <BotonPrincipal onClick={reservar} disabled={enviando || verificacion.esperando} className="lg:w-auto lg:min-w-[320px]">
+          {enviando || verificacion.esperando
             ? "Reservando…"
             : inicio
               ? `Reservar ${capitalizar(fechaLarga(fechaNegocio(inicio)).split(" ").slice(0, 2).join(" "))} · ${horaCorta(inicio)}`
@@ -481,6 +486,7 @@ function Asistente({ datos, sucursal, sub }: { datos: NegocioPublico; sucursal: 
  */
 function ResumenReserva({
   servicios,
+  conQuien,
   profesional,
   inicio,
   duracion,
@@ -488,6 +494,8 @@ function ResumenReserva({
   desde,
 }: {
   servicios: SucursalPublica["servicios"];
+  /** False en el negocio que no pregunta con quién: no va la fila. */
+  conQuien: boolean;
   /** null mientras se eligen los servicios: se elige en el paso siguiente. */
   profesional: string | null;
   inicio: string | null;
@@ -514,7 +522,7 @@ function ResumenReserva({
       ) : (
         <p className="text-sm text-[#6B7280]">Todavía no elegiste ningún servicio.</p>
       )}
-      <FilaResumen etiqueta="Con quién">{profesional ?? "Lo elegís en el paso siguiente"}</FilaResumen>
+      {conQuien && <FilaResumen etiqueta="Con quién">{profesional ?? "Lo elegís en el paso siguiente"}</FilaResumen>}
       <FilaResumen etiqueta="Día y hora">
         {inicio ? `${capitalizar(fechaLarga(fechaNegocio(inicio)))} · ${horaCorta(inicio)}` : "Sin elegir todavía"}
       </FilaResumen>
@@ -563,7 +571,8 @@ function CampoTexto({
         type={tipo}
         value={valor}
         onChange={(e) => onCambio(e.target.value)}
-        className="h-12 rounded-xl border border-[#E5E7EB] px-3.5 text-[15px] outline-none focus:border-primary"
+        // Con menos de 16 px, el iPhone agranda la página al tocar el campo.
+        className="h-12 rounded-xl border border-[#E5E7EB] px-3.5 text-base outline-none focus:border-primary"
       />
     </label>
   );

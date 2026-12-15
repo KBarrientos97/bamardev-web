@@ -228,8 +228,25 @@ export function estiloTextoSitio(plantilla: string): ClaveEstilo {
   return ARMADO[plantillaValida(plantilla)].texto;
 }
 
-export function tonosSitio(plantilla: string, c: Paleta): TonosSitio {
-  const a = ARMADO[plantillaValida(plantilla)];
+/**
+ * Belleza nace oscura y con la reserva como botón principal. La página que
+ * además tiene el estilo Carta es la «belleza clara»: la misma plantilla (orden,
+ * textos y letra) con los fondos de Carta, y el WhatsApp de botón principal con
+ * la reserva de segundo. Para el salón que atiende por chat y al que el oscuro
+ * no le va (una peluquería canina, 15-dic).
+ */
+export function esBellezaClara(plantilla: string, estilo?: string | null): boolean {
+  return plantillaValida(plantilla) === "BELLEZA" && estilo === "CARTA";
+}
+
+function armadoDe(plantilla: string, estilo?: string | null) {
+  return esBellezaClara(plantilla, estilo)
+    ? { ...ARMADO.BELLEZA, tonos: "CARTA" as const, alterno: "#ffffff" }
+    : ARMADO[plantillaValida(plantilla)];
+}
+
+export function tonosSitio(plantilla: string, c: Paleta, estilo?: string | null): TonosSitio {
+  const a = armadoDe(plantilla, estilo);
   const base = tonosPagina(a.tonos, c, false);
   // El Clásico titula en gris tenue (sus títulos son chicos); en el sitio son
   // grandes y van con el texto principal.

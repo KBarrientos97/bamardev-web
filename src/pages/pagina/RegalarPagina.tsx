@@ -67,7 +67,7 @@ export default function RegalarPagina({
     valido && destino
       ? urlWhatsappConTexto(destino.url, mensajeRegalo(negocio, { diseno, monto: elegido, para, de, mensaje }))
       : undefined;
-  const campo: CSSProperties = { border: "1px solid #D1D5DB", borderRadius: 10, padding: "10px 12px", fontSize: 14, width: "100%", boxSizing: "border-box" };
+  const campo: CSSProperties = { border: "1px solid #D1D5DB", borderRadius: 10, padding: "10px 12px", fontSize: 16, width: "100%", boxSizing: "border-box" };
   const chip = (activo: boolean): CSSProperties => ({
     border: `1.5px solid ${activo ? color : "#D1D5DB"}`,
     background: activo ? color : "#ffffff",
