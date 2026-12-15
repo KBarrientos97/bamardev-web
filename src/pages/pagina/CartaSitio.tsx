@@ -610,12 +610,20 @@ function TarjetaComercio({ it, onAbrir, ...b }: Base & { it: ItemCatalogoPublico
   );
 }
 
-/** Un servicio de agenda: sin foto, con su duración y «Reservar». */
+/**
+ * Un servicio de agenda, con su duración y «Reservar». Sin foto es una línea
+ * de texto; si el negocio le puso una, va en miniatura y el precio baja debajo
+ * del nombre, para que en el celular el nombre no quede apretado.
+ */
 function FilaServicio({ it, onAbrir, ...b }: Base & { it: ItemCatalogoPublico; onAbrir: () => void }) {
   const { t, escritorio } = b;
   const precio = formatoPrecio(it.precio, it.precioDesde);
   const cantidad = b.pedido?.cantidadDe(it.id) ?? 0;
   const reservar = b.urlReservar && it.servicioId != null ? `${b.urlReservar}?servicio=${it.servicioId}` : null;
+  const conFoto = !!it.fotoUrl;
+  const etiquetaPrecio = precio && (
+    <span style={{ ...estiloLetra(b.letra, escritorio ? 24 : conFoto ? 18 : 20), color: t.precio, whiteSpace: "nowrap" }}>{precio}</span>
+  );
   return (
     <li
       data-testid="fila-servicio"
@@ -631,11 +639,15 @@ function FilaServicio({ it, onAbrir, ...b }: Base & { it: ItemCatalogoPublico; o
         minWidth: 0,
       }}
     >
-      <AbrirItem it={it} onAbrir={onAbrir} style={{ flex: 1, display: "flex", flexDirection: "column", gap: escritorio ? 4 : 3, color: t.textoTarjeta }}>
-        <span style={{ fontWeight: 700, fontSize: escritorio ? 17 : 15 }}>{it.titulo}</span>
-        {it.duracionMin ? <span style={{ fontSize: escritorio ? 14 : 13, color: t.texto3Tarjeta }}>{duracion(it.duracionMin)}</span> : null}
+      <AbrirItem it={it} onAbrir={onAbrir} style={{ flex: 1, display: "flex", alignItems: "center", gap: escritorio ? 16 : 12, color: t.textoTarjeta }}>
+        {conFoto && <Foto it={it} t={t} alto={escritorio ? 88 : 76} ancho={escritorio ? 88 : 76} radio={12} />}
+        <span style={{ display: "flex", flexDirection: "column", gap: escritorio ? 4 : 3, minWidth: 0 }}>
+          <span style={{ fontWeight: 700, fontSize: escritorio ? 17 : 15 }}>{it.titulo}</span>
+          {it.duracionMin ? <span style={{ fontSize: escritorio ? 14 : 13, color: t.texto3Tarjeta }}>{duracion(it.duracionMin)}</span> : null}
+          {conFoto && etiquetaPrecio}
+        </span>
       </AbrirItem>
-      {precio && <span style={{ ...estiloLetra(b.letra, escritorio ? 24 : 20), color: t.precio, whiteSpace: "nowrap" }}>{precio}</span>}
+      {!conFoto && etiquetaPrecio}
       {reservar ? (
         <a
           href={reservar}

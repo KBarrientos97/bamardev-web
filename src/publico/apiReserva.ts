@@ -110,6 +110,8 @@ export interface SucursalPublica {
     anticipacionMaxDias: number;
     ventanaCancelacionHoras: number;
     mostrarPrecios: boolean;
+    /** False donde no se pregunta con quién. Un backend viejo no lo manda: se pregunta. */
+    preguntarProfesional?: boolean;
     primeraFecha: string;
     ultimaFecha: string;
   };

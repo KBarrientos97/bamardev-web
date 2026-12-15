@@ -268,7 +268,7 @@ export default function Gestion() {
             token={token}
             cita={cita}
             sucursal={sucursalCatalogo.slug}
-            profesionales={quienes}
+            profesionales={sucursalCatalogo.reglas.preguntarProfesional === false ? [] : quienes}
             primeraFecha={sucursalCatalogo.reglas.primeraFecha}
             ultimaFecha={sucursalCatalogo.reglas.ultimaFecha}
             manual={sucursalCatalogo.reglas.modoConfirmacion === "MANUAL"}

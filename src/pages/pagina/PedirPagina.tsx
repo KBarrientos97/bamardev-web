@@ -64,7 +64,7 @@ export default function PedirPagina({
   const escritorio = useCoincideMedia(`(min-width: ${ANCHO_ESCRITORIO}px)`);
   const plantilla = plantillaPedir(p);
   const c = paleta(p.color.hex);
-  const t = tonosSitio(plantilla, c);
+  const t = tonosSitio(plantilla, c, p.estilo);
   const b = estiloBotones(p.formaBotones, c, t.superficie);
   // El visor es siempre blanco: su botón va con la forma sobre fondo claro.
   const bVisor = t.superficie.tipo === "clara" ? b : estiloBotones(p.formaBotones, c);

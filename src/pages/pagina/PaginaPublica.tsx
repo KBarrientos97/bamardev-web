@@ -57,7 +57,7 @@ function useMetadatosPagina(p: Pagina | null, pedir = false) {
     // La barra del navegador del color del estilo (Noche, oscura; Boutique, marfil).
     const c = paleta(p.color.hex);
     // En el modo pedir, del color de su barra fija: parece una app.
-    const barra = pedir ? c.oscuro : (p.sitio ? tonosSitio(p.sitio.plantilla, c) : tonosPagina(p.estilo, c, !!p.portadaUrl)).barra;
+    const barra = pedir ? c.oscuro : (p.sitio ? tonosSitio(p.sitio.plantilla, c, p.estilo) : tonosPagina(p.estilo, c, !!p.portadaUrl)).barra;
     // El navegador usa el PRIMER theme-color del documento, y el index.html ya trae
     // el de la app (verde): uno agregado al final no se veía nunca (20-nov). Se
     // cambia el que hay y se devuelve al salir.
