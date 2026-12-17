@@ -178,7 +178,7 @@ function ModalQrCuenta({ mesaId, e, onClose }: { mesaId: number; e: EstadoBillar
       <div className="space-y-4">
         {!e.ajustesNegocio.cuentaPublica && (
           <Nota tono="ambar" icono="alert">
-            Prendé “Mirá tu cuenta” en Tarifas para que el QR funcione.
+            El QR está apagado y el cliente no ve su cuenta. Prendelo en Tarifas y paquetes → “Mirá tu cuenta”.
           </Nota>
         )}
         {!token ? (
