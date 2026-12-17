@@ -48,13 +48,17 @@ export type Rubro =
   | "NUTRICION"
   // Pastelería (30-nov-2026, PLAN-TORTAS): rubro propio con pantallas propias
   // (pages/pasteleria) sobre el mismo motor: venta por tamaños y pedidos.
-  | "PASTELERIA";
+  | "PASTELERIA"
+  // Mascotas (17-dic-2026, pedido de Espuma Pet): va con Belleza (agenda,
+  // reserva y profesionales). Estética, veterinaria, pet shop y guardería son
+  // variantes: sólo cambian el nombre.
+  | "MASCOTAS";
 
 /**
  * Los de belleza: trabajan con turnos y profesionales, no con mesas ni con
  * materia prima. Aparte porque varias listas los tratan en bloque.
  */
-export const RUBROS_BELLEZA: Rubro[] = ["PELUQUERIA", "BARBERIA", "SPA", "UNAS"];
+export const RUBROS_BELLEZA: Rubro[] = ["PELUQUERIA", "BARBERIA", "SPA", "UNAS", "MASCOTAS"];
 
 export const RUBROS: Rubro[] = [
   "FARMACIA",
@@ -318,6 +322,8 @@ const ROL_POR_RUBRO: Partial<Record<Rubro, Partial<Record<Rol, string>>>> = {
   // La de su perfil (migración 20270104110000): quien cobra es la recepción.
   // Quien atiende a los pacientes, la nutricionista (22-nov, evaluación).
   NUTRICION: { CAJERO: "Recepción", PROFESIONAL: "Nutricionista" },
+  // La de su perfil (migración 20270225110000): quien baña, corta o atiende.
+  MASCOTAS: { CAJERO: "Recepción", PROFESIONAL: "Profesional" },
 };
 
 /**
