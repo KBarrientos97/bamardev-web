@@ -46,7 +46,7 @@ import { useAgotadosHoy } from "../../lib/menuDigital/useAgotadosHoy";
 import { tienePermiso } from "../../lib/permisos";
 import HojaPausa, { textoVenderPausado } from "./HojaPausa";
 import { usePausados } from "./usePausados";
-import { configPosDe, mismoOrden, ordenarCategorias, rubroConConfigPos } from "../../lib/configPos";
+import { configPosDe, mismoOrden, ordenarCategorias, rubroOrdenaCategorias } from "../../lib/configPos";
 import { useCoincideMedia } from "../../lib/useCoincideMedia";
 import { useAreaVisible, useCampoALaVista } from "../../lib/teclado";
 import VistaColumnas from "./VistaColumnas";
@@ -340,7 +340,7 @@ export default function PantallaVenta({
    * Las categorías también se acomodan arrastrando (Kevin, 18-nov: «así como
    * cambian los ítems de los productos», sin ir a Configuración): los chips de
    * arriba y, en la lista en columnas, cada bloque agarrado de su cabecera.
-   * Sólo en el restaurante, donde el orden se elige (R8). «Todos», «Pausados» y
+   * En el restaurante (R8) y en el billar (17-dic). «Todos», «Pausados» y
    * «Otros» no se mueven ni son destino: no son categorías del orden.
    *
    * Dos arrastres, cada uno con su atributo (el id 3 es una categoría y también
@@ -352,7 +352,7 @@ export default function PantallaVenta({
    * (`useArrastreGrilla`): con una categoría en la mano no se levanta un
    * producto, ni al revés.
    */
-  const ordenaCategorias = rubroConConfigPos(negocio?.tipoNegocio) && !esFarmacia(rubro);
+  const ordenaCategorias = rubroOrdenaCategorias(negocio?.tipoNegocio) && !esFarmacia(rubro);
   const { guardar: guardarOrdenCategorias, aviso: avisoOrdenCategorias } = useOrdenCategorias();
   /** La fila de chips: se desplaza de costado con un chip en su borde. */
   const chipsRef = useRef<HTMLDivElement>(null);

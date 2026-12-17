@@ -155,10 +155,19 @@ export function normalizarConfigPos(crudo: unknown, alTocarSinDato: AlTocarPlato
 /**
  * Si el rubro tiene punto de venta configurable. Sólo el restaurante: la
  * pantalla para cambiarlo existe sólo ahí (`config_pos` y `mi_pos`, ver
- * permisos.ts), y lo mismo el arrastre de las categorías en el POS.
+ * permisos.ts).
  */
 export function rubroConConfigPos(tipoNegocio: string | null | undefined): boolean {
   return tipoNegocio === "RESTAURANTE";
+}
+
+/**
+ * Si el rubro acomoda sus categorías arrastrándolas en el punto de venta. El
+ * restaurante (18-nov) y el billar (Kevin, 17-dic): de todo lo configurable, el
+ * billar tiene sólo esto.
+ */
+export function rubroOrdenaCategorias(tipoNegocio: string | null | undefined): boolean {
+  return rubroConConfigPos(tipoNegocio) || tipoNegocio === "BILLAR";
 }
 
 /**
@@ -168,9 +177,15 @@ export function rubroConConfigPos(tipoNegocio: string | null | undefined): boole
  * en otro rubro (un negocio que cambió de rubro después de elegir algo), el POS
  * sigue siendo el de siempre: la farmacia arma su catálogo aparte y el salón de
  * belleza cobra con sus propinas y sus vales, y ninguno de los dos pidió esto.
+ *
+ * El billar lee de ahí nada más que el orden de las categorías
+ * (`rubroOrdenaCategorias`); todo lo demás, lo de fábrica.
  */
 export function configPosDe(negocio: Pick<SesionNegocio, "pos" | "tipoNegocio" | "recetas"> | null | undefined): ConfigPos {
-  if (!rubroConConfigPos(negocio?.tipoNegocio)) return normalizarConfigPos(null);
+  if (!rubroOrdenaCategorias(negocio?.tipoNegocio)) return normalizarConfigPos(null);
+  if (!rubroConConfigPos(negocio?.tipoNegocio)) {
+    return { ...normalizarConfigPos(null), ordenCategorias: normalizarConfigPos(negocio?.pos).ordenCategorias };
+  }
   return normalizarConfigPos(negocio?.pos, alTocarDeLaSesion(negocio?.recetas));
 }
 

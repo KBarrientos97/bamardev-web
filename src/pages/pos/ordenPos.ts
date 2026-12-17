@@ -97,3 +97,15 @@ export function reordenarVisibles<T>(
   }
   return reordenado;
 }
+
+/**
+ * El orden para guardar después de arrastrar en una pantalla que comparte el
+ * orden con otra (17-dic): el consumo de una mesa del billar acomoda el mismo
+ * orden que el Punto de venta, pero su lista puede no traer todo. Lo guardado
+ * que acá no está conserva su lugar; lo de acá que nunca se acomodó va al final,
+ * en el orden en que se ve (`ids`: todo lo de esta pantalla, sin filtrar).
+ */
+export function reordenarGuardado(guardado: number[], ids: number[], idsVisibles: number[]): number[] | null {
+  const ya = new Set(guardado);
+  return reordenarVisibles([...guardado, ...ids.filter((id) => !ya.has(id))], idsVisibles, (id) => id);
+}
