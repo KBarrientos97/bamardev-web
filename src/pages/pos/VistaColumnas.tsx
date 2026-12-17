@@ -114,6 +114,7 @@ export default function VistaColumnas({
   pausados,
   incluyeDe,
   disponiblesDe,
+  sinLugarDe,
   conteoDe,
   onAgregar,
   onQuitar,
@@ -145,6 +146,8 @@ export default function VistaColumnas({
    * apagadas— la lista es la de siempre.
    */
   disponiblesDe?: (p: Producto) => number | null;
+  /** Stock compartido (cajas y sueltos, combos): el carrito dice si ya no entra otra. Ausente = por la cantidad. */
+  sinLugarDe?: (p: Producto) => boolean;
   /**
    * El conteo por categoría (vasos por tamaño, 18-nov): lo que dice de una
    * categoría. Sin esto —conteo apagado— la lista es la de siempre.
@@ -196,6 +199,7 @@ export default function VistaColumnas({
       conIcono={conIcono}
       incluye={incluyeDe(p.id)}
       disponibles={disponiblesDe?.(p) ?? null}
+      sinLugar={sinLugarDe?.(p)}
       agotadoHoy={agotadosHoy.has(p.id)}
       pausado={pausados.has(p.id)}
       conteo={conteoDe?.(p.categoria) ?? null}
@@ -274,6 +278,7 @@ function FilaProducto({
   conIcono,
   incluye,
   disponibles = null,
+  sinLugar,
   agotadoHoy,
   pausado,
   conteo,
@@ -300,6 +305,8 @@ function FilaProducto({
   incluye?: string;
   /** Plato con receta: cuántos salen (ver `disponiblesDe`). */
   disponibles?: number | null;
+  /** El carrito ya gastó todo lo que hay, contando lo que comparten cajas, sueltos y combos. */
+  sinLugar?: boolean;
   agotadoHoy: boolean;
   pausado: boolean;
   /** Lo que el conteo por categoría dice de su tamaño (18-nov); null = la fila de siempre. */
@@ -319,7 +326,7 @@ function FilaProducto({
   const agotado = (controla && p.stockTotal <= 0) || agotadoHoy || !!conteo?.agotado;
   const enCarrito = cantidad > 0;
   // Ya está en el carrito todo lo que hay: tocar la fila no suma más.
-  const alTopeStock = !agotado && cantidad >= topeStock(p);
+  const alTopeStock = !agotado && (sinLugar ?? cantidad >= topeStock(p));
   // O el carrito ya lleva todos los vasos que quedan de su tamaño, de
   // cualquier producto (conteo por categoría, 18-nov).
   const llenoConteo = !agotado && !!conteo?.lleno;
@@ -465,7 +472,10 @@ function FilaProducto({
               ) : pausado ? (
                 <EstadoFila tono="gris">Pausado</EstadoFila>
               ) : null}
-              {quedaPoco && <EstadoFila tono="aviso">{fmtCantidad(p.stockTotal)} disp.</EstadoFila>}
+              {/* Lo que queda se lo lleva otro renglón (la caja y su suelto, un combo): se dice, como en la tarjeta. */}
+              {quedaPoco && (
+                <EstadoFila tono="aviso">{sinLugar && !enCarrito ? "Ya en la venta" : `${fmtCantidad(p.stockTotal)} disp.`}</EstadoFila>
+              )}
               {platosQueSalen != null && (
                 <EstadoFila tono={quedanPocosPlatos(platosQueSalen) ? "aviso" : "calmo"}>{fmtCantidad(platosQueSalen)} disp.</EstadoFila>
               )}

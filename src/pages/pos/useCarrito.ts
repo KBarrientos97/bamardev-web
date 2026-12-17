@@ -5,6 +5,7 @@ import type { AgregadoElegido, CatalogoAgregados } from "../../lib/agregados/tip
 import { juntarNotas } from "../../lib/notasRapidas";
 import { firmaDeArmado, normalizarArmado } from "../../lib/recetas/armado";
 import type { Grupo } from "../../lib/recetas/porPlato";
+import { entranMas, hayConsumoCruzado, indexar } from "../../lib/consumoCruzado";
 import {
   entraOtra,
   gastoPorUnidad,
@@ -192,6 +193,13 @@ export interface Carrito {
    */
   armarPorPlato?: (clave: ClaveLinea, grupos: Grupo[], nota: string) => void;
   setCantidad: (clave: ClaveLinea, cantidad: number) => void;
+  /**
+   * ¿Ya no entra otra unidad de este artículo? Sólo cuando el catálogo trae
+   * cajas con suelto o combos que descuentan (stock compartido, ver
+   * `lib/consumoCruzado.ts`): ahí el tope de `topeStock` no alcanza, porque no
+   * cuenta lo que se llevan los demás renglones. Ausente = el tope de siempre.
+   */
+  sinLugarPara?: (p: Producto) => boolean;
   setNota: (clave: ClaveLinea, nota: string) => void;
   setEnMesa: (clave: ClaveLinea, enMesa: number) => void;
   /** Marca la línea entera como mesa o llevar. */
@@ -395,6 +403,15 @@ export function useCarrito(
     return (id) => porId.get(id);
   }, [catalogo]);
 
+  /**
+   * Stock compartido (15-dic): con cajas que tienen suelto o combos que
+   * descuentan en el catálogo, el tope sale de `entranMas` y no de cada
+   * artículo por su cuenta. Sin ellos `indiceCruce` es null y todo lo de abajo
+   * es exactamente lo de siempre.
+   */
+  const cruce = useMemo(() => hayConsumoCruzado(catalogo), [catalogo]);
+  const indiceCruce = useMemo(() => (cruce ? indexar(catalogo) : null), [cruce, catalogo]);
+
   // Y se guarda con cada cambio. Recién después de rehidratar, para que el
   // estado vacío del primer render no borre lo que había guardado.
   useEffect(() => {
@@ -440,8 +457,7 @@ export function useCarrito(
         const ex = prev.find((l) => mismaClave(claveDeLinea(l), clavePedida));
         // El tope es del PRODUCTO: dos vasos con toppings distintos salen del
         // mismo stock, así que se cuentan juntos.
-        const tope = topeStock(p);
-        if (unidadesDe(prev, p.id) >= tope) return prev;
+        if (indiceCruce ? entranMas(indiceCruce, prev, p) < 1 : unidadesDe(prev, p.id) >= topeStock(p)) return prev;
         // Y el del conteo es de la CATEGORÍA (18-nov): un vaso C más no entra
         // si los C del carrito, de cualquier producto, ya son todos los que
         // quedan. Igual que con el stock, el toque se ignora: la tarjeta ya
@@ -473,7 +489,7 @@ export function useCarrito(
         );
       });
     },
-    [enMesaPorDefecto, saldos, conVista, categoriaDe],
+    [enMesaPorDefecto, saldos, conVista, categoriaDe, indiceCruce],
   );
 
   const quitar = useCallback((id: ClaveLinea) => {
@@ -487,8 +503,11 @@ export function useCarrito(
         const conteo = saldos ? { saldos, enCarrito: unidadesPorCategoria(prev.map(conVista), saldos, categoriaDe) } : null;
         return prev.map((l) => {
           if (!mismaClave(claveDeLinea(l), id)) return l;
-          // Lo que queda del stock del producto sin contar esta línea.
-          const tope = topeStock(l.producto) - (unidadesDe(prev, l.producto.id) - l.cantidad);
+          // Lo que queda del stock del producto sin contar esta línea. Con stock
+          // compartido, también sin contar lo que se llevan las otras (cajas, sueltos, combos).
+          const tope = indiceCruce
+            ? entranMas(indiceCruce, prev, l.producto, l)
+            : topeStock(l.producto) - (unidadesDe(prev, l.producto.id) - l.cantidad);
           let nueva = Math.min(cantidad, tope);
           // El conteo (18-nov): lo que queda de la categoría menos lo que llevan
           // las OTRAS líneas de ese tamaño. Sólo frena lo que SUBE: un carrito
@@ -513,7 +532,12 @@ export function useCarrito(
         });
       });
     },
-    [quitar, saldos, conVista, categoriaDe],
+    [quitar, saldos, conVista, categoriaDe, indiceCruce],
+  );
+
+  const sinLugarPara = useCallback(
+    (p: Producto) => (indiceCruce ? entranMas(indiceCruce, lineasBase, p) < 1 : false),
+    [indiceCruce, lineasBase],
   );
 
   const setAgregados = useCallback((id: ClaveLinea, agregados: AgregadoElegido[]) => {
@@ -650,6 +674,7 @@ export function useCarrito(
     setArmado,
     armarPorPlato,
     setCantidad,
+    ...(indiceCruce ? { sinLugarPara } : {}),
     setNota,
     setEnMesa,
     setConsumo,

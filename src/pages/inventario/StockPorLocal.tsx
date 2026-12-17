@@ -18,8 +18,11 @@ import type { Existencia, Producto } from "../../types";
  */
 export function StockPorLocal({
   producto: p,
+  soloSueltas = false,
 }: {
   producto: Pick<Producto, "id" | "unidadMedida" | "stockTotal"> & { stockMinimo?: number };
+  /** Un suelto (15-dic): lo que se cuenta por local son las unidades ya abiertas, no las cajas. */
+  soloSueltas?: boolean;
 }) {
   const existencias = useApi(() => api.existenciasProducto(p.id), [p.id]);
   const lista = existencias.datos ?? [];
@@ -38,7 +41,9 @@ export function StockPorLocal({
     <div>
       <h4 className="mb-2 text-[13px] font-bold text-texto">
         Stock por sucursal
-        <span className="ml-1.5 font-normal text-texto-3">— el total de arriba es la suma</span>
+        <span className="ml-1.5 font-normal text-texto-3">
+          {soloSueltas ? "— sólo las sueltas ya abiertas; las cajas se cuentan en su artículo" : "— el total de arriba es la suma"}
+        </span>
       </h4>
       {bajos.length > 0 && (
         <p role="note" className="mb-2 text-xs font-semibold text-warning-text">

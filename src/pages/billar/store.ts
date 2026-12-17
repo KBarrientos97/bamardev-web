@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { api, ApiError } from "../../lib/api";
 import { fmtMoney } from "../../lib/format";
-import type { ConsumoVista, CreditoInput, FormaPago, PagoInput } from "../../types";
+import type { Categoria, ConsumoVista, CreditoInput, FormaPago, PagoInput } from "../../types";
 import { olvidarAvisos, prepararAvisos, reestrenarAvisos } from "./alertas";
 import { tarifaDe } from "./calculo";
 import {
@@ -76,6 +76,8 @@ export interface EstadoBillar {
   cajaSucursalId: number | null;
   tipos: Record<string, TipoMesa>;
   productos: ProductoBillar[];
+  /** Las categorías de venta del negocio: el catálogo las necesita con su id para poder acomodarlas (17-dic). */
+  categorias: Categoria[];
   formasPago: FormaPago[];
   /** Los que valen en ESTE equipo: los del negocio con lo que se tocó en la campana. */
   ajustes: AjustesBillar;
@@ -199,6 +201,7 @@ function inicial(): EstadoBillar {
     cajaSucursalId: null,
     tipos: {},
     productos: [],
+    categorias: [],
     formasPago: [],
     ajustes: conPrefs(ajustesNegocio),
     ajustesNegocio: { silencio: false, ...ajustesNegocio },
@@ -334,6 +337,18 @@ export async function cargarProductos(): Promise<void> {
   }
 }
 
+/** Las categorías del negocio, para acomodarlas en el catálogo. Son las mismas en todos los locales. */
+export async function cargarCategorias(): Promise<void> {
+  const negocio = negocioCargado;
+  try {
+    const categorias = await api.getCategorias(false);
+    if (negocio !== negocioCargado) return;
+    cambiar((e) => ({ ...e, categorias }));
+  } catch {
+    // Sin ellas el catálogo se ve igual, sólo que las categorías no se mueven.
+  }
+}
+
 export async function cargarVentas(): Promise<void> {
   try {
     const ventas = (await apiBillar.ventas()).map(aVenta);
@@ -403,6 +418,7 @@ export function useSondeoBillar(negocio: string | undefined) {
     if (usuarios === 1) {
       void recargar();
       void cargarProductos();
+      void cargarCategorias();
       void cargarVentas();
       void formasPago().catch(() => undefined);
       reloj = setInterval(vuelta, CADA_MS);

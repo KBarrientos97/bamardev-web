@@ -14,6 +14,8 @@ const REFERENCIA_LEGIBLE = new Map<string, string>([
   // Comida del personal (CONTRATO-comida-personal §1.1, 10-dic): no es una merma ni una venta.
   ["COMIDA_PERSONAL", "Comida del personal"],
   ["COMIDA_PERSONAL_ANULADA", "Comida del personal anulada"],
+  // Venta suelta (15-dic): el sistema abrió una caja solo para vender unidades sueltas.
+  ["CAJA_ABIERTA", "Caja abierta para vender suelto"],
 ]);
 
 /**

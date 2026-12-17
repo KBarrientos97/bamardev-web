@@ -324,7 +324,10 @@ export interface ProductoBillar {
   nombre: string;
   precio: number;
   categoria: string;
-  /** Lo que queda para vender (lo cargado a mesas abiertas ya está restado); null = servicio, sin stock. */
+  /**
+   * Lo que queda para vender (lo cargado a mesas abiertas ya está restado); null = servicio, sin stock.
+   * Un combo que descuenta lo que lleva trae un número (15-dic): cuántos alcanzan, y se ve «N disp.» o «Agotado».
+   */
   stock: number | null;
   /** El código de barras, para buscarlo o escanearlo (backend del 18-oct). */
   codBarra?: string | null;

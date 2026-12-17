@@ -1,5 +1,5 @@
 import type { Categoria, Producto, TipoProducto } from "../../types";
-import { esPasteleria } from "../../lib/rubro";
+import { admiteComboQueDescuenta } from "../../lib/rubro";
 
 /**
  * «Combo» de la pastelería (11-dic): un Elaborado (SERVICIO) con la marca
@@ -9,7 +9,7 @@ import { esPasteleria } from "../../lib/rubro";
  * lo cuentan el tablero, la valorización y el conteo. Y tampoco es un valor
  * nuevo de `tipoProducto`: hay apps viejas en producción que lo leen. Por eso
  * el selector tiene un pseudo-valor (`TIPO_COMBO_DESCUENTA`), como «Producción».
- * En otro rubro la marca se ignora.
+ * En un rubro que no lo admite (`admiteComboQueDescuenta`) la marca se ignora.
  */
 export const TIPO_COMBO_DESCUENTA = "COMBO_DESCUENTA";
 
@@ -17,7 +17,7 @@ export function esComboQueDescuenta(
   p: Pick<Producto, "tipoProducto" | "descuentaComponentes">,
   rubro: string | null | undefined,
 ): boolean {
-  return esPasteleria(rubro) && p.tipoProducto === "SERVICIO" && p.descuentaComponentes === true;
+  return admiteComboQueDescuenta(rubro) && p.tipoProducto === "SERVICIO" && p.descuentaComponentes === true;
 }
 
 /** Lo que el selector de «Tipo» deja puesto en el formulario al elegir un valor. */

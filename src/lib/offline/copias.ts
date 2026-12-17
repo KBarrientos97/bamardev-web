@@ -1,6 +1,7 @@
 import { ApiError } from "../api";
 import type { DetalleVentaInput, Producto } from "../../types";
 import { almacenEnMemoria, almacenIndexedDb, type Almacen } from "./almacen";
+import { descontarVendido, hayConsumoCruzado } from "../consumoCruzado";
 import { ventaSinInternet } from "./modo";
 import { ambitoSesion } from "./sesionLocal";
 
@@ -76,6 +77,11 @@ export async function conCopia<T>(nombre: string, pedir: () => Promise<T>): Prom
  * copia seguía ofreciendo los combos que ya se habían vendido. Es la regla de
  * `controlaStock` en el carrito y de `PuntoVentaCatalogoViewModel.descontar`
  * en la app.
+ *
+ * Con cajas que tienen suelto o combos que descuentan en la copia (15-dic), la
+ * cuenta es la del servidor y la hace `descontarVendido`: un suelto baja sus
+ * sueltas y abre caja si no alcanzan, una caja baja también lo que daba suelto,
+ * y un combo baja lo que lleva. Sin ellos, lo de siempre.
  */
 export async function descontarDeLaCopia(nombre: string, detalles: DetalleVentaInput[]) {
   const ambito = ambitoSesion();
@@ -85,6 +91,10 @@ export async function descontarDeLaCopia(nombre: string, detalles: DetalleVentaI
   if (!Array.isArray(catalogo)) return;
   const vendido = new Map<number, number>();
   for (const d of detalles) vendido.set(d.productoId, (vendido.get(d.productoId) ?? 0) + d.cantidad);
+  if (hayConsumoCruzado(catalogo)) {
+    await almacen.guardar(k, descontarVendido(catalogo, vendido)).catch(() => {});
+    return;
+  }
   const nuevo = catalogo.map((p) =>
     p.tipoProducto !== "SERVICIO" && vendido.has(p.id)
       ? { ...p, stockTotal: Math.max(0, p.stockTotal - (vendido.get(p.id) ?? 0)) }

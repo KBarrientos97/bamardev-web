@@ -38,7 +38,17 @@ import {
   TIPO_COMBO_DESCUENTA,
   valorDelTipo,
 } from "./comboDescuenta";
-import { esBelleza, esFarmacia, esPasteleria, termino } from "../../lib/rubro";
+import {
+  admiteComboQueDescuenta,
+  admiteVentaSuelta,
+  esBelleza,
+  esBillar,
+  esFarmacia,
+  esPasteleria,
+  termino,
+} from "../../lib/rubro";
+import { refrescarCopiaDelCatalogo } from "../../lib/offline/motor";
+import { tienePermiso } from "../../lib/permisos";
 import { tablaDe, textoPorTamano } from "../../lib/pasteleria/catalogo";
 import PrecioPorTamano from "../pasteleria/PrecioPorTamano";
 import { FichaMedicamento, TarjetaMedicamento } from "../farmacia/FichaMedicamento";
@@ -61,6 +71,11 @@ import { useApi } from "../../lib/useApi";
 import { useSucursales } from "../../lib/useSucursales";
 import { useAuth } from "../../store/AuthContext";
 import { actualizarConCombo } from "./edicionCombo";
+import { Interruptor } from "./Interruptor";
+import FormCombo, { type ComboInicial } from "./FormCombo";
+import BloqueVentaSuelta from "./BloqueVentaSuelta";
+import { armarVentaSuelta, estadoInicial as estadoDeVentaSuelta, textoDeStockSuelto } from "./ventaSuelta";
+import { cuentaDeUnCombo } from "./cuentasCombo";
 import { StockPorLocal } from "./StockPorLocal";
 import { recetasActivas } from "../../lib/recetas/donde";
 import EditorReceta from "./recetas/EditorReceta";
@@ -73,6 +88,7 @@ import type {
   ProductoInput,
   TipoProducto,
   UnidadMedida,
+  VentaSueltaInput,
 } from "../../types";
 
 /**
@@ -266,9 +282,18 @@ export default function Productos() {
     }
   }
   const [creando, setCreando] = useState(false);
+  // «Nuevo combo» (15-dic): el combo que descuenta lo que lleva tiene su propio formulario.
+  const [creandoCombo, setCreandoCombo] = useState(false);
+  const [comboInicial, setComboInicial] = useState<ComboInicial | undefined>(undefined);
   const [aBorrar, setABorrar] = useState<Producto | null>(null);
   const [borrando, setBorrando] = useState(false);
   const [errorAccion, setErrorAccion] = useState("");
+  // «Nuevo combo» donde el combo descuenta lo que lleva (no la pastelería, que ya lo tiene en el
+  // «Tipo»): el billar siempre; la licorería y el minimarket con la función `combos` del plan.
+  const puedeComboNuevo =
+    admiteComboQueDescuenta(rubro) && !esPasteleria(rubro) && (esBillar(rubro) || incluye("combos"));
+  // Editar un combo que descuenta abre el formulario del combo, no el general.
+  const editaComboAparte = !!editando && !esPasteleria(rubro) && esComboQueDescuenta(editando, rubro);
   // Se limpia solo a los 6s: es un aviso, no algo que haya que descartar.
   const [aviso, setAviso] = useAviso();
 
@@ -345,11 +370,15 @@ export default function Productos() {
   // cargado de antes: filtrar por un tipo que no existe no le sirve a nadie.
   const opcionesTipo = useMemo(
     () =>
-      ((incluye("combos") && !esPasteleria(rubro)) || lista.some((p) => p.tipoProducto === "COMPUESTO")
+      ((incluye("combos") && !admiteComboQueDescuenta(rubro)) || lista.some((p) => p.tipoProducto === "COMPUESTO")
         ? OPC_TIPO
         : OPC_TIPO.filter(([k]) => k !== "COMPUESTO")
       ).flatMap(([k, texto]): (readonly [FiltroTipo, string])[] => {
-        const opcion = [k, k === "todos" ? texto : etiquetaTipo(k, rubro)] as const;
+        // Con el combo que descuenta al lado, el de stock propio se aclara: dos «Combo» no se entienden.
+        const opcion = [
+          k,
+          k === "todos" ? texto : k === "COMPUESTO" && admiteComboQueDescuenta(rubro) && !esPasteleria(rubro) ? "Combo (stock propio)" : etiquetaTipo(k, rubro),
+        ] as const;
         // «Con receta», al lado de «Elaborado», sólo con las recetas prendidas.
         if (recetasOn && k === "SERVICIO") return [opcion, ["RECETA", TIPO_RECETA.label] as const];
         // «Producción» y «Combo» van después de «Elaborado»; sólo en la pastelería.
@@ -359,9 +388,13 @@ export default function Productos() {
             ["PRODUCCION", TIPO_PRODUCCION.label] as const,
             [TIPO_COMBO_DESCUENTA, TIPO_COMBO_DESC.label] as const,
           ];
+        // «Combo» (15-dic): el que descuenta lo que lleva, también en billar, licorería y minimarket.
+        // Sin la función en el plan, sólo si ya hay alguno cargado.
+        if (k === "SERVICIO" && (puedeComboNuevo || lista.some((p) => esComboQueDescuenta(p, rubro))))
+          return [opcion, [TIPO_COMBO_DESCUENTA, TIPO_COMBO_DESC.label] as const];
         return [opcion];
       }),
-    [incluye, lista, rubro, recetasOn],
+    [incluye, lista, rubro, recetasOn, puedeComboNuevo],
   );
 
   const almacenesActivos = (almacenes.datos ?? []).filter((a) => a.activo);
@@ -525,6 +558,11 @@ export default function Productos() {
               {/* Sólo farmacia, y sólo quien puede cargar mercadería: la carga
                   mueve stock. Para el restaurante el encabezado queda igual. */}
               {esFarmacia(rubro) && puede("ingreso_mercaderia") && <BotonCargarExcel />}
+              {puedeComboNuevo && (
+                <Boton variante="soft" icono="plus" className="mr-2" onClick={() => setCreandoCombo(true)}>
+                  Nuevo combo
+                </Boton>
+              )}
               <Boton icono="plus" onClick={() => setCreando(true)}>
                 Nuevo
               </Boton>
@@ -672,6 +710,7 @@ export default function Productos() {
       ) : (
         <DetalleProducto
           producto={detalle}
+          catalogo={lista}
           enPapelera={enPapelera}
           verPorLocal={suc.modo === "organizacion"}
           onClose={() => setDetalle(null)}
@@ -684,9 +723,42 @@ export default function Productos() {
         />
       )}
 
+      {/* El combo que descuenta lo que lleva tiene su formulario (el de la pastelería sigue en el general). */}
+      {(creandoCombo || editaComboAparte) && (
+        <FormCombo
+          producto={editando}
+          inicial={comboInicial}
+          categorias={categorias.datos ?? []}
+          unidades={unidades.datos ?? []}
+          productos={lista}
+          onClose={() => {
+            setCreandoCombo(false);
+            setComboInicial(undefined);
+            setEditando(null);
+          }}
+          onGuardado={() => {
+            setCreandoCombo(false);
+            setComboInicial(undefined);
+            setEditando(null);
+            recargar();
+          }}
+          onIconoBorrado={recargar}
+        />
+      )}
+
       <FormProducto
-        abierto={creando || !!editando}
+        abierto={creando || (!!editando && !editaComboAparte)}
         producto={editando}
+        // Elegir «Combo» en el «Tipo» pasa al formulario del combo con lo ya escrito.
+        irACombo={
+          puedeComboNuevo && !editando
+            ? (inicial) => {
+                setComboInicial(inicial);
+                setCreando(false);
+                setCreandoCombo(true);
+              }
+            : undefined
+        }
         categorias={categorias.datos ?? []}
         unidades={unidades.datos ?? []}
         productos={lista}
@@ -748,6 +820,8 @@ function TarjetaProducto({ producto: p, onClick }: { producto: Producto; onClick
   const conReceta = esPlatoConReceta(p, recetasActivas(negocio));
   const produccion = esProduccion(p, rubro);
   const combo = esComboQueDescuenta(p, rubro);
+  // El suelto de una caja (15-dic): su stock se lee en cajas y sueltos, no en unidades pelonas.
+  const suelto = p.sueltoDe ?? null;
   const conStock = muestraStock(p);
   const sinStock = conStock && p.stockTotal <= 0;
   const bajoStock = conStock && p.stockTotal > 0 && p.stockTotal <= p.stockMinimo;
@@ -803,7 +877,7 @@ function TarjetaProducto({ producto: p, onClick }: { producto: Producto; onClick
             <div>
               <p className="text-[11px] font-semibold uppercase text-texto-4">Stock</p>
               <p className="text-sm font-bold text-texto">
-                {fmtCantidad(p.stockTotal)} {p.unidadMedida?.nombre ?? ""}
+                {suelto ? textoDeStockSuelto(suelto) : `${fmtCantidad(p.stockTotal)} ${p.unidadMedida?.nombre ?? ""}`}
               </p>
             </div>
           )}
@@ -822,6 +896,11 @@ function TarjetaProducto({ producto: p, onClick }: { producto: Producto; onClick
             <Badge tono={TIPO_PRODUCCION.tono}>{TIPO_PRODUCCION.label}</Badge>
           ) : combo ? (
             <Badge tono={TIPO_COMBO_DESC.tono}>{TIPO_COMBO_DESC.label}</Badge>
+          ) : suelto ? (
+            <span className="flex items-center gap-1.5">
+              <Badge tono={tipo.tono}>{etiquetaTipo(p.tipoProducto, rubro)}</Badge>
+              <Badge tono="azul">Suelto</Badge>
+            </span>
           ) : (
             <Badge tono={tipo.tono}>{etiquetaTipo(p.tipoProducto, rubro)}</Badge>
           )}
@@ -836,6 +915,7 @@ function TarjetaProducto({ producto: p, onClick }: { producto: Producto; onClick
 
 function DetalleProducto({
   producto: p,
+  catalogo,
   enPapelera,
   verPorLocal,
   onClose,
@@ -844,6 +924,8 @@ function DetalleProducto({
   onRestaurar,
 }: {
   producto: Producto | null;
+  /** El catálogo de la lista: de ahí salen los precios de lo que lleva un combo. */
+  catalogo: Producto[];
   /** En la papelera el artículo no se edita: se restaura o se deja. */
   enPapelera: boolean;
   /** Organización con 2+ locales: el detalle abre el stock de cada uno. */
@@ -863,6 +945,12 @@ function DetalleProducto({
   // que no cuesta nada.
   const veCosto = p.costo != null;
   const margen = margenDe(p);
+  // Venta suelta (15-dic): el hijo de una caja y la caja de un hijo.
+  const sueltoDeEsta = p.suelto?.activo ? p.suelto : null;
+  const cajaDeEste = p.sueltoDe ?? null;
+  // El combo que descuenta, fuera de la pastelería (donde el costo se escribe a mano): lo que
+  // sumaría por separado y lo que gana, contra el catálogo de la lista.
+  const cuentaCombo = !esPasteleria(rubro) && esComboQueDescuenta(p, rubro) ? cuentaDeUnCombo(p, catalogo) : null;
 
   return (
     <Modal
@@ -934,6 +1022,11 @@ function DetalleProducto({
                     ? TIPO_COMBO_DESC.label
                     : etiquetaTipo(p.tipoProducto, rubro)}
             </Badge>
+            {cajaDeEste && (
+              <Badge tono="azul" className="ml-1.5 mt-1.5">
+                Suelto
+              </Badge>
+            )}
           </div>
         </div>
 
@@ -944,12 +1037,18 @@ function DetalleProducto({
           />
           {veCosto && <Dato label={conReceta && !p.costoAMano ? "Costo · de la receta" : "Costo"} valor={fmtCosto(p.costo)} />}
           {margen != null && <Dato label="Margen" valor={fmtPct(margen)} />}
+          {cuentaCombo?.porSeparado != null && <Dato label="Por separado" valor={fmtMoney(cuentaCombo.porSeparado)} />}
+          {cuentaCombo?.ganancia != null && <Dato label="Ganás por combo" valor={fmtMoney(cuentaCombo.ganancia)} />}
           <Dato label="Categoría" valor={p.categoria?.nombre ?? "—"} />
           {muestraStock(p) && (
             <>
               <Dato
                 label="Stock actual"
-                valor={`${fmtCantidad(p.stockTotal)} ${p.unidadMedida?.nombre ?? ""}`}
+                valor={
+                  cajaDeEste
+                    ? textoDeStockSuelto(cajaDeEste)
+                    : `${fmtCantidad(p.stockTotal)} ${p.unidadMedida?.nombre ?? ""}`
+                }
               />
               <Dato label="Stock mínimo" valor={fmtCantidad(p.stockMinimo)} />
             </>
@@ -958,7 +1057,22 @@ function DetalleProducto({
           <Dato label="Código de barras" valor={p.codBarra || "—"} />
         </dl>
 
-        {verPorLocal && muestraStock(p) && !enPapelera && <StockPorLocal producto={p} />}
+        {/* Venta suelta: de dónde sale el suelto, y qué suelto tiene la caja. */}
+        {cajaDeEste && (
+          <p className="rounded-xl bg-muted px-3.5 py-2.5 text-[13px] text-texto-2">
+            Sale de <strong className="text-texto">{cajaDeEste.nombre}</strong> (trae {fmtCantidad(cajaDeEste.contenido)}): al
+            acabarse los sueltos, el sistema abre una caja solo.
+          </p>
+        )}
+        {sueltoDeEsta && (
+          <p className="rounded-xl bg-muted px-3.5 py-2.5 text-[13px] text-texto-2">
+            <strong className="text-texto">Suelto</strong>
+            {sueltoDeEsta.precio != null && <> · {fmtMoney(sueltoDeEsta.precio)} cada una</>} · trae{" "}
+            {fmtCantidad(sueltoDeEsta.contenido)}
+          </p>
+        )}
+
+        {verPorLocal && muestraStock(p) && !enPapelera && <StockPorLocal producto={p} soloSueltas={!!cajaDeEste} />}
 
         {esFarmacia(rubro) && (
           <div>
@@ -1088,74 +1202,6 @@ function Titulo({ children }: { children: ReactNode }) {
   );
 }
 
-/**
- * Interruptor de sí/no.
- *
- * Es un checkbox por dentro (el teclado y el lector de pantalla lo ven como lo
- * que es); lo que cambia es que se lee encendido o apagado desde lejos. Vale la
- * pena en estos dos: "maneja lote" decide si el ingreso pide vencimiento, y
- * "controlado" si la venta se asienta en el libro del SEDES. Un tilde de 16 px
- * es poco para dos decisiones de ese peso.
- */
-function Interruptor({
-  titulo,
-  ayuda,
-  activo,
-  onChange,
-  peligroso,
-  bloqueado,
-}: {
-  titulo: string;
-  ayuda: string;
-  activo: boolean;
-  onChange: (v: boolean) => void;
-  /** Lo enciende en rojo: no es una preferencia, es una obligación legal. */
-  peligroso?: boolean;
-  /**
-   * Fijo en lo que muestra: lo decide otro campo (el controlado con una
-   * receta archivada o valorada). La `ayuda` tiene que decir por qué.
-   */
-  bloqueado?: boolean;
-}) {
-  return (
-    <label
-      className={`flex items-center justify-between gap-3 rounded-xl border p-3 transition-colors ${
-        bloqueado ? "cursor-not-allowed" : "cursor-pointer"
-      } ${
-        activo
-          ? peligroso
-            ? "border-danger/40 bg-danger-bg/40"
-            : "border-primary/40 bg-primary-50/60"
-          : "border-borde bg-white"
-      }`}
-    >
-      <span className="min-w-0">
-        <span className="block text-[13px] font-semibold text-texto">{titulo}</span>
-        <span className="block text-xs text-texto-3">{ayuda}</span>
-      </span>
-      <input
-        type="checkbox"
-        checked={activo}
-        disabled={bloqueado}
-        onChange={(e) => onChange(e.target.checked)}
-        className="peer sr-only"
-      />
-      <span
-        aria-hidden
-        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-primary-100 peer-disabled:opacity-60 ${
-          activo ? (peligroso ? "bg-danger" : "bg-primary-boton") : "bg-slate-300"
-        }`}
-      >
-        <span
-          className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
-            activo ? "left-[1.375rem]" : "left-0.5"
-          }`}
-        />
-      </span>
-    </label>
-  );
-}
-
 interface LineaCombo {
   ingredienteId: number;
   nombre: string;
@@ -1270,6 +1316,7 @@ function queHaceLaCondicion(c: CondicionVenta, controlado: boolean): string {
 function FormProducto({
   abierto,
   producto,
+  irACombo,
   categorias,
   unidades,
   productos,
@@ -1280,6 +1327,8 @@ function FormProducto({
   onIconoBorrado,
 }: {
   abierto: boolean;
+  /** Sólo en un alta de un rubro con combo que descuenta: elegir «Combo» en el «Tipo» pasa a su formulario. */
+  irACombo?: (inicial: ComboInicial) => void;
   producto: Producto | null;
   categorias: Categoria[];
   unidades: UnidadMedida[];
@@ -1300,6 +1349,7 @@ function FormProducto({
     <FormProductoCuerpo
       key={producto?.id ?? "nuevo"}
       producto={producto}
+      irACombo={irACombo}
       categorias={categorias}
       unidades={unidades}
       productos={productos}
@@ -1314,6 +1364,7 @@ function FormProducto({
 
 function FormProductoCuerpo({
   producto,
+  irACombo,
   categorias,
   unidades,
   productos,
@@ -1324,6 +1375,7 @@ function FormProductoCuerpo({
   onIconoBorrado,
 }: {
   producto: Producto | null;
+  irACombo?: (inicial: ComboInicial) => void;
   categorias: Categoria[];
   unidades: UnidadMedida[];
   productos: Producto[];
@@ -1334,7 +1386,7 @@ function FormProductoCuerpo({
   onIconoBorrado?: () => void;
 }) {
   const esEdicion = !!producto;
-  const { incluye, rubro, vocabulario, negocio } = useAuth();
+  const { incluye, rubro, vocabulario, negocio, usuario } = useAuth();
   // Toppings (PLAN-AGREGADOS §7.6): la casilla «Sólo como agregado» existe sólo
   // con el ajuste de Configuración prendido; sin él nadie la ve ni la manda.
   const usaAgregados = negocio?.usaAgregados === true;
@@ -1393,6 +1445,10 @@ function FormProductoCuerpo({
   // La receta sólo tiene empaques: el costo lo sigue poniendo la persona (5-dic).
   const [costoAMano, setCostoAMano] = useState(producto?.costoAMano === true);
   const [stockMinimo, setStockMinimo] = useState(String(producto?.stockMinimo ?? ""));
+  // «También lo vendo suelto» (15-dic): lo que tiene la caja cargado, o apagado.
+  const [ventaSuelta, setVentaSuelta] = useState(() => estadoDeVentaSuelta(producto));
+  /** Este artículo ES el suelto de una caja: su costo sale de ella y su tipo no se cambia. */
+  const esSuelto = !!producto?.sueltoDe;
   // Lo que la persona escribió en «Stock del combo»; null = no tocó el campo y se
   // muestra lo precargado (ver `precargaStock`).
   const [stockEscrito, setStockEscrito] = useState<string | null>(null);
@@ -1582,6 +1638,7 @@ function FormProductoCuerpo({
     nombre, descripcion, codBarra, tipo, conRecetaElegido, produccion, comboDescuenta, precio, costo, stockMinimo, stockEscrito,
     localComboElegido, categoriaId, unidadId, habilitado, soloAgregado, icono, componentes, principios,
     concentracion, formaFarmaceutica, laboratorio, registroSanitario, condicionVenta, manejaLote, controlado,
+    ventaSuelta,
   ]);
   puntoDePartida.current ??= huella;
   const [saliendo, setSaliendo] = useState(false);
@@ -1607,8 +1664,27 @@ function FormProductoCuerpo({
   // (stock propio) no se ofrece, salvo para editar uno que ya existe. Dos
   // «Combo» en el mismo selector no se entienden.
   const tiposDisponibles = (Object.keys(TIPOS) as TipoProducto[]).filter(
-    (t) => t !== "COMPUESTO" || (conCombos && !conProduccion) || producto?.tipoProducto === "COMPUESTO",
+    (t) => t !== "COMPUESTO" || (conCombos && !admiteComboQueDescuenta(rubro)) || producto?.tipoProducto === "COMPUESTO",
   );
+  // «También lo vendo suelto»: sólo en una caja que se pueda vender por unidad (ver el contrato §5.1:
+  // almacenable, sin lote ni producción, no insumo) y con el precio a la vista.
+  const categoriaEsInsumo = categorias.find((c) => String(c.id) === categoriaId)?.esInsumo === true;
+  const muestraVentaSuelta =
+    admiteVentaSuelta(rubro) &&
+    tipo === "ALMACENABLE" &&
+    !produccion &&
+    !manejaLote &&
+    !conFicha &&
+    !precioOculto &&
+    !esSuelto &&
+    !porTamano &&
+    !producto?.precioLibre &&
+    !categoriaEsInsumo;
+  const veCostos = tienePermiso(usuario, "costos.ver");
+  const precioEscrito = parsearMonto(precio);
+  const precioCaja = precioEscrito != null && precioEscrito > 0 ? precioEscrito : null;
+  const costoEscrito = veCostos ? parsearMonto(costo) : null;
+  const costoCaja = costoEscrito != null && costoEscrito > 0 ? costoEscrito : null;
 
   const esCombo = tipo === "COMPUESTO";
   const esServicio = tipo === "SERVICIO";
@@ -1682,6 +1758,13 @@ function FormProductoCuerpo({
     const sinCantidad = componentes.find((c) => !(c.cantidad > 0));
     if (sinCantidad)
       return setError(`Poné cuánto lleva "${sinCantidad.nombre}" en la receta.`);
+    // La venta por unidad: si está prendida tiene que traer su cantidad y su precio, y sólo viaja si algo cambió.
+    let ventaSueltaInput: VentaSueltaInput | undefined;
+    if (muestraVentaSuelta) {
+      const r = armarVentaSuelta(ventaSuelta, producto);
+      if (r.error) return setError(r.error);
+      ventaSueltaInput = r.input;
+    }
     // El backend corta en 120 (`@MaxLength`) y devolvía un 400 en inglés que
     // no decía qué campo. Con varias fichas se llega, así que se dice acá.
     const principioActivo = unirPrincipios(principios);
@@ -1704,7 +1787,8 @@ function FormProductoCuerpo({
       ...(conProduccion ? { descuentaComponentes: comboDescuenta } : {}),
       // Un plato cuyo costo calcula la receta no lo manda (el backend ignora el
       // que llegue). Los demás, como siempre.
-      ...(costoDeLaReceta ? {} : { costo: costoNum }),
+      // Y el suelto de una caja tampoco: su costo sale de la caja y el servidor lo ignora.
+      ...(costoDeLaReceta || esSuelto ? {} : { costo: costoNum }),
       stockMinimo: stockMinimo === "" ? 0 : Number(stockMinimo),
       descripcion: descripcion.trim(),
       // Un código vacío se omite en vez de mandarse como "": el índice único
@@ -1737,6 +1821,8 @@ function FormProductoCuerpo({
       ...(esCombo && stockCombo != null && conLocalDelCombo && localComboId
         ? { almacenId: Number(localComboId) }
         : {}),
+      // La venta por unidad, sólo si la persona la tocó (omitido = el servidor no la toca).
+      ...(ventaSueltaInput ? { ventaSuelta: ventaSueltaInput } : {}),
       // La ficha viaja sólo donde el formulario la muestra. En otro rubro los
       // campos ni se dibujan, y mandarlos vacíos borraría lo que alguien haya
       // cargado desde una farmacia con el mismo catálogo.
@@ -1781,6 +1867,8 @@ function FormProductoCuerpo({
       // Recién con el guardado confirmado: un laboratorio que el servidor
       // rechazó no es uno que haya que volver a sugerir.
       if (conFicha) recordarSugerencias(laboratorio.trim(), formaFarmaceutica.trim(), principios);
+      // El suelto es un artículo nuevo del catálogo: la copia para vender sin señal tiene que verlo.
+      if (ventaSueltaInput) void refrescarCopiaDelCatalogo();
       // Recién pasa a «Con receta» (un alta, o un elaborado que la estrena):
       // enseguida se abre el editor para armarla.
       if (conReceta && !eraConReceta && platoId != null) {
@@ -1876,6 +1964,12 @@ function FormProductoCuerpo({
       }
     >
       <div className="space-y-4">
+        {producto?.sueltoDe && (
+          <Nota>
+            Es la venta suelta de <strong>{producto.sueltoDe.nombre}</strong> (trae {fmtCantidad(producto.sueltoDe.contenido)}). El
+            costo sale de la caja.
+          </Nota>
+        )}
         {conFicha ? (
           // En una farmacia el nombre comercial y la concentración se leen
           // juntos —"Paracetamol" a secas no identifica nada— y la descripción
@@ -1926,6 +2020,10 @@ function FormProductoCuerpo({
                 ? "Con receta: al venderlo descuenta sus insumos y el sistema le calcula el costo."
                 : produccion
                 ? "Lo preparás en el local. Lleva stock: lo sumás en «Cargar producción», no en Movimientos."
+                : esSuelto
+                ? "Es el suelto de una caja: no se le cambia el tipo."
+                : producto?.suelto?.activo
+                ? "Tiene venta suelta: apagala primero para cambiarle el tipo."
                 : comboDescuenta
                 ? "Se vende a un precio y descuenta del stock de lo que lleva. Si falta alguno, el combo sale Agotado."
                 :// Decía "El combo descuenta los ingredientes de su receta al
@@ -1944,7 +2042,20 @@ function FormProductoCuerpo({
           >
             <Select
               value={valorDelTipo({ tipo, conReceta, produccion, comboDescuenta })}
+              disabled={esSuelto || producto?.suelto?.activo === true}
               onChange={(e) => {
+                // «Combo» en un rubro con combo que descuenta tiene su propio formulario: se pasa
+                // con lo ya escrito (el nombre no se pierde).
+                if (irACombo && e.target.value === TIPO_COMBO_DESCUENTA) {
+                  irACombo({
+                    nombre,
+                    descripcion,
+                    codBarra,
+                    categoriaId,
+                    ...(icono ? { icono } : {}),
+                  });
+                  return;
+                }
                 // «Con receta» es un elaborado con su receta: por debajo, SERVICIO.
                 // «Producción» es un producto con stock y la marca: ALMACENABLE.
                 // «Combo» (pastelería) es un elaborado con la marca de descontar lo que lleva.
@@ -1963,6 +2074,13 @@ function FormProductoCuerpo({
                   ? [
                       <option key="RECETA" value="RECETA">
                         {TIPO_RECETA.label}
+                      </option>,
+                    ]
+                  : []),
+                ...(t === "SERVICIO" && irACombo
+                  ? [
+                      <option key={TIPO_COMBO_DESCUENTA} value={TIPO_COMBO_DESCUENTA}>
+                        {TIPO_COMBO_DESC.label}
                       </option>,
                     ]
                   : []),
@@ -2033,18 +2151,39 @@ function FormProductoCuerpo({
                 armada={eraConReceta || recetaGuardada}
               />
             ) : (
-              <Campo label="Costo" hint={conReceta ? "La receta sólo tiene empaques: el costo del plato lo cargás acá." : undefined}>
+              <Campo
+                label="Costo"
+                hint={
+                  esSuelto
+                    ? "Es el de la caja repartido: se actualiza solo."
+                    : conReceta
+                      ? "La receta sólo tiene empaques: el costo del plato lo cargás acá."
+                      : undefined
+                }
+              >
                 <Input
                   type="number"
                   inputMode="decimal"
                   step="0.01"
                   min="0"
                   value={costo}
+                  disabled={esSuelto}
                   onChange={(e) => setCosto(e.target.value)}
                 />
               </Campo>
             )}
           </div>
+        )}
+
+        {/* «También lo vendo suelto» (15-dic): debajo de los precios, donde se decide cuánto cuesta. */}
+        {muestraVentaSuelta && (
+          <BloqueVentaSuelta
+            estado={ventaSuelta}
+            onChange={setVentaSuelta}
+            nombreCaja={nombre}
+            precioCaja={precioCaja}
+            costoCaja={costoCaja}
+          />
         )}
 
         <div className={`grid gap-3 ${conFicha && conStock ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
