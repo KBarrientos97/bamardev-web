@@ -1032,6 +1032,14 @@ export interface Insumo {
   porciones?: number | null;
   /** En cuántos platos está. */
   enRecetas?: number;
+  // ── «Sólo registro la compra» (17-dic) ──
+  // Opcionales: un backend anterior no los manda (= false, como siempre).
+  /** No va en recetas ni se descuenta: cada compra pasa sola a Gastos y resta de la ganancia del mes. */
+  gastoAlComprar?: boolean;
+  /** Código de la categoría de gasto a donde va (`DESCARTABLES` por defecto). */
+  gastoCategoria?: string;
+  /** Cómo se llama esa categoría en este negocio: «Descartables» o la que le hayan puesto. */
+  gastoCategoriaNombre?: string;
   // ── Preparados (CONTRATO-produccion-mermas §3.2, 29-nov) ──
   // Sólo vienen con «Preparaciones y producción» prendido.
   /** No se compra: se prepara con sus insumos (vive en Producción, no en Insumos). */
@@ -1071,6 +1079,10 @@ export interface InsumoInput {
   rindePorciones?: number;
   porcionNombre?: string;
   seCuenta?: boolean;
+  /** «Sólo registro la compra» (17-dic): cada compra pasa sola a Gastos. `true` exige que no vaya en recetas. */
+  gastoAlComprar?: boolean;
+  /** Categoría de gasto a donde van sus compras; `null` o ausente = Descartables. */
+  gastoCategoria?: string | null;
   /** `null` lo saca (ya no es un pollo entero). */
   partes?: PartesInsumo | null;
   /**
@@ -1207,6 +1219,10 @@ export interface ArticuloMovimiento {
    * salida, un ajuste o una transferencia va con la marca «preparado».
    */
   sePrepara?: boolean;
+  /** «Sólo registro la compra» (17-dic): su compra pasa sola a Gastos; no va en salidas ni mermas. */
+  gastoAlComprar?: boolean;
+  /** El nombre de la categoría de gasto a donde va («Descartables»). */
+  gastoCategoriaNombre?: string;
 }
 
 export interface MovimientoInput {
@@ -3326,6 +3342,8 @@ export interface Gasto {
   recurrente: boolean;
   numeroFactura: string | null;
   nit: string | null;
+  /** Si lo cargó solo una compra aprobada (17-dic): el número del movimiento. Opcional: un backend anterior no lo manda. */
+  movimientoId?: number | null;
 }
 
 /** El hero de la pantalla: total, pagado y pendiente del periodo. */

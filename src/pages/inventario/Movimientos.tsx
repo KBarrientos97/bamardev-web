@@ -1137,17 +1137,20 @@ function FormLineaMovimiento({
         </div>
 
         {esCompra && (esEdicion || elegido) ? (
-          <CamposCompra
-            compra={compra}
-            onCambio={editar}
-            unidad={elegido?.unidad ?? ""}
-            ficha={ficha}
-            rinde={ficha && elegido ? rindeDe(elegido) : undefined}
-            etiquetaCosto="Costo unitario"
-            angosto
-            // En el alta el foco va al buscador: primero se elige qué.
-            autoFocus={esEdicion}
-          />
+          <div>
+            <CamposCompra
+              compra={compra}
+              onCambio={editar}
+              unidad={elegido?.unidad ?? ""}
+              ficha={ficha}
+              rinde={ficha && elegido ? rindeDe(elegido) : undefined}
+              etiquetaCosto="Costo unitario"
+              angosto
+              // En el alta el foco va al buscador: primero se elige qué.
+              autoFocus={esEdicion}
+            />
+            {elegido?.gastoAlComprar && <AvisoGastoAlComprar categoria={elegido.gastoCategoriaNombre ?? "Descartables"} />}
+          </div>
         ) : (
           <div className="grid grid-cols-2 gap-3">
             <Campo
@@ -1225,6 +1228,15 @@ function avisoVidaUtil(l: LineaDetalle): string | null {
   return null;
 }
 
+/** «Al aprobar, va a Gastos › Descartables.»: lo que se dice bajo una compra de un «Sólo registro la compra» (17-dic). */
+function AvisoGastoAlComprar({ categoria }: { categoria: string }) {
+  return (
+    <p role="note" className="mt-1.5 break-words text-[12px] font-semibold text-primary-700">
+      Al aprobar, va a Gastos › {categoria}.
+    </p>
+  );
+}
+
 /**
  * Línea en edición: los números viajan como texto para no pelear con el input.
  * En una ENTRADA se carga como el papel (`CamposCompra`); en una salida sólo
@@ -1243,6 +1255,8 @@ interface LineaDetalle extends CompraEnEdicion {
   ficha?: FichaDeCompra;
   /** El rinde del insumo, para decir cuántas porciones entran. */
   rinde?: RindeDeLinea;
+  /** «Sólo registro la compra»: la categoría de Gastos a donde va su plata al aprobar. */
+  gastoDestino?: string;
 }
 
 function FormMovimiento({
@@ -1401,6 +1415,7 @@ function FormMovimientoCuerpo({
         loteCodigo: "",
         loteVencimiento: "",
         ...(ficha ? { ficha, rinde: rindeDe(art) } : {}),
+        ...(art.gastoAlComprar ? { gastoDestino: art.gastoCategoriaNombre ?? "Descartables" } : {}),
       },
     ]);
   }
@@ -1670,13 +1685,16 @@ function FormMovimientoCuerpo({
                     </button>
                   </div>
                   {tipo === "ENTRADA" ? (
-                    <CamposCompra
-                      compra={l}
-                      onCambio={(cambio) => editarLinea(i, cambio)}
-                      unidad={l.unidad}
-                      ficha={l.ficha}
-                      rinde={l.rinde}
-                    />
+                    <>
+                      <CamposCompra
+                        compra={l}
+                        onCambio={(cambio) => editarLinea(i, cambio)}
+                        unidad={l.unidad}
+                        ficha={l.ficha}
+                        rinde={l.rinde}
+                      />
+                      {l.gastoDestino && <AvisoGastoAlComprar categoria={l.gastoDestino} />}
+                    </>
                   ) : (
                     <div className="mt-2 grid grid-cols-3 items-end gap-2">
                       <Campo label="Cantidad">

@@ -35,6 +35,14 @@ import type {
   InsumoInput,
   UnidadMedida,
 } from "../../types";
+import {
+  GASTO_POR_DEFECTO,
+  VaAGastos,
+  nombreDeCategoria,
+  textoSoloRegistro,
+  textoVaEnRecetas,
+  useCategoriasDeGasto,
+} from "./GastoAlComprar";
 import { FormInsumoReceta, ListaSugerida, TarjetaInsumoReceta } from "./InsumosReceta";
 import { RUTA_REGISTRAR_COMPRA } from "./Movimientos";
 
@@ -63,6 +71,8 @@ type Invertido = ReadonlyMap<number, CompraDeInsumo>;
  * vigilar: ni «Reponer» ni «Sin stock». Sin recetas, como siempre.
  */
 function estadoStock(i: Insumo, recetas = false): "sin" | "bajo" | "ok" {
+  // «Sólo registro la compra» (17-dic): no hay stock que vigilar, nunca «Sin stock» ni «Reponer».
+  if (i.gastoAlComprar === true) return "ok";
   if (recetas && i.seCuenta === false) return "ok";
   if (i.stock <= 0) return "sin";
   if (i.puntoReorden > 0 && i.stock <= i.puntoReorden) return "bajo";
@@ -325,6 +335,7 @@ export default function Insumos() {
         plantilla={plantilla}
         registraCompras={puede("movimientos")}
         puedeCrearCategoria={puede("productos")}
+        puedeElegirGasto={puede("gastos")}
         categorias={categorias.datos ?? []}
         unidades={unidades.datos ?? []}
         onClose={() => {
@@ -433,6 +444,7 @@ function TarjetaInsumo({
             <Icon name="sack" size={21} />
           </span>
           <div className="flex items-center gap-2">
+            {i.gastoAlComprar === true && <Badge tono="marca">Gasto del mes</Badge>}
             {estado === "sin" && <Badge tono="rojo">Sin stock</Badge>}
             {estado === "bajo" && <Badge tono="amarillo">Reponer</Badge>}
             {!i.habilitado && <Badge tono="gris">Inactivo</Badge>}
@@ -446,6 +458,11 @@ function TarjetaInsumo({
           {i.categoria?.nombre ?? "Sin categoría"}
         </p>
 
+        {i.gastoAlComprar === true ? (
+          <p className="mt-3 break-words rounded-xl bg-muted p-2.5 text-[13px] font-semibold text-texto-2">
+            Cada compra va a Gastos › {i.gastoCategoriaNombre ?? "Descartables"}
+          </p>
+        ) : (
         <div className={`mt-3 grid gap-2 rounded-xl bg-muted p-2.5 ${conCelda ? "grid-cols-2" : "grid-cols-1"}`}>
           {sinStock ? (
             invertido && (
@@ -470,6 +487,7 @@ function TarjetaInsumo({
             <p className="text-sm font-bold text-texto">{fmtCosto(i.costoCompra)}</p>
           </div>
         </div>
+        )}
 
         <div className="mt-3 flex items-center justify-between gap-2">
           <span className="truncate text-xs text-texto-4">
@@ -514,8 +532,10 @@ function DetalleInsumo({
   const [viendoCostos, setViendoCostos] = useState(false);
   if (!i) return null;
   const estado = estadoStock(i);
+  // «Sólo registro la compra» (17-dic): sin stock, porciones ni valor; lo que se ve es a dónde va su plata.
+  const esGasto = i.gastoAlComprar === true;
   // Con las recetas, lo que se estima no tiene stock que vigilar (2-dic): sin insignia de stock.
-  const vigilaStock = !(recetas && i.seCuenta === false);
+  const vigilaStock = !(recetas && i.seCuenta === false) && !esGasto;
   const unidad = i.unidad?.abreviatura ?? i.unidad?.nombre ?? "";
 
   return (
@@ -569,6 +589,11 @@ function DetalleInsumo({
             <p className="text-[13px] text-texto-3">
               {i.codigo ? `Código ${i.codigo}` : "Sin código"}
             </p>
+            {esGasto && (
+              <Badge tono="marca" className="mt-1.5">
+                Gasto del mes
+              </Badge>
+            )}
             {!sinStock && vigilaStock && (
               <Badge
                 tono={estado === "sin" ? "rojo" : estado === "bajo" ? "amarillo" : "verde"}
@@ -585,17 +610,17 @@ function DetalleInsumo({
         <dl className="grid grid-cols-2 gap-3">
           {/* El restaurante no ve ni el stock ni lo que vale: es la suma de
               todas las compras desde siempre, porque vender no lo descuenta. */}
-          {!sinStock && <Dato label="Stock actual" valor={`${fmtCantidad(i.stock)} ${unidad}`} />}
+          {!sinStock && !esGasto && <Dato label="Stock actual" valor={`${fmtCantidad(i.stock)} ${unidad}`} />}
           {/* Con la unidad, como el stock de al lado: un "10" suelto no dice si son kilos o bolsas. */}
-          {!sinStock && !recetas && <Dato label="Punto de reorden" valor={`${fmtCantidad(i.puntoReorden)} ${unidad}`} />}
+          {!sinStock && !recetas && !esGasto && <Dato label="Punto de reorden" valor={`${fmtCantidad(i.puntoReorden)} ${unidad}`} />}
           <Dato label="Costo de compra" valor={fmtCosto(i.costoCompra)} />
-          {!sinStock && <Dato label="Valor en stock" valor={fmtMoney(i.stock * i.costoCompra)} />}
+          {!sinStock && !esGasto && <Dato label="Valor en stock" valor={fmtMoney(i.stock * i.costoCompra)} />}
           <Dato label="Categoría" valor={i.categoria?.nombre ?? "—"} />
           <Dato label="Unidad" valor={i.unidad?.nombre ?? "—"} />
           <Dato label="Proveedor" valor={i.proveedor || "—"} />
           {/* Con stock en 2+ almacenes el desglose va abajo: "el primero" como
               único almacén decía que el insumo vive ahí. */}
-          {!(!sinStock && (i.stockPorAlmacen?.length ?? 0) > 1) && (
+          {!(!sinStock && !esGasto && (i.stockPorAlmacen?.length ?? 0) > 1) && (
             <Dato label="Almacén" valor={i.almacen?.nombre ?? "—"} />
           )}
           <Dato
@@ -605,9 +630,16 @@ function DetalleInsumo({
           <Dato label="Estado" valor={i.habilitado ? "Habilitado" : "Inactivo"} />
         </dl>
 
-        {recetas && <ParaLasRecetas insumo={i} />}
+        {esGasto && (
+          <p role="note" className="break-words rounded-xl bg-muted px-3.5 py-3 text-[13px] text-texto-2">
+            Cada compra va a Gastos › {i.gastoCategoriaNombre ?? "Descartables"} y resta de la ganancia del mes. No va en
+            las recetas ni se descuenta.
+          </p>
+        )}
 
-        {!sinStock && (i.stockPorAlmacen?.length ?? 0) > 1 && (
+        {recetas && !esGasto && <ParaLasRecetas insumo={i} />}
+
+        {!sinStock && !esGasto && (i.stockPorAlmacen?.length ?? 0) > 1 && (
           <div>
             <h4 className="mb-2 text-[13px] font-bold text-texto">
               Stock por almacén
@@ -724,6 +756,7 @@ function FormInsumo({
   plantilla,
   registraCompras,
   puedeCrearCategoria,
+  puedeElegirGasto,
   categorias,
   unidades,
   onClose,
@@ -743,6 +776,8 @@ function FormInsumo({
   registraCompras: boolean;
   /** Puede editar el catálogo: con recetas, el formulario ofrece crear «Descartables». */
   puedeCrearCategoria: boolean;
+  /** Tiene Gastos (permiso y función): puede elegir la categoría de un «Sólo registro la compra». */
+  puedeElegirGasto: boolean;
   categorias: Categoria[];
   unidades: UnidadMedida[];
   onClose: () => void;
@@ -761,6 +796,7 @@ function FormInsumo({
         unidades={unidades}
         registraCompras={registraCompras}
         puedeCrearCategoria={puedeCrearCategoria}
+        puedeElegirGasto={puedeElegirGasto}
         produccion={produccion}
         onClose={onClose}
         onGuardado={() => onGuardado()}
@@ -772,6 +808,7 @@ function FormInsumo({
       key={insumo?.id ?? "nuevo"}
       insumo={insumo}
       sinStock={sinStock}
+      puedeElegirGasto={puedeElegirGasto}
       categorias={categorias}
       unidades={unidades}
       onClose={onClose}
@@ -783,6 +820,7 @@ function FormInsumo({
 function FormInsumoCuerpo({
   insumo,
   sinStock,
+  puedeElegirGasto,
   categorias,
   unidades,
   onClose,
@@ -790,6 +828,7 @@ function FormInsumoCuerpo({
 }: {
   insumo: Insumo | null;
   sinStock: boolean;
+  puedeElegirGasto: boolean;
   categorias: Categoria[];
   unidades: UnidadMedida[];
   onClose: () => void;
@@ -812,6 +851,11 @@ function FormInsumoCuerpo({
   const [vencimiento, setVencimiento] = useState((insumo?.vencimiento ?? "").slice(0, 10));
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
+  // «Sólo registro la compra» (17-dic): sólo en el restaurante, donde estos insumos nunca restaban de la ganancia.
+  const [soloCompra, setSoloCompra] = useState(sinStock && insumo?.gastoAlComprar === true);
+  const [gastoCategoria, setGastoCategoria] = useState(insumo?.gastoCategoria || GASTO_POR_DEFECTO);
+  const categoriasGasto = useCategoriasDeGasto(puedeElegirGasto && sinStock);
+  const enRecetas = insumo?.enRecetas ?? 0;
 
   async function guardar() {
     setError("");
@@ -833,6 +877,12 @@ function FormInsumoCuerpo({
       proveedor: proveedor.trim(),
       ...(categoriaId ? { categoriaId: Number(categoriaId) } : {}),
       ...(vencimiento ? { vencimiento } : {}),
+      // Sólo viajan cuando hacen falta: un backend anterior no los conoce.
+      ...(soloCompra
+        ? { gastoAlComprar: true, gastoCategoria, puntoReorden: 0 }
+        : insumo?.gastoAlComprar
+          ? { gastoAlComprar: false }
+          : {}),
     };
 
     setGuardando(true);
@@ -891,6 +941,39 @@ function FormInsumoCuerpo({
         <Campo label="Nombre">
           <Input value={nombre} onChange={(e) => setNombre(e.target.value)} autoFocus />
         </Campo>
+
+        {/* Servilletas, vasos y cubiertos: sin receta ni stock, la compra pasa sola a Gastos. */}
+        {sinStock && (
+          <div className="space-y-2 rounded-xl border border-borde p-3">
+            <label className="flex min-h-11 items-start gap-2.5">
+              <input
+                type="checkbox"
+                checked={soloCompra}
+                disabled={!soloCompra && enRecetas > 0}
+                onChange={(e) => setSoloCompra(e.target.checked)}
+                className="mt-0.5 h-5 w-5 shrink-0 rounded border-borde accent-primary"
+              />
+              <span className="min-w-0">
+                <span className="block text-sm font-bold text-texto">Sólo registro la compra</span>
+                <span className="mt-0.5 block text-[12px] text-texto-3">
+                  {textoSoloRegistro(nombreDeCategoria(gastoCategoria, categoriasGasto, insumo?.gastoCategoriaNombre))}
+                </span>
+                {!soloCompra && enRecetas > 0 && (
+                  <span className="mt-1 block text-[12px] font-semibold text-warning-text">{textoVaEnRecetas(enRecetas)}</span>
+                )}
+              </span>
+            </label>
+            {soloCompra && (
+              <VaAGastos
+                codigo={gastoCategoria}
+                nombreGuardado={insumo?.gastoCategoriaNombre}
+                categorias={categoriasGasto}
+                puedeElegir={puedeElegirGasto}
+                onChange={setGastoCategoria}
+              />
+            )}
+          </div>
+        )}
 
         <div className="grid gap-3 sm:grid-cols-2">
           <Campo label="Unidad de medida">

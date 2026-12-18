@@ -74,6 +74,11 @@ export interface StockDeInsumo {
   nombre: string;
   unidad: string | null;
   stock: number;
+  /**
+   * «Lo cuento» (true) / «lo estimo» (false). Opcional: un backend anterior no
+   * lo manda y se trata como «lo cuento» (no cambia nada).
+   */
+  seCuenta?: boolean;
 }
 
 /** `GET /produccion/preparados`. */

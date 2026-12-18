@@ -21,12 +21,16 @@ import {
   textoCuestaPreparar,
   textoHayCorto,
   textoHayYQueda,
+  textoFaltaRegistrarCompra,
   textoNoAlcanzaInsumo,
   textoQuedaEnNegativo,
   textoRevisaLaReceta,
   textoUsa,
   type LoQuePide,
 } from "./textos";
+
+/** Movimientos › nueva entrada (es `RUTA_REGISTRAR_COMPRA` de Movimientos; acá en literal para no cargar esa pantalla). */
+const RUTA_REGISTRAR_COMPRA = "/inventario/movimientos?nuevo=entrada";
 
 /** Debajo de un campo que no vale: por qué no se puede guardar así. */
 const CANTIDAD_MAL = "Tiene que ser más de 0 y hasta 100.000, con 3 decimales como mucho.";
@@ -96,7 +100,10 @@ export default function Preparar({
     (p) => tieneReceta(p) && (cantidades[p.id] ?? "").trim() !== "" && cantidadValida(cantidades[p.id], "BASE") == null,
   );
   const filas = lista.datos && lineas.length ? vasAUsar(lineas, lista.datos) : [];
-  const noAlcanzan = filas.filter((f) => f.quedan != null && f.quedan < 0);
+  const sinStock = filas.filter((f) => f.quedan != null && f.quedan < 0);
+  // Lo que se cuenta (el pollo) sigue preguntando; lo que se estima (condimentos, aceite) sólo avisa y nunca frena (17-dic).
+  const noAlcanzan = sinStock.filter((f) => f.seCuenta);
+  const faltaComprar = sinStock.filter((f) => !f.seCuenta);
   const plata = costoDePreparacion(consumosDePreparacion(lineas));
   const sinCostoNombres = plata.sinCosto.map((id) => filas.find((f) => f.insumoId === id)?.nombre ?? `Insumo ${id}`);
   // Lo que se compra y lo que se prepara (un preparado que va en otra receta), cada uno con lo suyo (3-dic).
@@ -300,6 +307,20 @@ export default function Preparar({
                     ))}
                   </div>
                 )}
+                {/* Lo estimado sin compra: un solo aviso, no frena y no pregunta. */}
+                {faltaComprar.length > 0 && (
+                  <div className="space-y-1 rounded-lg border border-warning-borde bg-warning-suave px-3 py-2 text-[13px] text-warning-text">
+                    <p>{textoFaltaRegistrarCompra(faltaComprar.map((f) => f.nombre))}</p>
+                    <a
+                      href={RUTA_REGISTRAR_COMPRA}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-11 items-center font-semibold text-primary-700 underline underline-offset-2"
+                    >
+                      Registrar la compra
+                    </a>
+                  </div>
+                )}
               </section>
             )}
 
@@ -333,7 +354,7 @@ export default function Preparar({
           onClose={() => setConfirmando(false)}
           acciones={
             <>
-              <Boton variante="ghost" className="min-h-11" onClick={() => setConfirmando(false)}>
+              <Boton variante="soft" className="min-h-11" onClick={() => setConfirmando(false)}>
                 Revisar
               </Boton>
               <Boton icono="save" className="min-h-11" onClick={() => void guardar(true)} disabled={guardando}>

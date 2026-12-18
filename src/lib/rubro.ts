@@ -165,7 +165,7 @@ export function insumosSinStock(rubro: string | null | undefined): boolean {
  * que la app (`nota_insumo_descartables`).
  */
 export const DESCARTABLES_A_GASTOS =
-  "Los descartables (platos y vasos desechables, servilletas, bolsas, envases para llevar) no son insumos de un plato: van en Gastos operativos, categoría Descartables, para que resten de la ganancia.";
+  "Los descartables que no van en un plato (servilletas, vasos, cubiertos): crealos como insumo con «Sólo registro la compra» y cargá su compra en Movimientos por paquete, jaba o unidad. Al aprobarla pasa sola a Gastos › Descartables y resta de la ganancia del mes. No los cargues además en Gastos: se restarían dos veces.";
 
 /**
  * Lo mismo con las recetas del plato prendidas (27-nov): ahí un descartable
@@ -174,7 +174,7 @@ export const DESCARTABLES_A_GASTOS =
  * veces. Lo dice el formulario de Insumos en lugar de `DESCARTABLES_A_GASTOS`.
  */
 export const DESCARTABLES_CON_RECETAS =
-  "Si un descartable (bandeja, bolsa) va en la receta de un plato, no lo cargues también en Gastos › Descartables: se restaría dos veces.";
+  "Si un descartable (bandeja, bolsa) va en la receta de un plato, no lo cargues también en Gastos › Descartables: se restaría dos veces. Lo que no va en ningún plato (servilletas, vasos, cubiertos) elegilo como «Sólo registro la compra».";
 
 // ── Vocabulario ─────────────────────────────────────────────────────────────
 
