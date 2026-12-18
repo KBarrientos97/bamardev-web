@@ -99,6 +99,9 @@ export const LIMITES = {
   pagoCadaSemanas: { min: 2, max: 12, decimales: 0 },
   // Los mg que quedan en el vial abierto al contar (viales-17dic §2.3): 0 vale («no hay ninguno abierto»).
   abiertoMg: { min: 0, max: 1000, decimales: 2, unidad: "mg" },
+  // Lo mismo dicho en UI de jeringa, o por las dosis que ya sacó de ese vial (17-dic).
+  abiertoUi: { min: 0, max: 10000, decimales: 1, unidad: "UI" },
+  dosisSacadas: { min: 1, max: 500, decimales: 0 },
 } satisfies Record<string, Limite>;
 
 /** Hasta cuántos viales se anotan de una vez (viales-17dic §2.3). */

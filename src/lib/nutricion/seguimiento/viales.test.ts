@@ -4,11 +4,15 @@ import type { VialesActual, VialesTratamiento } from "./tipos";
 import {
   avisosViales,
   dosisAnotadaDe,
+  equivalenciaDelAbierto,
   erroresDeMovimiento,
   estadoDe,
+  formaDelAbierto,
+  formasDelAbierto,
   frasesPaciente,
   frasesViales,
   lineasDeLaSemana,
+  mgDelAbierto,
   mgParaDescontar,
   movimientoAInput,
   movimientoCambio,
@@ -19,6 +23,7 @@ import {
   textoViales,
   tonoViales,
   uiDelAbierto,
+  unidadDeLasDosis,
 } from "./viales";
 
 /** Los espacios duros (los de «12,5 mg») como espacios, para leer el texto como lo escribe el contrato. */
@@ -269,17 +274,22 @@ describe("anotar una compra o un conteo", () => {
     expect(erroresDeMovimiento({ ...f, cantidad: "6" }, T, "2026-12-17").cantidad).toBeNull();
   });
 
-  it("al contar, el 0 es una elección (ningún cerrado) y los mg del abierto son obligatorios", () => {
+  it("al contar, el 0 es una elección (ningún cerrado) y lo del abierto es obligatorio", () => {
     const f = { ...movimientoVacio("CONTEO", "2026-12-17"), cantidad: "0" };
     const e = erroresDeMovimiento(f, T, "2026-12-17");
     expect(e.cantidad).toBeNull();
-    expect(e.abiertoMg).toContain("No hay ninguno abierto");
-    expect(erroresDeMovimiento({ ...f, abiertoMg: "0" }, T, "2026-12-17").abiertoMg).toBeNull();
+    expect(e.abiertoEn).toContain("No hay ninguno abierto");
+    expect(Object.values(erroresDeMovimiento({ ...f, abiertoEn: "ninguno" }, T, "2026-12-17")).filter(Boolean)).toEqual([]);
+    expect(erroresDeMovimiento({ ...f, abiertoEn: "mg", abiertoMg: "0" }, T, "2026-12-17").abiertoMg).toBeNull();
+    expect(erroresDeMovimiento({ ...f, abiertoEn: "mg" }, T, "2026-12-17").abiertoMg).toBe("Escribí cuántos mg quedan.");
   });
 
-  it("el abierto no puede tener más mg que el vial", () => {
-    const f = { ...movimientoVacio("CONTEO", "2026-12-17"), cantidad: "1", abiertoMg: "16" };
+  it("el abierto no puede tener más que el vial, ni en mg ni en UI", () => {
+    const f = { ...movimientoVacio("CONTEO", "2026-12-17"), cantidad: "1", abiertoEn: "mg" as const, abiertoMg: "16" };
     expect(erroresDeMovimiento(f, T, "2026-12-17").abiertoMg).toContain("más que lo que trae el vial");
+    const enUi = { ...f, abiertoEn: "UI" as const, abiertoUi: "51" };
+    expect(plano(erroresDeMovimiento(enUi, T, "2026-12-17").abiertoUi ?? null)).toBe("No puede ser más que lo que trae el vial (50 UI).");
+    expect(erroresDeMovimiento({ ...enUi, abiertoUi: "50" }, T, "2026-12-17").abiertoUi).toBeNull();
   });
 
   it("la fecha no puede ser futura", () => {
@@ -318,8 +328,9 @@ describe("anotar una compra o un conteo", () => {
   });
 
   it("un conteo manda los mg del abierto, también el 0", () => {
-    const f = { ...movimientoVacio("CONTEO", "2026-12-17"), cantidad: "2", abiertoMg: "0" };
+    const f = { ...movimientoVacio("CONTEO", "2026-12-17"), cantidad: "2", abiertoEn: "ninguno" as const };
     expect(movimientoAInput(f, T, false)).toMatchObject({ tipo: "CONTEO", cantidad: 2, abiertoMg: 0 });
+    expect(movimientoAInput({ ...f, abiertoEn: "mg", abiertoMg: "7,5" }, T, false)).toMatchObject({ abiertoMg: 7.5 });
   });
 
   it("corregir manda todo y sin el tipo, y un vial sin ml lo quita con null", () => {
@@ -339,6 +350,77 @@ describe("anotar una compra o un conteo", () => {
     expect(movimientoAInput(f, T, true)).toEqual({ fecha: "2026-12-17", productoNombre: "Glow", vialMg: 70, vialMl: null, cantidad: 1, nota: null });
     expect(movimientoCambio(f, f, T)).toBe(false);
     expect(movimientoCambio(f, { ...f, cantidad: "2" }, T)).toBe(true);
+  });
+});
+
+describe("lo que queda en el abierto, dicho en UI o por las dosis", () => {
+  // Kevin, 17-dic: había pacientes con un vial a medias y nadie sabe de memoria los
+  // mg que le quedan; las UI de la jeringa o las dosis que lleva, sí.
+  const T_UI = { ...T, unidadDosis: "UI" as const };
+  const conteo = (parcial: Partial<ReturnType<typeof movimientoVacio>>) => ({ ...movimientoVacio("CONTEO", "2026-12-17"), cantidad: "1", ...parcial });
+
+  it("en UI se pasa a mg por el volumen del vial: 25 UI de 15 mg en 0,5 ml son 7,5 mg", () => {
+    const f = conteo({ abiertoEn: "UI", abiertoUi: "25" });
+    expect(mgDelAbierto(f, T_UI)).toBe(7.5);
+    expect(plano(equivalenciaDelAbierto(f, T_UI))).toBe("= 7,5 mg");
+    expect(movimientoAInput(f, T_UI, false)).toMatchObject({ abiertoMg: 7.5 });
+  });
+
+  it("en mg dice las UI debajo, con coma", () => {
+    expect(plano(equivalenciaDelAbierto(conteo({ abiertoEn: "mg", abiertoMg: "12,5" }), T_UI))).toBe("= 41,7 UI");
+  });
+
+  it("por las dosis: lo que trae el vial menos lo que sacó, en la unidad del tratamiento", () => {
+    // 3 dosis de 8 UI = 24 UI = 7,2 mg; quedan 26 UI = 7,8 mg (no 15 − 3 × 2,5).
+    const f = conteo({ abiertoEn: "dosis", dosisSacadas: "3", dosisDe: "8" });
+    expect(unidadDeLasDosis(T_UI, { mg: 15, ml: 0.5 })).toBe("UI");
+    expect(mgDelAbierto(f, T_UI)).toBe(7.8);
+    expect(plano(equivalenciaDelAbierto(f, T_UI))).toBe("Quedan 26 UI (7,8 mg).");
+    expect(movimientoAInput(f, T_UI, false)).toMatchObject({ tipo: "CONTEO", cantidad: 1, abiertoMg: 7.8 });
+  });
+
+  it("por las dosis en mg si el tratamiento anota en mg", () => {
+    const f = conteo({ abiertoEn: "dosis", dosisSacadas: "2", dosisDe: "2,5" });
+    expect(mgDelAbierto(f, { ...T, unidadDosis: "mg" })).toBe(10);
+  });
+
+  it("sacar más de lo que trae el vial no se puede guardar, y dice las cuentas", () => {
+    const e = erroresDeMovimiento(conteo({ abiertoEn: "dosis", dosisSacadas: "7", dosisDe: "8" }), T_UI, "2026-12-17");
+    expect(plano(e.dosisSacadas ?? null)).toBe("Son 56 UI y el vial trae 50 UI.");
+  });
+
+  it("justo lo que trae: el vial se terminó y viaja 0", () => {
+    const f = conteo({ abiertoEn: "dosis", dosisSacadas: "5", dosisDe: "10" });
+    expect(erroresDeMovimiento(f, T_UI, "2026-12-17").dosisSacadas).toBeNull();
+    expect(equivalenciaDelAbierto(f, T_UI)).toBe("Con eso el vial se terminó: no queda nada en el abierto.");
+    expect(movimientoAInput(f, T_UI, false)).toMatchObject({ abiertoMg: 0 });
+  });
+
+  it("ninguna dosis sacada es un vial entero: va con los cerrados", () => {
+    const e = erroresDeMovimiento(conteo({ abiertoEn: "dosis", dosisSacadas: "0", dosisDe: "8" }), T_UI, "2026-12-17");
+    expect(e.dosisSacadas).toBe("Si no sacó ninguna, ese vial está entero: sumalo a los cerrados.");
+  });
+
+  it("faltan las dosis o de cuánto es cada una", () => {
+    const e = erroresDeMovimiento(conteo({ abiertoEn: "dosis" }), T_UI, "2026-12-17");
+    expect(e.dosisSacadas).toBe("Escribí cuántas dosis sacó de ese vial.");
+    expect(e.dosisDe).toBe("Escribí de cuánto es cada dosis.");
+  });
+
+  it("sin ml en el vial no hay «En UI» y las dosis van en mg", () => {
+    const sinMl = { mg: 70, ml: null };
+    expect(formasDelAbierto(sinMl)).toEqual(["mg", "dosis", "ninguno"]);
+    expect(formasDelAbierto({ mg: 15, ml: 0.5 })).toEqual(["UI", "mg", "dosis", "ninguno"]);
+    expect(unidadDeLasDosis(T_UI, sinMl)).toBe("mg");
+    // Elegida «En UI» y después cambiado a un vial sin ml: vuelve a no estar elegida.
+    expect(formaDelAbierto({ abiertoEn: "UI" }, sinMl)).toBe("");
+  });
+
+  it("un conteo guardado se corrige en mg, o en «ninguno» si no había abierto", () => {
+    const m = { id: 3, tipo: "CONTEO" as const, fecha: "2026-12-17", producto: "Tirzepatida", vialMg: 15, vialMl: 0.5, cantidad: 1, abiertoMg: 7.8, nota: null, creadoEn: "", actualizadoEn: "" };
+    expect(movimientoDesde(m)).toMatchObject({ abiertoEn: "mg", abiertoMg: "7,8" });
+    expect(movimientoDesde({ ...m, abiertoMg: 0 })).toMatchObject({ abiertoEn: "ninguno" });
+    expect(movimientoDesde({ ...m, tipo: "COMPRA", abiertoMg: null })).toMatchObject({ abiertoEn: "" });
   });
 });
 

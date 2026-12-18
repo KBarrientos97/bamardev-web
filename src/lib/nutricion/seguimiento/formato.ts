@@ -186,7 +186,7 @@ export function partesPaso(p: Paso, unidad: UnidadDosis): { principal: string; s
 // ── Cómo se lee una dosis anotada (§7.4) ────────────────────────────────────
 
 /** La jeringa de insulina del contrato (§2): 100 UI por ml, si no llega el catálogo. */
-const UI_POR_ML = 100;
+export const UI_POR_ML = 100;
 
 /**
  * Lo que hace falta para leer una dosis de una semana (§7.4): los escalones

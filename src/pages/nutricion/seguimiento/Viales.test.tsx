@@ -48,6 +48,7 @@ function tratamiento(parcial: Partial<Tratamiento> = {}): Tratamiento {
   return {
     id: 1,
     nombre: "Tirzepatida",
+    unidadDosis: "UI",
     presentacion: { mg: 15, ml: 0.5, mgPorMl: 30, mgPorUi: 0.3 },
     viales: { actual: ACTUAL, otros: [], movimientos: [COMPRA] },
     resumen: { dosisActual: { dosis: 8, unidadDosis: "UI", dosisMg: 2.4, dosisUi: 8, dosisMl: 0.08 } },
@@ -173,28 +174,78 @@ describe("Viales: Corregir lo que queda", () => {
     expect(dialogo).toHaveTextContent("Contá lo que tiene hoy, después de la dosis de hoy.");
     toca(dialogo, "2");
     toca(dialogo, "No hay ninguno abierto");
-    expect(within(dialogo).getByLabelText("Miligramos que quedan en el vial abierto")).toHaveValue("0");
+    expect(within(dialogo).getByRole("button", { name: "No hay ninguno abierto" })).toHaveAttribute("aria-pressed", "true");
     toca(dialogo, "Guardar");
     await waitFor(() => expect(onCambio).toHaveBeenCalled());
     expect(api.anotarViales).toHaveBeenCalledWith(1, { tipo: "CONTEO", fecha: HOY, cantidad: 2, abiertoMg: 0, nota: null });
     expect(onCambio).toHaveBeenCalledWith(expect.anything(), "Lo que le queda quedó corregido.");
   });
 
-  it("el abierto arranca vacío y los mg son obligatorios", () => {
+  it("lo del abierto arranca sin elegir y es obligatorio", () => {
     const { dialogo } = abrir();
     toca(dialogo, "Corregir lo que queda");
-    expect(within(dialogo).getByLabelText("Miligramos que quedan en el vial abierto")).toHaveValue("");
+    for (const forma of ["En UI", "En mg", "Por las dosis que sacó", "No hay ninguno abierto"]) {
+      expect(within(dialogo).getByRole("button", { name: forma })).toHaveAttribute("aria-pressed", "false");
+    }
+    expect(within(dialogo).queryByLabelText("Miligramos que quedan en el vial abierto")).toBeNull();
     toca(dialogo, "1");
     toca(dialogo, "Guardar");
     expect(dialogo).toHaveTextContent("o tocá «No hay ninguno abierto»");
+    expect(dialogo).toHaveTextContent("Hay un dato para revisar.");
     expect(api.anotarViales).not.toHaveBeenCalled();
+    // Corregido, el aviso de arriba se va sin tener que volver a tocar «Guardar».
+    toca(dialogo, "No hay ninguno abierto");
+    expect(dialogo).not.toHaveTextContent("Hay un dato para revisar.");
   });
 
-  it("con ml en el vial, los mg del abierto se ven en UI", () => {
+  it("en mg, debajo dice las UI", () => {
     const { dialogo } = abrir();
     toca(dialogo, "Corregir lo que queda");
+    toca(dialogo, "En mg");
     fireEvent.change(within(dialogo).getByLabelText("Miligramos que quedan en el vial abierto"), { target: { value: "7,5" } });
     expect(dialogo).toHaveTextContent("= 25 UI");
+  });
+
+  it("en UI se manda en mg", async () => {
+    api.anotarViales.mockResolvedValue(tratamiento());
+    const { dialogo, onCambio } = abrir();
+    toca(dialogo, "Corregir lo que queda");
+    toca(dialogo, "1");
+    toca(dialogo, "En UI");
+    fireEvent.change(within(dialogo).getByLabelText("UI que quedan en el vial abierto"), { target: { value: "25" } });
+    expect(dialogo).toHaveTextContent("= 7,5 mg");
+    toca(dialogo, "Guardar");
+    await waitFor(() => expect(onCambio).toHaveBeenCalled());
+    expect(api.anotarViales).toHaveBeenCalledWith(1, { tipo: "CONTEO", fecha: HOY, cantidad: 1, abiertoMg: 7.5, nota: null });
+  });
+
+  it("por las dosis que sacó: «8 UI (la de ahora)» escribe la dosis y se manda lo que queda en mg", async () => {
+    api.anotarViales.mockResolvedValue(tratamiento());
+    const { dialogo, onCambio } = abrir();
+    toca(dialogo, "Corregir lo que queda");
+    toca(dialogo, "1");
+    toca(dialogo, "Por las dosis que sacó");
+    expect(within(dialogo).getByLabelText("De cuánto es cada dosis")).toHaveValue("");
+    fireEvent.change(within(dialogo).getByLabelText("Dosis que ya sacó de ese vial"), { target: { value: "3" } });
+    // El nombre lleva el espacio duro de «8 UI»: el rol no lo normaliza.
+    toca(dialogo, /^8\sUI \(la de ahora\)$/);
+    expect(within(dialogo).getByLabelText("De cuánto es cada dosis")).toHaveValue("8");
+    expect(dialogo).toHaveTextContent("Quedan 26 UI (7,8 mg).");
+    toca(dialogo, "Guardar");
+    await waitFor(() => expect(onCambio).toHaveBeenCalled());
+    expect(api.anotarViales).toHaveBeenCalledWith(1, { tipo: "CONTEO", fecha: HOY, cantidad: 1, abiertoMg: 7.8, nota: null });
+  });
+
+  it("sacar más de lo que trae el vial no se guarda", () => {
+    const { dialogo } = abrir();
+    toca(dialogo, "Corregir lo que queda");
+    toca(dialogo, "1");
+    toca(dialogo, "Por las dosis que sacó");
+    fireEvent.change(within(dialogo).getByLabelText("Dosis que ya sacó de ese vial"), { target: { value: "7" } });
+    fireEvent.change(within(dialogo).getByLabelText("De cuánto es cada dosis"), { target: { value: "8" } });
+    expect(dialogo).toHaveTextContent("Son 56 UI y el vial trae 50 UI.");
+    toca(dialogo, "Guardar");
+    expect(api.anotarViales).not.toHaveBeenCalled();
   });
 });
 

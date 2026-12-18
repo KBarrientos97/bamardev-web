@@ -1,6 +1,6 @@
 import { fmtNumero, hoyIso, leerNumero, redondear } from "../calculo";
-import { errorDeNumero, MAX_VIALES, valorLimitado } from "./formulario";
-import { fmtDosis, normalizar } from "./formato";
+import { errorDeNumero, MAX_VIALES, numeroDe, valorLimitado } from "./formulario";
+import { fmtDosis, normalizar, UI_POR_ML } from "./formato";
 import type { EstadoVial, MovimientoVial, MovimientoVialInput, Tratamiento, TipoMovimientoVial, UnidadDosis, VialAbierto, VialesActual, VialesTratamiento } from "./tipos";
 
 /**
@@ -287,14 +287,32 @@ export interface FormMovimientoVial {
   vialMl: string;
   /** «¿Cuántos compró?» / «Viales cerrados»: "" hasta que se elige (el 0 de un conteo es una elección). */
   cantidad: string;
-  /** Los mg del abierto (sólo en un conteo): "" hasta que se escribe o se toca «No hay ninguno abierto». */
+  /** Cómo dice lo que queda en el abierto (sólo en un conteo): "" hasta que se elige. */
+  abiertoEn: AbiertoEn | "";
+  /** Lo que queda en el abierto, escrito en mg… */
   abiertoMg: string;
+  /** …o en UI de jeringa… */
+  abiertoUi: string;
+  /** …o «ya sacó [dosisSacadas] dosis de [dosisDe]» (en la unidad de `unidadDeLasDosis`). */
+  dosisSacadas: string;
+  dosisDe: string;
   nota: string;
 }
 
+/**
+ * Las formas de decir lo que queda en el vial abierto al contar. Las tres
+ * primeras se pasan a mg (es lo que se guarda):
+ *  · «UI»: lo que se ve en la jeringa.
+ *  · «mg»: los mg, como estaba al principio.
+ *  · «dosis»: las dosis que ya sacó de ese vial («3 de 8 UI»).
+ * Kevin, 17-dic: el negocio ya tenía pacientes con un vial a medias, y nadie sabe
+ * de memoria los mg que le quedan a un vial; las dosis que lleva, sí.
+ */
+export type AbiertoEn = "UI" | "mg" | "dosis" | "ninguno";
+
 /** Todo vacío (salvo la fecha, hoy): ningún botón marcado y ningún campo con valor. */
 export function movimientoVacio(tipo: TipoMovimientoVial, hoy = hoyIso()): FormMovimientoVial {
-  return { tipo, fecha: hoy, producto: "", vialMg: "", vialMl: "", cantidad: "", abiertoMg: "", nota: "" };
+  return { tipo, fecha: hoy, producto: "", vialMg: "", vialMl: "", cantidad: "", abiertoEn: "", abiertoMg: "", abiertoUi: "", dosisSacadas: "", dosisDe: "", nota: "" };
 }
 
 /** Un movimiento ya guardado, para corregirlo: viene con lo que tiene. */
@@ -306,7 +324,12 @@ export function movimientoDesde(m: MovimientoVial): FormMovimientoVial {
     vialMg: fmtNumero(m.vialMg, 2),
     vialMl: m.vialMl != null ? fmtNumero(m.vialMl, 2) : "",
     cantidad: String(m.cantidad),
+    // Lo guardado son mg: un conteo se corrige en mg (o «ninguno»), aunque se haya escrito en UI o por dosis.
+    abiertoEn: m.tipo !== "CONTEO" ? "" : m.abiertoMg != null && m.abiertoMg > EPS ? "mg" : "ninguno",
     abiertoMg: m.abiertoMg != null ? fmtNumero(m.abiertoMg, 2) : "",
+    abiertoUi: "",
+    dosisSacadas: "",
+    dosisDe: "",
     nota: m.nota ?? "",
   };
 }
@@ -317,7 +340,8 @@ export function enteroDe(texto: string): number | null {
   return n != null && Number.isInteger(n) ? n : null;
 }
 
-type DelTratamiento = Pick<Tratamiento, "nombre" | "presentacion">;
+// `unidadDosis` es opcional: sólo la usa «ya sacó N dosis de…» (sin ella, en mg).
+type DelTratamiento = Pick<Tratamiento, "nombre" | "presentacion"> & Partial<Pick<Tratamiento, "unidadDosis">>;
 
 /** ¿Es el mismo producto (sin distinguir mayúsculas ni tildes)? */
 export const mismoProducto = (a: string, b: string) => normalizar(a) === normalizar(b);
@@ -337,10 +361,137 @@ export function vialDelMovimiento(f: Pick<FormMovimientoVial, "producto" | "vial
   return t.presentacion && mismoProducto(productoDe(f, t), t.nombre) ? { mg: t.presentacion.mg, ml: t.presentacion.ml } : null;
 }
 
-export type ErroresMovimiento = Partial<Record<"cantidad" | "vialMg" | "vialMl" | "abiertoMg" | "fecha", string | null>>;
+// ── Lo que queda en el abierto, dicho en UI, en mg o por las dosis ──────────
+
+type Vial = { mg: number; ml: number | null };
+
+const conMl = (vial: Vial | null): vial is { mg: number; ml: number } => vial?.ml != null && vial.ml > 0;
+
+/** Las formas que se ofrecen: «En UI» sólo si el vial tiene ml (sin ml, las UI no se pueden pasar a mg). */
+export function formasDelAbierto(vial: Vial | null): AbiertoEn[] {
+  return conMl(vial) ? ["UI", "mg", "dosis", "ninguno"] : ["mg", "dosis", "ninguno"];
+}
+
+/** La forma elegida si todavía vale con este vial: al cambiar a uno sin ml, «En UI» vuelve a no estar elegida. */
+export function formaDelAbierto(f: Pick<FormMovimientoVial, "abiertoEn">, vial: Vial | null): AbiertoEn | "" {
+  return f.abiertoEn && formasDelAbierto(vial).includes(f.abiertoEn) ? f.abiertoEn : "";
+}
+
+/**
+ * La unidad de «ya sacó N dosis de…»: la que usa el tratamiento para anotar la
+ * dosis, que es como la doctora la tiene en la cabeza. Con un vial sin ml, mg.
+ */
+export function unidadDeLasDosis(t: Pick<DelTratamiento, "unidadDosis">, vial: Vial | null): UnidadDosis {
+  return conMl(vial) && t.unidadDosis ? t.unidadDosis : "mg";
+}
+
+/**
+ * Los mg de `cantidad` (en `unidad`) de este vial, por volumen, como descuenta el
+ * servidor: 8 UI de un vial de 15 mg en 0,5 ml son 2,4 mg. null = UI o ml de un
+ * vial sin ml.
+ */
+function aMg(cantidad: number, unidad: UnidadDosis, vial: Vial, uiPorMl: number): number | null {
+  if (unidad === "mg") return cantidad;
+  if (!conMl(vial)) return null;
+  const ml = unidad === "UI" ? cantidad / uiPorMl : cantidad;
+  return (ml * vial.mg) / vial.ml;
+}
+
+/** Lo que trae un vial entero, en `unidad` («50 UI», «15 mg»). */
+function loQueTrae(vial: Vial, unidad: UnidadDosis, uiPorMl: number): string {
+  if (unidad === "mg" || !conMl(vial)) return mgDe(vial.mg);
+  return `${fmtNumero(unidad === "UI" ? vial.ml * uiPorMl : vial.ml, 2)}${NB}${unidad}`;
+}
+
+/**
+ * Los mg que quedan en el abierto según cómo se dijo, redondeados a lo que se
+ * guarda; null si falta algo. Por las dosis es lo que trae el vial menos lo que
+ * sacó, y puede dar negativo (sacó más de lo que trae): eso lo frena
+ * `erroresDeMovimiento`.
+ */
+export function mgDelAbierto(f: FormMovimientoVial, t: DelTratamiento, uiPorMl = UI_POR_ML): number | null {
+  const vial = vialDelMovimiento(f, t);
+  switch (formaDelAbierto(f, vial)) {
+    case "ninguno":
+      return 0;
+    case "mg":
+      return valorLimitado("abiertoMg", f.abiertoMg);
+    case "UI": {
+      const ui = valorLimitado("abiertoUi", f.abiertoUi);
+      const mg = ui != null && vial ? aMg(ui, "UI", vial, uiPorMl) : null;
+      return mg == null ? null : redondear(mg, 2);
+    }
+    case "dosis": {
+      const n = valorLimitado("dosisSacadas", f.dosisSacadas);
+      const cada = valorLimitado("dosis", f.dosisDe);
+      if (n == null || cada == null || !vial) return null;
+      const sacado = aMg(n * cada, unidadDeLasDosis(t, vial), vial, uiPorMl);
+      return sacado == null ? null : redondear(vial.mg - sacado, 2);
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * Debajo de lo escrito, lo mismo en la otra unidad: «= 25 UI», «= 7,8 mg»; y por
+ * las dosis, lo que queda: «Quedan 26 UI (7,8 mg)». null si falta algo o está mal.
+ */
+export function equivalenciaDelAbierto(f: FormMovimientoVial, t: DelTratamiento, uiPorMl = UI_POR_ML): string | null {
+  const vial = vialDelMovimiento(f, t);
+  const forma = formaDelAbierto(f, vial);
+  const mg = mgDelAbierto(f, t, uiPorMl);
+  if (mg == null || !vial || forma === "ninguno" || mg < -EPS || mg > vial.mg + EPS) return null;
+  const lote = { vialMg: vial.mg, vialMl: vial.ml };
+  const ui = uiDelAbierto(mg, lote, uiPorMl);
+  const enUi = ui != null ? `${fmtNumero(ui, 1)}${NB}UI` : null;
+  if (forma === "UI") return `= ${mgDe(mg)}`;
+  if (forma === "mg") return enUi ? `= ${enUi}` : null;
+  if (mg <= EPS) return "Con eso el vial se terminó: no queda nada en el abierto.";
+  return enUi ? `Quedan ${enUi} (${mgDe(mg)}).` : `Quedan ${mgDe(mg)}.`;
+}
+
+/** Lo que está mal en lo que queda en el abierto (sólo en un conteo). */
+function erroresDelAbierto(f: FormMovimientoVial, t: DelTratamiento, vial: Vial | null, uiPorMl: number): ErroresMovimiento {
+  const forma = formaDelAbierto(f, vial);
+  const mg = mgDelAbierto(f, t, uiPorMl);
+  const pasa = (unidad: UnidadDosis) => (mg != null && vial && mg > vial.mg + EPS ? `No puede ser más que lo que trae el vial (${loQueTrae(vial, unidad, uiPorMl)}).` : null);
+  switch (forma) {
+    case "":
+      return { abiertoEn: "Elegí cómo decís lo que queda en el abierto, o tocá «No hay ninguno abierto»." };
+    case "ninguno":
+      return {};
+    case "mg":
+      return { abiertoMg: (f.abiertoMg.trim() ? errorDeNumero("abiertoMg", f.abiertoMg) : "Escribí cuántos mg quedan.") ?? pasa("mg") };
+    case "UI":
+      return { abiertoUi: (f.abiertoUi.trim() ? errorDeNumero("abiertoUi", f.abiertoUi) : "Escribí cuántas UI quedan.") ?? pasa("UI") };
+    case "dosis": {
+      const unidad = unidadDeLasDosis(t, vial);
+      // Ninguna sacada = el vial está entero: va con los cerrados (un «Entre 1 y 500» no lo explica).
+      const cero = numeroDe("dosisSacadas", f.dosisSacadas) === 0;
+      const sacadas = !f.dosisSacadas.trim()
+        ? "Escribí cuántas dosis sacó de ese vial."
+        : cero
+          ? "Si no sacó ninguna, ese vial está entero: sumalo a los cerrados."
+          : errorDeNumero("dosisSacadas", f.dosisSacadas);
+      const cada = f.dosisDe.trim() ? errorDeNumero("dosis", f.dosisDe) : "Escribí de cuánto es cada dosis.";
+      const n = valorLimitado("dosisSacadas", f.dosisSacadas);
+      const x = valorLimitado("dosis", f.dosisDe);
+      const demas =
+        !sacadas && !cada && mg != null && vial && n != null && x != null && mg < -EPS
+          ? `Son ${fmtNumero(n * x, 3)}${NB}${unidad} y el vial trae ${loQueTrae(vial, unidad, uiPorMl)}.`
+          : null;
+      return { dosisSacadas: sacadas ?? demas, dosisDe: cada };
+    }
+  }
+}
+
+export type ErroresMovimiento = Partial<
+  Record<"cantidad" | "vialMg" | "vialMl" | "abiertoEn" | "abiertoMg" | "abiertoUi" | "dosisSacadas" | "dosisDe" | "fecha", string | null>
+>;
 
 /** Lo que está mal en lo escrito (null en lo que está bien). */
-export function erroresDeMovimiento(f: FormMovimientoVial, t: DelTratamiento, hoy = hoyIso()): ErroresMovimiento {
+export function erroresDeMovimiento(f: FormMovimientoVial, t: DelTratamiento, hoy = hoyIso(), uiPorMl = UI_POR_ML): ErroresMovimiento {
   const vial = vialDelMovimiento(f, t);
   const compra = f.tipo === "COMPRA";
   const n = enteroDe(f.cantidad);
@@ -355,18 +506,11 @@ export function erroresDeMovimiento(f: FormMovimientoVial, t: DelTratamiento, ho
         ? `Entre ${minimo} y ${MAX_VIALES}`
         : null;
 
-  let abiertoMg: string | null = null;
-  if (!compra) {
-    abiertoMg = !f.abiertoMg.trim() ? "Escribí cuántos mg quedan en el abierto, o tocá «No hay ninguno abierto»." : errorDeNumero("abiertoMg", f.abiertoMg);
-    const mg = valorLimitado("abiertoMg", f.abiertoMg);
-    if (!abiertoMg && mg != null && vial && mg > vial.mg + EPS) abiertoMg = `No puede ser más que lo que trae el vial (${mgDe(vial.mg)}).`;
-  }
-
   return {
     cantidad,
     vialMg: f.vialMg.trim() ? errorDeNumero("vialMg", f.vialMg) : vial ? null : "Poné de cuántos mg es cada vial.",
     vialMl: errorDeNumero("vialMl", f.vialMl),
-    abiertoMg,
+    ...(compra ? {} : erroresDelAbierto(f, t, vial, uiPorMl)),
     fecha: !f.fecha ? "Elegí la fecha" : f.fecha > hoy ? "La fecha no puede ser futura." : null,
   };
 }
@@ -376,7 +520,7 @@ export function erroresDeMovimiento(f: FormMovimientoVial, t: DelTratamiento, ho
  * servidor usa los del tratamiento (§2.3). Al CORREGIR viaja todo, y un vial sin
  * ml manda `vialMl: null` (es lo que lo quita).
  */
-export function movimientoAInput(f: FormMovimientoVial, t: DelTratamiento, corrigiendo: boolean): MovimientoVialInput {
+export function movimientoAInput(f: FormMovimientoVial, t: DelTratamiento, corrigiendo: boolean, uiPorMl = UI_POR_ML): MovimientoVialInput {
   const producto = f.producto.trim();
   const vial = vialDelMovimiento(f, t);
   const nota = f.nota.trim();
@@ -389,14 +533,15 @@ export function movimientoAInput(f: FormMovimientoVial, t: DelTratamiento, corri
     ...(vial && (corrigiendo || escribioVial) ? { vialMg: vial.mg } : {}),
     ...(vial && (corrigiendo ? true : escribioVial && ml != null) ? { vialMl: ml } : {}),
     cantidad: enteroDe(f.cantidad) ?? 0,
-    ...(f.tipo === "CONTEO" ? { abiertoMg: valorLimitado("abiertoMg", f.abiertoMg) ?? 0 } : {}),
+    // Se dijo en UI o por las dosis: viajan los mg (lo único que guarda el servidor). Un «se terminó justo» es 0.
+    ...(f.tipo === "CONTEO" ? { abiertoMg: Math.max(0, mgDelAbierto(f, t, uiPorMl) ?? 0) } : {}),
     nota: nota || null,
   };
 }
 
 /** ¿Cambió algo respecto de lo guardado? (corregir sin tocar nada no llama al servidor). */
-export function movimientoCambio(antes: FormMovimientoVial, ahora: FormMovimientoVial, t: DelTratamiento): boolean {
-  return JSON.stringify(movimientoAInput(antes, t, true)) !== JSON.stringify(movimientoAInput(ahora, t, true));
+export function movimientoCambio(antes: FormMovimientoVial, ahora: FormMovimientoVial, t: DelTratamiento, uiPorMl = UI_POR_ML): boolean {
+  return JSON.stringify(movimientoAInput(antes, t, true, uiPorMl)) !== JSON.stringify(movimientoAInput(ahora, t, true, uiPorMl));
 }
 
 /** Aviso al guardar (§3.3): «Se anotaron 4 viales.» · «Lo que le queda quedó corregido.». */

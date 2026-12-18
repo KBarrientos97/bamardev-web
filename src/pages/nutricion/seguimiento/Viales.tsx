@@ -1,17 +1,20 @@
 import { Fragment, useRef, useState, type ReactNode } from "react";
 import { Icon } from "../../../components/Icon";
 import { Boton, Modal } from "../../../components/ui";
-import { fechaLarga, hoyIso } from "../../../lib/nutricion/calculo";
+import { fechaLarga, fmtNumero, hoyIso } from "../../../lib/nutricion/calculo";
 import { apiSeguimiento, hojaDesactualizada } from "../../../lib/nutricion/seguimiento/api";
-import { delCatalogo, textoPresentacion } from "../../../lib/nutricion/seguimiento/formato";
+import { delCatalogo, fmtDosis, textoPresentacion } from "../../../lib/nutricion/seguimiento/formato";
 import { hayErrores } from "../../../lib/nutricion/seguimiento/formulario";
 import type { CatalogoSeguimiento, MovimientoVial, Tratamiento, TipoMovimientoVial, VialesActual } from "../../../lib/nutricion/seguimiento/tipos";
 import {
   avisoDeMovimiento,
   avisosViales,
+  equivalenciaDelAbierto,
   erroresDeMovimiento,
   estadoDe,
   dosisAnotadaDe,
+  formaDelAbierto,
+  formasDelAbierto,
   fraseCompleta,
   frasesPaciente,
   frasesViales,
@@ -26,8 +29,10 @@ import {
   textoMovimiento,
   textoViales,
   tonoViales,
-  uiDelAbierto,
+  unidadDeLasDosis,
   vialDelMovimiento,
+  type AbiertoEn,
+  type ErroresMovimiento,
   type FormMovimientoVial,
   type LineaSemana,
   type TonoViales,
@@ -35,7 +40,7 @@ import {
 import { CampoNumero, CampoTexto, Rotulo } from "../piezas";
 import { SelectorVial } from "./bloques";
 import { CLASE_MARCADO, CLASE_SIN_MARCAR } from "./DiaSemana";
-import { BotonSugerencia, BotonToque } from "./piezas";
+import { BotonSugerencia } from "./piezas";
 
 /**
  * Los viales del paciente y cuánto le queda (CONTRATO-nutricion-viales-17dic
@@ -306,7 +311,10 @@ export function DialogoViales({
   // Un formulario o la pregunta de borrar vuelven al estado; el estado (o el formulario abierto directo desde «Semana») cierra.
   const atras = () => (vista.v === "estado" || directo ? onCerrar() : volverAlEstado());
 
-  const errores = erroresDeMovimiento(form, t, hoy);
+  const errores = erroresDeMovimiento(form, t, hoy, catalogo.uiPorMl);
+  // «Hay un dato para revisar» se va en cuanto ya no queda nada mal: quedaba en rojo
+  // debajo de un formulario ya corregido hasta el próximo «Guardar».
+  const errorVisto = error === HAY_QUE_REVISAR && !hayErrores(errores) ? "" : error;
   const corrigiendo = vista.v === "formulario" ? vista.corrigiendo : null;
   const avisos = viales ? avisosViales(viales) : [];
 
@@ -314,10 +322,10 @@ export function DialogoViales({
     if (enCurso.current) return;
     setIntento(true);
     if (hayErrores(errores)) {
-      setError("Hay un dato para revisar.");
+      setError(HAY_QUE_REVISAR);
       return;
     }
-    if (corrigiendo && !movimientoCambio(inicial, form, t)) {
+    if (corrigiendo && !movimientoCambio(inicial, form, t, catalogo.uiPorMl)) {
       volverAlEstado();
       return;
     }
@@ -325,7 +333,7 @@ export function DialogoViales({
     enCurso.current = true;
     setGuardando(true);
     try {
-      const cuerpo = movimientoAInput(form, t, !!corrigiendo);
+      const cuerpo = movimientoAInput(form, t, !!corrigiendo, catalogo.uiPorMl);
       const nuevo = corrigiendo ? await apiSeguimiento.corregirViales(corrigiendo.id, cuerpo) : await apiSeguimiento.anotarViales(t.id, cuerpo);
       const texto = avisoDeMovimiento(form, !!corrigiendo);
       onCambio(nuevo, texto);
@@ -474,7 +482,7 @@ export function DialogoViales({
             {(intento || form.cantidad) && errores.cantidad && <p className="text-xs text-danger-text">{errores.cantidad}</p>}
           </div>
 
-          {tipo === "CONTEO" && <AbiertoMg form={form} t={t} uiPorMl={catalogo.uiPorMl} cambiar={cambiar} error={intento || form.abiertoMg ? errores.abiertoMg : null} />}
+          {tipo === "CONTEO" && <ElAbierto form={form} t={t} uiPorMl={catalogo.uiPorMl} cambiar={cambiar} errores={errores} intento={intento} />}
 
           <div className="grid gap-3 sm:grid-cols-2">
             <Rotulo htmlFor="vi-fecha" label="Fecha" error={intento ? errores.fecha : null}>
@@ -485,7 +493,7 @@ export function DialogoViales({
             </Rotulo>
           </div>
 
-          {error && <ErrorDentro>{error}</ErrorDentro>}
+          {errorVisto && <ErrorDentro>{errorVisto}</ErrorDentro>}
         </div>
       )}
     </Modal>
@@ -493,6 +501,8 @@ export function DialogoViales({
 }
 
 const sinCerrar = () => {};
+
+const HAY_QUE_REVISAR = "Hay un dato para revisar.";
 
 /** El error del servidor o de lo escrito, dentro del diálogo. */
 function ErrorDentro({ children }: { children: ReactNode }) {
@@ -661,36 +671,108 @@ function ProductoYVial({
   );
 }
 
-/** «En el abierto quedan [ ] mg» (vacío), con «= 25 UI» debajo si el vial tiene ml, y «No hay ninguno abierto». */
-function AbiertoMg({
+const FORMAS_DEL_ABIERTO: Record<AbiertoEn, string> = {
+  UI: "En UI",
+  mg: "En mg",
+  dosis: "Por las dosis que sacó",
+  ninguno: "No hay ninguno abierto",
+};
+
+/**
+ * «¿Cuánto queda en el abierto?» de un conteo, dicho como lo sabe la doctora: en
+ * UI (lo que ve en la jeringa), en mg, o por las dosis que ya sacó de ese vial
+ * («3 dosis de 8 UI»); se pasa a mg solo (`mgDelAbierto`). Kevin, 17-dic: había
+ * pacientes con un vial a medias y el campo sólo aceptaba mg, que nadie sabe de
+ * memoria. Ninguna forma viene elegida, como los cerrados de arriba; «8 UI (la
+ * de ahora)» escribe la dosis del tratamiento sólo si se la toca.
+ */
+function ElAbierto({
   form,
   t,
   uiPorMl,
   cambiar,
-  error,
+  errores,
+  intento,
 }: {
   form: FormMovimientoVial;
   t: Tratamiento;
   uiPorMl: number;
   cambiar: <K extends keyof FormMovimientoVial>(campo: K, valor: FormMovimientoVial[K]) => void;
-  error: string | null | undefined;
+  errores: ErroresMovimiento;
+  intento: boolean;
 }) {
   const vial = vialDelMovimiento(form, t);
-  const mg = Number(form.abiertoMg.replace(",", "."));
-  const escrito = form.abiertoMg.trim() !== "" && Number.isFinite(mg) && !error;
-  const ui = escrito && vial ? uiDelAbierto(mg, { vialMg: vial.mg, vialMl: vial.ml }, uiPorMl) : null;
+  const forma = formaDelAbierto(form, vial);
+  const unidad = unidadDeLasDosis(t, vial);
+  const actual = t.resumen.dosisActual;
+  const sugerida = actual && actual.unidadDosis === unidad ? actual.dosis : null;
+  const equivalencia = equivalenciaDelAbierto(form, t, uiPorMl);
+  // El error de un campo se ve al intentar guardar o en cuanto se escribe algo (como estaba).
+  const ver = (error: string | null | undefined, texto: string) => (intento || texto.trim() ? (error ?? null) : null);
+  const errorUi = ver(errores.abiertoUi, form.abiertoUi);
+  const errorMg = ver(errores.abiertoMg, form.abiertoMg);
+  const errorSacadas = ver(errores.dosisSacadas, form.dosisSacadas);
+  const errorCada = ver(errores.dosisDe, form.dosisDe);
+  const sinElegir = intento ? (errores.abiertoEn ?? null) : null;
+  const error = sinElegir ?? (forma === "UI" ? errorUi : forma === "mg" ? errorMg : forma === "dosis" ? (errorSacadas ?? errorCada) : null);
+
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2 text-sm text-texto-2">
-        <label htmlFor="vi-abierto" className="text-[13px] font-semibold">
-          En el abierto quedan
-        </label>
-        <div className="w-32">
-          <CampoNumero id="vi-abierto" aria-label="Miligramos que quedan en el vial abierto" value={form.abiertoMg} unidad="mg" invalido={!!error} onChange={(v) => cambiar("abiertoMg", v)} className="min-h-12 text-base" />
-        </div>
-        <BotonToque onClick={() => cambiar("abiertoMg", "0")}>No hay ninguno abierto</BotonToque>
+      <p className="text-[13px] font-semibold text-texto-2">¿Cuánto queda en el abierto?</p>
+      <div role="group" aria-label="¿Cuánto queda en el abierto?" className="flex flex-wrap gap-1.5 sm:gap-2">
+        {formasDelAbierto(vial).map((f) => {
+          const marcado = forma === f;
+          return (
+            <button
+              key={f}
+              type="button"
+              aria-pressed={marcado}
+              onClick={() => cambiar("abiertoEn", f)}
+              className={`min-h-12 rounded-xl border-2 px-3.5 text-[15px] font-semibold transition-colors ${!marcado && sinElegir ? "border-danger/60 bg-white text-texto-2" : marcadoONo(marcado)}`}
+            >
+              {FORMAS_DEL_ABIERTO[f]}
+            </button>
+          );
+        })}
       </div>
-      {ui != null && <p className="text-[13px] text-texto-3">= {ui} UI</p>}
+
+      {(forma === "UI" || forma === "mg") && (
+        <div className="flex items-center gap-2.5">
+          <label htmlFor="vi-abierto" className="text-[13px] font-semibold text-texto-2">
+            Quedan
+          </label>
+          <div className="w-32">
+            {forma === "UI" ? (
+              <CampoNumero key="ui" id="vi-abierto" aria-label="UI que quedan en el vial abierto" value={form.abiertoUi} unidad="UI" invalido={!!errorUi} onChange={(v) => cambiar("abiertoUi", v)} className="min-h-12 text-base" />
+            ) : (
+              <CampoNumero key="mg" id="vi-abierto" aria-label="Miligramos que quedan en el vial abierto" value={form.abiertoMg} unidad="mg" invalido={!!errorMg} onChange={(v) => cambiar("abiertoMg", v)} className="min-h-12 text-base" />
+            )}
+          </div>
+        </div>
+      )}
+
+      {forma === "dosis" && (
+        <>
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2 text-[13px] font-semibold text-texto-2">
+            <div className="flex items-center gap-2.5">
+              <label htmlFor="vi-dosis-sacadas">Ya sacó</label>
+              <div className="w-20">
+                <CampoNumero id="vi-dosis-sacadas" aria-label="Dosis que ya sacó de ese vial" value={form.dosisSacadas} invalido={!!errorSacadas} maxLength={3} onChange={(v) => cambiar("dosisSacadas", v)} className="min-h-12 text-base" />
+              </div>
+            </div>
+            <div className="flex items-center gap-2.5">
+              <label htmlFor="vi-dosis-de">dosis de</label>
+              <div className="w-32">
+                <CampoNumero id="vi-dosis-de" aria-label="De cuánto es cada dosis" value={form.dosisDe} unidad={unidad} invalido={!!errorCada} onChange={(v) => cambiar("dosisDe", v)} className="min-h-12 text-base" />
+              </div>
+            </div>
+            {sugerida != null && <BotonSugerencia onClick={() => cambiar("dosisDe", fmtNumero(sugerida, 3))}>{fmtDosis(sugerida, unidad)} (la de ahora)</BotonSugerencia>}
+          </div>
+          <p className="text-[13px] text-texto-3">Contá también la de hoy, si ya se la puso.</p>
+        </>
+      )}
+
+      {equivalencia && !error && <p className="text-[13px] text-texto-3">{equivalencia}</p>}
       {error && <p className="text-xs text-danger-text">{error}</p>}
     </div>
   );
