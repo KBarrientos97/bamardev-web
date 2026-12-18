@@ -11,11 +11,14 @@ import {
   type Marcado,
   type MiMarcado,
   nuevoPedidoId,
+  type Ubicacion,
 } from "../../lib/marcado/apiMarcado";
 import { problemaDe, textoQueToca, type Problema } from "../../lib/marcado/marcar";
 import { useLectorQr } from "../../lib/marcado/useLectorQr";
+import { conTope, explicacionUbicacion, hayUbicacion, pedirUbicacion } from "../../lib/marcado/ubicacion";
+import { esSoloMarca } from "../../lib/permisos";
 
-type Fase = "inicio" | "escaneando" | "enviando" | "listo" | "problema";
+type Fase = "inicio" | "explicacion" | "escaneando" | "enviando" | "listo" | "problema";
 
 function saludo(d: Date): string {
   const h = d.getHours();
@@ -32,10 +35,18 @@ const nombreTipo = (t: string) => (t === "ENTRADA" ? "Entrada" : "Salida");
  *
  * En la PC registrada de la recepción (§0.8) el botón grande marca con un
  * toque, sin escanear.
+ *
+ * Con el QR va también dónde estaba el celular (17-dic-2026): se pide al
+ * abrir el lector, así el GPS trabaja mientras la persona apunta, y al leer
+ * se espera poco. Sin permiso o sin señal se marca igual.
+ *
+ * Quien sólo marca (el rol «Empleado», sin ningún permiso) entra directo acá
+ * y no tiene otra pantalla a la que volver: en vez de «Volver», «Salir».
  */
 export default function Marcar() {
   const navigate = useNavigate();
-  const { usuario } = useAuth();
+  const { usuario, logout } = useAuth();
+  const soloMarca = esSoloMarca(usuario?.permisos);
   const [yo, setYo] = useState<MiMarcado | null>(null);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
   const [fase, setFase] = useState<Fase>("inicio");
@@ -46,6 +57,7 @@ export default function Marcar() {
   const video = useRef<HTMLVideoElement>(null);
   const pedido = useRef(nuevoPedidoId());
   const ultimoQr = useRef<string | null>(null);
+  const ubicacion = useRef<Promise<Ubicacion | null> | null>(null);
 
   const cargar = useCallback(async () => {
     try {
@@ -70,6 +82,7 @@ export default function Marcar() {
               qr: como.qr,
               clienteRequestId: pedido.current,
               confirmarSalida: como.confirmarSalida,
+              ubicacion: await conTope(ubicacion.current ?? pedirUbicacion()),
             })
           : await apiMarcado.marcarDesdeEquipo({
               clienteRequestId: pedido.current,
@@ -90,6 +103,17 @@ export default function Marcar() {
     },
     [cargar],
   );
+
+  /** Abre el lector y, a la par, pide la ubicación. */
+  const escanear = useCallback(() => {
+    ubicacion.current = pedirUbicacion();
+    setFase("escaneando");
+  }, []);
+  /** La primera vez, antes del cartel del navegador, se explica para qué. */
+  const empezar = useCallback(() => {
+    if (hayUbicacion() && !explicacionUbicacion.vista()) setFase("explicacion");
+    else escanear();
+  }, [escanear]);
 
   const { error: errorCamara, otroQr } = useLectorQr(video, fase === "escaneando", (qr) => {
     ultimoQr.current = qr;
@@ -142,16 +166,31 @@ export default function Marcar() {
     <div className="flex min-h-dvh flex-col bg-fondo text-texto">
       <header className="shrink-0 bg-barra px-4 pb-20 pt-3 text-white">
         <div className="flex items-center justify-between">
-          <button
-            type="button"
-            onClick={() => navigate("/")}
-            className="-ml-2 flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10"
-            aria-label="Volver"
-          >
-            <Icon name="arrowLeft" size={22} />
-          </button>
+          {soloMarca ? (
+            <span className="w-11" />
+          ) : (
+            <button
+              type="button"
+              onClick={() => navigate("/")}
+              className="-ml-2 flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10"
+              aria-label="Volver"
+            >
+              <Icon name="arrowLeft" size={22} />
+            </button>
+          )}
           <span className="text-[15px] font-medium text-barra-texto-2">Marcar asistencia</span>
-          <span className="w-11" />
+          {soloMarca ? (
+            <button
+              type="button"
+              onClick={logout}
+              className="-mr-2 flex h-11 items-center gap-1.5 rounded-full px-3 text-[14px] font-medium hover:bg-white/10"
+            >
+              <Icon name="logout" size={18} />
+              Salir
+            </button>
+          ) : (
+            <span className="w-11" />
+          )}
         </div>
         <div className="mt-4 px-1">
           <h1 className="text-[28px] font-bold leading-tight tracking-tight">
@@ -167,17 +206,25 @@ export default function Marcar() {
       <main className="mx-auto -mt-14 w-full max-w-md flex-1 px-4 pb-10">
         {fase === "listo" && listo ? (
           <Listo marcado={listo} onVolver={() => setFase("inicio")} />
+        ) : fase === "explicacion" ? (
+          <ExplicacionUbicacion
+            onSeguir={() => {
+              explicacionUbicacion.marcarVista();
+              escanear();
+            }}
+            onVolver={() => setFase("inicio")}
+          />
         ) : fase === "problema" && problema ? (
           <TarjetaProblema
             problema={problema}
-            onEscanear={() => setFase("escaneando")}
+            onEscanear={escanear}
             onConfirmar={() => void enviar({ qr: ultimoQr.current ?? undefined, confirmarSalida: true })}
             onVolver={() => {
               setFase("inicio");
               void cargar();
             }}
             conEquipo={!!yo?.equipo}
-            onReintentar={() => (yo?.equipo ? void enviar({}) : setFase("escaneando"))}
+            onReintentar={() => (yo?.equipo ? void enviar({}) : escanear())}
           />
         ) : (
           <div className="rounded-3xl bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.06),0_14px_36px_rgba(15,23,42,0.12)]">
@@ -212,7 +259,7 @@ export default function Marcar() {
                     )}
                     <button
                       type="button"
-                      onClick={() => setFase("escaneando")}
+                      onClick={empezar}
                       className={
                         yo.equipo
                           ? "flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-borde text-[15px] font-semibold text-texto-2"
@@ -289,6 +336,45 @@ export default function Marcar() {
         onClose={() => setManual(false)}
         onListo={setAviso}
       />
+    </div>
+  );
+}
+
+/**
+ * Antes del cartel del navegador, la primera vez: qué se guarda y para qué.
+ * Sin esto, un «¿Permitir ubicación?» de golpe en la puerta se lee como que
+ * lo están siguiendo.
+ */
+function ExplicacionUbicacion({ onSeguir, onVolver }: { onSeguir: () => void; onVolver: () => void }) {
+  return (
+    <div className="rounded-3xl bg-white p-5 shadow-[0_14px_36px_rgba(15,23,42,0.12)]">
+      <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary-50 text-primary-700">
+        <Icon name="pin" size={28} />
+      </div>
+      <h2 className="mt-4 text-[22px] font-bold tracking-tight">Tu ubicación al marcar</h2>
+      <p className="mt-1.5 text-[15px] leading-relaxed text-texto-2">
+        Para marcar guardamos dónde estás; sólo se compara con el local. Tu navegador te va a pedir el permiso.
+      </p>
+      <p className="mt-2 text-[13px] leading-relaxed text-texto-3">
+        Si no lo das, la marca queda igual, pero el encargado la va a ver para revisar.
+      </p>
+      <div className="mt-5 flex flex-col gap-2.5">
+        <button
+          type="button"
+          onClick={onSeguir}
+          className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-primary-boton text-[17px] font-semibold text-white"
+        >
+          <Icon name="qr" size={20} />
+          Entendido, escanear
+        </button>
+        <button
+          type="button"
+          onClick={onVolver}
+          className="min-h-12 w-full rounded-2xl border border-borde text-[15px] font-semibold text-texto-2"
+        >
+          Volver
+        </button>
+      </div>
     </div>
   );
 }

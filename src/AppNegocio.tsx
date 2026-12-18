@@ -114,6 +114,7 @@ const ConfigTickets = lazy(() => import("./pages/tickets/ConfigTickets"));
 // Marcado de asistencia (extra `marcado_qr`): el lector trae la cámara y jsqr.
 const Marcar = lazy(() => import("./pages/marcado/Marcar"));
 const AsistenciaHoy = lazy(() => import("./pages/marcado/Asistencia"));
+const AsistenciaPersona = lazy(() => import("./pages/marcado/AsistenciaPersona"));
 const ConfigMarcado = lazy(() => import("./pages/marcado/ConfigMarcado"));
 // Reportes: veintipico de pantallas con sus gráficos; se bajan al entrar.
 const Reportes = lazy(() => import("./pages/reportes/Reportes"));
@@ -526,6 +527,18 @@ function Rutas() {
             <Protegida seccion="marcado_hoy">
               <Suspense fallback={null}>
                 <AsistenciaHoy />
+              </Suspense>
+            </Protegida>
+          }
+        />
+        {/* La asistencia de una persona, día por día (17-dic-2026): lo mismo que
+            pide la del día. */}
+        <Route
+          path="/asistencia/por-persona"
+          element={
+            <Protegida seccion="marcado_hoy">
+              <Suspense fallback={null}>
+                <AsistenciaPersona />
               </Suspense>
             </Protegida>
           }

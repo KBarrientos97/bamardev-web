@@ -12,6 +12,7 @@ import { BotonB, ChipFiltro, Circulo, Nota, SelectorSucursal, Tarjeta } from "..
 import { DialogoAnular, type VentaParaAnular } from "../pos/DialogoAnular";
 import { BotonProductosVendidos, ProductosDelTurno } from "../pos/PantallaCierre";
 import ConteoSupervision from "./ConteoSupervision";
+import TarjetaAsistenciaHoy from "../marcado/TarjetaAsistenciaHoy";
 import { api } from "../../lib/api";
 import type { Actividad, CajaSupervision, SupervisionRestaurante, VentaSupervision } from "./api";
 import { Bloques, type Pestana } from "./Bloques";
@@ -284,6 +285,9 @@ export default function Supervision() {
             )}
 
             {turno.caja && <TarjetaCajaDelTurno c={turno.caja} ahora={ahora} />}
+
+            {/* Quién entró y a qué hora (marcado de asistencia, 17-dic-2026): sólo con el módulo y `marcado.ver`. */}
+            <TarjetaAsistenciaHoy sucursalId={datos.sucursal.id} />
 
             {datos.cajas.length > 0 && (
               <Tarjeta icono="clock" titulo="Cajas de la semana" extra={`Semana del ${rangoDeSemana(datos.semana)}`} cuerpo="p-0">

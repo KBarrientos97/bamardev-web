@@ -526,7 +526,22 @@ const ITEMS: (ItemNav & { bloque: Bloque })[] = [
       // todos —al cajero le queda suelto, porque es lo único del grupo que
       // ve— y la asistencia del día, de quien la controla.
       { a: "/marcar", label: "Marcar asistencia", icono: "qr", seccion: "marcar" },
-      { a: "/asistencia", label: "Asistencia de hoy", titulo: "Asistencia del equipo", icono: "clock", seccion: "marcado_hoy" },
+      {
+        a: "/asistencia",
+        label: "Asistencia de hoy",
+        titulo: "Asistencia del equipo",
+        icono: "clock",
+        seccion: "marcado_hoy",
+        fuera: ["/asistencia/por-persona"],
+      },
+      // La de cada persona, día por día (17-dic-2026): para los descuentos
+      // por atraso y faltas. La pide el mismo permiso.
+      {
+        a: "/asistencia/por-persona",
+        label: "Asistencia por persona",
+        icono: "calendar",
+        seccion: "marcado_hoy",
+      },
       // Lo que se le paga a cada profesional (belleza, fase 2).
       { a: "/comisiones", label: "Comisiones", icono: "percent", seccion: "comisiones" },
       // Acá y no en Vender: en el salón las propinas son plata del equipo, no
@@ -731,7 +746,7 @@ const ITEMS_ACADEMIA: (ItemNav & { bloque: Bloque })[] = [
       // al docente le queda «Marcar asistencia» suelto, y al dueño la
       // asistencia del día y su configuración.
       ...(general("/personal").hijos ?? []).filter((h) =>
-        ["/marcar", "/asistencia", "/personal", "/usuarios", "/roles"].includes(h.a),
+        ["/marcar", "/asistencia", "/asistencia/por-persona", "/personal", "/usuarios", "/roles"].includes(h.a),
       ),
       // Drick, 08-nov: el instituto no lo tenía en ningún lado del menú (sólo
       // desde la apertura de caja o Configuración rápida). Es del negocio, no

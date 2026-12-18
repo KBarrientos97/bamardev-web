@@ -1191,9 +1191,25 @@ export function rutaInicial(ctx: ContextoPermisos): string {
     if (seccion === "almacenes" && ctx.rubro === "ACADEMIA") continue;
     if (puedeVer(ctx, seccion)) return ruta;
   }
+  // Quien sólo marca (17-dic-2026): el rol «Empleado» que crea «Agregar
+  // empleado» no tiene ningún permiso, y con el marcado prendido su única
+  // pantalla es marcar. Sólo la lista VACÍA: una sesión vieja sin permisos
+  // todavía (`undefined`) no es un empleado, y quien tiene algún permiso que
+  // el plan no muestra sigue cayendo en «/sin-acceso» como siempre. Sin el
+  // marcado, «/sin-acceso» también, como siempre.
+  if (esSoloMarca(ctx.permisos) && puedeVer(ctx, "marcar")) return "/marcar";
   // Sin ninguna sección habilitada no hay a dónde ir: la pantalla de sin
   // acceso explica qué pasó en vez de dejar un blanco.
   return "/sin-acceso";
+}
+
+/**
+ * ¿Es alguien que sólo marca su asistencia? Un rol sin un solo permiso (el
+ * «Empleado» de `POST /marcado/empleados`). `undefined` no cuenta: es una
+ * sesión que todavía no trajo sus permisos.
+ */
+export function esSoloMarca(permisos: readonly string[] | undefined | null): boolean {
+  return Array.isArray(permisos) && permisos.length === 0;
 }
 
 /**

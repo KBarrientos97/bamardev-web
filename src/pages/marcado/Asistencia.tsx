@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { AvisoOk, Boton, Cargando, ErrorMsg, Input, Vacio, useAviso } from "../../components/ui";
 import ModalMarcaManual from "../../components/marcado/ModalMarcaManual";
 import { useAuth } from "../../store/AuthContext";
+import { apiMarcado, type AsistenciaDelDia, hora, textoBandera } from "../../lib/marcado/apiMarcado";
 import {
-  apiMarcado,
-  type AsistenciaDelDia,
-  BANDERAS,
-  duracion,
-  hora,
-  type PersonaDelDia,
-} from "../../lib/marcado/apiMarcado";
-import { barras, CLASE_COLOR, escala, posicion } from "../../lib/marcado/asistencia";
+  barras,
+  CLASE_COLOR,
+  escala,
+  estadoDelDia,
+  minutos,
+  posicion,
+  rutaAsistenciaDe,
+  textoHorario,
+} from "../../lib/marcado/asistencia";
+import PestanasAsistencia from "./PestanasAsistencia";
 
 const hoyLocal = () => new Date().toLocaleDateString("en-CA");
 
@@ -21,15 +25,6 @@ const CHIP = {
   amarillo: "bg-warning-bg text-warning-text",
   gris: "bg-slate-100 text-texto-3",
 } as const;
-
-function estadoDe(p: PersonaDelDia): { texto: string; tono: "verde" | "gris" | "amarillo" | "marca" } {
-  const ultimo = p.tramos[p.tramos.length - 1];
-  if (p.estado === "TRABAJANDO") return { texto: `Trabajando · ${duracion(p.minutos)}`, tono: "verde" };
-  if (p.estado === "SALIO" && ultimo?.salida) return { texto: `Salió ${hora(ultimo.salida.momento)} · ${duracion(p.minutos)}`, tono: "marca" };
-  if (p.falta) return { texto: `Falta · suele llegar ${p.sueleLlegar}`, tono: "amarillo" };
-  if (p.sueleLlegar) return { texto: `Suele llegar ${p.sueleLlegar}`, tono: "gris" };
-  return { texto: "Todavía no marcó", tono: "gris" };
-}
 
 /**
  * Asistencia de hoy (PLAN-MARCADO-QR M7): por sucursal, quién marcó entrada y
@@ -75,8 +70,9 @@ export default function Asistencia() {
     <div className="mx-auto max-w-5xl p-4 sm:p-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-texto">Asistencia {esHoy ? "de hoy" : "del día"}</h1>
-          <p className="mt-0.5 text-sm text-texto-3">Quién marcó, a qué hora y quién falta.</p>
+          <PestanasAsistencia />
+          <h1 className="mt-3 text-xl font-bold text-texto">Asistencia {esHoy ? "de hoy" : "del día"}</h1>
+          <p className="mt-0.5 text-sm text-texto-3">Quién marcó, a qué hora, quién llegó tarde y quién falta.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="w-44">
@@ -108,7 +104,7 @@ export default function Asistencia() {
                     {datos.sucursales.length > 1 && <span className="font-normal text-texto-3"> · {r.sucursal}</span>}
                   </p>
                   <p className="text-[13px] text-texto-3">
-                    {r.banderas.map((b) => BANDERAS[b] ?? b).join(" · ")}
+                    {r.banderas.map((b) => textoBandera(b)).join(" · ")}
                     {r.motivo ? ` · ${r.motivo}` : ""}
                   </p>
                 </div>
@@ -149,11 +145,18 @@ export default function Asistencia() {
               </div>
               <ul className="divide-y divide-borde">
                 {s.personas.map((p) => {
-                  const est = estadoDe(p);
+                  const est = estadoDelDia(p);
+                  const horario = textoHorario(p.horario);
                   return (
                     <li key={p.personalId} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-0">
                       <div className="w-48 shrink-0">
-                        <p className="truncate text-[14px] font-semibold text-texto">{p.nombre}</p>
+                        <Link
+                          to={rutaAsistenciaDe(p.personalId)}
+                          className="block truncate text-[14px] font-semibold text-texto hover:text-primary-700 hover:underline"
+                          title="Ver su asistencia día por día"
+                        >
+                          {p.nombre}
+                        </Link>
                         <p className="truncate text-[12px] text-texto-4">
                           {p.tramos.length
                             ? p.tramos
@@ -161,6 +164,7 @@ export default function Asistencia() {
                                 .join(" · ")
                             : (p.cargo ?? "")}
                         </p>
+                        {horario && <p className="truncate text-[12px] text-texto-4">Horario {horario}</p>}
                       </div>
                       <div className="relative h-3 flex-1 rounded-full bg-slate-100" aria-hidden="true">
                         {barras(p, e, esHoy ? datos.ahora : null).map((b, i) => (
@@ -170,8 +174,19 @@ export default function Asistencia() {
                           <span className="absolute -top-1 h-5 w-0.5 bg-texto-3/60" style={{ left: `${posicion(datos.ahora, e)}%` }} />
                         )}
                       </div>
-                      <div className="w-44 shrink-0 sm:text-right">
+                      <div className="flex w-44 shrink-0 flex-wrap gap-1 sm:justify-end">
                         <span className={`inline-flex rounded-lg px-2 py-0.5 text-[12px] font-semibold ${CHIP[est.tono]}`}>{est.texto}</span>
+                        {/* El atraso y la salida antes de hora, sólo con horario cargado (vienen en cero sin él). */}
+                        {(p.atrasoMin ?? 0) > 0 && (
+                          <span className="inline-flex rounded-lg bg-danger-bg px-2 py-0.5 text-[12px] font-semibold text-danger-text">
+                            Atraso {minutos(p.atrasoMin ?? 0)}
+                          </span>
+                        )}
+                        {(p.salidaAntesMin ?? 0) > 0 && (
+                          <span className="inline-flex rounded-lg bg-warning-bg px-2 py-0.5 text-[12px] font-semibold text-warning-text">
+                            Salió {minutos(p.salidaAntesMin ?? 0)} antes
+                          </span>
+                        )}
                       </div>
                     </li>
                   );

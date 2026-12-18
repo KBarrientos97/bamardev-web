@@ -8,6 +8,7 @@ import { useSucursales } from "../../../lib/useSucursales";
 import { BotonB, ChipFiltro, Circulo, Nota, SelectorSucursal, Tarjeta } from "../../billar/ui";
 import type { Actividad, CajaSupervision, SupervisionFarmacia } from "./api";
 import { Bloques, type Pestana } from "./Bloques";
+import TarjetaAsistenciaHoy from "../../marcado/TarjetaAsistenciaHoy";
 import {
   COLOR_DIFERENCIA,
   cuando,
@@ -188,6 +189,9 @@ export default function Supervision() {
             </Tarjeta>
 
             {turno.caja && <TarjetaCajaDelTurno c={turno.caja} ahora={ahora} />}
+
+            {/* Quién entró y a qué hora (marcado de asistencia, 17-dic-2026): sólo con el módulo y `marcado.ver`. */}
+            <TarjetaAsistenciaHoy sucursalId={datos.sucursal.id} />
 
             {datos.cajas.length > 0 && (
               <Tarjeta icono="clock" titulo="Cajas de la semana" extra={`Semana del ${rangoDeSemana(datos.semana)}`} cuerpo="p-0">

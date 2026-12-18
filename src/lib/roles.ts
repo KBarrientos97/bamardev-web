@@ -85,6 +85,9 @@ export function rolSinPermisos(rol: Pick<RolNegocio, "esAdministrador" | "permis
 
 /** Aviso al dar un rol sin permisos: entra, no ve nada y ocupa cupo. */
 export const AVISO_ROL_SIN_PERMISOS = "Este rol no tiene permisos: la persona no va a ver nada.";
+/** Con el marcado de asistencia prendido, ese rol entra sólo a marcar (17-dic-2026). */
+export const AVISO_ROL_SOLO_MARCA =
+  "Este rol no tiene permisos: la persona sólo va a poder marcar su entrada y salida y ver su día.";
 
 /**
  * ¿El rol trae este permiso, y el negocio lo puede usar? El Administrador,

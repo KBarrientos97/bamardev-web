@@ -24,6 +24,7 @@ import { subColor, subLinea } from "../TarjetaMesaTextos";
 import type { Pago } from "../tipos";
 import { BotonB, ChipFiltro, Circulo, ErrorAccion, EstadoBadge, Fila, Nota, Rotulo, SelectorSucursal, Tarjeta } from "../ui";
 import { cronoDe, nombreMesa, vistaCuenta, vistaDe, type VistaCuenta, type VistaMesa } from "../vista";
+import TarjetaAsistenciaHoy from "../../marcado/TarjetaAsistenciaHoy";
 import {
   armarSupervision,
   consumosEnCurso,
@@ -289,6 +290,9 @@ export default function Supervision() {
                 onAnular={(movimiento) => setAnulando({ movimiento, cajaId: datos.efectivo!.cajaId, cajero: turno.caja!.cajero })}
               />
             )}
+
+            {/* Quién entró y a qué hora (marcado de asistencia, 17-dic-2026): sólo con el módulo y `marcado.ver`. */}
+            <TarjetaAsistenciaHoy sucursalId={datos.sucursal.id} />
 
             <Tarjeta
               icono="clock"

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { AvisoOk, Badge, Boton, Campo, Cargando, Confirmar, ErrorMsg, Input, Select, useAviso } from "../../components/ui";
 import { Icon } from "../../components/Icon";
 import { api } from "../../lib/api";
@@ -10,8 +11,12 @@ import {
   type EquipoSucursal,
   equipoGuardado,
   hora,
+  type PersonaQueMarca,
   type QueSeMarca,
 } from "../../lib/marcado/apiMarcado";
+import { rutaAsistenciaDe } from "../../lib/marcado/asistencia";
+import AgregarEmpleado from "./AgregarEmpleado";
+import EditorHorario from "./EditorHorario";
 
 const OPCIONES: { valor: QueSeMarca; titulo: string; texto: string }[] = [
   {
@@ -39,14 +44,30 @@ function haceCuanto(iso: string | null): string {
   return `desde las ${hora(iso)}`;
 }
 
+/** Los límites que acepta el backend (`AjustesMarcadoDto`). */
+const RADIO = { min: 30, max: 5000 };
+const TOLERANCIA = { min: 0, max: 120 };
+
 /**
  * Configuración → Marcado de asistencia (PLAN-MARCADO-QR M6, M10 y §0.8): qué
  * se marca, el resumen del día y los equipos de cada sucursal. Un equipo se
  * registra desde ESE equipo, con la sesión del dueño: sin códigos (M2).
+ *
+ * Desde el 17-dic-2026, además: hasta dónde vale la ubicación del celular, la
+ * tolerancia del atraso, el horario de cada persona y el alta de quien sólo
+ * marca. `?horario=<id>` abre directo el horario de esa persona (el enlace de
+ * «Sin horario cargado» en su asistencia).
  */
 export default function ConfigMarcado() {
   const { logout } = useAuth();
+  const [params, setParams] = useSearchParams();
   const [ajustes, setAjustes] = useState<AjustesMarcado | null>(null);
+  const [personas, setPersonas] = useState<PersonaQueMarca[]>([]);
+  const [conHorario, setConHorario] = useState<PersonaQueMarca | null>(null);
+  const [agregando, setAgregando] = useState(false);
+  // Ubicación y atrasos: se editan como texto y se guardan con el botón.
+  const [radio, setRadio] = useState("");
+  const [tolerancia, setTolerancia] = useState("");
   const [equipos, setEquipos] = useState<EquipoSucursal[] | null>(null);
   const [sucursales, setSucursales] = useState<Almacen[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -61,8 +82,16 @@ export default function ConfigMarcado() {
 
   const cargar = useCallback(async () => {
     try {
-      const [a, e, s] = await Promise.all([apiMarcado.ajustes(), apiMarcado.equipos(), api.getSucursales()]);
+      const [a, e, s, p] = await Promise.all([
+        apiMarcado.ajustes(),
+        apiMarcado.equipos(),
+        api.getSucursales(),
+        apiMarcado.personas(),
+      ]);
       setAjustes(a);
+      setRadio(String(a.radioMetros ?? 150));
+      setTolerancia(String(a.toleranciaMin ?? 5));
+      setPersonas(p);
       setEquipos(e);
       const activas = s.filter((x) => x.activo && x.tipo !== "DEPOSITO");
       setSucursales(activas);
@@ -80,6 +109,29 @@ export default function ConfigMarcado() {
   useEffect(() => {
     void cargar();
   }, [cargar]);
+
+  // El enlace «Cargar su horario» de la asistencia: abre el editor de esa persona.
+  const pedidoHorario = Number(params.get("horario")) || null;
+  useEffect(() => {
+    if (!pedidoHorario || !personas.length) return;
+    const p = personas.find((x) => x.id === pedidoHorario);
+    if (p) setConHorario(p);
+    setParams({}, { replace: true });
+  }, [pedidoHorario, personas, setParams]);
+
+  const guardarUbicacionYAtrasos = async () => {
+    const r = Number(radio);
+    const t = Number(tolerancia);
+    if (!Number.isInteger(r) || r < RADIO.min || r > RADIO.max) {
+      setError(`El radio va en metros, de ${RADIO.min} a ${RADIO.max}.`);
+      return;
+    }
+    if (!Number.isInteger(t) || t < TOLERANCIA.min || t > TOLERANCIA.max) {
+      setError(`La tolerancia va en minutos, de ${TOLERANCIA.min} a ${TOLERANCIA.max}.`);
+      return;
+    }
+    await guardarAjustes({ radioMetros: r, toleranciaMin: t });
+  };
 
   const guardarAjustes = async (cambio: Partial<AjustesMarcado>) => {
     setError(null);
@@ -150,6 +202,11 @@ export default function ConfigMarcado() {
   }
 
   const tarjeta = "rounded-2xl border border-borde bg-white p-5";
+  // Sin la ubicación de la sucursal no hay con qué comparar: el servidor no
+  // señala nada. `null` explícito: un backend que no manda el dato no avisa.
+  const sinUbicar = sucursales.filter((s) => s.latitud === null || s.longitud === null);
+  const cambioUbicacion =
+    radio !== String(ajustes.radioMetros ?? 150) || tolerancia !== String(ajustes.toleranciaMin ?? 5);
   return (
     <div className="mx-auto max-w-3xl space-y-5 p-4 sm:p-6">
       <div>
@@ -223,6 +280,80 @@ export default function ConfigMarcado() {
               ese día de la semana en las últimas semanas.
             </p>
           </div>
+        )}
+      </section>
+
+      <section className={tarjeta}>
+        <h2 className="text-[15px] font-bold text-texto">Ubicación y atrasos</h2>
+        <p className="mt-0.5 text-[13px] text-texto-3">
+          Al leer el QR, el celular manda dónde está. Lejos del local o sin ubicación, la marca entra igual y queda para revisar.
+        </p>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <Campo label="Hasta cuántos metros del local vale la ubicación" hint={`De ${RADIO.min} a ${RADIO.max}. De fábrica, 150.`}>
+            <Input type="number" inputMode="numeric" value={radio} onChange={(e) => setRadio(e.target.value)} aria-label="Radio en metros" />
+          </Campo>
+          <Campo label="Minutos de tolerancia antes de contar un atraso" hint={`De ${TOLERANCIA.min} a ${TOLERANCIA.max}. De fábrica, 5.`}>
+            <Input
+              type="number"
+              inputMode="numeric"
+              value={tolerancia}
+              onChange={(e) => setTolerancia(e.target.value)}
+              aria-label="Tolerancia en minutos"
+            />
+          </Campo>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <Boton onClick={() => void guardarUbicacionYAtrasos()} disabled={!cambioUbicacion}>
+            Guardar
+          </Boton>
+          <span className="text-[12px] text-texto-4">
+            Pasada la tolerancia, el atraso cuenta entero: con 5 min, llegar 12 tarde son 12.
+          </span>
+        </div>
+        {sinUbicar.length > 0 && (
+          <p className="mt-3 rounded-xl bg-warning-bg px-3.5 py-2.5 text-[13px] text-warning-text">
+            {sinUbicar.length === 1 ? `«${sinUbicar[0].nombre}» no tiene` : `${sinUbicar.map((s) => `«${s.nombre}»`).join(", ")} no tienen`}{" "}
+            la ubicación cargada: ahí no se compara dónde marcan.{" "}
+            <Link to="/configuracion/sucursales" className="font-semibold underline">
+              Cargala en el mapa
+            </Link>
+          </p>
+        )}
+      </section>
+
+      <section className={tarjeta}>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-[15px] font-bold text-texto">Empleados que marcan</h2>
+            <p className="mt-0.5 text-[13px] text-texto-3">
+              El horario de cada uno: con él se calculan los atrasos, las salidas antes de hora y las faltas.
+            </p>
+          </div>
+          <Boton variante="soft" icono="plus" onClick={() => setAgregando(true)}>
+            Agregar empleado
+          </Boton>
+        </div>
+        {personas.length === 0 ? (
+          <p className="mt-3 rounded-xl bg-slate-50 px-3.5 py-3 text-[14px] text-texto-3">
+            Todavía no hay nadie. Agregá a quien sólo marca, o dale acceso desde Personal.
+          </p>
+        ) : (
+          <ul className="mt-3 divide-y divide-borde">
+            {personas.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center gap-3 py-2.5">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[14px] font-semibold text-texto">{p.nombre}</p>
+                  {p.cargo && <p className="truncate text-[13px] text-texto-3">{p.cargo}</p>}
+                </div>
+                <Link to={rutaAsistenciaDe(p.id)} className="text-[13px] font-semibold text-primary-700 hover:underline">
+                  Asistencia
+                </Link>
+                <Boton variante="ghost" icono="clock" onClick={() => setConHorario(p)}>
+                  Horario
+                </Boton>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
 
@@ -333,6 +464,25 @@ export default function ConfigMarcado() {
           </div>
         )}
       </section>
+
+      <EditorHorario
+        persona={conHorario}
+        onClose={() => setConHorario(null)}
+        onGuardado={(m) => {
+          setConHorario(null);
+          mostrarAviso(m);
+        }}
+      />
+      <AgregarEmpleado
+        abierto={agregando}
+        sucursales={sucursales}
+        onClose={() => setAgregando(false)}
+        onCreado={(m) => {
+          setAgregando(false);
+          mostrarAviso(m);
+          void cargar();
+        }}
+      />
 
       <Confirmar
         abierto={!!quitar}

@@ -151,6 +151,86 @@ export interface PersonaDelDia {
   estado: "SIN_MARCAR" | "TRABAJANDO" | "SALIO";
   sueleLlegar: string | null;
   falta: boolean;
+  /**
+   * Su horario de ese día de la semana y cómo lo va cumpliendo (17-dic-2026).
+   * Opcionales: un backend anterior no los manda, y sin horario cargado
+   * vienen vacíos y en cero.
+   */
+  horario?: TramoDelDia[];
+  atrasoMin?: number;
+  salidaAntesMin?: number;
+}
+
+/** Un tramo del horario de un día: "09:00" a "13:00". */
+export interface TramoDelDia {
+  desde: string;
+  hasta: string;
+}
+
+/** Un tramo del horario semanal: día 1 (lunes) a 7 (domingo). */
+export interface TramoHorario extends TramoDelDia {
+  dia: number;
+}
+
+/** Una marca en la asistencia de una persona. */
+export interface MarcaDeAsistencia {
+  id: number;
+  tipo: TipoMarca;
+  /** "09:20", la hora del negocio. */
+  hora: string;
+  metodo: MetodoMarca;
+  sucursal: string;
+  banderas: string[];
+  revisada: boolean;
+  /** A cuántos metros del local estaba el celular; null sin ubicación. */
+  distanciaM: number | null;
+}
+
+export interface DiaDeAsistencia {
+  /** "2026-12-14" */
+  fecha: string;
+  /** 1 (lunes) a 7 (domingo). */
+  dia: number;
+  horario: TramoDelDia[];
+  tramos: { entrada: string | null; salida: string | null }[];
+  marcas: MarcaDeAsistencia[];
+  minutos: number;
+  atrasoMin: number;
+  salidaAntesMin: number;
+  falta: boolean;
+}
+
+/** GET /marcado/personas/:id/asistencia */
+export interface AsistenciaDePersona {
+  persona: { id: number; nombre: string; cargo: string | null };
+  desde: string;
+  hasta: string;
+  toleranciaMin: number;
+  /** Sin horario no se calculan atrasos ni faltas. */
+  conHorario: boolean;
+  dias: DiaDeAsistencia[];
+  totales: {
+    minutos: number;
+    atrasoMin: number;
+    atrasos: number;
+    salidaAntesMin: number;
+    faltas: number;
+    paraRevisar: number;
+  };
+}
+
+/** Dónde estaba el celular al leer el QR (17-dic-2026). */
+export interface Ubicacion {
+  latitud: number;
+  longitud: number;
+  /** La precisión que informa el navegador, en metros enteros. */
+  precisionM: number;
+}
+
+export interface PersonaQueMarca {
+  id: number;
+  nombre: string;
+  cargo: string | null;
 }
 
 export interface ParaRevisar {
@@ -176,22 +256,37 @@ export interface AsistenciaDelDia {
 export interface AjustesMarcado {
   marcas: QueSeMarca;
   resumenHora: number | null;
+  /** Hasta cuántos metros del local vale la ubicación (30 a 5000). */
+  radioMetros: number;
+  /** Minutos de gracia antes de contar un atraso (0 a 120). */
+  toleranciaMin: number;
 }
 
 export const apiMarcado = {
   yo: () => request<MiMarcado>("/marcado/yo", { headers: conEquipo() }),
-  marcarConQr: (cuerpo: { qr: string; clienteRequestId: string; confirmarSalida?: boolean }) =>
-    request<Marcado>("/marcado", {
+  /**
+   * Sin `ubicacion` (no dio el permiso, o el GPS no respondió) la marca entra
+   * igual: el servidor la deja «sin ubicación», para revisar.
+   */
+  marcarConQr: (cuerpo: {
+    qr: string;
+    clienteRequestId: string;
+    confirmarSalida?: boolean;
+    ubicacion?: Ubicacion | null;
+  }) => {
+    const { ubicacion, ...resto } = cuerpo;
+    return request<Marcado>("/marcado", {
       method: "POST",
-      body: JSON.stringify({ ...cuerpo, dispositivo: idDispositivo() }),
-    }),
+      body: JSON.stringify({ ...resto, ...(ubicacion ?? {}), dispositivo: idDispositivo() }),
+    });
+  },
   marcarDesdeEquipo: (cuerpo: { clienteRequestId: string; confirmarSalida?: boolean }) =>
     request<Marcado>("/marcado/equipo", {
       method: "POST",
       headers: conEquipo(),
       body: JSON.stringify(cuerpo),
     }),
-  personas: () => request<{ id: number; nombre: string; cargo: string | null }[]>("/marcado/personas"),
+  personas: () => request<PersonaQueMarca[]>("/marcado/personas"),
   manual: (cuerpo: {
     personalId: number;
     tipo?: TipoMarca;
@@ -216,6 +311,24 @@ export const apiMarcado = {
   cambiarEquipo: (id: number, cuerpo: { nombre?: string; muestraQr?: boolean; permiteMarcar?: boolean }) =>
     request<EquipoSucursal>(`/marcado/equipos/${id}`, { method: "PATCH", body: JSON.stringify(cuerpo) }),
   quitarEquipo: (id: number) => request<{ ok: true }>(`/marcado/equipos/${id}`, { method: "DELETE" }),
+  horario: (personalId: number) =>
+    request<{ tramos: TramoHorario[] }>(`/marcado/personas/${personalId}/horario`),
+  /** Reemplaza el horario entero de la persona. */
+  guardarHorario: (personalId: number, tramos: TramoHorario[]) =>
+    request<{ tramos: TramoHorario[] }>(`/marcado/personas/${personalId}/horario`, {
+      method: "PUT",
+      body: JSON.stringify({ tramos }),
+    }),
+  asistencia: (personalId: number, desde: string, hasta: string) =>
+    request<AsistenciaDePersona>(
+      `/marcado/personas/${personalId}/asistencia?desde=${encodeURIComponent(desde)}&hasta=${encodeURIComponent(hasta)}`,
+    ),
+  /** Alguien que sólo marca: nace con el rol «Empleado», sin acceso a nada más. */
+  agregarEmpleado: (cuerpo: { nombre: string; username: string; password: string; sucursalId?: number }) =>
+    request<{ usuarioId: number; username: string; personalId: number | null; nombre: string }>("/marcado/empleados", {
+      method: "POST",
+      body: JSON.stringify(cuerpo),
+    }),
 };
 
 /** «Llevás 4 h 06 min» */
@@ -239,4 +352,15 @@ export const BANDERAS: Record<string, string> = {
   OTRO_LUGAR: "La PC de la recepción se usó desde otra conexión",
   PANTALLA_DUPLICADA: "La pantalla del QR apareció desde otra conexión",
   MANUAL: "Cargada a mano",
+  // La ubicación del celular al leer el QR (17-dic-2026).
+  LEJOS: "Lejos del local",
+  SIN_UBICACION: "Sin ubicación",
 };
+
+/** «Lejos del local · a 850 m»: la distancia, cuando la hay. */
+export function textoBandera(bandera: string, distanciaM?: number | null): string {
+  if (bandera === "LEJOS" && distanciaM != null) {
+    return `${BANDERAS.LEJOS} · a ${Math.round(distanciaM).toLocaleString("es-BO")} m`;
+  }
+  return BANDERAS[bandera] ?? bandera;
+}

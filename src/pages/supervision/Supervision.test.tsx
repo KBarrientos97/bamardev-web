@@ -18,6 +18,9 @@ const sesion = vi.hoisted(() => ({ permisos: [] as string[] }));
 
 vi.mock("./api", () => ({ apiSupervision: { ver } }));
 
+// La tarjeta de asistencia pide lo suyo aparte (y se prueba aparte).
+vi.mock("../marcado/TarjetaAsistenciaHoy", () => ({ default: () => null }));
+
 vi.mock("../../lib/api", async (original) => {
   const real = await original<typeof import("../../lib/api")>();
   return { ...real, api: { ...real.api, anularVenta } };
