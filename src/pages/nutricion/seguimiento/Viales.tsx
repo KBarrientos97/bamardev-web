@@ -11,6 +11,7 @@ import {
   avisosViales,
   erroresDeMovimiento,
   estadoDe,
+  dosisAnotadaDe,
   fraseCompleta,
   frasesPaciente,
   frasesViales,
@@ -75,7 +76,18 @@ const PASTILLA = "inline-flex max-w-full items-center gap-1.5 whitespace-nowrap 
  * abre «Viales»; sin él, texto. Con la última dosis lo dice al final (desde
  * `sm`: en el teléfono la pastilla ya es lo más ancho del renglón).
  */
-export function ChipViales({ actual, onAbrir, className = "" }: { actual: VialesActual; onAbrir?: () => void; className?: string }) {
+export function ChipViales({
+  actual,
+  dosis = null,
+  onAbrir,
+  className = "",
+}: {
+  actual: VialesActual;
+  /** La dosis actual como se anotó («8 UI»), para la frase del lector de pantalla. */
+  dosis?: string | null;
+  onAbrir?: () => void;
+  className?: string;
+}) {
   const tono = tonoViales(actual);
   const sufijo = tono === "sin" ? null : actual.alcanzaDosis === 1 ? "Última dosis" : actual.alcanzaDosis === 0 ? "No alcanza" : null;
   const contenido = (
@@ -87,7 +99,7 @@ export function ChipViales({ actual, onAbrir, className = "" }: { actual: Viales
       {onAbrir && <Icon name="edit" size={13} className="shrink-0 opacity-75" />}
     </>
   );
-  const frase = fraseCompleta(actual);
+  const frase = fraseCompleta(actual, dosis);
   if (!onAbrir) {
     return (
       <span className={`${PASTILLA} ${TONO_PASTILLA[tono]} ${className}`}>
@@ -395,7 +407,7 @@ export function DialogoViales({
               {aviso}
             </p>
           )}
-          {viales?.actual ? <EstadoActual actual={viales.actual} /> : <SinViales producto={t.nombre} conMovimientos={(viales?.movimientos.length ?? 0) > 0} />}
+          {viales?.actual ? <EstadoActual actual={viales.actual} dosis={dosisAnotadaDe(t)} /> : <SinViales producto={t.nombre} conMovimientos={(viales?.movimientos.length ?? 0) > 0} />}
           {avisos.length > 0 && (
             <ul className="space-y-1.5">
               {avisos.map((a) => (
@@ -492,8 +504,8 @@ function ErrorDentro({ children }: { children: ReactNode }) {
 }
 
 /** Lo que le queda ahora, grande, en el color de su tono. */
-function EstadoActual({ actual }: { actual: VialesActual }) {
-  const f = frasesViales(actual);
+function EstadoActual({ actual, dosis }: { actual: VialesActual; dosis: string | null }) {
+  const f = frasesViales(actual, dosis);
   return (
     <div className={`space-y-1 rounded-2xl px-4 py-3.5 ${TONO_ESTADO[tonoViales(actual)]}`}>
       <p className="flex items-start gap-2.5 text-[17px] leading-snug">

@@ -1,7 +1,7 @@
 import { fmtNumero, hoyIso, leerNumero, redondear } from "../calculo";
 import { errorDeNumero, MAX_VIALES, valorLimitado } from "./formulario";
-import { normalizar } from "./formato";
-import type { EstadoVial, MovimientoVial, MovimientoVialInput, Tratamiento, TipoMovimientoVial, VialAbierto, VialesActual, VialesTratamiento } from "./tipos";
+import { fmtDosis, normalizar } from "./formato";
+import type { EstadoVial, MovimientoVial, MovimientoVialInput, Tratamiento, TipoMovimientoVial, UnidadDosis, VialAbierto, VialesActual, VialesTratamiento } from "./tipos";
 
 /**
  * Los viales del paciente y cuánto le queda (CONTRATO-nutricion-viales-17dic §3.1):
@@ -65,8 +65,14 @@ const enMinuscula = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
 /**
  * Lo que le queda, en dos frases (§3.1). `queda` con lo que hay y `alcance` con
  * para cuántas dosis le sirve (null si no se sabe, o si ya no tiene nada).
+ *
+ * `dosis` es la dosis actual COMO SE ANOTÓ («8 UI»): el alcance se dice en
+ * ella. En mg decía «24 dosis más de 2,4 mg» al lado de la tarjeta «8 UI ·
+ * 2,5 mg» (2,5 es el escalón; 8 UI de un vial de 15 mg en 0,5 ml son 2,4 mg),
+ * y dos números distintos para la misma dosis se leen como un error. Sin
+ * ella, los mg que descuenta.
  */
-export function frasesViales(a: VialesActual): { queda: string; alcance: string | null } {
+export function frasesViales(a: VialesActual, dosis: string | null = null): { queda: string; alcance: string | null } {
   if (a.totalMg <= EPS) return { queda: "No le quedan viales.", alcance: null };
   const cerrados = a.cerrados > 0 ? `**${unaVez(a.cerrados, "vial cerrado", "viales cerrados")}**` : null;
   const abierto = a.abierto && a.abierto.quedaMg > EPS ? a.abierto : null;
@@ -81,7 +87,7 @@ export function frasesViales(a: VialesActual): { queda: string; alcance: string 
         ? "No le alcanza para la próxima dosis."
         : n === 1
           ? "Le queda **la última dosis**."
-          : `Le alcanza para **${unaVez(n, "dosis", "dosis")}** más${a.dosisMg != null ? ` de ${mgDe(a.dosisMg)}` : ""}.`;
+          : `Le alcanza para **${unaVez(n, "dosis", "dosis")}** más${dosis ? ` de ${dosis}` : a.dosisMg != null ? ` de ${mgDe(a.dosisMg)}` : ""}.`;
   return { queda, alcance };
 }
 
@@ -140,9 +146,15 @@ export function avisosViales(v: VialesTratamiento): string[] {
   return avisos;
 }
 
+/** La dosis actual del tratamiento como se anotó («8 UI»), para `frasesViales`; null sin dosis. */
+export function dosisAnotadaDe(t: { resumen: { dosisActual: { dosis: number; unidadDosis: UnidadDosis } | null } }): string | null {
+  const d = t.resumen.dosisActual;
+  return d ? fmtDosis(d.dosis, d.unidadDosis) : null;
+}
+
 /** Lo que dice el que mira la pastilla con un lector de pantalla. */
-export function fraseCompleta(a: VialesActual): string {
-  const f = frasesViales(a);
+export function fraseCompleta(a: VialesActual, dosis: string | null = null): string {
+  const f = frasesViales(a, dosis);
   return sinNegritas([f.queda, f.alcance].filter(Boolean).join(" "));
 }
 

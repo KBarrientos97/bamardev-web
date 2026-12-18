@@ -50,6 +50,7 @@ function tratamiento(parcial: Partial<Tratamiento> = {}): Tratamiento {
     nombre: "Tirzepatida",
     presentacion: { mg: 15, ml: 0.5, mgPorMl: 30, mgPorUi: 0.3 },
     viales: { actual: ACTUAL, otros: [], movimientos: [COMPRA] },
+    resumen: { dosisActual: { dosis: 8, unidadDosis: "UI", dosisMg: 2.4, dosisUi: 8, dosisMl: 0.08 } },
     ...parcial,
   } as unknown as Tratamiento;
 }

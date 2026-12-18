@@ -40,6 +40,7 @@ import HojaSemana from "./HojaSemana";
 import HojaTratamiento from "./HojaTratamiento";
 import { Equivalentes, Franja } from "./piezas";
 import TablaSemanas from "./TablaSemanas";
+import { dosisAnotadaDe } from "../../../lib/nutricion/seguimiento/viales";
 import { ChipViales, DialogoViales } from "./Viales";
 
 /** Qué hoja está abierta encima. */
@@ -309,11 +310,18 @@ export default function HojaSeguimiento() {
   // Los viales (§3.2): la pastilla va DESPUÉS de la del día, también sólo con el tratamiento en curso y el que se mira es el activo.
   const vialesALaVista = t && enCurso && !mirando ? (t.viales?.actual ?? null) : null;
   const nombre = <span className="min-w-0 break-words">{p.nombre}</span>;
+  // Desde `xl`, el nombre y sus pastillas se achican y los botones se quedan a la derecha, en el
+  // renglón del nombre. Con el día y los viales juntos, el título ya no entraba al lado de «Ver
+  // evaluación · Cargar semana · ⋯» a 1366 px y era el renglón de los BOTONES el que bajaba entero:
+  // «Cargar semana» cambiaba de lugar según el paciente. Así baja la pastilla de los viales, debajo
+  // del nombre. Debajo de `xl` sigue como antes (los botones bajan si no entran): ahí el título
+  // achicado partiría el nombre en dos renglones.
+  const encabezado = `${conMenu ? ENCABEZADO_CON_MENU : ""} xl:flex-nowrap xl:[&>:first-child]:flex-1 xl:[&>:last-child]:shrink-0`;
 
   return (
     <Pagina>
       <EncabezadoPagina
-        className={conMenu ? ENCABEZADO_CON_MENU : ""}
+        className={encabezado}
         volver={{ a: RUTA_SEGUIMIENTO, texto: "Seguimiento" }}
         titulo={
           <span className="flex items-center gap-3">
@@ -326,7 +334,9 @@ export default function HojaSeguimiento() {
               <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                 {nombre}
                 {diaALaVista != null && <ChipDia dia={diaALaVista} onCambiar={editable ? () => setAbierta({ que: "dia" }) : undefined} />}
-                {vialesALaVista && <ChipViales actual={vialesALaVista} onAbrir={editable ? () => setAbierta({ que: "viales" }) : undefined} />}
+                {vialesALaVista && t && (
+                  <ChipViales actual={vialesALaVista} dosis={dosisAnotadaDe(t)} onAbrir={editable ? () => setAbierta({ que: "viales" }) : undefined} />
+                )}
               </span>
             ) : (
               nombre

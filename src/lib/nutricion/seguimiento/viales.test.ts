@@ -3,6 +3,7 @@ import { erroresDeTratamiento, iniciarAInput, semanaVacia, tratamientoVacio } fr
 import type { VialesActual, VialesTratamiento } from "./tipos";
 import {
   avisosViales,
+  dosisAnotadaDe,
   erroresDeMovimiento,
   estadoDe,
   frasesPaciente,
@@ -93,6 +94,14 @@ describe("frasesViales", () => {
     expect(plano(frasesViales(actual({ alcanzaDosis: 1 })).alcance)).toBe("Le queda **la última dosis**.");
     expect(plano(frasesViales(actual({ alcanzaDosis: 0, totalMg: 1 })).alcance)).toBe("No le alcanza para la próxima dosis.");
     expect(frasesViales(actual({ alcanzaDosis: null })).alcance).toBeNull();
+  });
+
+  it("el alcance va en la dosis como se anotó, no en los mg que descuenta", () => {
+    // Probado en QA: «24 dosis más de 2,4 mg» al lado de la tarjeta «8 UI · 2,5 mg» (2,5 es el
+    // escalón; 8 UI de un vial de 15 mg en 0,5 ml son 2,4 mg) parecían dos dosis distintas.
+    const t = { resumen: { dosisActual: { dosis: 8, unidadDosis: "UI" as const } } };
+    expect(plano(frasesViales(actual({ dosisMg: 2.4, alcanzaDosis: 24 }), dosisAnotadaDe(t)).alcance)).toBe("Le alcanza para **24 dosis** más de 8 UI.");
+    expect(dosisAnotadaDe({ resumen: { dosisActual: null } })).toBeNull();
   });
 });
 
