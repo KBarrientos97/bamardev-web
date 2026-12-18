@@ -505,7 +505,7 @@ export default function PantallaCobro({
         )}
         {anticipoAplicado > 0 && (
           <p className="mt-1.5 text-[13px] opacity-90">
-            Anticipo ya pagado por QR −{fmtMoney(anticipoAplicado)} · resta {fmtMoney(aCubrir)}
+            Ya pagado por QR al reservar −{fmtMoney(anticipoAplicado)} · resta {fmtMoney(aCubrir)}
           </p>
         )}
       </div>
@@ -824,7 +824,7 @@ export default function PantallaCobro({
           )}
           {anticipoAplicado > 0 && (
             <p className="text-[13px] font-semibold text-texto-2">
-              Anticipo ya pagado por QR −{fmtMoney(anticipoAplicado)} · resta {fmtMoney(aCubrir)}
+              Ya pagado por QR al reservar −{fmtMoney(anticipoAplicado)} · resta {fmtMoney(aCubrir)}
             </p>
           )}
           {avisoEnvio && <p className="text-[13px] text-texto-3">{avisoEnvio}</p>}

@@ -16,7 +16,7 @@ import {
 } from "./piezas";
 import { useEscritorio } from "./useEscritorio";
 import { enlaceMapa, horaCorta, rutaPublica } from "./util";
-import PagarAnticipo, { textoAnticipo } from "./PagarAnticipo";
+import PagarAnticipo, { esPagoCompleto, textoAnticipo } from "./PagarAnticipo";
 
 /**
  * P6 (lienzo ReservaConfirmada): "Reserva enviada" en modo manual o "Reserva
@@ -45,6 +45,7 @@ export default function Confirmada({
   const escritorio = useEscritorio();
   const pagar = cita.estado === "PENDIENTE_PAGO" && !!cita.puede.subirComprobante && !!cita.anticipo;
   const manual = cita.estado === "SOLICITADA" || cita.estado === "PENDIENTE_PAGO";
+  const falta = cita.anticipo && esPagoCompleto(cita.anticipo.pct) ? "Falta el pago" : "Falta el anticipo";
   const enlace = `${window.location.origin}${rutaPublica(sub, `/c/${token}`)}`;
   const mapa = enlaceMapa(datos.negocio.nombre, cita.sucursal.direccion);
   const telefono = cita.sucursal.telefono ?? cita.negocio.telefono;
@@ -78,7 +79,7 @@ export default function Confirmada({
             manual ? "bg-[#F3F4F6] text-[#374151]" : "bg-primary-50 text-primary-700"
           }`}
         >
-          {pagar ? "FALTA EL ANTICIPO" : manual ? "POR CONFIRMAR" : "CONFIRMADA"}
+          {pagar ? falta.toUpperCase() : manual ? "POR CONFIRMAR" : "CONFIRMADA"}
         </span>
       </div>
       {cita.servicios.length > 0 && (
@@ -108,7 +109,7 @@ export default function Confirmada({
   return (
     <Marco
       datos={datos}
-      titulo={pagar ? "Falta el anticipo" : manual ? "Reserva enviada" : "Reserva confirmada"}
+      titulo={pagar ? falta : manual ? "Reserva enviada" : "Reserva confirmada"}
       cabecera={
         escritorio ? (
           <Cabecera arriba="Tu reserva en" titulo={datos.negocio.nombre} abajo={cita.sucursal.nombre} />
@@ -121,11 +122,11 @@ export default function Confirmada({
         <div className="flex flex-col items-center gap-3 text-center">
           <Circulo>{manual ? <IconoReloj /> : <IconoCheck size={30} />}</Circulo>
           <h1 className="text-[22px] font-bold lg:text-[26px]">
-            {pagar ? "Falta el anticipo" : manual ? "Reserva enviada" : "Reserva confirmada"}
+            {pagar ? falta : manual ? "Reserva enviada" : "Reserva confirmada"}
           </h1>
           <p className="max-w-[300px] text-sm text-[#4B5563] lg:max-w-md lg:text-[15px]">
             {pagar
-              ? "Tu horario queda apartado mientras pagás el anticipo con el QR y subís el comprobante."
+              ? `Tu horario queda apartado mientras pagás ${falta === "Falta el pago" ? "la reserva" : "el anticipo"} con el QR y subís el comprobante.`
               : manual
               ? `${datos.negocio.nombre} la confirma en un rato. Guardá este enlace: ahí vas a ver si la aprobaron.`
               : "Te esperamos. Guardá este enlace: con él podés confirmar, cambiar o cancelar."}

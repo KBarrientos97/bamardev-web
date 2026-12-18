@@ -57,7 +57,7 @@ const confirmar = () => fireEvent.click(screen.getByText(/Confirmar cobro/));
 describe("anticipo por QR de la reserva", () => {
   it("dice cuánto ya pagó y cobra sólo el resto", () => {
     const onConfirmar = montar(140, 28);
-    expect(screen.getAllByText(/Anticipo ya pagado por QR −Bs.28,00 · resta Bs.112,00/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Ya pagado por QR al reservar −Bs.28,00 · resta Bs.112,00/).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: /^Bs.112,00$/ }));
     confirmar();
     expect(onConfirmar).toHaveBeenCalledWith([
@@ -82,7 +82,7 @@ describe("anticipo por QR de la reserva", () => {
 
   it("sin anticipo, el cobro de siempre", () => {
     const onConfirmar = montar(140, 0);
-    expect(screen.queryByText(/Anticipo ya pagado/)).toBeNull();
+    expect(screen.queryByText(/Ya pagado por QR/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Bs.140,00$/ }));
     confirmar();
     expect(onConfirmar).toHaveBeenCalledWith([{ formaPagoId: 10, monto: 140, recibido: 140 }]);

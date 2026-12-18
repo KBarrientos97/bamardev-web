@@ -21,7 +21,7 @@ import PagarAnticipo, { textoAnticipo } from "./PagarAnticipo";
 
 /** Cómo se dice cada estado en la tarjeta del cliente. */
 const ETIQUETA: Partial<Record<EstadoCitaPublica, { texto: string; tono: "gris" | "marca" | "rojo" }>> = {
-  PENDIENTE_PAGO: { texto: "FALTA EL ANTICIPO", tono: "gris" },
+  PENDIENTE_PAGO: { texto: "FALTA EL PAGO", tono: "gris" },
   SOLICITADA: { texto: "POR CONFIRMAR", tono: "gris" },
   RESERVADA: { texto: "RESERVADA", tono: "marca" },
   CONFIRMADA: { texto: "CONFIRMADA", tono: "marca" },

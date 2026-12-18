@@ -380,8 +380,8 @@ function AnticipoDeLaSolicitud({ citaId, anticipo }: { citaId: number; anticipo:
   return (
     <div className="space-y-2 rounded-lg border border-borde bg-white px-3 py-2">
       <p className="flex flex-wrap items-center gap-2 text-sm text-texto">
-        <span className="font-semibold">Anticipo {monto}</span>
-        <span className="text-texto-3">({anticipo.pct} % por QR)</span>
+        <span className="font-semibold">{anticipo.pct >= 100 ? `Pagó todo: ${monto}` : `Anticipo ${monto}`}</span>
+        <span className="text-texto-3">({anticipo.pct >= 100 ? "por QR al reservar" : `${anticipo.pct} % por QR`})</span>
         {anticipo.conComprobante ? <Badge tono="verde">Mandó el comprobante</Badge> : <Badge tono="amarillo">Sin comprobante</Badge>}
       </p>
       {anticipo.conComprobante && (

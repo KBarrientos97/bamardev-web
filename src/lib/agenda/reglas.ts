@@ -135,10 +135,12 @@ export const META_REGLAS: Record<CampoRegla, MetaRegla> = {
   anticipoPct: {
     grupo: "online",
     tipo: "numero",
-    etiqueta: "Anticipo mínimo",
+    etiqueta: "Anticipo",
     unidad: "%",
-    min: 20,
-    max: 50,
+    // Del 1 al 100 (dueño, 17-dic-2026): con 100 el cliente paga todo al reservar.
+    min: 1,
+    max: 100,
+    ayuda: "100 % = el cliente paga el servicio completo al reservar.",
   },
   anticipoPlazoMin: {
     grupo: "online",
@@ -252,7 +254,7 @@ export const MODOS_CONFIRMACION: {
     modo: "ANTICIPO_QR",
     titulo: "Pide un anticipo por QR y la apruebo yo",
     texto:
-      "El cliente paga una parte con tu QR de cobro y sube la foto del comprobante; vos lo revisás y aprobás la reserva. Si no paga a tiempo, el horario se libera. El anticipo se descuenta solo al cobrar la cita.",
+      "El cliente paga una parte (o todo, con 100 %) con tu QR de cobro y sube la foto del comprobante; vos lo revisás y aprobás la reserva. Si no paga a tiempo, el horario se libera. El anticipo se descuenta solo al cobrar la cita.",
   },
 ];
 

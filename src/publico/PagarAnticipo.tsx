@@ -4,6 +4,9 @@ import { apiReserva, type CitaPublica } from "./apiReserva";
 import { Aviso, BotonPrincipal } from "./piezas";
 import { horaCorta } from "./util";
 
+/** Con 100 % no es una seña: es el pago completo del servicio (dueño, 17-dic-2026). */
+export const esPagoCompleto = (pct: number) => pct >= 100;
+
 const bs = (n: number) => `Bs ${n.toLocaleString("es-BO", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
 /**
@@ -26,6 +29,7 @@ export default function PagarAnticipo({
   onCita: (c: CitaPublica) => void;
 }) {
   const anticipo = cita.anticipo!;
+  const completo = esPagoCompleto(anticipo.pct);
   const [qr, setQr] = useState<string | null>(null);
   const [foto, setFoto] = useState<Blob | null>(null);
   const [procesando, setProcesando] = useState(false);
@@ -82,22 +86,22 @@ export default function PagarAnticipo({
   }
 
   return (
-    <section aria-label="Pagá el anticipo" className="flex flex-col gap-4 rounded-2xl border border-[#E5E7EB] bg-white p-4 lg:max-w-md">
+    <section aria-label={completo ? "Pagá tu reserva" : "Pagá el anticipo"} className="flex flex-col gap-4 rounded-2xl border border-[#E5E7EB] bg-white p-4 lg:max-w-md">
       <div className="flex flex-col gap-1">
         <strong className="text-[15px] text-[#111827]">
-          Pagá el anticipo de {bs(anticipo.monto)} ({anticipo.pct} %)
+          {completo ? `Pagá tu reserva: ${bs(anticipo.monto)}` : `Pagá el anticipo de ${bs(anticipo.monto)} (${anticipo.pct} %)`}
         </strong>
         <span className="text-[13px] text-[#4B5563]">
           {anticipo.pagarHasta
             ? `Tenés hasta las ${horaCorta(anticipo.pagarHasta)}: si no llega el comprobante, el horario se libera.`
             : "Con el comprobante, el negocio confirma tu reserva."}{" "}
-          El anticipo se descuenta del total el día de tu cita.
+          {completo ? "Ya no pagás nada en el local." : "El anticipo se descuenta del total el día de tu cita."}
         </span>
       </div>
 
       {qr ? (
         <div className="flex flex-col items-center gap-2">
-          <img src={qr} alt="QR para pagar el anticipo" className="w-full max-w-[240px] rounded-xl border border-[#E5E7EB]" />
+          <img src={qr} alt={completo ? "QR para pagar tu reserva" : "QR para pagar el anticipo"} className="w-full max-w-[240px] rounded-xl border border-[#E5E7EB]" />
           <p className="text-center text-sm text-[#374151]">Escaneá el QR con la app de tu banco y pagá {bs(anticipo.monto)}.</p>
           <a
             href={qr}
@@ -143,16 +147,19 @@ export default function PagarAnticipo({
 export function textoAnticipo(cita: CitaPublica): string | null {
   const a = cita.anticipo;
   if (!a) return null;
+  const que = esPagoCompleto(a.pct) ? "el pago" : "el anticipo";
   switch (a.estado) {
     case "ESPERANDO_PAGO":
-      return `Falta pagar el anticipo de ${bs(a.monto)}.`;
+      return `Falta ${esPagoCompleto(a.pct) ? "pagar" : "pagar el anticipo de"} ${bs(a.monto)}.`;
     case "POR_REVISAR":
       return `Recibimos tu comprobante de ${bs(a.monto)}: el negocio lo revisa y confirma tu reserva.`;
     case "APROBADO":
     case "APLICADO":
-      return `Anticipo pagado: ${bs(a.monto)}. Se descuenta del total.`;
+      return esPagoCompleto(a.pct)
+        ? `Pagado: ${bs(a.monto)}. Ya no pagás nada en el local.`
+        : `Anticipo pagado: ${bs(a.monto)}. Se descuenta del total.`;
     case "RECHAZADO":
-      return `El negocio no aprobó la reserva. Escribile por el anticipo de ${bs(a.monto)}.`;
+      return `El negocio no aprobó la reserva. Escribile por ${que} de ${bs(a.monto)}.`;
     case "VENCIDO":
       return "No llegó el comprobante a tiempo y el horario se liberó.";
   }

@@ -328,7 +328,9 @@ function Asistente({ datos, sucursal, sub }: { datos: NegocioPublico; sucursal: 
             <span className="text-[13px] text-[#6B7280]">
               {sucursal.reglas.mostrarPrecios && elegidos.length ? `${desde}${precioTexto(total)} · ` : ""}
               {sucursal.reglas.anticipoPct
-                ? `Anticipo del ${sucursal.reglas.anticipoPct} % por QR al reservar`
+                ? sucursal.reglas.anticipoPct >= 100
+                  ? "Se paga por QR al reservar"
+                  : `Anticipo del ${sucursal.reglas.anticipoPct} % por QR al reservar`
                 : "Se paga en el local"}
             </span>
           </div>
