@@ -17,9 +17,11 @@ import {
 import { useEscritorio } from "./useEscritorio";
 import { horaCorta, rutaPublica, ultimaReserva, useNegocioPublico } from "./util";
 import SelectorHorario from "./SelectorHorario";
+import PagarAnticipo, { textoAnticipo } from "./PagarAnticipo";
 
 /** Cómo se dice cada estado en la tarjeta del cliente. */
 const ETIQUETA: Partial<Record<EstadoCitaPublica, { texto: string; tono: "gris" | "marca" | "rojo" }>> = {
+  PENDIENTE_PAGO: { texto: "FALTA EL ANTICIPO", tono: "gris" },
   SOLICITADA: { texto: "POR CONFIRMAR", tono: "gris" },
   RESERVADA: { texto: "RESERVADA", tono: "marca" },
   CONFIRMADA: { texto: "CONFIRMADA", tono: "marca" },
@@ -152,6 +154,7 @@ export default function Gestion() {
         {[cita.sucursal.nombre, cita.sucursal.direccion].filter(Boolean).join(" · ")}
       </span>
       <Explicacion cita={cita} />
+      {textoAnticipo(cita) && <span className="text-[13px] text-[#4B5563]">{textoAnticipo(cita)}</span>}
     </section>
   );
   const dudas = telefono && (
@@ -195,6 +198,18 @@ export default function Gestion() {
 
         <Aviso tono="info">{aviso}</Aviso>
         <Aviso>{error}</Aviso>
+
+        {modo === "ver" && cita.puede.subirComprobante && cita.anticipo && (
+          <PagarAnticipo
+            sub={sub}
+            token={token}
+            cita={cita}
+            onCita={(c) => {
+              setCita(c);
+              setAviso("Recibimos tu comprobante. El negocio lo revisa y confirma tu reserva.");
+            }}
+          />
+        )}
 
         {modo === "ver" && (
           // `contents` en el celular: los botones siguen siendo hijos directos

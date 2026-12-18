@@ -1,4 +1,6 @@
-import { request } from "../api";
+import { ApiError, request, tokenStore } from "../api";
+
+const BASE_API = import.meta.env.VITE_API_URL || "/api";
 import type { Cita } from "./tiposAgenda";
 
 /**
@@ -7,8 +9,20 @@ import type { Cita } from "./tiposAgenda";
  * Pasa por el `request` de siempre (token, sesión vencida, licencia).
  */
 
+/**
+ * El anticipo por QR que pagó el cliente al reservar (17-dic-2026): cuánto y
+ * si mandó la foto del comprobante (la imagen se pide aparte, con la sesión).
+ */
+export interface AnticipoSolicitud {
+  monto: number;
+  pct: number;
+  estado: "ESPERANDO_PAGO" | "POR_REVISAR" | "APROBADO" | "RECHAZADO" | "VENCIDO" | "APLICADO";
+  conComprobante: boolean;
+  subidoEn: string | null;
+}
+
 /** Una cita de la bandeja: la del contrato más cuándo vence si nadie responde. */
-export type CitaSolicitud = Cita & { venceEn: string | null };
+export type CitaSolicitud = Cita & { venceEn: string | null; anticipo?: AnticipoSolicitud | null };
 
 export interface BandejaSolicitudes {
   /** SOLICITADAS por aprobar, las más próximas primero. */
@@ -59,6 +73,15 @@ export const apiReservaOnline = {
       body: json(motivo ? { motivo } : {}),
     }),
   revisar: (id: number) => request<CitaSolicitud>(`/agenda/solicitudes/${id}/revisar`, { method: "POST" }),
+  /** El comprobante del anticipo como URL de objeto (con la sesión). El que la pide la libera. */
+  async comprobanteComoUrl(id: number): Promise<string> {
+    const token = tokenStore.get();
+    const res = await fetch(`${BASE_API}/agenda/solicitudes/${id}/comprobante`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) throw new ApiError("No se pudo cargar el comprobante", res.status);
+    return URL.createObjectURL(await res.blob());
+  },
 
   configuracion: () => request<ConfigReservaOnline>("/agenda/reserva-online"),
   publicarSucursal: (id: number, cambios: { publicaReservas?: boolean; slugReservas?: string | null }) =>

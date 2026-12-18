@@ -238,6 +238,8 @@ export interface CarritoCita {
   total: number;
   /** Fase 3: lo que queda por cobrar si se usan las sesiones de paquete. */
   totalConPaquetes?: number;
+  /** El anticipo por QR que el cliente pagó al reservar (17-dic-2026), o null. */
+  anticipo?: { monto: number } | null;
 }
 
 export type TipoAviso =

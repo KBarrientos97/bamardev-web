@@ -2299,6 +2299,8 @@ export interface VentaInput {
   credito?: CreditoInput;
   /** Agenda: la cita que cobra esta venta. La venta la completa (§10). */
   citaId?: number;
+  /** El anticipo por QR de la reserva que esta venta descuenta (17-dic-2026). */
+  anticipoCita?: number;
   // Cupones y promociones: el descuento lo calcula el backend. Mandar
   // `descuentosEsperados` (lo que devolvió /ventas/cotizar) es lo que prende el
   // motor en esta venta; sin él la venta es la de siempre.

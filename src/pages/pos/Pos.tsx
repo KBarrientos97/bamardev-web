@@ -789,6 +789,7 @@ function PuntoDeVenta() {
   const cuerpoVenta = useCallback(
     (pagos?: PagoInput[]) => ({
       ...conCita(carritoVenta.aDetalles(), citaCobrando),
+      ...anticipoDeLaCita(citaCobrando, pagos),
       ...descuentos.extraVenta(),
       tipoPedido,
       ...(pagos ? { pagos } : {}),
@@ -1205,6 +1206,7 @@ function PuntoDeVenta() {
         const { venta: creada } = await vender({
           // Una cita también se puede fiar (§10): la venta la completa igual.
           ...conLaCita,
+          ...anticipoDeLaCita(citaCobrando, pagos),
           ...descuentos.extraVenta(),
           ...clienteDeSesiones,
           tipoPedido: "LOCAL",
@@ -1589,6 +1591,7 @@ function PuntoDeVenta() {
         // va por otro endpoint, que no valida el `pagoQrId`.
         qrBanco={!mesaCobrando}
         total={totalCobro}
+        anticipo={!mesaCobrando ? (citaCobrando?.anticipo?.monto ?? 0) : 0}
         subtitulo={
           mesaCobrando
             ? etiquetaMesa(mesaCobrando)
@@ -2223,6 +2226,16 @@ function esVentaDeCita(cuerpo: { citaId?: number }): boolean {
 }
 
 /** Los detalles con el profesional de cada servicio y, si sigue cobrándola, la cita. */
+/**
+ * El anticipo por QR de la reserva que esta venta descuenta (17-dic-2026): el
+ * backend lo da por aplicado sólo si coincide con el de la cita. Va cuando
+ * la cita lo trae y la venta lleva pagos (la caja lo puso entre ellos).
+ */
+function anticipoDeLaCita(cita: CarritoCita | null, pagos?: PagoInput[]) {
+  const monto = cita?.anticipo?.monto;
+  return monto && pagos?.length ? { anticipoCita: monto } : {};
+}
+
 function conCita(detalles: DetalleVentaInput[], cita: CarritoCita | null) {
   // Las sesiones de paquete (fase 3) no están en el carrito: se suman acá, a
   // precio 0 y con `usarPaquete`, y también sostienen el `citaId`.

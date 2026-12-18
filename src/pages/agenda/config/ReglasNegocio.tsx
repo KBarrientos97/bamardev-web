@@ -386,8 +386,9 @@ function FormReglas({
               )}
             </legend>
             {MODOS_CONFIRMACION.map((m) => {
-              // D21: el anticipo por QR es deuda técnica; se ve, pero no se elige.
-              const deshabilitado = m.modo === "ANTICIPO_QR";
+              // El anticipo por QR necesita su feature (17-dic-2026); el QR de
+              // cobro cargado lo exige el servidor al guardar.
+              const deshabilitado = m.modo === "ANTICIPO_QR" && motivoAnticipo(negocio?.features) != null;
               const elegido = modo === m.modo;
               return (
                 <label
@@ -413,7 +414,7 @@ function FormReglas({
                   <span className="min-w-0 flex-1 space-y-1">
                     <span className={`flex flex-wrap items-center gap-2 text-[15px] font-bold ${deshabilitado ? "text-texto-3" : "text-texto"}`}>
                       {m.titulo}
-                      {deshabilitado && <Badge tono="amarillo">Próximamente</Badge>}
+                      {deshabilitado && <Badge tono="amarillo">No incluido</Badge>}
                     </span>
                     <span className="block text-[13px] text-texto-3">{m.texto}</span>
                     {deshabilitado && (
@@ -434,10 +435,13 @@ function FormReglas({
                         >
                           <Icon name="lock" size={15} />
                           <span>
-                            Próximamente. {motivoAnticipo(negocio?.features)}
+                            {motivoAnticipo(negocio?.features)}
                           </span>
                         </span>
                       </>
+                    )}
+                    {m.modo === "ANTICIPO_QR" && elegido && !deshabilitado && (
+                      <span className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">{CAMPOS_ANTICIPO.map((c) => numero(c))}</span>
                     )}
                   </span>
                 </label>

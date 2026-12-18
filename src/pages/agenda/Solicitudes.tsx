@@ -1,9 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Chips, EncabezadoPagina } from "../../components/filtros";
 import { Icon } from "../../components/Icon";
 import { AvisoOk, Badge, Boton, Cargando, ErrorMsg, Vacio, useAviso } from "../../components/ui";
-import { apiReservaOnline, type BandejaSolicitudes, type CitaSolicitud } from "../../lib/agenda/apiReservaOnline";
+import {
+  apiReservaOnline,
+  type AnticipoSolicitud,
+  type BandejaSolicitudes,
+  type CitaSolicitud,
+} from "../../lib/agenda/apiReservaOnline";
 import { mensajeDe } from "../../lib/agenda/apiAgenda";
 import {
   capitalizar,
@@ -308,6 +313,7 @@ function TarjetaSolicitud({
         )}
       </p>
       {cita.nota && <p className="rounded-lg bg-muted px-3 py-2 text-[13px] text-texto-2">“{cita.nota}”</p>}
+      {cita.anticipo && <AnticipoDeLaSolicitud citaId={cita.id} anticipo={cita.anticipo} />}
       {cita.venceEn && cita.estado === "SOLICITADA" && (
         <p className="text-xs text-texto-3">
           Si nadie responde, se libera {faltaPara(cita.venceEn)}.
@@ -337,6 +343,60 @@ function TarjetaSolicitud({
         )}
       </div>
     </article>
+  );
+}
+
+/**
+ * El anticipo por QR de la reserva (17-dic-2026): cuánto pagó el cliente y la
+ * foto del comprobante, para mirarla antes de aprobar. Aprobar lo da por bueno
+ * (se descuenta al cobrar la cita); rechazar lo deja para devolver por fuera.
+ */
+function AnticipoDeLaSolicitud({ citaId, anticipo }: { citaId: number; anticipo: AnticipoSolicitud }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [cargando, setCargando] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(
+    () => () => {
+      if (url) URL.revokeObjectURL?.(url);
+    },
+    [url],
+  );
+  async function ver() {
+    if (url) {
+      setUrl(null);
+      return;
+    }
+    setCargando(true);
+    setError("");
+    try {
+      setUrl(await apiReservaOnline.comprobanteComoUrl(citaId));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setCargando(false);
+    }
+  }
+  const monto = `Bs ${anticipo.monto.toLocaleString("es-BO", { maximumFractionDigits: 2 })}`;
+  return (
+    <div className="space-y-2 rounded-lg border border-borde bg-white px-3 py-2">
+      <p className="flex flex-wrap items-center gap-2 text-sm text-texto">
+        <span className="font-semibold">Anticipo {monto}</span>
+        <span className="text-texto-3">({anticipo.pct} % por QR)</span>
+        {anticipo.conComprobante ? <Badge tono="verde">Mandó el comprobante</Badge> : <Badge tono="amarillo">Sin comprobante</Badge>}
+      </p>
+      {anticipo.conComprobante && (
+        <button type="button" onClick={() => void ver()} className="text-sm font-semibold text-primary-700 underline">
+          {cargando ? "Cargando…" : url ? "Ocultar comprobante" : "Ver comprobante"}
+        </button>
+      )}
+      {error && <p className="text-xs text-red-700">{error}</p>}
+      {url && (
+        <a href={url} target="_blank" rel="noreferrer">
+          <img src={url} alt={`Comprobante del anticipo de ${monto}`} className="max-h-80 rounded-lg border border-borde object-contain" />
+        </a>
+      )}
+      <p className="text-xs text-texto-3">Revisá en tu banco que llegó {monto}. Al aprobar, se descuenta solo cuando cobres la cita.</p>
+    </div>
   );
 }
 

@@ -16,6 +16,7 @@ import {
 } from "./piezas";
 import { useEscritorio } from "./useEscritorio";
 import { enlaceMapa, horaCorta, rutaPublica } from "./util";
+import PagarAnticipo, { textoAnticipo } from "./PagarAnticipo";
 
 /**
  * P6 (lienzo ReservaConfirmada): "Reserva enviada" en modo manual o "Reserva
@@ -31,7 +32,7 @@ export default function Confirmada({
   datos,
   sub,
   token,
-  cita,
+  cita: recibida,
 }: {
   datos: NegocioPublico;
   sub: string;
@@ -39,8 +40,11 @@ export default function Confirmada({
   cita: CitaPublica;
 }) {
   const [aviso, setAviso] = useState("");
+  // Con anticipo por QR la cita cambia acá mismo al mandar el comprobante.
+  const [cita, setCita] = useState(recibida);
   const escritorio = useEscritorio();
-  const manual = cita.estado === "SOLICITADA";
+  const pagar = cita.estado === "PENDIENTE_PAGO" && !!cita.puede.subirComprobante && !!cita.anticipo;
+  const manual = cita.estado === "SOLICITADA" || cita.estado === "PENDIENTE_PAGO";
   const enlace = `${window.location.origin}${rutaPublica(sub, `/c/${token}`)}`;
   const mapa = enlaceMapa(datos.negocio.nombre, cita.sucursal.direccion);
   const telefono = cita.sucursal.telefono ?? cita.negocio.telefono;
@@ -74,7 +78,7 @@ export default function Confirmada({
             manual ? "bg-[#F3F4F6] text-[#374151]" : "bg-primary-50 text-primary-700"
           }`}
         >
-          {manual ? "POR CONFIRMAR" : "CONFIRMADA"}
+          {pagar ? "FALTA EL ANTICIPO" : manual ? "POR CONFIRMAR" : "CONFIRMADA"}
         </span>
       </div>
       {cita.servicios.length > 0 && (
@@ -93,6 +97,7 @@ export default function Confirmada({
       <span className="text-sm text-[#374151]">
         {[datos.negocio.nombre, cita.sucursal.nombre, cita.sucursal.direccion].filter(Boolean).join(" · ")}
       </span>
+      {textoAnticipo(cita) && <span className="text-[13px] text-[#4B5563]">{textoAnticipo(cita)}</span>}
       <span className="text-[13px] text-[#6B7280]">
         Código de reserva:{" "}
         <strong className="tracking-[0.08em] text-[#1F2937]">{cita.codigo}</strong>
@@ -103,7 +108,7 @@ export default function Confirmada({
   return (
     <Marco
       datos={datos}
-      titulo={manual ? "Reserva enviada" : "Reserva confirmada"}
+      titulo={pagar ? "Falta el anticipo" : manual ? "Reserva enviada" : "Reserva confirmada"}
       cabecera={
         escritorio ? (
           <Cabecera arriba="Tu reserva en" titulo={datos.negocio.nombre} abajo={cita.sucursal.nombre} />
@@ -115,15 +120,33 @@ export default function Confirmada({
       <div className="flex flex-1 flex-col gap-[18px] px-5 pb-5 pt-10 lg:gap-6 lg:px-10 lg:pb-10 lg:pt-14">
         <div className="flex flex-col items-center gap-3 text-center">
           <Circulo>{manual ? <IconoReloj /> : <IconoCheck size={30} />}</Circulo>
-          <h1 className="text-[22px] font-bold lg:text-[26px]">{manual ? "Reserva enviada" : "Reserva confirmada"}</h1>
+          <h1 className="text-[22px] font-bold lg:text-[26px]">
+            {pagar ? "Falta el anticipo" : manual ? "Reserva enviada" : "Reserva confirmada"}
+          </h1>
           <p className="max-w-[300px] text-sm text-[#4B5563] lg:max-w-md lg:text-[15px]">
-            {manual
+            {pagar
+              ? "Tu horario queda apartado mientras pagás el anticipo con el QR y subís el comprobante."
+              : manual
               ? `${datos.negocio.nombre} la confirma en un rato. Guardá este enlace: ahí vas a ver si la aprobaron.`
               : "Te esperamos. Guardá este enlace: con él podés confirmar, cambiar o cancelar."}
           </p>
         </div>
 
         {!escritorio && detalle}
+
+        {pagar && (
+          <div className="lg:mx-auto lg:w-full lg:max-w-md">
+            <PagarAnticipo
+              sub={sub}
+              token={token}
+              cita={cita}
+              onCita={(c) => {
+                setCita(c);
+                setAviso("Recibimos tu comprobante. El negocio lo revisa y confirma tu reserva.");
+              }}
+            />
+          </div>
+        )}
 
         {/* Botones de 700 px de ancho parecen barras: en la computadora, al centro. */}
         <div className="flex flex-col gap-2.5 lg:mx-auto lg:w-full lg:max-w-md">
