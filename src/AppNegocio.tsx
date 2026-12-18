@@ -111,6 +111,10 @@ const MermasInventario = lazy(() => import("./pages/inventario/Mermas"));
 const DiaADia = lazy(() => import("./pages/finanzas/DiaADia"));
 const Socios = lazy(() => import("./pages/finanzas/socios/Socios"));
 const ConfigTickets = lazy(() => import("./pages/tickets/ConfigTickets"));
+// Marcado de asistencia (extra `marcado_qr`): el lector trae la cámara y jsqr.
+const Marcar = lazy(() => import("./pages/marcado/Marcar"));
+const AsistenciaHoy = lazy(() => import("./pages/marcado/Asistencia"));
+const ConfigMarcado = lazy(() => import("./pages/marcado/ConfigMarcado"));
 // Reportes: veintipico de pantallas con sus gráficos; se bajan al entrar.
 const Reportes = lazy(() => import("./pages/reportes/Reportes"));
 // Educación (PLAN-ACADEMIAS-TECNICO §8): sólo se bajan en un instituto.
@@ -501,8 +505,41 @@ function Rutas() {
         }
       />
 
+      {/* Fuera del Layout: en la puerta, con el celular, el lector va a
+          pantalla completa (PLAN-MARCADO-QR M4). */}
+      <Route
+        path="/marcar"
+        element={
+          <Protegida seccion="marcar">
+            <Suspense fallback={<div className="min-h-dvh bg-fondo" />}>
+              <Marcar />
+            </Suspense>
+          </Protegida>
+        }
+      />
+
       <Route element={<LayoutSegunRubro />}>
         <Route path="/" element={<Inicio />} />
+        <Route
+          path="/asistencia"
+          element={
+            <Protegida seccion="marcado_hoy">
+              <Suspense fallback={null}>
+                <AsistenciaHoy />
+              </Suspense>
+            </Protegida>
+          }
+        />
+        <Route
+          path="/configuracion/marcado"
+          element={
+            <Protegida seccion="marcado_config">
+              <Suspense fallback={null}>
+                <ConfigMarcado />
+              </Suspense>
+            </Protegida>
+          }
+        />
         <Route path="/sin-acceso" element={<SinAcceso />} />
         {/* Sin `Protegida`: son los avisos de quien está sentado, y la lista
             ya viene filtrada por el backend según su rol (PLAN-PUSH §10.2). */}

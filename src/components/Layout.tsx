@@ -24,6 +24,7 @@ import { useCreditosDesdeUrl } from "../lib/useCreditosDesdeUrl";
 import { useSedeAsignada } from "../lib/useSucursales";
 import { AvisoVersionNueva, HojaInstalar } from "./InstalarApp";
 import MenuLateral from "./MenuLateral";
+import AvisoMarcado from "./marcado/AvisoMarcado";
 
 /**
  * Billar: los avisos de tiempo fijo y el tablero al día en todas las
@@ -279,6 +280,9 @@ export default function Layout() {
         <FranjaIntentosPin />
         {/* Pedidos de la página que esperan respuesta (13-nov), con sonido. */}
         <AvisoPedidosWeb />
+        {/* «Te toca marcar tu entrada» (extra `marcado_qr`): sólo la primera
+            del día, y en la PC de la recepción marca con un toque. */}
+        <AvisoMarcado />
         {/* Plan Emprendedor: el chip de ventas y los avisos del cupo, en
             todas las pantallas. Sin cupo (Básico, Profesional) no dibuja
             nada. Quien atiende el billar también vende: abrir una mesa y la

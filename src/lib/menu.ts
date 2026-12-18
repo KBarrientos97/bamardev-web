@@ -152,6 +152,14 @@ const GRUPO_CONFIGURACION: ItemNav & { bloque: Bloque } = {
     // para todos los rubros (el instituto, que no tiene este grupo, la lleva
     // en "Mi negocio").
     { a: "/configuracion/qr-cobro", label: "QR de cobro", icono: "qr", seccion: "qr_cobro" },
+    // Qué se marca, el resumen del día y los equipos de cada sucursal (extra
+    // `marcado_qr`).
+    {
+      a: "/configuracion/marcado",
+      label: "Marcado de asistencia",
+      icono: "perillas",
+      seccion: "marcado_config",
+    },
     // Pastelería: anticipación, anticipo mínimo, cancelación y el extra.
     { a: "/configuracion/pedidos", label: "Ajustes de pedidos", icono: "perillas", seccion: "ajustes_pedidos" },
     // E17: carreras, materias y planes de pago.
@@ -514,6 +522,11 @@ const ITEMS: (ItemNav & { bloque: Bloque })[] = [
       // Qué puede hacer cada uno (PLAN-ROLES-NEGOCIO): el cargo de la gente es
       // uno de estos roles.
       { a: "/roles", label: "Roles", icono: "lock", seccion: "roles" },
+      // Marcado de asistencia (extra `marcado_qr`): marcar lo propio es de
+      // todos —al cajero le queda suelto, porque es lo único del grupo que
+      // ve— y la asistencia del día, de quien la controla.
+      { a: "/marcar", label: "Marcar asistencia", icono: "qr", seccion: "marcar" },
+      { a: "/asistencia", label: "Asistencia de hoy", titulo: "Asistencia del equipo", icono: "clock", seccion: "marcado_hoy" },
       // Lo que se le paga a cada profesional (belleza, fase 2).
       { a: "/comisiones", label: "Comisiones", icono: "percent", seccion: "comisiones" },
       // Acá y no en Vender: en el salón las propinas son plata del equipo, no
@@ -714,11 +727,17 @@ const ITEMS_ACADEMIA: (ItemNav & { bloque: Bloque })[] = [
     icono: "perillas",
     bloque: "administracion",
     hijos: [
-      ...(general("/personal").hijos ?? []).filter((h) => ["/personal", "/usuarios", "/roles"].includes(h.a)),
+      // El marcado de asistencia va con la gente, también en el instituto:
+      // al docente le queda «Marcar asistencia» suelto, y al dueño la
+      // asistencia del día y su configuración.
+      ...(general("/personal").hijos ?? []).filter((h) =>
+        ["/marcar", "/asistencia", "/personal", "/usuarios", "/roles"].includes(h.a),
+      ),
       // Drick, 08-nov: el instituto no lo tenía en ningún lado del menú (sólo
       // desde la apertura de caja o Configuración rápida). Es del negocio, no
       // de un curso: va acá y no en la Configuración del instituto.
       general("/configuracion/qr-cobro"),
+      general("/configuracion/marcado"),
     ],
   },
   // Sin Almacenes: en el instituto son las sedes, y están en Configuración.

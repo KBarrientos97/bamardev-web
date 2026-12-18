@@ -99,6 +99,14 @@ export const OPCIONES_CONFIGURACION: readonly OpcionConfiguracion[] = [
     detalle: "La dirección, la ubicación en el mapa y el horario de atención.",
     icono: "pin",
   },
+  {
+    // Extra `marcado_qr` (PLAN-MARCADO-QR): sin él la sección no existe y no se lista.
+    seccion: "marcado_config",
+    a: "/configuracion/marcado",
+    titulo: "Marcado de asistencia",
+    detalle: "Qué se marca, el resumen del día y los equipos de cada sucursal.",
+    icono: "perillas",
+  },
 ];
 
 /**

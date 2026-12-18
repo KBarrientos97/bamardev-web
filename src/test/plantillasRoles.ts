@@ -98,6 +98,10 @@ export const FEATURE_DE_PERMISO: Record<string, string | null> = {
   // sin feature, atado a la vertical GASTRONOMIA como `controlados.libro` a
   // farmacia. Hasta ahí valía con los tickets o con el menú digital.
   "recibo.configurar": null,
+  // Asistencia del personal (extra `marcado_qr`, PLAN-MARCADO-QR).
+  "marcado.ver": "marcado_qr",
+  "marcado.corregir": "marcado_qr",
+  "marcado.configurar": "marcado_qr",
   // Educación (PLAN-ACADEMIAS-TECNICO §5.2).
   "academia.ver": "academia",
   "academia.configurar": "academia",
@@ -213,6 +217,9 @@ export const PLANTILLAS = {
     "tickets.configurar",
     "menu_digital.editar",
     "recibo.configurar",
+    "marcado.ver",
+    "marcado.corregir",
+    "marcado.configurar",
     "academia.ver",
     "academia.configurar",
     "academia.grupos",
@@ -303,6 +310,8 @@ export const PLANTILLAS = {
     "tickets.configurar",
     "menu_digital.editar",
     "recibo.configurar",
+    "marcado.ver",
+    "marcado.corregir",
     // Coordinación (§5.3): academia.* salvo configurar, asistencia y notas.
     // Sin planilla.ver desde el 22-oct: la planilla es sólo del admin (D1).
     "academia.ver",

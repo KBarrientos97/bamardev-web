@@ -81,7 +81,9 @@ export type FeatureConocida =
   /** Número de pedido, despacho y la TV que lo llama. Extra de restaurante. */
   | "tickets_pedido"
   /** El botón de Ayuda de la web (IDEAS/11). Se prende por negocio desde el panel. */
-  | "ayuda";
+  | "ayuda"
+  /** Marcado de asistencia con QR (PLAN-MARCADO-QR). Extra para cualquier rubro. */
+  | "marcado_qr";
 export type Feature = FeatureConocida | (string & {});
 
 export interface SesionUsuario {

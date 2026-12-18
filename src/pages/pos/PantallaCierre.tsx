@@ -67,6 +67,7 @@ import { tieneFeature } from "../../lib/permisos";
 import { hayRepartidores, type RendicionReparto } from "../../lib/repartoRendicion";
 import RendicionRepartidores from "../reparto/RendicionRepartidores";
 import { pedirRendicionSiHay } from "../reparto/pedirRendicion";
+import { CasillaSalida, useSalidaAlCerrar } from "../../components/marcado/SalidaAlCerrar";
 
 /**
  * La fila del billar en el arqueo, con el signo en el valor. El número es un
@@ -134,6 +135,9 @@ export default function PantallaCierre({
    */
   const cola = useColaOffline();
   const sinSubir = porSubir(cola).length;
+  // La recepcionista en la PC registrada: cierra la caja y marca la salida
+  // en el mismo paso (PLAN-MARCADO-QR §0.8). Sin el extra, no aparece.
+  const salida = useSalidaAlCerrar();
 
   const r = resumen.datos;
   /**
@@ -264,6 +268,8 @@ export default function PantallaCierre({
       });
       // Cerrada, el manifiesto de esta caja ya no sirve.
       void olvidarTurno(caja.id);
+      // Después y aparte: si la marca falla, la caja ya quedó cerrada.
+      await salida.alCerrar();
       onCerrada(conLoVendido(cerrada, r?.productos));
     } catch (err) {
       if ((err as ApiError | null)?.codigo === "ESPERADO_CAMBIO") {
@@ -562,6 +568,8 @@ export default function PantallaCierre({
                   />
                 </Campo>
               </div>
+
+              {salida.visible && <CasillaSalida marcar={salida.marcar} onCambiar={salida.setMarcar} />}
 
               {/* La pastelería no vende sin internet: no puede decir «podés seguir cobrando». */}
               {!esPasteleria(rubro) && <AvisoSinSubir />}
