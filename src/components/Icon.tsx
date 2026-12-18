@@ -203,6 +203,14 @@ const paths: Record<string, ReactNode> = {
       <line x1="3" y1="10" x2="21" y2="10" />
     </>
   ),
+  /** Un frasquito con tapa: el vial del medicamento inyectable (nutrición, viales-17dic). */
+  vial: (
+    <>
+      <rect x="8" y="2" width="8" height="3" rx="1" />
+      <path d="M9.5 5v2L8 9v11a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2V9l-1.5-2V5" />
+      <path d="M8 14h8" />
+    </>
+  ),
   fileText: (
     <>
       <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />

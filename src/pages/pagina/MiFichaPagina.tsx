@@ -16,6 +16,7 @@ import { usePaginaPublica } from "../../lib/pagina/usePaginaPublica";
 import { useApi } from "../../lib/useApi";
 import { KpiTarjeta, Tarjeta } from "../academia/piezas";
 import GraficoEvolucion from "../nutricion/GraficoEvolucion";
+import { TusViales } from "../nutricion/seguimiento/Viales";
 import { Evolucion, FichaLectura, ImcDeHoy, Planilla, Resumen } from "../nutricion/PlanillaPaciente";
 import { NoDisponible } from "./PaginaPublica";
 import { MarcaBamarDev } from "./VistaPagina";
@@ -345,18 +346,24 @@ function Seguimiento({ datos, paciente: p }: { datos: ConsultaPaciente; paciente
 function ResumenTratamiento({ t }: { t: Tratamiento }) {
   const r = t.resumen;
   const total = textoKg(r.kgBajados);
+  // «Tus viales» (viales-17dic §3.6): sólo del tratamiento en curso y cuando el consultorio los lleva
+  // (un backend anterior no manda `viales`). Sin historial, sin plata y sin quién cargó.
+  const viales = t.estado === "ACTIVO" ? (t.viales?.actual ?? null) : null;
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-      <KpiTarjeta etiqueta="Peso inicial" valor={r.pesoInicial != null ? conUnidad(r.pesoInicial, "kg", 2) : "—"} />
-      <KpiTarjeta etiqueta="Peso actual" valor={r.pesoActual != null ? conUnidad(r.pesoActual, "kg", 2) : "—"} />
-      <KpiTarjeta
-        etiqueta={total?.tono === "subio" ? "Subió" : "Bajó"}
-        valor={total ? `${total.cifra} kg` : "—"}
-        tono={total?.tono === "subio" ? "urgente" : "normal"}
-        pie={total ? "desde el inicio" : undefined}
-      />
-      <KpiTarjeta etiqueta="Semana" valor={String(r.semana)} pie={r.ultimaFecha ? `al ${fechaLarga(r.ultimaFecha)}` : undefined} />
-    </div>
+    <>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <KpiTarjeta etiqueta="Peso inicial" valor={r.pesoInicial != null ? conUnidad(r.pesoInicial, "kg", 2) : "—"} />
+        <KpiTarjeta etiqueta="Peso actual" valor={r.pesoActual != null ? conUnidad(r.pesoActual, "kg", 2) : "—"} />
+        <KpiTarjeta
+          etiqueta={total?.tono === "subio" ? "Subió" : "Bajó"}
+          valor={total ? `${total.cifra} kg` : "—"}
+          tono={total?.tono === "subio" ? "urgente" : "normal"}
+          pie={total ? "desde el inicio" : undefined}
+        />
+        <KpiTarjeta etiqueta="Semana" valor={String(r.semana)} pie={r.ultimaFecha ? `al ${fechaLarga(r.ultimaFecha)}` : undefined} />
+      </div>
+      {viales && <TusViales actual={viales} />}
+    </>
   );
 }
 

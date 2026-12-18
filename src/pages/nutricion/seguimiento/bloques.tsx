@@ -501,6 +501,7 @@ export function SelectorVial({
   error,
   invalidoMg,
   invalidoMl,
+  opcional = true,
 }: {
   id: string;
   titulo: string;
@@ -513,13 +514,15 @@ export function SelectorVial({
   error: string | null | undefined;
   invalidoMg: boolean;
   invalidoMl: boolean;
+  /** `false` donde los mg son obligatorios (los viales, viales-17dic §3.3): no dice «(opcional)». */
+  opcional?: boolean;
 }) {
   const v = vialDe({ vialMg, vialMl });
   const conc = v ? concentracion(v.mg, v.ml, uiPorMl) : null;
   return (
     <div className="space-y-2">
       <p className="text-[13px] font-semibold text-texto-2">
-        {titulo} <span className="font-normal text-texto-4">(opcional)</span>
+        {titulo} {opcional && <span className="font-normal text-texto-4">(opcional)</span>}
       </p>
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2 text-sm text-texto-2">
         <span>Vial de</span>

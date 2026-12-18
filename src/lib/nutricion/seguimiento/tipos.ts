@@ -194,6 +194,12 @@ export interface Registro {
   pagoControl: number | null;
   pagoOtro: number | null;
   pagoNota: string | null;
+  /**
+   * Lo que esta dosis le hizo a los viales (viales-17dic §2.2): antes y después.
+   * null = el producto todavía no tenía viales contados; la consulta pública
+   * siempre lo manda en null. Un backend anterior no lo manda.
+   */
+  vial?: VialDeRegistro | null;
   /** El nombre de quien lo cargó y de quien lo corrigió por última vez. */
   registradoPor?: string | null;
   actualizadoPor?: string | null;
@@ -251,8 +257,100 @@ export interface Tratamiento {
    * día fijo. Un backend anterior no lo manda (= sin día: nada se dibuja).
    */
   diaSemana?: number | null;
+  /**
+   * Los viales del paciente y cuánto le queda (CONTRATO-nutricion-viales-17dic
+   * §2.4). Un backend anterior no lo manda (`undefined`): no se dibuja nada.
+   */
+  viales?: VialesTratamiento;
   creadoEn: string;
   actualizadoEn: string;
+}
+
+// ── Los viales del paciente (CONTRATO-nutricion-viales-17dic §2.4) ──────────
+
+/** Lo que hay de un producto en un momento: viales cerrados y mg en el abierto (null = ninguno abierto). */
+export interface EstadoVial {
+  cerrados: number;
+  abiertoMg: number | null;
+  totalMg: number;
+}
+
+/** El vial que se está usando. `quedaMl` y `quedaUi` van en null si ese vial no tiene ml. */
+export interface VialAbierto {
+  vialMg: number;
+  vialMl: number | null;
+  quedaMg: number;
+  quedaMl: number | null;
+  quedaUi: number | null;
+}
+
+/** Lo que queda del producto ACTUAL del tratamiento. */
+export interface VialesActual {
+  producto: string;
+  cerrados: number;
+  /** Los del próximo cerrado (o del abierto si no quedan cerrados): para decir «3 viales de 15 mg». */
+  vialMg: number | null;
+  vialMl: number | null;
+  abierto: VialAbierto | null;
+  totalMg: number;
+  /** La dosis actual pasada a mg con la regla del servidor, y para cuántas alcanza lo que queda (null = no se sabe). */
+  dosisMg: number | null;
+  alcanzaDosis: number | null;
+  /** Lo que se aplicó sin tener viales cargados (mg): hay que anotar la compra o corregir lo que queda. */
+  faltanteMg: number;
+  /** Cuántas dosis no se pudieron descontar (el vial no dice cuántos mg trae). */
+  sinCalcular: number;
+  /** La suma de las compras de ese producto. */
+  comprados: number;
+}
+
+/** Lo que queda de otro producto que el paciente también tiene («Además tiene 1 vial de Glow»). */
+export interface VialesOtro {
+  producto: string;
+  cerrados: number;
+  abierto: VialAbierto | null;
+  totalMg: number;
+}
+
+export type TipoMovimientoVial = "COMPRA" | "CONTEO";
+
+/** Una compra de viales o un conteo («Corregir lo que queda»). */
+export interface MovimientoVial {
+  id: number;
+  tipo: TipoMovimientoVial;
+  fecha: string;
+  producto: string;
+  vialMg: number;
+  vialMl: number | null;
+  /** COMPRA: cuántos compró. CONTEO: cuántos cerrados tiene. */
+  cantidad: number;
+  /** CONTEO: los mg que quedan en el abierto (0 = ninguno). COMPRA: null. */
+  abiertoMg: number | null;
+  nota: string | null;
+  registradoPor?: string | null;
+  actualizadoPor?: string | null;
+  creadoEn: string;
+  actualizadoEn: string;
+}
+
+export interface VialesTratamiento {
+  /** null = el producto actual todavía no tiene ninguna compra ni conteo. */
+  actual: VialesActual | null;
+  otros: VialesOtro[];
+  /** Del más nuevo al más viejo; vacío en la consulta pública. */
+  movimientos: MovimientoVial[];
+}
+
+/** Lo que una semana le hizo a los viales (§2.2). */
+export interface VialDeRegistro {
+  /** Una dosis que no se pudo pasar a mg viene sólo con `sinCalcular: true`. */
+  consumidoMg?: number;
+  /** Cuántos viales abrió esa dosis. */
+  abrio?: number;
+  antes?: EstadoVial;
+  despues?: EstadoVial;
+  faltanteMg?: number;
+  sinCalcular?: boolean;
 }
 
 /** El tratamiento ACTIVO resumido, en la lista. */
@@ -417,6 +515,12 @@ export interface IniciarTratamientoInput {
   vialMl?: number;
   /** El día que viene, 1 a 6 (§11). Sin enviar = sin día: viaja sólo si se eligió uno. */
   diaSemana?: number | null;
+  /**
+   * Cuántos viales compró (1 a 50, viales-17dic §2.3): anota una COMPRA con la
+   * fecha del inicial y el vial del tratamiento (que tiene que traer los mg).
+   * Viaja sólo si se eligió.
+   */
+  vialesComprados?: number;
   inicial?: Omit<RegistroInput, "semana" | "sinDosis" | "motivoSinDosis" | "producto">;
 }
 
@@ -432,4 +536,23 @@ export interface CambiosTratamiento {
   terminadoEn?: string;
   /** El día que viene, 1 a 6 (§11); `null` lo quita. Sin enviar no se toca. */
   diaSemana?: number | null;
+}
+
+/**
+ * `POST …/tratamientos/:id/viales` y `PATCH /nutricion/viales/:id`
+ * (viales-17dic §2.3). En el alta sólo `tipo` es obligatorio; sin `productoNombre`
+ * ni `vialMg` el servidor usa el producto y el vial ACTUALES del tratamiento.
+ * El PATCH no cambia el tipo.
+ */
+export interface MovimientoVialInput {
+  tipo?: TipoMovimientoVial;
+  fecha?: string;
+  productoNombre?: string;
+  vialMg?: number;
+  /** Con `vialMg` y sin `vialMl`, el vial queda sin ml; `null` lo quita en la corrección. */
+  vialMl?: number | null;
+  cantidad?: number;
+  /** CONTEO: obligatorio (0 a `vialMg`). */
+  abiertoMg?: number;
+  nota?: string | null;
 }

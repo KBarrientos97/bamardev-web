@@ -57,9 +57,10 @@ export function ChipDia({ dia, onCambiar, className = "" }: { dia: number | null
   );
 }
 
-/** El marcado como el de `BotonesUnidad`: verde con borde; sin marcar, blanco. */
-const marcadoONo = (marcado: boolean) =>
-  marcado ? "border-primary bg-primary-50 text-primary-700" : "border-borde bg-white text-texto-2 hover:border-primary-200 hover:bg-muted";
+/** El marcado como el de `BotonesUnidad`: verde con borde; sin marcar, blanco. También lo usan los botones de los viales. */
+export const CLASE_MARCADO = "border-primary bg-primary-50 text-primary-700";
+export const CLASE_SIN_MARCAR = "border-borde bg-white text-texto-2 hover:border-primary-200 hover:bg-muted";
+const marcadoONo = (marcado: boolean) => (marcado ? CLASE_MARCADO : CLASE_SIN_MARCAR);
 
 /**
  * «Día que viene (opcional)» de «Iniciar / Editar tratamiento»: seis botones en
