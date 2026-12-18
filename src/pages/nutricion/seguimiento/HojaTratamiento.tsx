@@ -38,6 +38,7 @@ import { BotonesDia } from "./DiaSemana";
 import DialogoTratamientos from "./DialogoTratamientos";
 import HojaGrande from "./HojaGrande";
 import { BotonAgregarALaLista, BotonesUnidad, BotonSugerencia } from "./piezas";
+import { ElegirCantidad } from "./Viales";
 
 /**
  * «Iniciar tratamiento» y «Editar tratamiento» (§4.2): el nombre (con las
@@ -258,6 +259,33 @@ export default function HojaTratamiento({
             invalidoMg={!!(errMg || errVial)}
             invalidoMl={!!(errMl || errVial)}
           />
+
+          {/*
+            viales-17dic §3.4: sólo al INICIAR (después se anotan en «Viales»). Opcional, ninguno
+            marcado y otro toque lo desmarca; sin los mg del vial no hay cómo contarlos.
+          */}
+          {iniciar && (
+            <div className="space-y-2">
+              <p className="text-[13px] font-semibold text-texto-2">
+                ¿Cuántos viales compró? <span className="font-normal text-texto-3">(opcional)</span>
+              </p>
+              <ElegirCantidad
+                id={`${id}-viales`}
+                etiqueta="¿Cuántos viales compró?"
+                valor={formT.vialesComprados}
+                onCambiar={(v) => cambiarT("vialesComprados", v)}
+                opciones={[1, 2, 3, 4]}
+                desmarcable
+                invalido={intento && !!erroresT.vialesComprados}
+              />
+              {/* Recién al intentar guardar: tocar el «4» antes de escribir el vial no es un error todavía. */}
+              {intento && erroresT.vialesComprados ? (
+                <p className="text-xs text-danger-text">{erroresT.vialesComprados}</p>
+              ) : (
+                <p className="text-[12px] text-texto-3">Para ir descontando cada dosis y saber cuánto le queda.</p>
+              )}
+            </div>
+          )}
 
           <div className="space-y-2">
             <p className="text-[13px] font-semibold text-texto-2">¿En qué anotás la dosis?</p>

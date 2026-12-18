@@ -9,6 +9,7 @@ import type {
   IniciarTratamientoInput,
   ListaProductos,
   ListaSeguimiento,
+  MovimientoVialInput,
   PagosPendientes,
   RegistroInput,
   Tratamiento,
@@ -46,12 +47,16 @@ export const CODIGOS_SEGUIMIENTO = {
   REGISTRO_NO_ENCONTRADO: "REGISTRO_NO_ENCONTRADO",
   // §9.1: un tratamiento que ya está en la lista del negocio (visible u oculto).
   PRODUCTO_REPETIDO: "PRODUCTO_REPETIDO",
+  // viales-17dic §2.3: el movimiento ya no existe; el vial sin mg es un 400 con su mensaje.
+  VIAL_NO_ENCONTRADO: "VIAL_NO_ENCONTRADO",
+  VIAL_SIN_MG: "VIAL_SIN_MG",
 } as const;
 
 const NO_ENCONTRADOS: string[] = [
   CODIGOS_SEGUIMIENTO.PACIENTE_NO_ENCONTRADO,
   CODIGOS_SEGUIMIENTO.TRATAMIENTO_NO_ENCONTRADO,
   CODIGOS_SEGUIMIENTO.REGISTRO_NO_ENCONTRADO,
+  CODIGOS_SEGUIMIENTO.VIAL_NO_ENCONTRADO,
 ];
 
 /** ¿No existe (o es de otro negocio)? */
@@ -142,6 +147,21 @@ export const apiSeguimiento = {
 
   /** Borra una semana (el inicial no: 409 INICIAL_NO_SE_BORRA). */
   borrarRegistro: (id: number) => avisando(request<Tratamiento>(`/nutricion/registros/${id}`, { method: "DELETE" })),
+
+  // ── Los viales del paciente (viales-17dic §2.3, `seguimiento.editar`) ──────
+  // Las tres devuelven el `Tratamiento` entero, con `viales` ya recalculado.
+  // Anotar un vial no anota plata: no avisa a «Pagos pendientes».
+
+  /** Anota una compra o un conteo. */
+  anotarViales: (tratamientoId: number, cuerpo: MovimientoVialInput) =>
+    request<Tratamiento>(`/nutricion/tratamientos/${tratamientoId}/viales`, { method: "POST", body: json(cuerpo) }),
+
+  /** Corrige uno (el tipo no cambia). */
+  corregirViales: (id: number, cambios: MovimientoVialInput) =>
+    request<Tratamiento>(`/nutricion/viales/${id}`, { method: "PATCH", body: json(cambios) }),
+
+  /** Lo borra: lo que queda se vuelve a calcular. */
+  borrarViales: (id: number) => request<Tratamiento>(`/nutricion/viales/${id}`, { method: "DELETE" }),
 
   // ── La lista de tratamientos del negocio (§9.1, `negocio.configurar`) ─────
   // Todas devuelven la lista entera ya cambiada. Quien escribe olvida el
