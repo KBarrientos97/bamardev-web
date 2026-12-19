@@ -152,7 +152,9 @@ export function textoAnticipo(cita: CitaPublica): string | null {
     case "ESPERANDO_PAGO":
       return `Falta ${esPagoCompleto(a.pct) ? "pagar" : "pagar el anticipo de"} ${bs(a.monto)}.`;
     case "POR_REVISAR":
-      return `Recibimos tu comprobante de ${bs(a.monto)}: el negocio lo revisa y confirma tu reserva.`;
+      // Con el comprobante enviado la reserva ya no vence sola (18-dic-2026):
+      // decir «se libera si no responden» sería prometer lo que no pasa.
+      return `Recibimos tu comprobante de ${bs(a.monto)}: tu horario queda guardado hasta que el negocio lo revise y confirme tu reserva.`;
     case "APROBADO":
     case "APLICADO":
       return esPagoCompleto(a.pct)
@@ -162,5 +164,12 @@ export function textoAnticipo(cita: CitaPublica): string | null {
       return `El negocio no aprobó la reserva. Escribile por ${que} de ${bs(a.monto)}.`;
     case "VENCIDO":
       return "No llegó el comprobante a tiempo y el horario se liberó.";
+    // La cita no se hizo: lo que pasa con la plata lo decide el negocio, y el
+    // enlace no sabe cuánto devolvió (no viaja). Se manda a hablar con él.
+    case "A_RESOLVER":
+      return `El negocio todavía tiene que resolver tu ${que} de ${bs(a.monto)}. Comunicate con él.`;
+    case "DEVUELTO":
+    case "RETENIDO":
+      return `El negocio ya resolvió tu ${que} de ${bs(a.monto)}. Si tenés dudas, comunicate con él.`;
   }
 }

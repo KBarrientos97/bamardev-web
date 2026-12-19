@@ -1,7 +1,7 @@
 import { ApiError, request, tokenStore } from "../api";
 
 const BASE_API = import.meta.env.VITE_API_URL || "/api";
-import type { Cita } from "./tiposAgenda";
+import type { Cita, EstadoAnticipoCita, ResolucionAnticipo } from "./tiposAgenda";
 
 /**
  * Lo del negocio en la reserva online (PLAN-AGENDA-BELLEZA §8.3 y §8.9): la
@@ -16,13 +16,26 @@ import type { Cita } from "./tiposAgenda";
 export interface AnticipoSolicitud {
   monto: number;
   pct: number;
-  estado: "ESPERANDO_PAGO" | "POR_REVISAR" | "APROBADO" | "RECHAZADO" | "VENCIDO" | "APLICADO";
+  estado: EstadoAnticipoCita;
   conComprobante: boolean;
   subidoEn: string | null;
 }
 
-/** Una cita de la bandeja: la del contrato más cuándo vence si nadie responde. */
-export type CitaSolicitud = Cita & { venceEn: string | null; anticipo?: AnticipoSolicitud | null };
+/**
+ * Una cita de la bandeja: la del contrato más cuándo vence si nadie responde.
+ * Sin el `anticipo` del detalle (Omit): la bandeja trae el suyo, con el %
+ * y el comprobante, y las dos formas juntas en una intersección se pisan.
+ */
+export type CitaSolicitud = Omit<Cita, "anticipo"> & { venceEn: string | null; anticipo?: AnticipoSolicitud | null };
+
+/** Un anticipo que espera que el negocio decida (`GET agenda/anticipos/por-resolver`). */
+export interface AnticipoPorResolver {
+  citaId: number;
+  cliente: string;
+  inicio: string | null;
+  monto: number;
+  resolucion: ResolucionAnticipo | null;
+}
 
 export interface BandejaSolicitudes {
   /** SOLICITADAS por aprobar, las más próximas primero. */
@@ -73,6 +86,8 @@ export const apiReservaOnline = {
       body: json(motivo ? { motivo } : {}),
     }),
   revisar: (id: number) => request<CitaSolicitud>(`/agenda/solicitudes/${id}/revisar`, { method: "POST" }),
+  /** Los anticipos de citas que no se hicieron y esperan la decisión del negocio. */
+  anticiposPorResolver: () => request<AnticipoPorResolver[]>("/agenda/anticipos/por-resolver"),
   /** El comprobante del anticipo como URL de objeto (con la sesión). El que la pide la libera. */
   async comprobanteComoUrl(id: number): Promise<string> {
     const token = tokenStore.get();

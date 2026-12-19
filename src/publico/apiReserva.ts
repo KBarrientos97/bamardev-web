@@ -178,6 +178,12 @@ export interface CitaPublica {
   puede: {
     confirmar: boolean;
     cancelar: boolean;
+    /**
+     * Con el anticipo ya pagado el cliente no cancela por su cuenta (decisión
+     * de Kevin, 18-dic-2026): acá viene el texto que lo explica. null en
+     * cualquier otro caso, y un backend anterior no lo manda.
+     */
+    motivoNoCancelar?: string | null;
     reprogramar: boolean;
     pedirBorrado: boolean;
     /** Pagar el anticipo y subir el comprobante. */
@@ -185,7 +191,16 @@ export interface CitaPublica {
   };
 }
 
-export type EstadoAnticipo = "ESPERANDO_PAGO" | "POR_REVISAR" | "APROBADO" | "RECHAZADO" | "VENCIDO" | "APLICADO";
+export type EstadoAnticipo =
+  | "ESPERANDO_PAGO"
+  | "POR_REVISAR"
+  | "APROBADO"
+  | "RECHAZADO"
+  | "VENCIDO"
+  | "APLICADO"
+  | "A_RESOLVER"
+  | "DEVUELTO"
+  | "RETENIDO";
 
 export interface AnticipoPublico {
   monto: number;

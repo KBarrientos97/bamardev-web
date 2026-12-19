@@ -17,6 +17,7 @@ import {
 } from "../../components/ui";
 import { api, type ApiError } from "../../lib/api";
 import { fmtHora, fmtMoney } from "../../lib/format";
+import { textoSobrante } from "../../lib/agenda/anticipoCita";
 import { useApi } from "../../lib/useApi";
 import { porSubir, useColaOffline } from "../../lib/offline/cola";
 import { declaracionDelEquipo, olvidarTurno } from "../../lib/offline/turno";
@@ -1099,6 +1100,10 @@ const MOTIVO_REVISAR: Record<MotivoRevisarCita, string> = {
   YA_COBRADA: "cobrada dos veces",
   CITA_CERRADA: "cobrada estando cerrada",
   COBRO_INCOMPLETO: "cobrada por menos de lo agendado",
+  // Con cifras sale de `textoSobrante` (ver AvisoCitas); esta es la de respaldo.
+  ANTICIPO_CON_SOBRANTE: "la venta descontó menos que el anticipo: le sobra plata al cliente",
+  // Antes caía en «para revisar» a secas y no decía que había plata del cliente de por medio.
+  ANTICIPO_SIN_DESCONTAR: "no se descontó el anticipo que ya había pagado: se le cobró de más",
 };
 
 /**
@@ -1173,7 +1178,9 @@ function AvisoCitas({
               <li key={`${c.id}-${c.motivo}`}>
                 <span className="font-semibold">{c.cliente}</span> ({c.codigo}) ·{" "}
                 {c.inicio ? `${cuandoCita(c.inicio)} · ` : ""}
-                {MOTIVO_REVISAR[c.motivo as MotivoRevisarCita] ?? "para revisar"}
+                {c.motivo === "ANTICIPO_CON_SOBRANTE"
+                  ? textoSobrante(c.detalle)
+                  : (MOTIVO_REVISAR[c.motivo as MotivoRevisarCita] ?? "para revisar")}
               </li>
             ))}
           </ul>

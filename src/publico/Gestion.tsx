@@ -232,7 +232,23 @@ export default function Gestion() {
                 Cancelar mi cita
               </BotonSecundario>
             )}
-            {activa && (
+            {/* Con el anticipo pagado no hay botón: el backend lo rechaza con
+                ANTICIPO_PAGADO y el cliente no tendría por qué probar para
+                enterarse. Reprogramar sigue, el anticipo viaja con la cita. */}
+            {!cita.puede.cancelar && cita.puede.motivoNoCancelar && (
+              <p className="rounded-xl bg-[#F3F4F6] p-3 text-center text-[13px] text-[#374151]">
+                {cita.puede.motivoNoCancelar}
+                {telefono && (
+                  <>
+                    {" "}
+                    <a href={`tel:${telefono}`} className="font-bold underline">
+                      Llamar: {telefono}
+                    </a>
+                  </>
+                )}
+              </p>
+            )}
+            {activa && !cita.puede.motivoNoCancelar && (
               <p className="text-center text-[13px] text-[#6B7280]">
                 {cita.puede.cancelar
                   ? cita.ventanaCancelacionHoras > 0
@@ -346,7 +362,9 @@ function Explicacion({ cita }: { cita: CitaPublica }) {
   const texto = (() => {
     switch (cita.estado) {
       case "SOLICITADA":
-        return "El negocio todavía no la aprobó. Mirá este enlace más tarde para ver si la confirmaron.";
+        return cita.anticipo && ["POR_REVISAR", "APROBADO"].includes(cita.anticipo.estado)
+          ? "Tu horario queda guardado hasta que el negocio la confirme. Mirá este enlace más tarde para ver si la confirmaron."
+          : "El negocio todavía no la aprobó. Mirá este enlace más tarde para ver si la confirmaron.";
       case "RECHAZADA":
         return cita.motivoRechazo
           ? `El negocio no pudo aceptarla: «${cita.motivoRechazo}».`

@@ -1732,9 +1732,20 @@ export interface ResumenCaja {
 }
 
 /** Por qué un cobro de cita quedó para revisar en el cierre. */
-export type MotivoRevisarCita = "YA_COBRADA" | "CITA_CERRADA" | "COBRO_INCOMPLETO";
+export type MotivoRevisarCita =
+  | "YA_COBRADA"
+  | "CITA_CERRADA"
+  | "COBRO_INCOMPLETO"
+  | "ANTICIPO_CON_SOBRANTE"
+  | "ANTICIPO_SIN_DESCONTAR";
 
 export interface CitaParaRevisar {
+  /**
+   * Con ANTICIPO_CON_SOBRANTE: lo que el backend anota en el evento (el anticipo,
+   * lo que descontó la venta y lo que sobró). Opcional: si no viaja, el cierre
+   * dice el motivo sin cifras en vez de inventarlas.
+   */
+  detalle?: { anticipo?: number; aplicado?: number; sobrante?: number } | null;
   id: number;
   codigo: string;
   cliente: string;

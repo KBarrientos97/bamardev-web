@@ -1,4 +1,5 @@
 import { ApiError, qs, request } from "../api";
+import type { DecisionAnticipo } from "./anticipoCita";
 import type {
   AccionCita,
   AgendaDia,
@@ -54,11 +55,15 @@ export const apiAgenda = {
   moverCita: (id: number, input: { lineas?: LineaReservada[]; nota?: string }) =>
     request<Cita>(`/agenda/citas/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
 
-  cambiarEstado: (id: number, accion: AccionCita, motivo?: string) =>
+  cambiarEstado: (id: number, accion: AccionCita, motivo?: string, anticipo?: DecisionAnticipo) =>
     request<Cita>(`/agenda/citas/${id}/estado`, {
       method: "POST",
-      body: JSON.stringify(motivo ? { accion, motivo } : { accion }),
+      body: JSON.stringify({ accion, ...(motivo ? { motivo } : {}), ...(anticipo ? { anticipo } : {}) }),
     }),
+
+  /** Qué se hace con un anticipo que quedó sin resolver (sólo desde A_RESOLVER). */
+  resolverAnticipo: (id: number, decision: DecisionAnticipo) =>
+    request<Cita>(`/agenda/citas/${id}/anticipo/resolver`, { method: "POST", body: JSON.stringify(decision) }),
 
   agregarACola: (input: ColaInput) =>
     request<Cita>("/agenda/cola", { method: "POST", body: JSON.stringify(input) }),
