@@ -81,8 +81,14 @@ export default function PantallaCobro({
   textoConfirmar,
   totalCambiante = false,
   enColumnas = false,
+  anticipo = 0,
 }: {
   total: number;
+  /**
+   * El anticipo por QR que el cliente ya pagó al reservar la cita (17-dic-2026):
+   * entra como un pago por QR ya recibido y se cobra sólo el resto.
+   */
+  anticipo?: number;
   /** Qué se está cobrando ("Mesa 4 · Juan"), para no cobrar la mesa equivocada. */
   subtitulo?: string;
   /** Nota al pie cuando hay una tarifa de envío que no entra en este cobro. */
@@ -223,8 +229,19 @@ export default function PantallaCobro({
     formasPago,
     permiteQr,
   });
-  /** Lo que queda por cobrar en efectivo o QR, después del vale. */
-  const aCubrir = Math.round((total - extras.montoVale) * 100) / 100;
+  /**
+   * El anticipo de la reserva, ya pagado por QR: nunca más que lo que queda
+   * después del vale (si sacaron servicios del carrito, la cita queda para
+   * revisar en el cierre).
+   */
+  const anticipoAplicado = Math.max(0, Math.min(anticipo, Math.round((total - extras.montoVale) * 100) / 100));
+  /** Los pagos que ya están: el vale y el anticipo de la reserva. */
+  const pagosPrevios: PagoInput[] = [
+    ...extras.pagosVale,
+    ...(anticipoAplicado > 0 && formaQr ? [{ formaPagoId: formaQr.id, monto: anticipoAplicado }] : []),
+  ];
+  /** Lo que queda por cobrar en efectivo o QR, después del vale y el anticipo. */
+  const aCubrir = Math.round((total - extras.montoVale - anticipoAplicado) * 100) / 100;
   /**
    * No hay efectivo ni QR que pedir: el vale cubre todo, o la venta sale en 0
    * (una sesión de paquete, QA PER-10) y se pasa por acá sólo por la propina.
@@ -360,7 +377,9 @@ export default function PantallaCobro({
 
     // El vale cubre todo (o no hay nada que cobrar): ni efectivo ni QR. La
     // propina en efectivo se recibe en mano y la registra el backend.
-    if (nadaQueCobrar) return enviar(extras.pagosVale);
+    // El anticipo entra como pago por QR: sin la forma QR el backend lo rechaza.
+    if (anticipoAplicado > 0 && !formaQr) return setErrorLocal(formaPagoFaltante(formasPago, "QR"));
+    if (nadaQueCobrar) return enviar(pagosPrevios);
 
     if (metodo === "EFECTIVO") {
       if (!formaEfectivo) return setErrorLocal(formaPagoFaltante(formasPago, "Efectivo"));
@@ -370,7 +389,7 @@ export default function PantallaCobro({
         return setErrorLocal("Lo recibido no alcanza para cubrir el total.");
       return enviar(
         [
-          ...extras.pagosVale,
+          ...pagosPrevios,
           // Lo recibido de la VENTA: la propina en efectivo va aparte.
           { formaPagoId: formaEfectivo.id, monto: aCubrir, recibido: recibidoNum - extraEfectivo },
         ],
@@ -382,7 +401,7 @@ export default function PantallaCobro({
       if (esperaAlBanco) return setErrorLocal("Esperá a que el banco confirme el pago por QR antes de cobrar.");
       if (!qrListo && !qrEnUnPaso)
         return setErrorLocal("Confirmá que el pago por QR llegó antes de cobrar.");
-      return enviar([...extras.pagosVale, { formaPagoId: formaQr.id, monto: aCubrir, ...ligaBanco }]);
+      return enviar([...pagosPrevios, { formaPagoId: formaQr.id, monto: aCubrir, ...ligaBanco }]);
     }
 
     // Mixto: se reparte entre QR y efectivo, y la suma tiene que dar el total.
@@ -399,7 +418,7 @@ export default function PantallaCobro({
 
     enviar(
       [
-        ...extras.pagosVale,
+        ...pagosPrevios,
         { formaPagoId: formaQr.id, monto: qrNum, ...ligaBanco },
         {
           formaPagoId: formaEfectivo.id,
@@ -482,6 +501,11 @@ export default function PantallaCobro({
         {extras.montoVale > 0 && (
           <p className="mt-1.5 text-[13px] opacity-90">
             Gift card −{fmtMoney(extras.montoVale)} · resta {fmtMoney(aCubrir)}
+          </p>
+        )}
+        {anticipoAplicado > 0 && (
+          <p className="mt-1.5 text-[13px] opacity-90">
+            Ya pagado por QR al reservar −{fmtMoney(anticipoAplicado)} · resta {fmtMoney(aCubrir)}
           </p>
         )}
       </div>
@@ -796,6 +820,11 @@ export default function PantallaCobro({
           {extras.montoVale > 0 && (
             <p className="text-[13px] font-semibold text-texto-2">
               Gift card −{fmtMoney(extras.montoVale)} · resta {fmtMoney(aCubrir)}
+            </p>
+          )}
+          {anticipoAplicado > 0 && (
+            <p className="text-[13px] font-semibold text-texto-2">
+              Ya pagado por QR al reservar −{fmtMoney(anticipoAplicado)} · resta {fmtMoney(aCubrir)}
             </p>
           )}
           {avisoEnvio && <p className="text-[13px] text-texto-3">{avisoEnvio}</p>}

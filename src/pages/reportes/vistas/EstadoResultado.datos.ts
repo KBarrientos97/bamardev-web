@@ -72,7 +72,7 @@ const COMPRAS_NO_RESTAN = "No se restan acá: el costo ya entra con cada venta."
  * van en Gastos operativos, categoría Descartables (costo VARIABLE).
  */
 const COMPRAS_NO_RESTAN_RESTAURANTE =
-  "No se restan acá: los insumos ya entran en el costo de cada plato, y las bebidas, cuando se venden; restarlos otra vez contaría la comida dos veces. Los descartables (platos y vasos desechables, servilletas, bolsas, envases para llevar) no son insumos de un plato: van en Gastos → Descartables, y ahí sí restan.";
+  "No se restan acá: los insumos ya entran en el costo de cada plato, y las bebidas, cuando se venden; restarlos otra vez contaría la comida dos veces. Lo que es «Sólo registro la compra» (servilletas, vasos, cubiertos) pasa solo a Gastos → Descartables al aprobar la compra, y ahí sí resta.";
 
 export function perfilResultado(rubro: string | undefined): PerfilResultado {
   // Academia (L5, 28-oct): el Estado de resultado es "el" reporte del

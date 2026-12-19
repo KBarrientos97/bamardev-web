@@ -30,6 +30,8 @@ export interface InsumoSugerido {
   partes?: PartesInsumo;
   /** Un empaque: va a la categoría de los descartables. */
   descartable?: true;
+  /** «Sólo registro la compra» (17-dic): no va en recetas, cada compra pasa sola a Gastos. */
+  gastoAlComprar?: true;
 }
 
 export const INSUMOS_SUGERIDOS: readonly InsumoSugerido[] = [
@@ -92,6 +94,11 @@ export const INSUMOS_SUGERIDOS: readonly InsumoSugerido[] = [
     porcion: "unidad",
     seCuenta: true,
   },
+  // Los que se dan con el pedido y no se pueden medir por plato: sólo se registra su compra (17-dic).
+  // El «cada paquete trae» lo escribe el negocio: cambia de una marca a otra.
+  { nombre: "Servilletas", descartable: true, gastoAlComprar: true, compra: "Paquete", base: "UNIDAD", rindeCantidad: 1, rindePorciones: 1, porcion: "unidad", seCuenta: false },
+  { nombre: "Vasos descartables", descartable: true, gastoAlComprar: true, compra: "Paquete", base: "UNIDAD", rindeCantidad: 1, rindePorciones: 1, porcion: "unidad", seCuenta: false },
+  { nombre: "Cubiertos descartables", descartable: true, gastoAlComprar: true, compra: "Paquete", base: "UNIDAD", rindeCantidad: 1, rindePorciones: 1, porcion: "unidad", seCuenta: false },
 ];
 
 /**

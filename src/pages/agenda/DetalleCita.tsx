@@ -24,7 +24,15 @@ import {
   textoRecordatorio,
 } from "../../lib/agenda/recordatorio";
 import type { AccionCita, Cita, EventoCita } from "../../lib/agenda/tiposAgenda";
-import { fmtMoney, iniciales } from "../../lib/format";
+import { fmtMoney, fmtPlata, iniciales } from "../../lib/format";
+import {
+  anticipoPagado,
+  armarDecision,
+  lineaAnticipo,
+  type DecisionAnticipo as DecisionDeAnticipo,
+  type OpcionAnticipo,
+} from "../../lib/agenda/anticipoCita";
+import DecisionAnticipo, { ResolverAnticipo } from "./DecisionAnticipo";
 import { tienePermiso } from "../../lib/permisos";
 import { Telefono } from "../../lib/telefono";
 import { useApi } from "../../lib/useApi";
@@ -91,6 +99,9 @@ export default function DetalleCita({
   const [aviso, setAviso] = useAviso(4000);
   const [pidiendo, setPidiendo] = useState<AccionCita | null>(null);
   const [moviendo, setMoviendo] = useState(false);
+  /** Qué hace el negocio con el anticipo al cancelar (sólo si ya estaba pagado). */
+  const [opcionAnticipo, setOpcionAnticipo] = useState<OpcionAnticipo | null>(null);
+  const [parteAnticipo, setParteAnticipo] = useState("");
   /** Fase 3: los servicios sin consentimiento firmado, al querer atender. */
   const [sinFirma, setSinFirma] = useState<string[] | null>(null);
 
@@ -111,7 +122,7 @@ export default function DetalleCita({
     completa.recargar();
   }
 
-  async function ejecutar(accion: AccionCita, motivo?: string) {
+  async function ejecutar(accion: AccionCita, motivo?: string, anticipo?: DecisionDeAnticipo) {
     // Cancelar y "sin cargo" no salen sin motivo (QA B-13): vuelven a pedirlo.
     if (pideMotivo(accion) && !motivo?.trim()) {
       setPidiendo(accion);
@@ -120,7 +131,7 @@ export default function DetalleCita({
     setError("");
     setOcupado(true);
     try {
-      aplicar(await apiAgenda.cambiarEstado(cita.id, accion, motivo));
+      aplicar(await apiAgenda.cambiarEstado(cita.id, accion, motivo, anticipo));
       // Plan Emprendedor (D19): cancelar devuelve la cita del día y la
       // respuesta no trae el contador. Sin pedirlo, la nueva cita seguía
       // bloqueada con 25/25 hasta el chequeo de los 15 min.
@@ -137,6 +148,11 @@ export default function DetalleCita({
   }
 
   function pedir(accion: AccionCita) {
+    if (accion === "CANCELAR") {
+      // Cada cancelación arranca sin opción elegida: ver DecisionAnticipo.
+      setOpcionAnticipo(null);
+      setParteAnticipo("");
+    }
     if (pideMotivo(accion) || accion === "NO_ASISTIO") setPidiendo(accion);
     else ejecutar(accion);
   }
@@ -167,6 +183,8 @@ export default function DetalleCita({
   // Modo simple: "No vino" va grande, debajo de Cobrar (salvo que ya sea el principal).
   const noVinoGrande = !conPasos && principal?.accion !== "NO_ASISTIO" && acciones.includes("NO_ASISTIO");
 
+  const conAnticipoPagado = anticipoPagado(cita.anticipo);
+  const lineaDelAnticipo = lineaAnticipo(cita.anticipo);
   const fecha = cita.inicio ? fechaNegocio(cita.inicio) : null;
   // El local de la cita, no el que se mira: abierta desde la campana puede ser de otro.
   const donde = sucursalDeLaCita(cita, sucursal);
@@ -272,6 +290,26 @@ export default function DetalleCita({
               </p>
             )}
           </section>
+
+          {lineaDelAnticipo && (
+            <section className="space-y-2" aria-label="Anticipo">
+              <Rotulo>Anticipo</Rotulo>
+              {/* Ámbar es crédito y verde no va en plata devuelta: sólo lo que
+                  espera una decisión se resalta (con el aviso de la agenda). */}
+              <p
+                className={
+                  lineaDelAnticipo.pendiente
+                    ? "rounded-xl bg-warning-bg px-3 py-2 text-[13px] font-semibold text-warning-text"
+                    : "rounded-xl bg-muted px-3 py-2 text-[13px] text-texto-2"
+                }
+              >
+                {lineaDelAnticipo.texto}
+              </p>
+              {cita.anticipo?.estado === "A_RESOLVER" && (
+                <ResolverAnticipo citaId={cita.id} monto={cita.anticipo.monto} onResuelto={aplicar} />
+              )}
+            </section>
+          )}
 
           <SpaCita cita={cita} />
 
@@ -436,9 +474,31 @@ export default function DetalleCita({
           motivos={MOTIVOS_CANCELAR}
           etiquetaOk="Cancelar cita"
           peligroso
+          // Con el anticipo pagado no se cancela sin decidir qué pasa con la
+          // plata: sin esto quedaba «aprobado» para siempre y nadie lo veía.
+          validar={() => {
+            if (!conAnticipoPagado || !cita.anticipo) return null;
+            const r = armarDecision(opcionAnticipo, parteAnticipo, cita.anticipo.monto);
+            return "error" in r ? r.error : null;
+          }}
           onCancelar={() => setPidiendo(null)}
-          onConfirmar={(m) => ejecutar("CANCELAR", m)}
-        />
+          onConfirmar={(m) => {
+            const r =
+              conAnticipoPagado && cita.anticipo ? armarDecision(opcionAnticipo, parteAnticipo, cita.anticipo.monto) : null;
+            return ejecutar("CANCELAR", m, r && "decision" in r ? r.decision : undefined);
+          }}
+        >
+          {conAnticipoPagado && cita.anticipo && (
+            <DecisionAnticipo
+              monto={cita.anticipo.monto}
+              opcion={opcionAnticipo}
+              parte={parteAnticipo}
+              onOpcion={setOpcionAnticipo}
+              onParte={setParteAnticipo}
+              conAyuda
+            />
+          )}
+        </PedirMotivo>
       )}
       {pidiendo === "SIN_CARGO" && (
         <PedirMotivo
@@ -453,7 +513,9 @@ export default function DetalleCita({
       <Confirmar
         abierto={pidiendo === "NO_ASISTIO"}
         titulo="¿No vino?"
-        texto={`Se marca como inasistencia de ${cita.cliente.nombre} y se libera el horario.`}
+        texto={`Se marca como inasistencia de ${cita.cliente.nombre} y se libera el horario.${
+          conAnticipoPagado && cita.anticipo ? ` El anticipo de ${fmtPlata(cita.anticipo.monto)} no se devuelve.` : ""
+        }`}
         etiquetaOk="No vino"
         peligroso
         procesando={ocupado}
@@ -545,10 +607,15 @@ function lineaHistorial(ev: EventoCita): string {
     ev.accion === "COBRAR"
       ? "la cobró en caja"
       : ev.accion === "COBRO_REVISAR"
-        ? "la cobró otra vez (queda para revisar)"
+        ? // No sólo «otra vez»: también un anticipo sin descontar o con sobrante
+          // (17/18-dic). El motivo con cifras lo dice el cierre de caja.
+          "la cobró y quedó para revisar en el cierre"
         : ev.accion === "ANULAR_COBRO"
           ? `se anuló su venta (${ETIQUETA_ESTADO[ev.a]})`
-          : ev.de
+          : // Resolver el anticipo no mueve la cita: sin esto se leía «Cancelada → Cancelada».
+            ev.accion === "ANTICIPO_RESUELTO"
+            ? "resolvió el anticipo"
+            : ev.de
             ? `${ETIQUETA_ESTADO[ev.de]} → ${ETIQUETA_ESTADO[ev.a]}`
             : `creó la cita (${ETIQUETA_ESTADO[ev.a]})`;
   return `${cuando} · ${quien}: ${que}`;

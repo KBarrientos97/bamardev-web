@@ -334,7 +334,7 @@ describe("Restaurante: Registrar compra", () => {
 });
 
 describe("Restaurante: el formulario", () => {
-  it("el alta no pide punto de reorden, nace en 0 y avisa dónde van los descartables", async () => {
+  it("el alta no pide punto de reorden, nace en 0 y avisa cómo van los descartables", async () => {
     montar();
     await cargada();
     fireEvent.click(screen.getByRole("button", { name: "Nuevo" }));
@@ -343,7 +343,7 @@ describe("Restaurante: el formulario", () => {
     expect(within(form).queryByText("Punto de reorden")).not.toBeInTheDocument();
     expect(
       within(form).getByText(
-        /Los descartables \(platos y vasos desechables, servilletas, bolsas, envases para llevar\) no son insumos de un plato: van en Gastos operativos, categoría Descartables/,
+        /Los descartables que no van en un plato \(servilletas, vasos, cubiertos\): crealos como insumo con «Sólo registro la compra»/,
       ),
     ).toBeInTheDocument();
     // La nota de abajo habla de compras, no de stock.
@@ -974,6 +974,85 @@ describe("Restaurante con las recetas del plato prendidas (27-nov)", { timeout: 
     expect(within(form).getByRole("note")).toHaveTextContent(
       "Ojo: la unidad pasa de Kilogramo a Litro. El stock y el costo que ya tiene se van a leer en litros.",
     );
+  });
+
+  it("«Sólo registro la compra» (17-dic): tercera opción, sin rinde ni mínimo, y manda gastoAlComprar", async () => {
+    const form = await nuevo("Servilletas");
+    fireEvent.click(within(comoLoCompra(form)).getByRole("button", { name: "Paquete" }));
+    fireEvent.change(within(form).getByRole("textbox", { name: "Cada paquete trae" }), { target: { value: "500" } });
+    // Antes de elegirla: sigue «Para cuánto te alcanza».
+    expect(within(form).getByRole("group", { name: /Para cuánto te alcanza/ })).toBeInTheDocument();
+
+    const opcion = within(form).getByRole("button", { name: /^Sólo registro la compra/ });
+    expect(opcion).toHaveAttribute("aria-pressed", "false");
+    expect(opcion).toHaveTextContent("cada compra pasa sola a Gastos › Descartables y resta de la ganancia del mes");
+    fireEvent.click(opcion);
+
+    expect(opcion).toHaveAttribute("aria-pressed", "true");
+    expect(within(form).getByRole("button", { name: /^Lo cuento/ })).toHaveAttribute("aria-pressed", "false");
+    expect(within(form).queryByRole("group", { name: /Para cuánto te alcanza/ })).not.toBeInTheDocument();
+    expect(within(form).queryByText("Avisarme cuando queden menos de")).not.toBeInTheDocument();
+    // Sin permiso para ver Gastos: texto fijo.
+    expect(within(form).getByText("Va a Gastos › Descartables")).toBeInTheDocument();
+
+    fireEvent.click(within(form).getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(api.crearInsumo).toHaveBeenCalled());
+    const enviado = vi.mocked(api.crearInsumo).mock.calls[0][0];
+    expect(enviado).toMatchObject({
+      nombre: "Servilletas",
+      compraUnidad: "Paquete",
+      compraContenido: 500,
+      puntoReorden: 0,
+      gastoAlComprar: true,
+      gastoCategoria: "DESCARTABLES",
+      seCuenta: false,
+    });
+    expect(enviado).not.toHaveProperty("rindeCantidad");
+    expect(enviado).not.toHaveProperty("rindePorciones");
+  });
+
+  it("un insumo que va en recetas no se pasa a «Sólo registro la compra»: lo dice y se ve apagada", async () => {
+    montar();
+    fireEvent.click(within(await tarjeta("Arroz")).getByRole("button"));
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    const form = screen.getByRole("dialog", { name: "Editar insumo" });
+    const opcion = within(form).getByRole("button", { name: /^Sólo registro la compra/ });
+    expect(opcion).toBeDisabled();
+    expect(opcion).toHaveTextContent("Va en 3 recetas: sacalo de ahí primero.");
+  });
+
+  it("la tarjeta de un «Sólo registro la compra» dice Gasto del mes y a dónde va, sin stock ni «Reponer»", async () => {
+    const SERVILLETAS = insumo(20, "Servilletas", {
+      stock: 0,
+      puntoReorden: 5,
+      compraUnidad: "Paquete",
+      compraContenido: 500,
+      seCuenta: false,
+      gastoAlComprar: true,
+      gastoCategoria: "DESCARTABLES",
+      gastoCategoriaNombre: "Descartables",
+    });
+    vi.mocked(api.getInsumos).mockResolvedValue([ARROZ, SERVILLETAS]);
+    montar();
+    const t = await tarjeta("Servilletas");
+    expect(within(t).getByText("Gasto del mes")).toBeInTheDocument();
+    expect(within(t).getByText("Cada compra va a Gastos › Descartables")).toBeInTheDocument();
+    expect(within(t).queryByText("Sin stock")).not.toBeInTheDocument();
+    expect(within(t).queryByText("Reponer")).not.toBeInTheDocument();
+    expect(within(t).queryByText("Queda")).not.toBeInTheDocument();
+  });
+
+  it("«Lista sugerida» ofrece servilletas, vasos y cubiertos descartables, ya como «Sólo registro la compra»", async () => {
+    montar();
+    await tarjeta("Arroz");
+    fireEvent.click(screen.getByRole("button", { name: "Lista sugerida" }));
+    const lista = screen.getByRole("dialog", { name: "Lista sugerida" });
+    for (const n of ["Servilletas", "Vasos descartables", "Cubiertos descartables"]) {
+      expect(within(lista).getByRole("button", { name: n })).toBeInTheDocument();
+    }
+    fireEvent.click(within(lista).getByRole("button", { name: "Vasos descartables" }));
+    const form = screen.getByRole("dialog", { name: "Nuevo insumo" });
+    expect(within(form).getByRole("button", { name: /^Sólo registro la compra/ })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("apagadas otra vez, la pantalla es la de siempre", async () => {

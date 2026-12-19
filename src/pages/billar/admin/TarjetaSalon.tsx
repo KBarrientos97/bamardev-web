@@ -10,8 +10,8 @@ import { horasDeAviso, HORAS_MAX, HORAS_MIN } from "./salon.datos";
  *   paño, las bolas o las puntas. Vacío = sin aviso (apagado de fábrica: un
  *   aviso que nadie pidió es ruido).
  * - «Mirá tu cuenta»: que el cliente vea su tiempo y su cuenta escaneando el
- *   QR de la mesa. Apagado de fábrica porque muestra plata a quien tenga el
- *   enlace: es una decisión del dueño, no un valor por defecto.
+ *   QR de la mesa. Prendido de fábrica (Kevin, 17-dic): sólo se ve la mesa a la
+ *   que se le generó el QR, y el que no lo quiera lo apaga acá.
  *
  * Van en el mismo borrador que el resto de Tarifas y se guardan con «Guardar
  * cambios».

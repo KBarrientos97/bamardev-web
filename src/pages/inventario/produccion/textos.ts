@@ -159,6 +159,14 @@ export function textoNoAlcanza(nombres: string[]): string {
   return `Según el sistema no te alcanza el stock de ${unir(nombres)}. Podés guardar igual: su stock queda en negativo hasta que registres la compra o un conteo.`;
 }
 
+/**
+ * Lo que se estima (condimentos, harina, aceite) y no tiene stock: nunca frena
+ * ni pregunta, sólo avisa que falta cargar su compra (17-dic).
+ */
+export function textoFaltaRegistrarCompra(nombres: string[]): string {
+  return `Falta registrar la compra de ${unir(nombres)}. Se descuenta${nombres.length === 1 ? "" : "n"} igual (quedan en negativo) y su costo entra en el plato cuando cargues la compra en Movimientos.`;
+}
+
 /** «Preparar esto te cuesta Bs 1.320,00.» */
 export function textoCuestaPreparar(costo: number): string {
   return `Preparar esto te cuesta ${fmtMoney(costo)}.`;

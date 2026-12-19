@@ -1,9 +1,15 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Chips, EncabezadoPagina } from "../../components/filtros";
 import { Icon } from "../../components/Icon";
 import { AvisoOk, Badge, Boton, Cargando, ErrorMsg, Vacio, useAviso } from "../../components/ui";
-import { apiReservaOnline, type BandejaSolicitudes, type CitaSolicitud } from "../../lib/agenda/apiReservaOnline";
+import {
+  apiReservaOnline,
+  type AnticipoPorResolver,
+  type AnticipoSolicitud,
+  type BandejaSolicitudes,
+  type CitaSolicitud,
+} from "../../lib/agenda/apiReservaOnline";
 import { mensajeDe } from "../../lib/agenda/apiAgenda";
 import {
   capitalizar,
@@ -21,6 +27,9 @@ import { Telefono } from "../../lib/telefono";
 import { useBloqueoCupo } from "../../lib/useBloqueoCupo";
 import { useSucursales } from "../../lib/useSucursales";
 import { useAuth } from "../../store/AuthContext";
+import { anticipoPagado, porQueSinResolver } from "../../lib/agenda/anticipoCita";
+import { fmtPlata } from "../../lib/format";
+import { ResolverAnticipo } from "./DecisionAnticipo";
 import PedirMotivo from "./PedirMotivo";
 
 /** Motivos a mano para rechazar: el cliente los ve en su enlace. */
@@ -71,6 +80,15 @@ export default function Solicitudes() {
     // vista (con sus botones de aprobar y rechazar) hasta que llegue la bandeja nueva.
     { pausado: rechazando !== null, clave: sucursalPedida ?? null },
   );
+
+  // Los anticipos de citas que no se hicieron y esperan decisión. Si falla (un
+  // backend anterior sin la ruta) la sección no aparece: no tumba la bandeja.
+  const porResolver = useConsultaPeriodica<AnticipoPorResolver[]>(
+    () => apiReservaOnline.anticiposPorResolver(),
+    [],
+    { pausado: rechazando !== null },
+  );
+  const sinResolver = porResolver.datos ?? [];
 
   /** Saca la cita de las dos listas (ya se resolvió). */
   const quitar = (id: number) =>
@@ -162,6 +180,40 @@ export default function Solicitudes() {
         <Cargando />
       ) : (
         <>
+          {sinResolver.length > 0 && (
+            <section aria-label="Anticipos por resolver" className="space-y-3">
+              <h2 className="text-sm font-bold text-texto-2">
+                Anticipos por resolver <Badge tono="amarillo">{sinResolver.length}</Badge>
+              </h2>
+              <p className="text-[13px] text-texto-3">
+                La cita no se hizo y el cliente ya había pagado: decidí qué pasa con esa plata.
+              </p>
+              {sinResolver.map((a) => (
+                <article
+                  key={a.citaId}
+                  className="card space-y-2 p-4"
+                  aria-label={`Anticipo por resolver de ${a.cliente}`}
+                >
+                  <p className="text-sm text-texto">
+                    <span className="font-semibold">{a.cliente}</span>
+                    {a.inicio ? ` · ${capitalizar(fechaLarga(fechaNegocio(a.inicio)))} · ${horaNegocio(a.inicio)}` : ""}
+                  </p>
+                  <p className="text-[13px] text-texto-2">
+                    {porQueSinResolver(a.resolucion)} · anticipo de {fmtPlata(a.monto)}
+                  </p>
+                  <ResolverAnticipo
+                    citaId={a.citaId}
+                    monto={a.monto}
+                    onResuelto={() => {
+                      setAviso("Listo: quedó anotado lo que hiciste con el anticipo.");
+                      porResolver.refrescar();
+                    }}
+                  />
+                </article>
+              ))}
+            </section>
+          )}
+
           <section aria-label="Por aprobar" className="space-y-3">
             <h2 className="text-sm font-bold text-texto-2">
               Por aprobar {solicitudes.length > 0 && <Badge tono="amarillo">{solicitudes.length}</Badge>}
@@ -237,7 +289,11 @@ export default function Solicitudes() {
       {rechazando && (
         <PedirMotivo
           titulo="Rechazar la solicitud"
-          texto={`${rechazando.cliente.nombre} va a ver el motivo en el enlace de su reserva. El horario queda libre.`}
+          texto={`${rechazando.cliente.nombre} va a ver el motivo en el enlace de su reserva. El horario queda libre.${
+            rechazando.anticipo && anticipoPagado(rechazando.anticipo)
+              ? ` Al rechazarla, el anticipo de ${fmtPlata(rechazando.anticipo.monto)} se devuelve al cliente.`
+              : ""
+          }`}
           motivos={MOTIVOS_RECHAZO}
           etiquetaOk="Rechazar"
           peligroso
@@ -308,10 +364,16 @@ function TarjetaSolicitud({
         )}
       </p>
       {cita.nota && <p className="rounded-lg bg-muted px-3 py-2 text-[13px] text-texto-2">“{cita.nota}”</p>}
-      {cita.venceEn && cita.estado === "SOLICITADA" && (
-        <p className="text-xs text-texto-3">
-          Si nadie responde, se libera {faltaPara(cita.venceEn)}.
-        </p>
+      {cita.anticipo && <AnticipoDeLaSolicitud citaId={cita.id} anticipo={cita.anticipo} />}
+      {/* Con el comprobante ya enviado la reserva no vence: antes se liberaba el
+          horario con la plata del cliente ya pagada. */}
+      {cita.anticipo && anticipoPagado(cita.anticipo) ? (
+        <p className="text-xs text-texto-3">Ya pagó el anticipo: no se vence.</p>
+      ) : (
+        cita.venceEn &&
+        cita.estado === "SOLICITADA" && (
+          <p className="text-xs text-texto-3">Si nadie responde, se libera {faltaPara(cita.venceEn)}.</p>
+        )
       )}
       <div className="flex flex-wrap items-center gap-2 pt-1">
         {acciones}
@@ -337,6 +399,60 @@ function TarjetaSolicitud({
         )}
       </div>
     </article>
+  );
+}
+
+/**
+ * El anticipo por QR de la reserva (17-dic-2026): cuánto pagó el cliente y la
+ * foto del comprobante, para mirarla antes de aprobar. Aprobar lo da por bueno
+ * (se descuenta al cobrar la cita); rechazar lo deja para devolver por fuera.
+ */
+function AnticipoDeLaSolicitud({ citaId, anticipo }: { citaId: number; anticipo: AnticipoSolicitud }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [cargando, setCargando] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(
+    () => () => {
+      if (url) URL.revokeObjectURL?.(url);
+    },
+    [url],
+  );
+  async function ver() {
+    if (url) {
+      setUrl(null);
+      return;
+    }
+    setCargando(true);
+    setError("");
+    try {
+      setUrl(await apiReservaOnline.comprobanteComoUrl(citaId));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setCargando(false);
+    }
+  }
+  const monto = `Bs ${anticipo.monto.toLocaleString("es-BO", { maximumFractionDigits: 2 })}`;
+  return (
+    <div className="space-y-2 rounded-lg border border-borde bg-white px-3 py-2">
+      <p className="flex flex-wrap items-center gap-2 text-sm text-texto">
+        <span className="font-semibold">{anticipo.pct >= 100 ? `Pagó todo: ${monto}` : `Anticipo ${monto}`}</span>
+        <span className="text-texto-3">({anticipo.pct >= 100 ? "por QR al reservar" : `${anticipo.pct} % por QR`})</span>
+        {anticipo.conComprobante ? <Badge tono="verde">Mandó el comprobante</Badge> : <Badge tono="amarillo">Sin comprobante</Badge>}
+      </p>
+      {anticipo.conComprobante && (
+        <button type="button" onClick={() => void ver()} className="text-sm font-semibold text-primary-700 underline">
+          {cargando ? "Cargando…" : url ? "Ocultar comprobante" : "Ver comprobante"}
+        </button>
+      )}
+      {error && <p className="text-xs text-red-700">{error}</p>}
+      {url && (
+        <a href={url} target="_blank" rel="noreferrer">
+          <img src={url} alt={`Comprobante del anticipo de ${monto}`} className="max-h-80 rounded-lg border border-borde object-contain" />
+        </a>
+      )}
+      <p className="text-xs text-texto-3">Revisá en tu banco que llegó {monto}. Al aprobar, se descuenta solo cuando cobres la cita.</p>
+    </div>
   );
 }
 

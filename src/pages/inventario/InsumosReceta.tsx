@@ -29,6 +29,14 @@ import { DESCARTABLES_CON_RECETAS } from "../../lib/rubro";
 import { useAtrasConCambios } from "../../lib/useAtrasConCambios";
 import { useAvisoAlCerrar } from "../../lib/useAvisoAlCerrar";
 import type { Categoria, Insumo, InsumoInput, UnidadMedida } from "../../types";
+import {
+  GASTO_POR_DEFECTO,
+  VaAGastos,
+  nombreDeCategoria,
+  textoSoloRegistro,
+  textoVaEnRecetas,
+  useCategoriasDeGasto,
+} from "./GastoAlComprar";
 import { RUTA_REGISTRAR_COMPRA } from "./Movimientos";
 
 /**
@@ -73,6 +81,8 @@ export function TarjetaInsumoReceta({
   const enBulto = enBultos(i.stock, i.compraUnidad, i.compraContenido);
   const comoLoCompra = [r.compra, r.rinde].filter(Boolean).join(" · ");
   const costoDeCada = r.configurado ? r.costoPorcion : r.costoBase;
+  // «Sólo registro la compra» (17-dic): no tiene stock, porciones ni costo por porción que mostrar.
+  if (i.gastoAlComprar === true) return <TarjetaGastoDelMes insumo={i} onClick={onClick} comoLoCompra={comoLoCompra} />;
 
   return (
     <li>
@@ -128,6 +138,47 @@ export function TarjetaInsumoReceta({
               <Icon name="calendar" size={12} /> {fmtFecha(i.vencimiento)}
             </span>
           )}
+        </div>
+      </button>
+    </li>
+  );
+}
+
+/**
+ * La tarjeta de un insumo «Sólo registro la compra»: sin stock ni porciones ni
+ * «Reponer» (no hay nada que vigilar), con a dónde va su plata.
+ */
+function TarjetaGastoDelMes({ insumo: i, onClick, comoLoCompra }: { insumo: Insumo; onClick: () => void; comoLoCompra: string }) {
+  const donde = i.gastoCategoriaNombre ?? "Descartables";
+  return (
+    <li>
+      <button onClick={onClick} className="card w-full p-4 text-left transition-shadow hover:shadow-md">
+        <div className="flex items-start justify-between gap-2">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-marca text-white">
+            <Icon name="sack" size={21} />
+          </span>
+          <Icon name="chevronRight" size={17} color="#94A3B8" />
+        </div>
+
+        <h3 className="mt-3 truncate text-[15px] font-bold text-texto">{i.nombre}</h3>
+        <p className="mt-0.5 line-clamp-1 text-[13px] text-texto-3">
+          {i.codigo ? `${i.codigo} · ` : ""}
+          {i.categoria?.nombre ?? "Sin categoría"}
+        </p>
+
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          <Badge tono="marca">Gasto del mes</Badge>
+          {!i.habilitado && <Badge tono="gris">Inactivo</Badge>}
+        </div>
+
+        {comoLoCompra && <p className="mt-2 text-[13px] text-texto-2">{comoLoCompra}</p>}
+
+        <p className="mt-3 break-words rounded-xl bg-muted p-2.5 text-[13px] font-semibold text-texto-2">
+          Cada compra va a Gastos › {donde}
+        </p>
+
+        <div className="mt-3 flex items-center justify-between gap-2">
+          <span className="truncate text-xs text-texto-4">{i.proveedor || "Sin proveedor"}</span>
         </div>
       </button>
     </li>
@@ -225,6 +276,7 @@ export function FormInsumoReceta({
   preparado = false,
   produccion = false,
   puedeCrearCategoria = false,
+  puedeElegirGasto = false,
 }: {
   insumo: Insumo | null;
   /** El de la «Lista sugerida» que se tocó (sólo en un alta). */
@@ -242,6 +294,8 @@ export function FormInsumoReceta({
   produccion?: boolean;
   /** Puede editar el catálogo: se le ofrece crear la categoría «Descartables». */
   puedeCrearCategoria?: boolean;
+  /** Tiene Gastos (permiso y función): puede elegir a qué categoría va un «Sólo registro la compra». */
+  puedeElegirGasto?: boolean;
 }) {
   const navigate = useNavigate();
   const ids = useId();
@@ -306,6 +360,18 @@ export function FormInsumoReceta({
   const [seCuenta, setSeCuenta] = useState<boolean | null>(() =>
     insumo ? (insumo.seCuenta ?? null) : plantilla ? plantilla.seCuenta : null,
   );
+  /**
+   * «Sólo registro la compra» (17-dic): no va en recetas, no se descuenta y cada
+   * compra pasa sola a Gastos. Un preparado nunca lo es.
+   */
+  const [soloCompra, setSoloCompra] = useState(() =>
+    preparado ? false : insumo ? insumo.gastoAlComprar === true : plantilla?.gastoAlComprar === true,
+  );
+  const [gastoCategoria, setGastoCategoria] = useState(insumo?.gastoCategoria || GASTO_POR_DEFECTO);
+  const categoriasGasto = useCategoriasDeGasto(puedeElegirGasto && !preparado);
+  const nombreGasto = nombreDeCategoria(gastoCategoria, categoriasGasto, insumo?.gastoCategoriaNombre);
+  /** Si va en recetas no se puede pasar a gasto (el backend lo rechaza): se le pide sacarlo antes. */
+  const enRecetas = insumo?.enRecetas ?? 0;
   const [polloEntero, setPolloEntero] = useState(insumo ? insumo.partes === "POLLO_8" : plantilla?.partes === "POLLO_8");
   /**
    * «Avisarme cuando queden menos de…» (2-dic): el `puntoReorden` de un insumo
@@ -318,7 +384,7 @@ export function FormInsumoReceta({
    * Sólo lo que se cuenta tiene stock que vigilar: con «Lo estimo» (o sin
    * elegir todavía, que el backend deja en «lo estimo») el mínimo no se pide.
    */
-  const vigilaStock = seCuenta === true;
+  const vigilaStock = seCuenta === true && !soloCompra;
   const [proveedor, setProveedor] = useState(insumo?.proveedor ?? "");
   // El input date sólo entiende yyyy-MM-dd.
   const [vencimiento, setVencimiento] = useState((insumo?.vencimiento ?? "").slice(0, 10));
@@ -343,6 +409,8 @@ export function FormInsumoReceta({
     rindePorciones,
     porcionNombre,
     seCuenta,
+    soloCompra,
+    gastoCategoria,
     polloEntero,
     proveedor,
     vencimiento,
@@ -433,12 +501,13 @@ export function FormInsumoReceta({
         compraContenido = redondear3(contenidoNum);
       }
     }
-    if (rc == null || !(rc > 0)) return setError("«Con cuánto» tiene que ser un número mayor a 0.");
-    if (rindePorciones.trim() !== "" && (rp == null || !(rp > 0)))
+    // «Sólo registro la compra» no lleva rinde: no se pide ni se valida.
+    if (!soloCompra && (rc == null || !(rc > 0))) return setError("«Con cuánto» tiene que ser un número mayor a 0.");
+    if (!soloCompra && rindePorciones.trim() !== "" && (rp == null || !(rp > 0)))
       return setError("«Sirvo» tiene que ser un número mayor a 0.");
     // «Sirvo 8» sin decir de qué quedaba «sin configurar» y el 8 no se veía en ningún lado (2-dic):
     // con número, el nombre de la porción es obligatorio. Se marca en rojo junto al campo.
-    if (rp != null && rp > 0 && !nombrePorcion) {
+    if (!soloCompra && rp != null && rp > 0 && !nombrePorcion) {
       setFaltaPorcion(true);
       document.getElementById(`${ids}-porcion`)?.scrollIntoView?.({ block: "center" });
       return;
@@ -464,7 +533,7 @@ export function FormInsumoReceta({
           : { puntoReorden: 0 };
 
     const rinde: Pick<InsumoInput, "rindeCantidad" | "rindePorciones" | "porcionNombre" | "seCuenta" | "partes"> = {
-      rindeCantidad: redondear3(rc),
+      rindeCantidad: redondear3(rc ?? 1),
       ...(rp != null ? { rindePorciones: redondear3(rp) } : {}),
       ...(nombrePorcion ? { porcionNombre: nombrePorcion } : {}),
       ...(seCuenta != null ? { seCuenta } : {}),
@@ -489,12 +558,16 @@ export function FormInsumoReceta({
           categoriaId: Number(categoriaId),
           // «Avisarme cuando queden menos de…» (2-dic): lo escrito, o 0 (sin aviso); un alta sin él nace en 0.
           // Lo que se estima viaja con el que ya tenía, como antes.
-          puntoReorden: vigilaStock ? (minimoFinal ?? 0) : (insumo?.puntoReorden ?? 0),
+          puntoReorden: soloCompra ? 0 : vigilaStock ? (minimoFinal ?? 0) : (insumo?.puntoReorden ?? 0),
           proveedor: proveedor.trim(),
           ...(vencimiento ? { vencimiento } : {}),
           // Sin `costoCompra`: con recetas el costo entra sólo por las compras.
           ...(forma ? { compraUnidad: forma.nombre, compraContenido } : {}),
-          ...rinde,
+          // Sin rinde ni «lo cuento»: no hay porciones ni stock que vigilar. Los campos nuevos
+          // sólo viajan cuando hacen falta (un backend anterior no los conoce).
+          ...(soloCompra
+            ? { gastoAlComprar: true, gastoCategoria, seCuenta: false }
+            : { ...rinde, ...(insumo?.gastoAlComprar ? { gastoAlComprar: false } : {}) }),
         };
 
     setGuardando(true);
@@ -670,6 +743,7 @@ export function FormInsumoReceta({
           )}
         </Bloque>
 
+        {!soloCompra && (
         <Bloque numero={3} titulo="Para cuánto te alcanza (opcional)">
           <div className="grid grid-cols-2 items-end gap-3">
             <Campo label={`Con cuánto (en ${enUnidad})`}>
@@ -740,25 +814,54 @@ export function FormInsumoReceta({
             </p>
           )}
         </Bloque>
+        )}
 
-        <Bloque numero={4} titulo="Cómo lo controlás">
+        <Bloque numero={soloCompra ? 3 : 4} titulo="Cómo lo controlás">
           <div className="grid gap-2 sm:grid-cols-2">
             {/* Primero lo que pasa y después los ejemplos (3-dic): con «Lo estimo» no hay
                 aviso de mínimo ni «Para reponer». Ninguno de los dos frena una venta. Quien
                 quiere el aviso del arroz (su plato fuerte) lo pasa a «Lo cuento». */}
             <OpcionControl
-              activa={seCuenta === true}
+              activa={seCuenta === true && !soloCompra}
               titulo="Lo cuento"
               texto="Te avisa cuando queda poco y dice para cuántos platos alcanza. Para lo importante: pollos, carnes, gaseosas, o el arroz si es tu plato fuerte."
-              onClick={() => setSeCuenta(true)}
+              onClick={() => {
+                setSoloCompra(false);
+                setSeCuenta(true);
+              }}
             />
             <OpcionControl
-              activa={seCuenta === false}
+              activa={seCuenta === false && !soloCompra}
               titulo="Lo estimo"
               texto="Sólo calcula cuánto debería quedar, sin avisos. Para lo que no vale la pena medir: sal, condimentos, aceite."
-              onClick={() => setSeCuenta(false)}
+              onClick={() => {
+                setSoloCompra(false);
+                setSeCuenta(false);
+              }}
             />
+            {/* Un preparado se prepara con una receta: no se ofrece. Un insumo que ya va en recetas, tampoco hasta sacarlo. */}
+            {!preparado && (
+              <div className="sm:col-span-2">
+                <OpcionControl
+                  activa={soloCompra}
+                  titulo="Sólo registro la compra"
+                  texto={textoSoloRegistro(nombreGasto)}
+                  deshabilitada={!soloCompra && enRecetas > 0}
+                  aviso={!soloCompra && enRecetas > 0 ? textoVaEnRecetas(enRecetas) : undefined}
+                  onClick={() => setSoloCompra(true)}
+                />
+              </div>
+            )}
           </div>
+          {soloCompra && (
+            <VaAGastos
+              codigo={gastoCategoria}
+              nombreGuardado={insumo?.gastoCategoriaNombre}
+              categorias={categoriasGasto}
+              puedeElegir={puedeElegirGasto}
+              onChange={setGastoCategoria}
+            />
+          )}
           {/* El mínimo (2-dic): con lo que queda en él o debajo, la lista marca «Reponer» y el tablero lo avisa.
               Sólo con «Lo cuento»: lo que se estima no tiene stock que vigilar. */}
           {vigilaStock && (
@@ -939,23 +1042,30 @@ function OpcionControl({
   titulo,
   texto,
   onClick,
+  deshabilitada = false,
+  aviso,
 }: {
   activa: boolean;
   titulo: string;
   texto: string;
   onClick: () => void;
+  /** Se ve apagada y no se puede elegir (con el `aviso` de por qué). */
+  deshabilitada?: boolean;
+  aviso?: string;
 }) {
   return (
     <button
       type="button"
       aria-pressed={activa}
+      disabled={deshabilitada}
       onClick={onClick}
-      className={`min-h-11 rounded-xl border p-3 text-left transition-colors ${
-        activa ? "border-primary bg-primary-50" : "border-borde bg-white hover:bg-muted"
+      className={`min-h-11 w-full rounded-xl border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+        activa ? "border-primary bg-primary-50" : "border-borde bg-white enabled:hover:bg-muted"
       }`}
     >
       <span className={`block text-sm font-bold ${activa ? "text-primary-700" : "text-texto"}`}>{titulo}</span>
       <span className="mt-0.5 block text-[12px] text-texto-3">{texto}</span>
+      {aviso && <span className="mt-1 block text-[12px] font-semibold text-warning-text">{aviso}</span>}
     </button>
   );
 }

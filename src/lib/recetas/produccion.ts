@@ -82,6 +82,11 @@ export interface FilaVasAUsar {
   hay: number | null;
   /** Lo que queda después de preparar (negativo si falta); null si no se sabe lo que hay. */
   quedan: number | null;
+  /**
+   * «Lo cuento» (true) o «lo estimo» (false). Sólo lo estimado (condimentos,
+   * harina, aceite) deja guardar sin preguntar. Sin dato, se cuenta.
+   */
+  seCuenta: boolean;
 }
 
 /**
@@ -96,6 +101,10 @@ export function vasAUsar(lineas: readonly APreparar[], lista: Pick<ListaPreparad
   const stock = new Map<number, number>();
   for (const p of lista.preparados) stock.set(p.id, p.stock);
   for (const i of lista.insumos) stock.set(i.id, i.stock);
+  // Un preparado que va dentro de otro trae su propio «lo cuento / lo estimo»; sin dato, se cuenta.
+  const cuenta = new Map<number, boolean>();
+  for (const p of lista.preparados) cuenta.set(p.id, p.seCuenta !== false);
+  for (const i of lista.insumos) cuenta.set(i.id, i.seCuenta !== false);
   return usadosPorInsumo(consumos).map(({ insumoId, cantidad }) => {
     const hay = stock.get(insumoId) ?? null;
     return {
@@ -105,6 +114,7 @@ export function vasAUsar(lineas: readonly APreparar[], lista: Pick<ListaPreparad
       usa: cantidad,
       hay,
       quedan: hay == null ? null : round3(hay - cantidad),
+      seCuenta: cuenta.get(insumoId) ?? true,
     };
   });
 }
@@ -147,14 +157,18 @@ export function rangoDelPeriodo(periodo: PeriodoProduccion, hoy: string): { desd
 /**
  * Lo que ofrece el buscador de artículos de un movimiento: en una ENTRADA, sin
  * los preparados (no se compran: se preparan en Producción); en una salida, un
- * ajuste o una transferencia, todo. `sePrepara` sólo viene con «Preparaciones
+ * ajuste o una transferencia, todo; en una SALIDA, sin los «Sólo registro la compra». `sePrepara` sólo viene con «Preparaciones
  * y producción» prendido: apagado, la lista es la de siempre (la MISMA, no una
  * copia: el buscador la memoriza).
  */
-export function articulosDelMovimiento<T extends Pick<ArticuloMovimiento, "sePrepara">>(
+export function articulosDelMovimiento<T extends Pick<ArticuloMovimiento, "sePrepara" | "gastoAlComprar">>(
   articulos: T[],
   tipo: TipoMovimiento | string | undefined,
 ): T[] {
+  // Lo que es «Sólo registro la compra» (17-dic) se compra pero no se saca: ya se contó como gasto.
+  if (tipo === "SALIDA" && articulos.some((a) => a.gastoAlComprar === true)) {
+    return articulos.filter((a) => a.gastoAlComprar !== true);
+  }
   if (tipo !== "ENTRADA" || !articulos.some((a) => a.sePrepara === true)) return articulos;
   return articulos.filter((a) => a.sePrepara !== true);
 }

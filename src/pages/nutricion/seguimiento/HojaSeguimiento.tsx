@@ -40,6 +40,8 @@ import HojaSemana from "./HojaSemana";
 import HojaTratamiento from "./HojaTratamiento";
 import { Equivalentes, Franja } from "./piezas";
 import TablaSemanas from "./TablaSemanas";
+import { dosisAnotadaDe } from "../../../lib/nutricion/seguimiento/viales";
+import { ChipViales, DialogoViales } from "./Viales";
 
 /** Qué hoja está abierta encima. */
 type Abierta =
@@ -47,6 +49,7 @@ type Abierta =
   | { que: "iniciar" }
   | { que: "editar" }
   | { que: "dia" }
+  | { que: "viales" }
   | { que: "terminar" }
   | { que: "borrar" };
 
@@ -206,6 +209,20 @@ export default function HojaSeguimiento() {
     setAviso(texto);
   };
 
+  /**
+   * Lo que devuelve una compra, un conteo o un borrado de viales (viales-17dic
+   * §3.3): el tratamiento al día SIN cerrar lo de encima. El diálogo «Viales»
+   * se queda abierto en su estado y, abierto desde la hoja «Semana», ésta sigue
+   * con todo lo escrito y la vista previa ya con la compra. Sólo se llega acá
+   * con el tratamiento en curso (los viales se editan ahí), que es el activo.
+   */
+  const alCambiarViales = (nuevo: Tratamiento, texto: string) => {
+    desactualizada.current = false;
+    hoja.setDatos({ ...h, tratamiento: nuevo, anteriores: h.anteriores.filter((a) => a.id !== nuevo.id) });
+    setError("");
+    setAviso(texto);
+  };
+
   async function terminar(fecha: string) {
     if (!t) return;
     setProcesando(true);
@@ -268,10 +285,13 @@ export default function HojaSeguimiento() {
 
   // §11: un backend anterior no manda `diaSemana` (ni lo acepta): entonces no se ofrece elegirlo.
   const conDiaSemana = t?.diaSemana !== undefined;
+  // Igual con los viales (viales-17dic §3): un backend anterior no manda `viales` y entonces no se ofrece nada.
+  const conViales = t?.viales !== undefined;
   const acciones: AccionMenu[] = [];
   if (editable) {
     acciones.push({ clave: "editar", etiqueta: "Editar tratamiento", icono: "edit", onClick: () => setAbierta({ que: "editar" }) });
     if (conDiaSemana) acciones.push({ clave: "dia", etiqueta: "Día que viene", icono: "calendar", onClick: () => setAbierta({ que: "dia" }) });
+    if (conViales) acciones.push({ clave: "viales", etiqueta: "Viales", icono: "vial", onClick: () => setAbierta({ que: "viales" }) });
     acciones.push({ clave: "terminar", etiqueta: "Terminar tratamiento", icono: "checkCirculo", onClick: () => setAbierta({ que: "terminar" }) });
   }
   if (edita && t) {
@@ -287,24 +307,36 @@ export default function HojaSeguimiento() {
   // §11: el día que viene, al lado del nombre: sólo el del tratamiento EN CURSO
   // (ni uno terminado ni uno anterior que se esté mirando). Quien edita, lo toca para cambiarlo.
   const diaALaVista = t && enCurso && !mirando && esDiaSemana(t.diaSemana) ? t.diaSemana : null;
+  // Los viales (§3.2): la pastilla va DESPUÉS de la del día, también sólo con el tratamiento en curso y el que se mira es el activo.
+  const vialesALaVista = t && enCurso && !mirando ? (t.viales?.actual ?? null) : null;
   const nombre = <span className="min-w-0 break-words">{p.nombre}</span>;
+  // Desde `xl`, el nombre y sus pastillas se achican y los botones se quedan a la derecha, en el
+  // renglón del nombre. Con el día y los viales juntos, el título ya no entraba al lado de «Ver
+  // evaluación · Cargar semana · ⋯» a 1366 px y era el renglón de los BOTONES el que bajaba entero:
+  // «Cargar semana» cambiaba de lugar según el paciente. Así baja la pastilla de los viales, debajo
+  // del nombre. Debajo de `xl` sigue como antes (los botones bajan si no entran): ahí el título
+  // achicado partiría el nombre en dos renglones.
+  const encabezado = `${conMenu ? ENCABEZADO_CON_MENU : ""} xl:flex-nowrap xl:[&>:first-child]:flex-1 xl:[&>:last-child]:shrink-0`;
 
   return (
     <Pagina>
       <EncabezadoPagina
-        className={conMenu ? ENCABEZADO_CON_MENU : ""}
+        className={encabezado}
         volver={{ a: RUTA_SEGUIMIENTO, texto: "Seguimiento" }}
         titulo={
           <span className="flex items-center gap-3">
             <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary-100 text-base font-bold text-primary-700">
               {iniciales(p.nombre)}
             </span>
-            {diaALaVista != null ? (
+            {diaALaVista != null || vialesALaVista ? (
               // Después del nombre, en el mismo renglón si entra; si no, la pastilla baja ENTERA debajo
               // (en el teléfono, con el «⋯» al lado, el título ya le deja lugar: nunca queda debajo del «⋯»).
               <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                 {nombre}
-                <ChipDia dia={diaALaVista} onCambiar={editable ? () => setAbierta({ que: "dia" }) : undefined} />
+                {diaALaVista != null && <ChipDia dia={diaALaVista} onCambiar={editable ? () => setAbierta({ que: "dia" }) : undefined} />}
+                {vialesALaVista && t && (
+                  <ChipViales actual={vialesALaVista} dosis={dosisAnotadaDe(t)} onAbrir={editable ? () => setAbierta({ que: "viales" }) : undefined} />
+                )}
               </span>
             ) : (
               nombre
@@ -409,6 +441,7 @@ export default function HojaSeguimiento() {
               alGuardar(nuevo, nota ? "Nota del tratamiento guardada." : "Nota del tratamiento borrada.");
             }}
             onElegirDia={conDiaSemana ? () => setAbierta({ que: "dia" }) : undefined}
+            onRegistrarViales={conViales ? () => setAbierta({ que: "viales" }) : undefined}
           />
 
           {t.estado === "TERMINADO" && (
@@ -492,6 +525,7 @@ export default function HojaSeguimiento() {
           onCorregirMarca={editable ? (r) => setAbierta({ que: "semana", registro: r, semana: r.semana, focoProducto: true }) : undefined}
           onCerrar={cerrarHoja}
           onGuardado={alGuardar}
+          onViales={editable ? alCambiarViales : undefined}
           onDesactualizada={marcarDesactualizada}
           onVerSemana={verSemana}
           onListaCambiada={catalogo.listaCambiada}
@@ -527,6 +561,9 @@ export default function HojaSeguimiento() {
       {abierta?.que === "dia" && t && (
         <DialogoDia t={t} pacienteNombre={p.nombre} onCerrar={cerrarHoja} onGuardado={alGuardar} onDesactualizada={marcarDesactualizada} />
       )}
+      {abierta?.que === "viales" && t && (
+        <DialogoViales t={t} catalogo={cat} pacienteNombre={p.nombre} onCerrar={cerrarHoja} onCambio={alCambiarViales} onDesactualizada={marcarDesactualizada} />
+      )}
       {abierta?.que === "terminar" && t && <DialogoTerminar t={t} procesando={procesando} onCancelar={() => setAbierta(null)} onTerminar={(f) => void terminar(f)} />}
       <Confirmar
         abierto={abierta?.que === "borrar"}
@@ -556,6 +593,7 @@ function RenglonTratamiento({
   edita,
   onNota,
   onElegirDia,
+  onRegistrarViales,
 }: {
   t: Tratamiento;
   catalogo: CatalogoSeguimiento;
@@ -566,13 +604,35 @@ function RenglonTratamiento({
    * pastilla va al lado del nombre. Sin él (un backend anterior), nada.
    */
   onElegirDia?: () => void;
+  /**
+   * «+ Registrar viales» (viales-17dic §3.2): sólo con permiso y sin viales del
+   * producto actual contados todavía; con ellos, la pastilla va al lado del
+   * nombre. Sin él (un backend anterior), nada.
+   */
+  onRegistrarViales?: () => void;
 }) {
+  const enlace = "inline-flex min-h-11 items-center gap-1.5 text-[13px] font-semibold text-primary-700 hover:underline lg:min-h-8";
   const elegirDia =
     edita && onElegirDia && !esDiaSemana(t.diaSemana) ? (
-      <button type="button" onClick={onElegirDia} className="inline-flex min-h-11 items-center gap-1.5 text-[13px] font-semibold text-primary-700 hover:underline lg:min-h-8">
+      <button type="button" onClick={onElegirDia} className={enlace}>
         <Icon name="plus" size={14} />
         Elegir el día que viene
       </button>
+    ) : null;
+  const registrarViales =
+    edita && onRegistrarViales && !t.viales?.actual ? (
+      <button type="button" onClick={onRegistrarViales} className={enlace}>
+        <Icon name="plus" size={14} />
+        Registrar viales
+      </button>
+    ) : null;
+  // Los dos enlaces van juntos (en el mismo renglón si entran) y, para la nota, son uno solo.
+  const enlaces =
+    elegirDia || registrarViales ? (
+      <div className="flex flex-wrap items-center gap-x-6">
+        {elegirDia}
+        {registrarViales}
+      </div>
     ) : null;
   return (
     <section aria-label="Tratamiento" className="card space-y-2 px-4 py-3.5 sm:px-5">
@@ -591,7 +651,7 @@ function RenglonTratamiento({
           Empezó con {textoProducto(t.productoInicial)} · cambió de producto {t.cambiosDeProducto === 1 ? "una vez" : `${t.cambiosDeProducto} veces`}
         </p>
       )}
-      <NotaTratamiento nota={t.nota} edita={edita} onGuardar={onNota} antes={elegirDia} />
+      <NotaTratamiento nota={t.nota} edita={edita} onGuardar={onNota} antes={enlaces} />
     </section>
   );
 }

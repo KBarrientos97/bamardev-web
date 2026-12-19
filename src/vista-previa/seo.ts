@@ -261,6 +261,9 @@ const TIPO_SCHEMA: Record<string, string> = {
   LICORERIA: "LiquorStore",
   NUTRICION: "MedicalBusiness",
   PASTELERIA: "Bakery",
+  // schema.org no tiene una estética de mascotas: el comercio local, que sirve
+  // igual para la veterinaria y el pet shop.
+  MASCOTAS: "LocalBusiness",
 };
 
 export function tipoSchema(rubroClave: string): string {
@@ -268,7 +271,7 @@ export function tipoSchema(rubroClave: string): string {
 }
 
 /** Servicios (belleza, academia) y no productos: cambia el tipo de cada ítem del catálogo. */
-const DE_SERVICIOS = new Set(["PELUQUERIA", "BARBERIA", "SPA", "UNAS", "ACADEMIA", "BILLAR"]);
+const DE_SERVICIOS = new Set(["PELUQUERIA", "BARBERIA", "SPA", "UNAS", "MASCOTAS", "ACADEMIA", "BILLAR"]);
 
 const DIA_SCHEMA = ["", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const DIA_ES = ["", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];

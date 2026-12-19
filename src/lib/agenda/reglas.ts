@@ -135,10 +135,12 @@ export const META_REGLAS: Record<CampoRegla, MetaRegla> = {
   anticipoPct: {
     grupo: "online",
     tipo: "numero",
-    etiqueta: "Anticipo mínimo",
+    etiqueta: "Anticipo",
     unidad: "%",
-    min: 20,
-    max: 50,
+    // Del 1 al 100 (dueño, 17-dic-2026): con 100 el cliente paga todo al reservar.
+    min: 1,
+    max: 100,
+    ayuda: "100 % = el cliente paga el servicio completo al reservar.",
   },
   anticipoPlazoMin: {
     grupo: "online",
@@ -146,7 +148,8 @@ export const META_REGLAS: Record<CampoRegla, MetaRegla> = {
     etiqueta: "Plazo para pagarlo",
     unidad: "min",
     min: 10,
-    max: 30,
+    // Hasta 60 (17-dic-2026): con el QR fijo el cliente paga y sube la foto.
+    max: 60,
   },
 };
 
@@ -249,25 +252,21 @@ export const MODOS_CONFIRMACION: {
   },
   {
     modo: "ANTICIPO_QR",
-    titulo: "Queda lista cuando paga un anticipo por QR",
+    titulo: "Pide un anticipo por QR y la apruebo yo",
     texto:
-      "El cliente paga una parte al reservar. Si no paga a tiempo, el horario se libera. El anticipo se descuenta al cobrar en caja.",
+      "El cliente paga una parte (o todo, con 100 %) con tu QR de cobro y sube la foto del comprobante; vos lo revisás y aprobás la reserva. Si no paga a tiempo, el horario se libera. El anticipo se descuenta solo al cobrar la cita.",
   },
 ];
 
 /**
- * Por qué el modo con anticipo no se puede elegir (D20). Mientras la fase 2b
- * sea deuda técnica (D21) la opción está siempre apagada con "Próximamente";
- * esto agrega el motivo concreto que va a quedar cuando se habilite, para que
- * el dueño sepa desde ya qué le va a hacer falta.
- *
- * La web no recibe el plan del negocio, así que se deduce de las features:
- * `sena_online` sólo existe en el plan Profesional.
+ * Por qué el modo con anticipo no se puede elegir, o null si se puede
+ * (17-dic-2026: anda con el QR de cobro del negocio y el comprobante del
+ * cliente; antes esperaba el QR del banco). Falta el QR lo dice el servidor
+ * al guardar: la web no sabe si está cargado.
  */
-export function motivoAnticipo(features: Feature[] | undefined): string {
-  const tiene = (f: string) => !!features?.includes(f);
-  if (!tiene("sena_online")) return "Disponible en el plan Profesional.";
-  return "Para pedir anticipo necesitás el QR automático de tu banco integrado con BamarDev. Pedilo a soporte.";
+export function motivoAnticipo(features: Feature[] | undefined): string | null {
+  if (!features?.includes("sena_online")) return "Pedilo a BamarDev: es del plan Profesional.";
+  return null;
 }
 
 /**

@@ -300,6 +300,10 @@ export default function Gastos() {
                       </span>
                     )}
                   </div>
+                  {/* Lo cargó solo una compra aprobada (17-dic): se dice de dónde viene, para no cargarlo dos veces. */}
+                  {g.movimientoId != null && (
+                    <div className="mt-1 text-xs text-texto-3">Viene de la compra #{g.movimientoId} (Movimientos)</div>
+                  )}
                   {/* La barra sólo aparece cuando hay un pago parcial: un gasto
                       sin pagos o ya saldado no tiene nada que mostrar. */}
                   {!saldado(g) && esPositivo(g.pagado) && (

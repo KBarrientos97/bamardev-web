@@ -79,6 +79,8 @@ export const CATEGORIA_DEL_RUBRO: Record<Rubro, ClaveCategoriaIcono> = {
   NUTRICION: "farmacia",
   // Las tortas y los dulces están en Comidas.
   PASTELERIA: "comidas",
+  // Lo que vende una estética o un pet shop es champú, colonias y accesorios.
+  MASCOTAS: "belleza",
 };
 
 /** La sección con la que abre el selector; sin rubro conocido, la primera. */

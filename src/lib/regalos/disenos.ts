@@ -108,6 +108,7 @@ const MOTIVOS: Record<string, MotivoRubro> = {
   FARMACIA: { principal: ICONO.cruz, secundario: ICONO.capsula, frase: "Para cuidarte" },
   FERRETERIA: { principal: ICONO.llave, secundario: ICONO.engranaje, frase: "Para tu próximo proyecto" },
   REPUESTOS: { principal: ICONO.engranaje, secundario: ICONO.llave, frase: "Para tu vehículo" },
+  MASCOTAS: { principal: ICONO.corazon, secundario: ICONO.estrella, frase: "Un día de spa para tu mascota" },
 };
 
 const MOTIVO_GENERAL: MotivoRubro = { principal: ICONO.regalo, secundario: ICONO.estrella, frase: "Un regalo especial" };

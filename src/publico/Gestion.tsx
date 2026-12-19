@@ -17,9 +17,11 @@ import {
 import { useEscritorio } from "./useEscritorio";
 import { horaCorta, rutaPublica, ultimaReserva, useNegocioPublico } from "./util";
 import SelectorHorario from "./SelectorHorario";
+import PagarAnticipo, { textoAnticipo } from "./PagarAnticipo";
 
 /** Cómo se dice cada estado en la tarjeta del cliente. */
 const ETIQUETA: Partial<Record<EstadoCitaPublica, { texto: string; tono: "gris" | "marca" | "rojo" }>> = {
+  PENDIENTE_PAGO: { texto: "FALTA EL PAGO", tono: "gris" },
   SOLICITADA: { texto: "POR CONFIRMAR", tono: "gris" },
   RESERVADA: { texto: "RESERVADA", tono: "marca" },
   CONFIRMADA: { texto: "CONFIRMADA", tono: "marca" },
@@ -152,6 +154,7 @@ export default function Gestion() {
         {[cita.sucursal.nombre, cita.sucursal.direccion].filter(Boolean).join(" · ")}
       </span>
       <Explicacion cita={cita} />
+      {textoAnticipo(cita) && <span className="text-[13px] text-[#4B5563]">{textoAnticipo(cita)}</span>}
     </section>
   );
   const dudas = telefono && (
@@ -196,6 +199,18 @@ export default function Gestion() {
         <Aviso tono="info">{aviso}</Aviso>
         <Aviso>{error}</Aviso>
 
+        {modo === "ver" && cita.puede.subirComprobante && cita.anticipo && (
+          <PagarAnticipo
+            sub={sub}
+            token={token}
+            cita={cita}
+            onCita={(c) => {
+              setCita(c);
+              setAviso("Recibimos tu comprobante. El negocio lo revisa y confirma tu reserva.");
+            }}
+          />
+        )}
+
         {modo === "ver" && (
           // `contents` en el celular: los botones siguen siendo hijos directos
           // de la columna, como antes. En la computadora no se estiran a todo
@@ -217,7 +232,23 @@ export default function Gestion() {
                 Cancelar mi cita
               </BotonSecundario>
             )}
-            {activa && (
+            {/* Con el anticipo pagado no hay botón: el backend lo rechaza con
+                ANTICIPO_PAGADO y el cliente no tendría por qué probar para
+                enterarse. Reprogramar sigue, el anticipo viaja con la cita. */}
+            {!cita.puede.cancelar && cita.puede.motivoNoCancelar && (
+              <p className="rounded-xl bg-[#F3F4F6] p-3 text-center text-[13px] text-[#374151]">
+                {cita.puede.motivoNoCancelar}
+                {telefono && (
+                  <>
+                    {" "}
+                    <a href={`tel:${telefono}`} className="font-bold underline">
+                      Llamar: {telefono}
+                    </a>
+                  </>
+                )}
+              </p>
+            )}
+            {activa && !cita.puede.motivoNoCancelar && (
               <p className="text-center text-[13px] text-[#6B7280]">
                 {cita.puede.cancelar
                   ? cita.ventanaCancelacionHoras > 0
@@ -331,7 +362,9 @@ function Explicacion({ cita }: { cita: CitaPublica }) {
   const texto = (() => {
     switch (cita.estado) {
       case "SOLICITADA":
-        return "El negocio todavía no la aprobó. Mirá este enlace más tarde para ver si la confirmaron.";
+        return cita.anticipo && ["POR_REVISAR", "APROBADO"].includes(cita.anticipo.estado)
+          ? "Tu horario queda guardado hasta que el negocio la confirme. Mirá este enlace más tarde para ver si la confirmaron."
+          : "El negocio todavía no la aprobó. Mirá este enlace más tarde para ver si la confirmaron.";
       case "RECHAZADA":
         return cita.motivoRechazo
           ? `El negocio no pudo aceptarla: «${cita.motivoRechazo}».`

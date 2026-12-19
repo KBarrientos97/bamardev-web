@@ -371,7 +371,7 @@ export interface AjustesBillar {
    * el campo = sin aviso. Opcional: un backend anterior no lo manda.
    */
   mantenimientoHoras?: number | null;
-  /** «Mirá tu cuenta»: si el QR de cada mesa muestra la cuenta (apagado de fábrica). */
+  /** «Mirá tu cuenta»: si el QR de cada mesa muestra la cuenta (prendido de fábrica). */
   cuentaPublica?: boolean;
 }
 

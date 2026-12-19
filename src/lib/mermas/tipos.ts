@@ -26,6 +26,8 @@ export interface ArticuloMerma {
   rindePorciones: number | null;
   /** Lo que cuesta su unidad base. Null sin `costos.ver`. */
   costo: number | null;
+  /** «Sólo registro la compra» (17-dic): ya se contó como gasto al comprarlo; no se da de merma. Opcional: un backend anterior no lo manda. */
+  gastoAlComprar?: boolean;
 }
 
 /** `POST /mermas`: lo que se perdió, cuánto y por qué. */

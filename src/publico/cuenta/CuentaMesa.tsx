@@ -128,7 +128,9 @@ function CuentaConLlave({ llave }: { llave: string }) {
       {!sesion ? (
         <div className="mt-8 rounded-2xl bg-primary-50 px-5 py-10 text-center text-primary-700">
           <p className="text-xl font-bold">La mesa está libre</p>
-          <p className="mt-1 text-[14px]">Cuando empieces a jugar, acá vas a ver tu tiempo y tu cuenta.</p>
+          <p className="mt-1 text-[14px]">
+            Ahora no tiene tiempo ni consumo. Cuando empieces a jugar, acá vas a ver cuánto vas pagando.
+          </p>
         </div>
       ) : (
         <Cuenta sesion={sesion} recibidoEn={recibidoEn} ahora={ahora} />

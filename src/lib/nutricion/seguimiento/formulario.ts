@@ -97,7 +97,15 @@ export const LIMITES = {
   pago: { min: 0, max: 100000, decimales: 2, unidad: "Bs" },
   semana: { min: 1, max: 520, decimales: 0 },
   pagoCadaSemanas: { min: 2, max: 12, decimales: 0 },
+  // Los mg que quedan en el vial abierto al contar (viales-17dic §2.3): 0 vale («no hay ninguno abierto»).
+  abiertoMg: { min: 0, max: 1000, decimales: 2, unidad: "mg" },
+  // Lo mismo dicho en UI de jeringa, o por las dosis que ya sacó de ese vial (17-dic).
+  abiertoUi: { min: 0, max: 10000, decimales: 1, unidad: "UI" },
+  dosisSacadas: { min: 1, max: 500, decimales: 0 },
 } satisfies Record<string, Limite>;
+
+/** Hasta cuántos viales se anotan de una vez (viales-17dic §2.3). */
+export const MAX_VIALES = 50;
 
 export type CampoLimitado = keyof typeof LIMITES;
 
@@ -302,10 +310,21 @@ export interface FormTratamiento {
   unidadDosis: UnidadDosis | "";
   /** El día que viene (§11): "" (ninguno, es opcional) o "1".."6". Ninguno marcado al iniciar. */
   diaSemana: string;
+  /**
+   * «¿Cuántos viales compró?» (viales-17dic §3.4, sólo al INICIAR): "" (ninguno,
+   * es opcional) o el número. Nunca viene marcado; en «Editar» no se muestra.
+   */
+  vialesComprados: string;
 }
 
 export function tratamientoVacio(): FormTratamiento {
-  return { nombre: "", vialMg: "", vialMl: "", unidadDosis: "", diaSemana: "" };
+  return { nombre: "", vialMg: "", vialMl: "", unidadDosis: "", diaSemana: "", vialesComprados: "" };
+}
+
+/** Los viales comprados al iniciar como viajan (1 a 50), o null si no hay o están mal. */
+export function vialesCompradosDe(texto: string): number | null {
+  const n = leerNumero(texto);
+  return n != null && Number.isInteger(n) && n >= 1 && n <= MAX_VIALES ? n : null;
 }
 
 /** El día como está en el formulario ("" o "1".."6"). */
@@ -330,7 +349,7 @@ export function tratamientoDesde(
   // §11: en «Editar», viene marcado el día que tiene (un backend anterior no lo manda: ninguno).
   const diaSemana = textoDia(t.diaSemana);
   if (inicial) {
-    return { nombre: inicial.nombre, vialMg: vial(inicial.vialMg), vialMl: vial(inicial.vialMl), unidadDosis: t.unidadDosis, diaSemana };
+    return { nombre: inicial.nombre, vialMg: vial(inicial.vialMg), vialMl: vial(inicial.vialMl), unidadDosis: t.unidadDosis, diaSemana, vialesComprados: "" };
   }
   return {
     nombre: t.nombre,
@@ -338,6 +357,7 @@ export function tratamientoDesde(
     vialMl: t.presentacion ? fmtNumero(t.presentacion.ml, 2) : "",
     unidadDosis: t.unidadDosis,
     diaSemana,
+    vialesComprados: "",
   };
 }
 
@@ -353,7 +373,20 @@ export function erroresDeTratamiento(f: FormTratamiento): ErroresTratamiento {
     vialMg: errorDeNumero("vialMg", f.vialMg),
     vialMl: errorDeNumero("vialMl", f.vialMl),
     vial: !!mg !== !!ml ? "Completá los dos: los mg y los ml del vial" : null,
+    vialesComprados: errorDeVialesComprados(f),
   };
+}
+
+/**
+ * Viales comprados al iniciar (viales-17dic §3.4): sin los mg del vial no hay
+ * cómo contarlos, y el servidor lo rechaza con VIAL_SIN_MG; se avisa antes.
+ */
+function errorDeVialesComprados(f: FormTratamiento): string | null {
+  if (!f.vialesComprados.trim()) return null;
+  const n = leerNumero(f.vialesComprados);
+  if (n == null || !Number.isInteger(n)) return "Escribí un número entero";
+  if (n < 1 || n > MAX_VIALES) return `Entre 1 y ${MAX_VIALES}`;
+  return valorLimitado("vialMg", f.vialMg) == null ? "Para contar los viales, poné de cuántos mg es el vial." : null;
 }
 
 /** El vial escrito: los dos números, o null (vacío, a medias o con error). */
@@ -367,12 +400,14 @@ export function vialDe(f: Pick<FormTratamiento, "vialMg" | "vialMl">): { mg: num
 export function iniciarAInput(t: FormTratamiento, inicial: FormSemana): IniciarTratamientoInput {
   const vial = vialDe(t);
   const dia = diaDe(t.diaSemana);
+  const comprados = vialesCompradosDe(t.vialesComprados);
   const ini = soloLoEscrito(semanaAInput({ ...inicial, sinDosis: false }, true));
   return {
     nombre: t.nombre.trim(),
     unidadDosis: t.unidadDosis as UnidadDosis,
     ...(vial ? { vialMg: vial.mg, vialMl: vial.ml } : {}),
     ...(dia != null ? { diaSemana: dia } : {}),
+    ...(comprados != null ? { vialesComprados: comprados } : {}),
     inicial: ini,
   };
 }

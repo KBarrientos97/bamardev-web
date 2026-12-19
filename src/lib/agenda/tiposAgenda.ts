@@ -67,10 +67,41 @@ export interface EventoCita {
   origen: "WEB" | "ANDROID" | "ENLACE" | "SISTEMA";
 }
 
+/**
+ * El anticipo por QR que el cliente pagó al reservar (17-dic-2026), tal como
+ * viaja en el detalle de la cita. Los estados nuevos del 18-dic existen porque
+ * una cita que no se hace dejaba el anticipo «aprobado» para siempre.
+ */
+export type EstadoAnticipoCita =
+  | "ESPERANDO_PAGO"
+  | "POR_REVISAR"
+  | "APROBADO"
+  | "RECHAZADO"
+  | "VENCIDO"
+  | "APLICADO"
+  /** La cita no se hizo y el negocio todavía no dijo qué pasa con la plata. */
+  | "A_RESOLVER"
+  /** Se devolvió, todo o una parte (`montoDevuelto`). */
+  | "DEVUELTO"
+  /** El negocio se lo quedó entero. */
+  | "RETENIDO";
+
+export type ResolucionAnticipo = "NO_VINO" | "CANCELADA" | "SIN_CARGO";
+
+export interface AnticipoCita {
+  monto: number;
+  estado: EstadoAnticipoCita;
+  montoDevuelto?: number | null;
+  montoAplicado?: number | null;
+  resolucion?: ResolucionAnticipo | null;
+}
+
 export interface Cita {
   id: number;
   codigo: string;
   estado: EstadoCita;
+  /** El anticipo por QR de la reserva online, o null/ausente si no lo tiene. */
+  anticipo?: AnticipoCita | null;
   origen: OrigenCita;
   sucursalId: number;
   /**
@@ -238,6 +269,8 @@ export interface CarritoCita {
   total: number;
   /** Fase 3: lo que queda por cobrar si se usan las sesiones de paquete. */
   totalConPaquetes?: number;
+  /** El anticipo por QR que el cliente pagó al reservar (17-dic-2026), o null. */
+  anticipo?: { monto: number } | null;
 }
 
 export type TipoAviso =

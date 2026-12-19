@@ -134,7 +134,7 @@ export interface BorradorTarifas {
   horaCorteMin: number;
   /** Aviso de mantenimiento: «cada N horas de juego»; vacío = sin aviso. */
   mantenimientoHoras: string;
-  /** «Mirá tu cuenta»: apagado de fábrica. */
+  /** «Mirá tu cuenta»: prendido de fábrica (17-dic). */
   cuentaPublica: boolean;
 }
 

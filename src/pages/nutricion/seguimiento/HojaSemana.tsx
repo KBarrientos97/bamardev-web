@@ -13,6 +13,7 @@ import {
   delCatalogo,
   diaYMes,
   dosisYSusMg,
+  equivalenciasDe,
   escalonesDeLaSemana,
   esDia,
   esSemanaDePago,
@@ -51,13 +52,15 @@ import {
   vialDe,
   type FormSemana,
 } from "../../../lib/nutricion/seguimiento/formulario";
-import type { CatalogoSeguimiento, HojaPaciente, Producto, ProductoSeguimiento, Registro, Tratamiento } from "../../../lib/nutricion/seguimiento/tipos";
+import type { CatalogoSeguimiento, EstadoVial, HojaPaciente, Producto, ProductoSeguimiento, Registro, Tratamiento } from "../../../lib/nutricion/seguimiento/tipos";
 import { useAtrasConCambios } from "../../../lib/useAtrasConCambios";
+import { estadoDe, lineasDeLaSemana, loteDe, mgParaDescontar, mismoProducto, type LoteVial } from "../../../lib/nutricion/seguimiento/viales";
 import { useAvisoAlCerrar } from "../../../lib/useAvisoAlCerrar";
 import { BloqueDosis, BloqueObservaciones, BloquePagos, BloquePeso, BloqueProducto, PieHoja, PreguntaSinPago, QuienYCuando } from "./bloques";
 import { ChipDia } from "./DiaSemana";
 import DialogoTratamientos from "./DialogoTratamientos";
 import HojaGrande from "./HojaGrande";
+import { DialogoViales, RenglonVialesSemana } from "./Viales";
 
 /**
  * La hoja «Semana N» (cargar y corregir; también «Inicial»), según la maqueta
@@ -87,6 +90,7 @@ export default function HojaSemana({
   onCorregirMarca,
   onCerrar,
   onGuardado,
+  onViales,
   onDesactualizada,
   onVerSemana,
   onListaCambiada,
@@ -118,6 +122,12 @@ export default function HojaSemana({
   onCerrar: () => void;
   /** `releer`: se puso, corrigió o quitó una marca de producto; las semanas siguientes cambiaron. */
   onGuardado: (t: Tratamiento, aviso: string, releer?: boolean) => void;
+  /**
+   * «+ Compró viales» (viales-17dic §3.5): el diálogo «Viales» se abre encima de esta hoja y,
+   * al guardar, devuelve el tratamiento al día SIN cerrarla (a diferencia de `onGuardado`).
+   * Sin él (quien sólo mira), no se ofrece.
+   */
+  onViales?: (t: Tratamiento, aviso: string) => void;
   /** El servidor dijo que la hoja de atrás quedó vieja (404 / 409): se vuelve a leer al cerrar. */
   onDesactualizada?: () => void;
   /**
@@ -162,6 +172,8 @@ export default function HojaSemana({
   const [preguntaPago, setPreguntaPago] = useState(false);
   // «Tratamientos» abierta encima, desde el «+ Agregar» del cambio de producto (§9.2).
   const [enLaLista, setEnLaLista] = useState(false);
+  // «Viales» abierta encima, directo en la compra (§3.5).
+  const [enLosViales, setEnLosViales] = useState(false);
   // La semana que el servidor dijo que ya existe al CARGARLA (puede que se haya
   // guardado y se perdió la respuesta): la ayuda para no cargarla dos veces.
   const [repetida, setRepetida] = useState<number | null>(null);
@@ -226,6 +238,19 @@ export default function HojaSemana({
       : vigente;
   const mgPorMlSemana = form.cambioProducto ? (vialMarca ? concDe({ nombre: "", vialMg: vialMarca.mg, vialMl: vialMarca.ml }) : null) : concDe(vigente);
   const mgPorMl = unidadDelCampo === unidad ? mgPorMlSemana : null;
+
+  // Los viales (viales-17dic §3.5): lo que le queda ANTES de esta dosis y con qué vial se descuenta.
+  // Una semana nueva parte de lo que queda hoy, y sólo si es del producto de esta semana (si cambió de
+  // producto, los viales del anterior no son de esta dosis). Una ya cargada parte de lo que el servidor
+  // guardó como «antes» de ella; su vial sólo se conoce si es el del producto actual.
+  const vialesActual = tratamiento.viales?.actual ?? null;
+  const deEsteProducto = !!vialesActual && mismoProducto(productoSemana.nombre, vialesActual.producto);
+  const vialesAntes: EstadoVial | null = registro ? (registro.vial?.antes ?? null) : deEsteProducto && vialesActual ? estadoDe(vialesActual) : null;
+  const loteViales: LoteVial | null = deEsteProducto && vialesActual ? loteDe(vialesActual) : null;
+  const dosisEscrita = form.sinDosis || !unidadDelCampo ? null : valorLimitado("dosis", form.dosis);
+  const equivalencias = dosisEscrita != null && unidadDelCampo ? equivalenciasDe(dosisEscrita, unidadDelCampo, mgPorMl, catalogo.uiPorMl) : null;
+  const mgDeLaDosis = equivalencias && loteViales ? mgParaDescontar(equivalencias.dosisMg, equivalencias.dosisMl, loteViales) : null;
+  const lineasViales = vialesAntes ? lineasDeLaSemana(vialesAntes, loteViales, mgDeLaDosis, !!registro) : null;
 
   // Si se cambia el número de una semana nueva (o el vial de esta semana) sin
   // haber tocado la dosis, la marcada sigue siendo la de antes de ESA semana.
@@ -337,7 +362,7 @@ export default function HojaSemana({
   }
 
   // Con una pregunta o la ventana «Tratamientos» encima, `Esc`, el atrás y `Ctrl+Enter` son de ella.
-  const otraPregunta = borrando || preguntaCerrar || preguntaPago || enLaLista;
+  const otraPregunta = borrando || preguntaCerrar || preguntaPago || enLaLista || enLosViales;
   // El atrás del navegador con algo escrito tampoco se lleva la hoja: pregunta
   // lo mismo que `Esc` (si ya hay una pregunta abierta, no abre otra). Cerrar o
   // recargar la pestaña, el aviso del navegador.
@@ -531,6 +556,9 @@ export default function HojaSemana({
                 avisoUnidad={otraUnidad ? `Se anotó en ${otraUnidad}. Si la cambiás, se anota en ${unidad}.` : null}
                 onTocar={() => setDosisDeFabrica(false)}
               />
+
+              {/* §3.5: pegado al bloque de la dosis, en su misma columna. */}
+              {lineasViales && <RenglonVialesSemana lineas={lineasViales} onComprar={onViales ? () => setEnLosViales(true) : undefined} />}
             </div>
 
             <div className="flex min-w-0 flex-col gap-4 sm:gap-3.5">
@@ -632,6 +660,17 @@ export default function HojaSemana({
         }}
         onGuardar={() => void guardar(true)}
       />
+      {enLosViales && onViales && (
+        <DialogoViales
+          abrirEn="compra"
+          t={tratamiento}
+          catalogo={catalogo}
+          pacienteNombre={pacienteNombre}
+          onCerrar={() => setEnLosViales(false)}
+          onCambio={onViales}
+          onDesactualizada={onDesactualizada}
+        />
+      )}
       {enLaLista && (
         <DialogoTratamientos
           abrirEn="agregar"

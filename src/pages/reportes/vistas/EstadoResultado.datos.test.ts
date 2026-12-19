@@ -315,8 +315,8 @@ describe("las compras del período, por rubro (28-oct)", () => {
     expect(texto).toMatch(/^Insumos Bs 2\.400,00 y productos de reventa Bs 600,00\. /);
     expect(texto).toMatch(/los insumos ya entran en el costo de cada plato, y las bebidas, cuando se venden/);
     expect(texto).toMatch(/contaría la comida dos veces/);
-    expect(texto).toMatch(/Los descartables \(platos y vasos desechables, servilletas, bolsas, envases para llevar\)/);
-    expect(texto).toMatch(/van en Gastos → Descartables, y ahí sí restan/);
+    expect(texto).toMatch(/Lo que es «Sólo registro la compra» \(servilletas, vasos, cubiertos\)/);
+    expect(texto).toMatch(/pasa solo a Gastos → Descartables al aprobar la compra, y ahí sí resta/);
   });
 
   it("el restaurante sin insumos comprados igual explica el porqué", () => {

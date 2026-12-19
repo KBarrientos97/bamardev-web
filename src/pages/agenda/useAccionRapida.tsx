@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { Confirmar } from "../../components/ui";
 import { apiAgenda, mensajeDe } from "../../lib/agenda/apiAgenda";
+import { anticipoPagado } from "../../lib/agenda/anticipoCita";
 import type { AccionCita, Cita } from "../../lib/agenda/tiposAgenda";
+import { fmtPlata } from "../../lib/format";
 
 /**
  * Los botones rápidos de las listas (Hoy, Mi agenda, la lista del celular).
@@ -38,7 +40,13 @@ export function useAccionRapida(onHecha: (cita: Cita) => void) {
     <Confirmar
       abierto={porConfirmar !== null}
       titulo="¿No vino?"
-      texto={`Se marca como inasistencia de ${porConfirmar?.cliente.nombre ?? ""} y se libera el horario.`}
+      // Quien no vino pierde el anticipo (decisión del dueño, 18-dic): se dice
+      // antes de tocar, no después.
+      texto={`Se marca como inasistencia de ${porConfirmar?.cliente.nombre ?? ""} y se libera el horario.${
+        porConfirmar?.anticipo && anticipoPagado(porConfirmar.anticipo)
+          ? ` El anticipo de ${fmtPlata(porConfirmar.anticipo.monto)} no se devuelve.`
+          : ""
+      }`}
       etiquetaOk="No vino"
       peligroso
       procesando={ocupadoId !== null}

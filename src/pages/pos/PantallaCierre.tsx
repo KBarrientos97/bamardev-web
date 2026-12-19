@@ -17,6 +17,7 @@ import {
 } from "../../components/ui";
 import { api, type ApiError } from "../../lib/api";
 import { fmtHora, fmtMoney } from "../../lib/format";
+import { textoSobrante } from "../../lib/agenda/anticipoCita";
 import { useApi } from "../../lib/useApi";
 import { porSubir, useColaOffline } from "../../lib/offline/cola";
 import { declaracionDelEquipo, olvidarTurno } from "../../lib/offline/turno";
@@ -67,6 +68,7 @@ import { tieneFeature } from "../../lib/permisos";
 import { hayRepartidores, type RendicionReparto } from "../../lib/repartoRendicion";
 import RendicionRepartidores from "../reparto/RendicionRepartidores";
 import { pedirRendicionSiHay } from "../reparto/pedirRendicion";
+import { CasillaSalida, useSalidaAlCerrar } from "../../components/marcado/SalidaAlCerrar";
 
 /**
  * La fila del billar en el arqueo, con el signo en el valor. El número es un
@@ -134,6 +136,9 @@ export default function PantallaCierre({
    */
   const cola = useColaOffline();
   const sinSubir = porSubir(cola).length;
+  // La recepcionista en la PC registrada: cierra la caja y marca la salida
+  // en el mismo paso (PLAN-MARCADO-QR §0.8). Sin el extra, no aparece.
+  const salida = useSalidaAlCerrar();
 
   const r = resumen.datos;
   /**
@@ -264,6 +269,8 @@ export default function PantallaCierre({
       });
       // Cerrada, el manifiesto de esta caja ya no sirve.
       void olvidarTurno(caja.id);
+      // Después y aparte: si la marca falla, la caja ya quedó cerrada.
+      await salida.alCerrar();
       onCerrada(conLoVendido(cerrada, r?.productos));
     } catch (err) {
       if ((err as ApiError | null)?.codigo === "ESPERADO_CAMBIO") {
@@ -562,6 +569,8 @@ export default function PantallaCierre({
                   />
                 </Campo>
               </div>
+
+              {salida.visible && <CasillaSalida marcar={salida.marcar} onCambiar={salida.setMarcar} />}
 
               {/* La pastelería no vende sin internet: no puede decir «podés seguir cobrando». */}
               {!esPasteleria(rubro) && <AvisoSinSubir />}
@@ -1091,6 +1100,10 @@ const MOTIVO_REVISAR: Record<MotivoRevisarCita, string> = {
   YA_COBRADA: "cobrada dos veces",
   CITA_CERRADA: "cobrada estando cerrada",
   COBRO_INCOMPLETO: "cobrada por menos de lo agendado",
+  // Con cifras sale de `textoSobrante` (ver AvisoCitas); esta es la de respaldo.
+  ANTICIPO_CON_SOBRANTE: "la venta descontó menos que el anticipo: le sobra plata al cliente",
+  // Antes caía en «para revisar» a secas y no decía que había plata del cliente de por medio.
+  ANTICIPO_SIN_DESCONTAR: "no se descontó el anticipo que ya había pagado: se le cobró de más",
 };
 
 /**
@@ -1165,7 +1178,9 @@ function AvisoCitas({
               <li key={`${c.id}-${c.motivo}`}>
                 <span className="font-semibold">{c.cliente}</span> ({c.codigo}) ·{" "}
                 {c.inicio ? `${cuandoCita(c.inicio)} · ` : ""}
-                {MOTIVO_REVISAR[c.motivo as MotivoRevisarCita] ?? "para revisar"}
+                {c.motivo === "ANTICIPO_CON_SOBRANTE"
+                  ? textoSobrante(c.detalle)
+                  : (MOTIVO_REVISAR[c.motivo as MotivoRevisarCita] ?? "para revisar")}
               </li>
             ))}
           </ul>

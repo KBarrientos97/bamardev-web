@@ -48,13 +48,17 @@ export type Rubro =
   | "NUTRICION"
   // Pastelería (30-nov-2026, PLAN-TORTAS): rubro propio con pantallas propias
   // (pages/pasteleria) sobre el mismo motor: venta por tamaños y pedidos.
-  | "PASTELERIA";
+  | "PASTELERIA"
+  // Mascotas (17-dic-2026, pedido de Espuma Pet): va con Belleza (agenda,
+  // reserva y profesionales). Estética, veterinaria, pet shop y guardería son
+  // variantes: sólo cambian el nombre.
+  | "MASCOTAS";
 
 /**
  * Los de belleza: trabajan con turnos y profesionales, no con mesas ni con
  * materia prima. Aparte porque varias listas los tratan en bloque.
  */
-export const RUBROS_BELLEZA: Rubro[] = ["PELUQUERIA", "BARBERIA", "SPA", "UNAS"];
+export const RUBROS_BELLEZA: Rubro[] = ["PELUQUERIA", "BARBERIA", "SPA", "UNAS", "MASCOTAS"];
 
 export const RUBROS: Rubro[] = [
   "FARMACIA",
@@ -161,7 +165,7 @@ export function insumosSinStock(rubro: string | null | undefined): boolean {
  * que la app (`nota_insumo_descartables`).
  */
 export const DESCARTABLES_A_GASTOS =
-  "Los descartables (platos y vasos desechables, servilletas, bolsas, envases para llevar) no son insumos de un plato: van en Gastos operativos, categoría Descartables, para que resten de la ganancia.";
+  "Los descartables que no van en un plato (servilletas, vasos, cubiertos): crealos como insumo con «Sólo registro la compra» y cargá su compra en Movimientos por paquete, jaba o unidad. Al aprobarla pasa sola a Gastos › Descartables y resta de la ganancia del mes. No los cargues además en Gastos: se restarían dos veces.";
 
 /**
  * Lo mismo con las recetas del plato prendidas (27-nov): ahí un descartable
@@ -170,7 +174,7 @@ export const DESCARTABLES_A_GASTOS =
  * veces. Lo dice el formulario de Insumos en lugar de `DESCARTABLES_A_GASTOS`.
  */
 export const DESCARTABLES_CON_RECETAS =
-  "Si un descartable (bandeja, bolsa) va en la receta de un plato, no lo cargues también en Gastos › Descartables: se restaría dos veces.";
+  "Si un descartable (bandeja, bolsa) va en la receta de un plato, no lo cargues también en Gastos › Descartables: se restaría dos veces. Lo que no va en ningún plato (servilletas, vasos, cubiertos) elegilo como «Sólo registro la compra».";
 
 // ── Vocabulario ─────────────────────────────────────────────────────────────
 
@@ -318,6 +322,8 @@ const ROL_POR_RUBRO: Partial<Record<Rubro, Partial<Record<Rol, string>>>> = {
   // La de su perfil (migración 20270104110000): quien cobra es la recepción.
   // Quien atiende a los pacientes, la nutricionista (22-nov, evaluación).
   NUTRICION: { CAJERO: "Recepción", PROFESIONAL: "Nutricionista" },
+  // La de su perfil (migración 20270225110000): quien baña, corta o atiende.
+  MASCOTAS: { CAJERO: "Recepción", PROFESIONAL: "Profesional" },
 };
 
 /**

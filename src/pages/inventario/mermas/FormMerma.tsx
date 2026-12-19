@@ -104,7 +104,8 @@ export default function FormMerma({
   // Al abrir: si el primer envío llegó y la respuesta no, el segundo devuelve la misma merma.
   const [clave] = useState(nuevaClaveDeEnvio);
 
-  const lista = articulos.datos ?? [];
+  // Lo que es «Sólo registro la compra» no se da de merma: su plata ya salió como gasto al comprarlo (17-dic).
+  const lista = (articulos.datos ?? []).filter((a) => a.gastoAlComprar !== true);
   // El elegido con lo que hay en la sucursal de ahora (mientras llega la lista, todavía no se sabe).
   const producto = productoId != null ? (lista.find((a) => a.id === productoId) ?? null) : null;
   const medida = producto ? medidaDeMerma(valor, unidad, producto) : null;

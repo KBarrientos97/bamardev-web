@@ -26,6 +26,7 @@ import { fijarMoneda } from "../lib/format";
 import { reiniciarContador } from "../lib/pedidosWeb/contador";
 import type { EntregaPedidosWeb } from "../lib/pedidosWeb/tipos";
 import { aplicarTema } from "../lib/temas";
+import { debeRenovar } from "../lib/sesion";
 import {
   puede as puedeCapacidad,
   puedeVer,
@@ -557,6 +558,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .then(() => api.me())
         .then((me) => vivo && fijarSucursalesActivas(me.sucursalesActivas))
         .catch(() => undefined);
+      // La sesión no vence mientras se usa (PLAN-MARCADO-QR §0.7 F5): con un
+      // token de más de un día se pide uno nuevo. Si falla (un backend sin la
+      // ruta, la red), se sigue con el de siempre.
+      const actual = tokenStore.get();
+      if (debeRenovar(actual)) {
+        api
+          .renovarSesion()
+          .then((r) => {
+            if (!vivo || tokenStore.get() !== actual) return;
+            tokenStore.set(r.accessToken);
+            setToken(r.accessToken);
+          })
+          .catch(() => undefined);
+      }
       const turno = pedirTurnoCupo();
       api
         .licencia()

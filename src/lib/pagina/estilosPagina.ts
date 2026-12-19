@@ -330,6 +330,8 @@ export const ESTILO_POR_RUBRO: Record<string, ClaveEstilo> = {
   LICORERIA: "NOCHE",
   // Tortas: la tarjeta blanca y redonda sobre su color.
   PASTELERIA: "DULCE",
+  // Clara y redonda: la que eligió Espuma Pet para su página.
+  MASCOTAS: "DULCE",
 };
 
 /**

@@ -36,7 +36,12 @@ async function pedir<T>(ruta: string, opciones: RequestInit = {}): Promise<T> {
       // El Content-Type sólo cuando hay cuerpo: en un GET convierte el pedido
       // en "no simple" y el navegador manda un OPTIONS antes de cada consulta
       // de horarios, el doble de idas y vueltas en 3G (B29).
-      headers: { ...(opciones.body != null ? { "Content-Type": "application/json" } : {}), ...opciones.headers },
+      // Con FormData (el comprobante del anticipo) el navegador pone el
+      // multipart con su límite: no hay que fijarlo a mano.
+      headers: {
+        ...(opciones.body != null && !(opciones.body instanceof FormData) ? { "Content-Type": "application/json" } : {}),
+        ...opciones.headers,
+      },
     });
   } catch {
     throw new ErrorReserva(
@@ -112,6 +117,8 @@ export interface SucursalPublica {
     mostrarPrecios: boolean;
     /** False donde no se pregunta con quién. Un backend viejo no lo manda: se pregunta. */
     preguntarProfesional?: boolean;
+    /** El % de anticipo por QR que se paga al reservar (17-dic-2026), o null. */
+    anticipoPct?: number | null;
     primeraFecha: string;
     ultimaFecha: string;
   };
@@ -166,7 +173,41 @@ export interface CitaPublica {
   borradoSolicitado: boolean;
   ventanaCancelacionHoras: number;
   limiteCambiosEn: string;
-  puede: { confirmar: boolean; cancelar: boolean; reprogramar: boolean; pedirBorrado: boolean };
+  /** El anticipo por QR (17-dic-2026), si la reserva lo pide. */
+  anticipo: AnticipoPublico | null;
+  puede: {
+    confirmar: boolean;
+    cancelar: boolean;
+    /**
+     * Con el anticipo ya pagado el cliente no cancela por su cuenta (decisión
+     * de Kevin, 18-dic-2026): acá viene el texto que lo explica. null en
+     * cualquier otro caso, y un backend anterior no lo manda.
+     */
+    motivoNoCancelar?: string | null;
+    reprogramar: boolean;
+    pedirBorrado: boolean;
+    /** Pagar el anticipo y subir el comprobante. */
+    subirComprobante?: boolean;
+  };
+}
+
+export type EstadoAnticipo =
+  | "ESPERANDO_PAGO"
+  | "POR_REVISAR"
+  | "APROBADO"
+  | "RECHAZADO"
+  | "VENCIDO"
+  | "APLICADO"
+  | "A_RESOLVER"
+  | "DEVUELTO"
+  | "RETENIDO";
+
+export interface AnticipoPublico {
+  monto: number;
+  pct: number;
+  estado: EstadoAnticipo;
+  /** Hasta cuándo se paga (sólo mientras espera el pago). */
+  pagarHasta: string | null;
 }
 
 export interface ReservaInput {
@@ -219,6 +260,14 @@ export const apiReserva = {
     pedir<CitaPublica>(`${cita(sub, token)}/reprogramar`, { method: "POST", body: json(input) }),
   pedirBorrado: (sub: string, token: string) =>
     pedir<CitaPublica>(`${cita(sub, token)}/borrar-datos`, { method: "POST" }),
+
+  /** El QR del negocio para pagar el anticipo (sólo mientras espera el pago). */
+  qrAnticipo: (sub: string, token: string) => pedir<{ imagen: string; monto: number }>(`${cita(sub, token)}/qr`),
+  subirComprobante: (sub: string, token: string, archivo: Blob) => {
+    const fd = new FormData();
+    fd.append("comprobante", archivo, "comprobante.jpg");
+    return pedir<CitaPublica>(`${cita(sub, token)}/comprobante`, { method: "POST", body: fd });
+  },
 
   /** El .ics va por enlace directo: así el teléfono lo abre con su calendario. */
   urlIcs: (sub: string, token: string) => `${BASE}${cita(sub, token)}/ics`,

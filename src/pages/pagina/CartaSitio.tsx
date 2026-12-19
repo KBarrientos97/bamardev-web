@@ -115,10 +115,17 @@ export default function CartaSitio({
   // filtrada; con pocos, filtran ahí mismo (si hay más de una).
   const hayTienda = !tienda && !!urlTienda && items.length > TOPE_PORTADA;
   const elegida = filtro && categorias.includes(filtro) ? filtro : null;
+  // Con servicios Y productos, la portada muestra los primeros de cada uno
+  // (17-dic-2026, Espuma Pet): cortar los seis primeros de la lista dejaba
+  // afuera a todos los productos cuando los servicios iban arriba.
+  const todos = partirCarta(items);
+  const mixto = todos.servicios.length > 0 && todos.productos.length > 0;
   const enVista = tienda
     ? items.filter((it) => (!elegida || it.categoria?.trim() === elegida) && coincideBusqueda(it, busqueda))
     : hayTienda
-      ? items.slice(0, TOPE_PORTADA)
+      ? mixto
+        ? [...todos.servicios.slice(0, TOPE_PORTADA), ...todos.productos.slice(0, TOPE_PORTADA)]
+        : items.slice(0, TOPE_PORTADA)
       : items.filter((it) => !elegida || it.categoria?.trim() === elegida);
   const { servicios, productos } = partirCarta(enVista);
   // El visor recorre lo que se ve, en el orden en que se ve.
@@ -207,7 +214,7 @@ export default function CartaSitio({
             marginTop: 6,
           }}
         >
-          {textoVerTodo(plantilla, items.length)}
+          {textoVerTodo(plantilla, items.length, mixto)}
         </a>
       )}
     </div>
@@ -262,7 +269,9 @@ export default function CartaSitio({
   );
 }
 
-function textoVerTodo(plantilla: string, n: number): string {
+function textoVerTodo(plantilla: string, n: number, mixto = false): string {
+  // Servicios y productos juntos: ni «todos los servicios» ni «todos los productos».
+  if (mixto && plantilla !== "GASTRONOMIA") return `Ver todo (${n})`;
   if (plantilla === "GASTRONOMIA") return `Ver toda la carta (${n})`;
   if (plantilla === "BELLEZA") return `Ver todos los servicios (${n})`;
   return `Ver todos los productos (${n})`;

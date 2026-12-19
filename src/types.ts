@@ -81,7 +81,9 @@ export type FeatureConocida =
   /** Número de pedido, despacho y la TV que lo llama. Extra de restaurante. */
   | "tickets_pedido"
   /** El botón de Ayuda de la web (IDEAS/11). Se prende por negocio desde el panel. */
-  | "ayuda";
+  | "ayuda"
+  /** Marcado de asistencia con QR (PLAN-MARCADO-QR). Extra para cualquier rubro. */
+  | "marcado_qr";
 export type Feature = FeatureConocida | (string & {});
 
 export interface SesionUsuario {
@@ -1030,6 +1032,14 @@ export interface Insumo {
   porciones?: number | null;
   /** En cuántos platos está. */
   enRecetas?: number;
+  // ── «Sólo registro la compra» (17-dic) ──
+  // Opcionales: un backend anterior no los manda (= false, como siempre).
+  /** No va en recetas ni se descuenta: cada compra pasa sola a Gastos y resta de la ganancia del mes. */
+  gastoAlComprar?: boolean;
+  /** Código de la categoría de gasto a donde va (`DESCARTABLES` por defecto). */
+  gastoCategoria?: string;
+  /** Cómo se llama esa categoría en este negocio: «Descartables» o la que le hayan puesto. */
+  gastoCategoriaNombre?: string;
   // ── Preparados (CONTRATO-produccion-mermas §3.2, 29-nov) ──
   // Sólo vienen con «Preparaciones y producción» prendido.
   /** No se compra: se prepara con sus insumos (vive en Producción, no en Insumos). */
@@ -1069,6 +1079,10 @@ export interface InsumoInput {
   rindePorciones?: number;
   porcionNombre?: string;
   seCuenta?: boolean;
+  /** «Sólo registro la compra» (17-dic): cada compra pasa sola a Gastos. `true` exige que no vaya en recetas. */
+  gastoAlComprar?: boolean;
+  /** Categoría de gasto a donde van sus compras; `null` o ausente = Descartables. */
+  gastoCategoria?: string | null;
   /** `null` lo saca (ya no es un pollo entero). */
   partes?: PartesInsumo | null;
   /**
@@ -1205,6 +1219,10 @@ export interface ArticuloMovimiento {
    * salida, un ajuste o una transferencia va con la marca «preparado».
    */
   sePrepara?: boolean;
+  /** «Sólo registro la compra» (17-dic): su compra pasa sola a Gastos; no va en salidas ni mermas. */
+  gastoAlComprar?: boolean;
+  /** El nombre de la categoría de gasto a donde va («Descartables»). */
+  gastoCategoriaNombre?: string;
 }
 
 export interface MovimientoInput {
@@ -1714,9 +1732,20 @@ export interface ResumenCaja {
 }
 
 /** Por qué un cobro de cita quedó para revisar en el cierre. */
-export type MotivoRevisarCita = "YA_COBRADA" | "CITA_CERRADA" | "COBRO_INCOMPLETO";
+export type MotivoRevisarCita =
+  | "YA_COBRADA"
+  | "CITA_CERRADA"
+  | "COBRO_INCOMPLETO"
+  | "ANTICIPO_CON_SOBRANTE"
+  | "ANTICIPO_SIN_DESCONTAR";
 
 export interface CitaParaRevisar {
+  /**
+   * Con ANTICIPO_CON_SOBRANTE: lo que el backend anota en el evento (el anticipo,
+   * lo que descontó la venta y lo que sobró). Opcional: si no viaja, el cierre
+   * dice el motivo sin cifras en vez de inventarlas.
+   */
+  detalle?: { anticipo?: number; aplicado?: number; sobrante?: number } | null;
   id: number;
   codigo: string;
   cliente: string;
@@ -2299,6 +2328,8 @@ export interface VentaInput {
   credito?: CreditoInput;
   /** Agenda: la cita que cobra esta venta. La venta la completa (§10). */
   citaId?: number;
+  /** El anticipo por QR de la reserva que esta venta descuenta (17-dic-2026). */
+  anticipoCita?: number;
   // Cupones y promociones: el descuento lo calcula el backend. Mandar
   // `descuentosEsperados` (lo que devolvió /ventas/cotizar) es lo que prende el
   // motor en esta venta; sin él la venta es la de siempre.
@@ -3322,6 +3353,8 @@ export interface Gasto {
   recurrente: boolean;
   numeroFactura: string | null;
   nit: string | null;
+  /** Si lo cargó solo una compra aprobada (17-dic): el número del movimiento. Opcional: un backend anterior no lo manda. */
+  movimientoId?: number | null;
 }
 
 /** El hero de la pantalla: total, pagado y pendiente del periodo. */
