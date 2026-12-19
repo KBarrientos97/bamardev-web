@@ -163,6 +163,11 @@ export default function EditorHorario({
           <p className="text-[12px] text-texto-4">
             Turno cortado: un tramo para la mañana y otro para la tarde. Hasta medianoche, poné 23:59.
           </p>
+          {/* Antes cambiar el horario reescribía los días anteriores y aparecían
+              faltas que nunca existieron: ahora vale desde hoy. */}
+          <p className="text-[12px] text-texto-4">
+            Los cambios valen desde hoy: los días anteriores se siguen midiendo con el horario de antes.
+          </p>
         </div>
       )}
     </Modal>
