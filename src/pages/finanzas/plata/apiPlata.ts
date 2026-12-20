@@ -75,6 +75,12 @@ export interface EstadoPlata {
   cajasAbiertas: CajaAbiertaPlata[];
   /** Lo que se sugiere pasar al QR (con fondo fijo), o null. */
   aPasar: number | null;
+  /**
+   * «Lo dejo en efectivo»: desde cuándo lo que sobra (`aPasar`) se queda en
+   * efectivo. Mientras tanto no se pide el pase: se recuerda. Se borra sola
+   * cuando ya no sobra nada.
+   */
+  dejadoEnEfectivoEn: string | null;
   hechos: HechoPlata[];
   cuadres: CuadrePlata[];
 }
@@ -126,6 +132,8 @@ export const apiPlata = {
   cuadrar: (cuadres: { bolsillo: Bolsillo; saldoReal: number }[], nota?: string) =>
     request<EstadoPlata>("/plata/cuadres", { method: "POST", ...json({ cuadres, ...(nota ? { nota } : {}) }) }),
   anularCuadre: (id: number) => request<EstadoPlata>(`/plata/cuadres/${id}/anular`, { method: "POST" }),
+  /** «Lo dejo en efectivo»: lo que sobra se queda en efectivo y el pase deja de pedirse. */
+  dejarEnEfectivo: () => request<EstadoPlata>("/plata/dejar-en-efectivo", { method: "POST" }),
   anotar: (m: { tipo: TipoMovimiento; bolsillo: Bolsillo; monto: number; nota?: string }) =>
     request<EstadoPlata>("/plata/movimientos", { method: "POST", ...json(m) }),
   anularMovimiento: (id: number) => request<EstadoPlata>(`/plata/movimientos/${id}/anular`, { method: "POST" }),

@@ -9,7 +9,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const estado = vi.hoisted(() => vi.fn());
 const movimientos = vi.hoisted(() => vi.fn());
-vi.mock("./apiPlata", () => ({ apiPlata: { estado, movimientos } }));
+const dejarEnEfectivo = vi.hoisted(() => vi.fn());
+vi.mock("./apiPlata", () => ({ apiPlata: { estado, movimientos, dejarEnEfectivo } }));
 
 import MiPlata from "./MiPlata";
 
@@ -23,6 +24,7 @@ const ESTADO = {
   total: 794,
   cajasAbiertas: [],
   aPasar: null,
+  dejadoEnEfectivoEn: null,
   hechos: [],
   cuadres: [],
 };
@@ -53,6 +55,7 @@ beforeEach(() => {
   sessionStorage.clear();
   estado.mockReset();
   movimientos.mockReset();
+  dejarEnEfectivo.mockReset();
   estado.mockResolvedValue(ESTADO);
 });
 
@@ -82,5 +85,36 @@ describe("Mi plata: lo que movió la plata, por período", () => {
     await waitFor(() => expect(movimientos).toHaveBeenCalledTimes(2));
     const [desde, hasta] = movimientos.mock.calls[1] as [string, string];
     expect(desde).toBe(hasta);
+  });
+});
+
+/**
+ * Lo que sobra del efectivo (Kevin, 20-dic): «Pasá Bs X al QR», o «Lo dejo
+ * en efectivo» y queda un recordatorio con el botón para anotar el pase.
+ */
+describe("Mi plata: lo que sobra del efectivo", () => {
+  const SOBRA = { ...ESTADO, efectivo: { ...ESTADO.efectivo, saldo: 255, guardado: 255 }, total: 994, aPasar: 200 };
+  const DEJADO = { ...SOBRA, dejadoEnEfectivoEn: "2026-12-20T20:00:00.000Z" };
+
+  beforeEach(() => movimientos.mockResolvedValue(periodo([], [])));
+
+  it("«Lo dejo en efectivo» deja de pedir el pase y queda el recordatorio", async () => {
+    estado.mockResolvedValue(SOBRA);
+    dejarEnEfectivo.mockResolvedValue(DEJADO);
+    render(<MiPlata />);
+    expect(await screen.findByText("Pasá Bs 200,00 al QR")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Lo dejo en efectivo" }));
+    expect(await screen.findByText("Quedan Bs 200,00 en efectivo")).toBeInTheDocument();
+    expect(dejarEnEfectivo).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Pasá Bs 200,00 al QR")).not.toBeInTheDocument();
+    expect(screen.getByText(/sin contar el fondo de Bs 55,00/)).toBeInTheDocument();
+  });
+
+  it("con lo dejado, «Ya lo pasé al QR» abre el pase con lo que hay", async () => {
+    estado.mockResolvedValue(DEJADO);
+    render(<MiPlata />);
+    fireEvent.click(await screen.findByRole("button", { name: "Ya lo pasé al QR" }));
+    expect(await screen.findByRole("button", { name: "Pasé efectivo al QR" })).toHaveAttribute("aria-pressed", "true");
+    expect((screen.getByPlaceholderText("0,00") as HTMLInputElement).value).toBe("200,00");
   });
 });

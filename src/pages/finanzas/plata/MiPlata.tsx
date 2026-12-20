@@ -3,7 +3,7 @@ import { EncabezadoPagina } from "../../../components/filtros";
 import { Icon, type NombreIcono } from "../../../components/Icon";
 import InputMonto from "../../../components/InputMonto";
 import { AvisoOk, Boton, Campo, Cargando, Confirmar, ErrorMsg, useAviso } from "../../../components/ui";
-import { fmtFechaHora, fmtMoney } from "../../../lib/format";
+import { fmtFecha, fmtFechaHora, fmtMoney } from "../../../lib/format";
 import { leerMonto } from "../../../lib/montoTecleado";
 import { useApi } from "../../../lib/useApi";
 import { BarraPeriodo } from "../../reportes/BarraPeriodo";
@@ -80,23 +80,12 @@ export default function MiPlata() {
           />
 
           {e.aPasar != null && (
-            <section className="flex flex-col gap-3 rounded-2xl border border-primary/30 bg-primary-50 p-4 sm:flex-row sm:items-center">
-              <div className="flex-1">
-                <p className="text-base font-bold text-primary-700">Pasá {fmtMoney(e.aPasar)} al QR</p>
-                <p className="mt-0.5 text-[13px] text-texto-2">
-                  {e.cajasAbiertas.length > 0
-                    ? "El fondo ya está en la caja abierta: todo lo guardado puede ir al QR."
-                    : `Tenés ${fmtMoney(e.efectivo.guardado)} de efectivo guardado. Dejá ${fmtMoney(e.fondoFijo)} de fondo para el próximo turno.`}
-                </p>
-              </div>
-              <Boton
-                icono="check"
-                className="min-h-11"
-                onClick={() => setDialogo({ tipo: "movimiento", precarga: { clave: "pase-al-qr", monto: e.aPasar! } })}
-              >
-                Ya lo pasé
-              </Boton>
-            </section>
+            <AvisoPase
+              estado={e}
+              aPasar={e.aPasar}
+              onPasar={(monto) => setDialogo({ tipo: "movimiento", precarga: { clave: "pase-al-qr", monto } })}
+              onDejado={(x) => listo(x, "Listo: queda en efectivo. Cuando lo pases al QR, anotalo con «Ya lo pasé al QR».")}
+            />
           )}
 
           <div className="flex flex-wrap gap-2">
@@ -327,6 +316,90 @@ function Bolsillo({
         </Boton>
       </div>
     </div>
+  );
+}
+
+// ───────────────────────── Pasá al QR / Lo dejo en efectivo ─────────────────────────
+
+/**
+ * Lo que sobra del efectivo: «Pasá Bs X al QR». Si el dueño lo deja en
+ * efectivo («tal vez lo mantengo en efectivo», Kevin, 20-dic), el pase deja de
+ * pedirse y queda un recordatorio con cuánto hay y el botón para anotar el
+ * pase cuando lo haga. Se va solo cuando ya no sobra nada.
+ */
+function AvisoPase({
+  estado: e,
+  aPasar,
+  onPasar,
+  onDejado,
+}: {
+  estado: EstadoPlata;
+  aPasar: number;
+  onPasar: (monto: number) => void;
+  onDejado: (e: EstadoPlata) => void;
+}) {
+  const [enviando, setEnviando] = useState(false);
+  const [error, setError] = useState("");
+  const hayCajaAbierta = e.cajasAbiertas.length > 0;
+
+  async function dejar() {
+    if (enviando) return;
+    setEnviando(true);
+    setError("");
+    try {
+      onDejado(await apiPlata.dejarEnEfectivo());
+    } catch (x) {
+      setError(x instanceof Error ? x.message : "No se pudo guardar.");
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  if (e.dejadoEnEfectivoEn) {
+    return (
+      <section className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
+        <div className="flex flex-1 items-start gap-3">
+          <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-texto-2">
+            <Icon name="billetera" size={18} />
+          </span>
+          <div>
+            <p className="text-base font-bold text-texto">Quedan {fmtMoney(aPasar)} en efectivo</p>
+            <p className="mt-0.5 text-[13px] text-texto-3">
+              Lo dejaste en efectivo el {fmtFecha(e.dejadoEnEfectivoEn)}
+              {hayCajaAbierta || e.fondoFijo == null ? "" : ` (sin contar el fondo de ${fmtMoney(e.fondoFijo)})`}. Cuando
+              lo pases al QR, anotalo acá.
+            </p>
+          </div>
+        </div>
+        <Boton variante="ghost" icono="qr" className="min-h-11" onClick={() => onPasar(aPasar)}>
+          Ya lo pasé al QR
+        </Boton>
+      </section>
+    );
+  }
+
+  return (
+    <section className="rounded-2xl border border-primary/30 bg-primary-50 p-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="flex-1">
+          <p className="text-base font-bold text-primary-700">Pasá {fmtMoney(aPasar)} al QR</p>
+          <p className="mt-0.5 text-[13px] text-texto-2">
+            {hayCajaAbierta
+              ? "El fondo ya está en la caja abierta: todo lo guardado puede ir al QR."
+              : `Tenés ${fmtMoney(e.efectivo.guardado)} de efectivo guardado. Dejá ${fmtMoney(e.fondoFijo)} de fondo para el próximo turno.`}
+          </p>
+        </div>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Boton icono="check" className="min-h-11" onClick={() => onPasar(aPasar)} disabled={enviando}>
+            Ya lo pasé
+          </Boton>
+          <Boton variante="ghost" icono="billetera" className="min-h-11" onClick={() => void dejar()} disabled={enviando}>
+            {enviando ? "Guardando…" : "Lo dejo en efectivo"}
+          </Boton>
+        </div>
+      </div>
+      <ErrorMsg>{error}</ErrorMsg>
+    </section>
   );
 }
 
