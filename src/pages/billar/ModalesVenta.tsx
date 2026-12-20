@@ -7,7 +7,7 @@ import { useDialogos } from "./dialogos";
 import { useAhora } from "./reloj";
 import { tipoDe, useBillar } from "./store";
 import { BotonB, Circulo } from "./ui";
-import { etiquetaOrigen, origenDe, textoMetodo, vistaDe } from "./vista";
+import { etiquetaOrigen, origenDe, renglonJugaron, textoMetodo, vistaDe } from "./vista";
 import { sePuedeCorregirPago } from "./Avisos.datos";
 import { PIE_BAMARDEV } from "../../lib/pieBamarDev";
 
@@ -18,6 +18,7 @@ export function ModalVenta({ codigo, onClose }: { codigo: string; onClose: () =>
   const v = e.ventas.find((x) => x.codigo === codigo);
   if (!v) return null;
   const sub = etiquetaOrigen(v);
+  const jugaron = renglonJugaron(v);
 
   return (
     <Modal
@@ -57,6 +58,8 @@ export function ModalVenta({ codigo, onClose }: { codigo: string; onClose: () =>
         </div>
       )}
       <div className="space-y-1.5 text-[13px]">
+        {/* A qué hora empezó y terminó: con la mesa ya cerrada no estaba acá (20-dic). */}
+        {jugaron && <Linea izq={jugaron.etiqueta} der={jugaron.valor} />}
         {v.origen === "mesa" && (
           <Linea
             izq={`Tiempo de mesa (${fmtCobrado(v.tiempoMin)}${v.tiempoPrevioMin ? ` en total; ${fmtCobrado(v.tiempoPrevioMin)} en otra mesa, a su tarifa` : ""})`}
@@ -130,6 +133,7 @@ export function ModalTicket({ codigo, onClose }: { codigo: string; onClose: () =
     </div>
   );
   const efectivoFinal = v.pagos.filter((p) => p.metodo === "Efectivo").at(-1);
+  const jugaron = renglonJugaron(v);
 
   return (
     <Modal
@@ -163,6 +167,8 @@ export function ModalTicket({ codigo, onClose }: { codigo: string; onClose: () =
           {fila("Cajero", v.cajero)}
           {v.cliente && fila("Cliente", v.cliente)}
           {fila("Origen", origenDe(v, e.tipos))}
+          {/* El cliente ve de qué hora a qué hora jugó, no sólo cuándo pagó (20-dic). */}
+          {jugaron && fila(jugaron.etiqueta, jugaron.valor)}
           {sep}
           {v.origen === "mesa" && fila(`Tiempo de mesa ${fmtCobrado(v.tiempoMin)}`, fmtMoney(v.tiempoBs + (v.promo?.descuento ?? 0) + (v.club?.descuento ?? 0)))}
           {/* Lo traído de una mesa de otra tarifa: sin esto, 45 min de Pool

@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { contenidoTarjeta, vistaSalon } from "./SalonTv.datos";
 import type { EstadoBillar } from "./store";
 import type { CuentaSinMesa, ItemConsumo, Mesa, Sesion, TipoMesa } from "./tipos";
-import { PAUSA_LARGA_SEG, segundosEnPausa } from "./calculo";
-import { etiquetaOrigen, pasaBusqueda, pasaBusquedaCuenta, resumenTurno, vistaCuenta, vistaDe } from "./vista";
+import { PAUSA_LARGA_SEG, horaDe, segundosEnPausa } from "./calculo";
+import { etiquetaOrigen, pasaBusqueda, pasaBusquedaCuenta, renglonJugaron, resumenTurno, vistaCuenta, vistaDe } from "./vista";
 
 const POOL: TipoMesa = {
   id: "pool",
@@ -172,5 +172,32 @@ describe("las cuentas abiertas (sin mesa ni tiempo, 21-oct)", () => {
     } as unknown as EstadoBillar;
     const r = resumenTurno(e);
     expect(r).toMatchObject({ adelantos: 40, efectivo: 40, qr: 30, cuentasCobradas: 1, cuentasBs: 30, mesasCerradas: 0, rapidas: 0 });
+  });
+});
+
+/**
+ * 20-dic: con la mesa ya cobrada, Ventas › Ver y el ticket decían sólo la hora
+ * del cobro. Un cliente discutía las 2 h 15 min y la hora de inicio estaba
+ * sólo en Supervisión ("Jugaron de 00:01 a 02:05").
+ */
+describe("a qué hora se jugó, en una venta ya cobrada", () => {
+  // En hora local: es lo que ve el cajero.
+  const desde = new Date(2026, 11, 20, 0, 1).getTime();
+  const hasta = new Date(2026, 11, 20, 2, 5).getTime();
+
+  it("una mesa dice de qué hora a qué hora jugaron", () => {
+    const r = renglonJugaron({ origen: "mesa", juego: { desde, hasta } });
+    expect(r).toEqual({ etiqueta: "Jugaron", valor: `de ${horaDe(desde)} a ${horaDe(hasta)}` });
+    expect(r!.valor).toMatch(/^de 12:01 .+ a 02:05 /);
+  });
+
+  it("si la cuenta vino de otra mesa, la hora es la de esta (lo de la otra va aparte)", () => {
+    expect(renglonJugaron({ origen: "mesa", juego: { desde, hasta }, tiempoPrevioMin: 45 })?.etiqueta).toBe("En esta mesa");
+  });
+
+  it("sin mesa, o sin el dato del servidor, no hay renglón", () => {
+    expect(renglonJugaron({ origen: "rapida", juego: { desde, hasta } })).toBeNull();
+    expect(renglonJugaron({ origen: "cuenta" })).toBeNull();
+    expect(renglonJugaron({ origen: "mesa" })).toBeNull();
   });
 });

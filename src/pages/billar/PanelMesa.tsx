@@ -10,10 +10,22 @@ import { useDialogos } from "./dialogos";
 import { conPromosVigentes } from "./promosHorario";
 import { useBillar } from "./store";
 import { CORTE_JORNADA_DEFECTO } from "../../lib/jornada";
+import { useCoincideMedia } from "../../lib/useCoincideMedia";
 import type { ItemConsumo, Pago } from "./tipos";
 import { BotonB, Circulo, EstadoBadge, Fila, Nota, Rotulo } from "./ui";
 import type { VistaMesa } from "./vista";
 import { cronoDe, textoMetodo } from "./vista";
+
+/**
+ * Cuándo el panel del costado va apretado (20-dic): al costado (desde 1024 de
+ * ancho, como `ancha` del tablero) y en una pantalla baja. En 1366×720 el pie
+ * fijo (totales y seis botones) se comía casi todo el alto y de la cuenta se
+ * veían el reloj y el "Inicio"; Kevin: "hacerlo un poquitito más pequeño, para
+ * que pueda ver al menos un poco más esa información del costado". El mismo
+ * corte de alto que el cobro del POS (`VENTANA_BAJA`): con 1920×1080 sobra
+ * lugar y queda como siempre. La hoja del celular y la tablet no cambia.
+ */
+export const PANEL_BAJO = "(min-width: 1024px) and (max-height: 860px)";
 
 /**
  * El panel de la mesa elegida (§7.1): a la derecha en pantallas anchas y como
@@ -26,40 +38,41 @@ export default function PanelMesa({ v, ahora, onCerrar }: { v: VistaMesa; ahora:
   const navigate = useNavigate();
   const acciones = useAccionesMesa()(v);
   const accion = (clave: string) => acciones.find((a) => a.clave === clave);
+  const bajo = useCoincideMedia(PANEL_BAJO);
+  const botonRedondo = `flex ${bajo ? "h-9 w-9" : "h-10 w-10"} items-center justify-center rounded-full text-texto-2 ring-1 ring-inset ring-borde hover:bg-muted`;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="flex shrink-0 items-center gap-3 border-b border-borde px-5 py-4">
-        <Circulo icono={iconoDeTipo(mesa.tipo)} />
+      <header className={`flex shrink-0 items-center gap-3 border-b border-borde px-5 ${bajo ? "py-2.5" : "py-4"}`}>
+        <Circulo icono={iconoDeTipo(mesa.tipo)} size={bajo ? 36 : undefined} />
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-[17px] font-bold text-texto">
-            Mesa {mesa.id} · {tipo.nombre}
-          </h2>
+          {/* Apretado, el estado va al lado del nombre: un renglón menos. */}
+          <div className={bajo ? "flex min-w-0 items-center gap-2" : undefined}>
+            <h2 className="truncate text-[17px] font-bold text-texto">
+              Mesa {mesa.id} · {tipo.nombre}
+            </h2>
+            {bajo && <EstadoBadge estado={estado} className="shrink-0" />}
+          </div>
           {mesa.alias && <p className="truncate text-[12px] font-semibold text-texto-2">{mesa.alias}</p>}
-          <EstadoBadge estado={estado} className="mt-1" />
+          {!bajo && <EstadoBadge estado={estado} className="mt-1" />}
         </div>
         <button
           type="button"
           onClick={() => abrir({ tipo: "historial", mesaId: mesa.id })}
           aria-label={`Historial de la Mesa ${mesa.id}`}
           title="Historial de la mesa"
-          className="flex h-10 w-10 items-center justify-center rounded-full text-texto-2 ring-1 ring-inset ring-borde hover:bg-muted"
+          className={botonRedondo}
         >
           <Icon name="clock" size={18} />
         </button>
-        <button
-          type="button"
-          onClick={onCerrar}
-          aria-label="Cerrar el panel"
-          className="flex h-10 w-10 items-center justify-center rounded-full text-texto-2 ring-1 ring-inset ring-borde hover:bg-muted"
-        >
+        <button type="button" onClick={onCerrar} aria-label="Cerrar el panel" className={botonRedondo}>
           <Icon name="close" size={18} />
         </button>
       </header>
 
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
+      <div className={`min-h-0 flex-1 overflow-y-auto px-5 ${bajo ? "space-y-4 py-3" : "space-y-5 py-4"}`}>
         {cuenta && mesa.sesion ? (
-          <CuentaAbierta v={v} ahora={ahora} />
+          <CuentaAbierta v={v} ahora={ahora} bajo={bajo} />
         ) : estado === "libre" ? (
           <>
             <Nota icono="checkCirculo">
@@ -86,56 +99,85 @@ export default function PanelMesa({ v, ahora, onCerrar }: { v: VistaMesa; ahora:
       {/* En el celular el pie se compacta (Total y Saldo en una fila, botones en
           3 columnas): con 300 px de pie, a 360x740 el contenido que scrollea
           quedaba en ~200 px y sólo se veía el cronómetro; consumos, club y
-          pagos había que buscarlos por una ventana chica. Desde `sm` no cambia. */}
-      <footer className="shrink-0 space-y-3 border-t border-borde px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] max-sm:space-y-1.5 max-sm:py-2 max-sm:pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+          pagos había que buscarlos por una ventana chica. Desde `sm` no cambia.
+          En una compu baja (`bajo`, 20-dic) se aprieta también: ver `PANEL_BAJO`. */}
+      <footer
+        className={`shrink-0 border-t border-borde px-5 ${
+          bajo
+            ? "space-y-2 py-2.5"
+            : "space-y-3 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] max-sm:space-y-1.5 max-sm:py-2 max-sm:pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+        }`}
+      >
         {cuenta ? (
           <>
-            <div className="space-y-1 text-[13px] max-sm:flex max-sm:items-baseline max-sm:justify-between max-sm:gap-3 max-sm:space-y-0">
-              {/* En el celular la hoja es baja: el desglose ya está arriba, en el bloque del tiempo y en las listas. */}
-              <div className="hidden space-y-1 sm:block">
-                <Fila etiqueta="Tiempo" valor={fmtMoney(cuenta.tiempoBs)} />
-                <Fila etiqueta="Consumos" valor={fmtMoney(cuenta.consumosBs)} />
+            {bajo ? (
+              // Apretado, Total y Saldo en un renglón: el desglose (tiempo,
+              // consumos y pagos) ya está arriba, como en el celular.
+              <div className="flex items-baseline justify-between gap-4 text-[13px]">
+                <span className="flex items-baseline gap-2">
+                  <span className="font-bold uppercase text-texto">Total</span>
+                  <span className="text-lg font-extrabold tabular-nums text-primary-700">{fmtMoney(cuenta.total)}</span>
+                </span>
+                <span className="flex items-baseline gap-2">
+                  <span className="font-bold uppercase text-amber-800">Saldo</span>
+                  <span className="text-lg font-extrabold tabular-nums text-amber-800">{fmtMoney(cuenta.saldo)}</span>
+                </span>
               </div>
-              <div className="flex items-baseline justify-between max-sm:gap-2 sm:pt-1">
-                <span className="text-[15px] font-bold uppercase text-texto">Total</span>
-                <span className="text-xl font-extrabold tabular-nums text-primary-700">{fmtMoney(cuenta.total)}</span>
+            ) : (
+              <div className="space-y-1 text-[13px] max-sm:flex max-sm:items-baseline max-sm:justify-between max-sm:gap-3 max-sm:space-y-0">
+                {/* En el celular la hoja es baja: el desglose ya está arriba, en el bloque del tiempo y en las listas. */}
+                <div className="hidden space-y-1 sm:block">
+                  <Fila etiqueta="Tiempo" valor={fmtMoney(cuenta.tiempoBs)} />
+                  <Fila etiqueta="Consumos" valor={fmtMoney(cuenta.consumosBs)} />
+                </div>
+                <div className="flex items-baseline justify-between max-sm:gap-2 sm:pt-1">
+                  <span className="text-[15px] font-bold uppercase text-texto">Total</span>
+                  <span className="text-xl font-extrabold tabular-nums text-primary-700">{fmtMoney(cuenta.total)}</span>
+                </div>
+                <div className="hidden sm:block">
+                  <Fila etiqueta="PAGADO" valor={fmtMoney(cuenta.pagado)} />
+                </div>
+                <div className="flex items-baseline justify-between max-sm:gap-2">
+                  <span className="font-bold uppercase text-amber-800">Saldo</span>
+                  <span className="text-lg font-extrabold tabular-nums text-amber-800">{fmtMoney(cuenta.saldo)}</span>
+                </div>
               </div>
-              <div className="hidden sm:block">
-                <Fila etiqueta="PAGADO" valor={fmtMoney(cuenta.pagado)} />
-              </div>
-              <div className="flex items-baseline justify-between max-sm:gap-2">
-                <span className="font-bold uppercase text-amber-800">Saldo</span>
-                <span className="text-lg font-extrabold tabular-nums text-amber-800">{fmtMoney(cuenta.saldo)}</span>
-              </div>
-            </div>
+            )}
             {/* 3 columnas en el celular (Consumo, Pagar, Dividir / Pausar, Cambiar mesa x2) y las 2 de siempre desde sm.
                 Los botones achican relleno e ícono: con el de 16 px y px-4 "Registrar pago" no entraba en un tercio. */}
             <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-2 sm:gap-2 [&>button]:max-sm:gap-1.5 [&>button]:max-sm:px-2 [&>button]:max-sm:text-[13px]">
-              <BotonB icono="plus" onClick={() => navigate(`/billar/consumo/${mesa.id}`)}>
+              <BotonB bajo={bajo} icono="plus" onClick={() => navigate(`/billar/consumo/${mesa.id}`)}>
                 <span className="sm:hidden">Consumo</span>
                 <span className="hidden sm:inline">Agregar consumo</span>
               </BotonB>
-              <BotonB icono="billetera" disabled={cuenta.saldo <= 0} onClick={() => abrir({ tipo: "pago", mesaId: mesa.id })}>
+              <BotonB bajo={bajo} icono="billetera" disabled={cuenta.saldo <= 0} onClick={() => abrir({ tipo: "pago", mesaId: mesa.id })}>
                 <span className="sm:hidden">Pagar</span>
                 <span className="hidden sm:inline">Registrar pago</span>
               </BotonB>
-              <BotonB icono="users" disabled={cuenta.saldo <= 0} onClick={() => abrir({ tipo: "dividir", mesaId: mesa.id })}>
+              <BotonB bajo={bajo} icono="users" disabled={cuenta.saldo <= 0} onClick={() => abrir({ tipo: "dividir", mesaId: mesa.id })}>
                 Dividir
               </BotonB>
               {estado === "pausada" ? (
-                <BotonB variante="ambar" icono="play" onClick={() => accion("reanudar")?.hacer()}>
+                <BotonB bajo={bajo} variante="ambar" icono="play" onClick={() => accion("reanudar")?.hacer()}>
                   Reanudar
                 </BotonB>
               ) : (
-                <BotonB icono="pausa" onClick={() => abrir({ tipo: "pausar", mesaId: mesa.id })}>
+                <BotonB bajo={bajo} icono="pausa" onClick={() => abrir({ tipo: "pausar", mesaId: mesa.id })}>
                   Pausar
                 </BotonB>
               )}
-              <BotonB icono="swap" className="col-span-2" onClick={() => abrir({ tipo: "cambiar", mesaId: mesa.id })}>
+              <BotonB bajo={bajo} icono="swap" className="col-span-2" onClick={() => abrir({ tipo: "cambiar", mesaId: mesa.id })}>
                 Cambiar mesa
               </BotonB>
             </div>
-            <BotonB variante="verde" grande icono="check" className="w-full max-sm:min-h-11" onClick={() => navigate(`/billar/cerrar/${mesa.id}`)}>
+            <BotonB
+              variante="verde"
+              grande
+              bajo={bajo}
+              icono="check"
+              className="w-full max-sm:min-h-11"
+              onClick={() => navigate(`/billar/cerrar/${mesa.id}`)}
+            >
               Finalizar mesa
             </BotonB>
           </>
@@ -197,7 +239,7 @@ function TarjetaTarifa({ v }: { v: VistaMesa }) {
   );
 }
 
-function CuentaAbierta({ v, ahora }: { v: VistaMesa; ahora: number }) {
+function CuentaAbierta({ v, ahora, bajo }: { v: VistaMesa; ahora: number; bajo: boolean }) {
   const { mesa, tipo, estado } = v;
   const s = mesa.sesion!;
   const c = v.cuenta!;
@@ -214,7 +256,7 @@ function CuentaAbierta({ v, ahora }: { v: VistaMesa; ahora: number }) {
 
   return (
     <>
-      <section className={`rounded-2xl border px-4 py-3.5 ${bloque}`}>
+      <section className={`rounded-2xl border px-4 ${bajo ? "py-2.5" : "py-3.5"} ${bloque}`}>
         <Rotulo
           icono={fijo ? "relojArena" : "clock"}
           extra={
@@ -231,10 +273,10 @@ function CuentaAbierta({ v, ahora }: { v: VistaMesa; ahora: number }) {
         >
           {rotulo}
         </Rotulo>
-        <p className={`mt-1 text-[34px] font-extrabold leading-tight tracking-tight tabular-nums ${estado === "pausada" ? "text-slate-400" : estado === "cumplido" ? "text-rose-700" : estado === "vence" ? "text-amber-800" : "text-texto"}`}>
+        <p className={`mt-1 ${bajo ? "text-[28px]" : "text-[34px]"} font-extrabold leading-tight tracking-tight tabular-nums ${estado === "pausada" ? "text-slate-400" : estado === "cumplido" ? "text-rose-700" : estado === "vence" ? "text-amber-800" : "text-texto"}`}>
           {cronoDe(v)}
         </p>
-        <div className="mt-2 space-y-1 text-[13px]">
+        <div className={`${bajo ? "mt-1.5" : "mt-2"} space-y-1 text-[13px]`}>
           <Fila
             etiqueta="Inicio"
             valor={

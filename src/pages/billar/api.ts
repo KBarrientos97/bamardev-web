@@ -452,8 +452,6 @@ export interface PagoVentaApi {
 
 export type VentaApi = Omit<VentaBillar, "pagos"> & {
   pagos: PagoVentaApi[];
-  /** De qué hora a qué hora se jugó en ESTA mesa (backend del 26-oct). Sólo en una venta de mesa. */
-  juego?: { desde: number; hasta: number };
   /** El nombre del tipo de mesa ("Pool"): Reportes no tiene la lista de tipos para traducir `tipoMesa`. */
   tipoNombre?: string;
 };

@@ -39,22 +39,29 @@ const VARIANTES_B: Record<VarianteB, string> = {
   violeta: "bg-violet-50 text-violet-800 ring-1 ring-inset ring-violet-200 hover:bg-violet-100",
 };
 
-/** El botón redondeado de la maqueta. Mínimo 40 px de alto: se toca en tablet. */
+/**
+ * El botón redondeado de la maqueta. Mínimo 40 px de alto: se toca en tablet.
+ * `bajo` le saca 4 px (8 al grande) para una pantalla de compu baja (20-dic,
+ * el panel de la mesa en 1366×720): con el mouse alcanza. Va como prop y no
+ * como clase porque dos `min-h-*` juntos los decide el orden del CSS, no el
+ * del `className`.
+ */
 export function BotonB({
   variante = "blanco",
   icono,
   grande = false,
+  bajo = false,
   className = "",
   children,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variante?: VarianteB; icono?: NombreIcono; grande?: boolean }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variante?: VarianteB; icono?: NombreIcono; grande?: boolean; bajo?: boolean }) {
   return (
     <button
       type="button"
       {...props}
       className={[
         "inline-flex items-center justify-center gap-2 rounded-full font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60",
-        grande ? "min-h-12 px-5 text-[15px]" : "min-h-10 px-4 text-sm",
+        grande ? `${bajo ? "min-h-10" : "min-h-12"} px-5 text-[15px]` : `${bajo ? "min-h-9" : "min-h-10"} px-4 text-sm`,
         VARIANTES_B[variante],
         className,
       ].join(" ")}

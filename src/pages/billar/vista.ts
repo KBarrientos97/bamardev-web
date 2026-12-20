@@ -4,6 +4,7 @@ import {
   cuentaDe,
   estadoVisual,
   fmtCrono,
+  horaDe,
   round2,
   segundosDesdeQueSeAbrio,
   segundosEnPausa,
@@ -166,6 +167,24 @@ export function etiquetaOrigen(v: Pick<VentaBillar, "origen" | "mesaId" | "cuent
   if (v.origen === "rapida") return "Venta rápida";
   if (v.origen === "cuenta") return `Cuenta «${v.cuenta ?? ""}»`;
   return `Mesa ${v.mesaId}`;
+}
+
+/**
+ * El renglón "Jugaron · de 09:05 p. m. a 11:10 p. m." de una venta de mesa ya
+ * cobrada (20-dic): Ventas › Ver y el ticket decían sólo la hora del cobro, y
+ * con un cliente que discutía las 2 h 15 min no había dónde ver a qué hora
+ * empezó (estaba sólo en Supervisión). Si la cuenta vino de otra mesa, la hora
+ * es la de ESTA: lo de la otra ya va aparte ("en otra mesa, a su tarifa").
+ * Sin el dato (otra venta, o el backend no lo mandó), nada.
+ */
+export function renglonJugaron(
+  v: Pick<VentaBillar, "origen" | "juego" | "tiempoPrevioMin">,
+): { etiqueta: string; valor: string } | null {
+  if (v.origen !== "mesa" || !v.juego) return null;
+  return {
+    etiqueta: v.tiempoPrevioMin ? "En esta mesa" : "Jugaron",
+    valor: `de ${horaDe(v.juego.desde)} a ${horaDe(v.juego.hasta)}`,
+  };
 }
 
 /** "Mixto (Efectivo Bs 50,00 + QR Bs 30,00)": el método como se lee en el detalle. */
