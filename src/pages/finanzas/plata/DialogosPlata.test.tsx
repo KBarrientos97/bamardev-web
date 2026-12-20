@@ -53,4 +53,18 @@ describe("DialogoMovimiento", () => {
     });
     expect(anotar).toHaveBeenCalledWith({ tipo: "PASE", bolsillo: "EFECTIVO", monto: 60 });
   });
+
+  it("la compra de mercadería pregunta qué se compró y lo manda en la nota", async () => {
+    render(<DialogoMovimiento onClose={vi.fn()} onListo={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Compré mercadería (reponer)" }));
+    expect(screen.getByText("¿De dónde salió?")).toBeInTheDocument();
+    expect(screen.getByText("¿Qué compraste? (opcional)")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "QR" }));
+    fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: "150" } });
+    fireEvent.change(screen.getByPlaceholderText("Ej. reponer cerveza, 2 cajas"), { target: { value: " reponer cerveza " } });
+    await act(async () => {
+      fireEvent.click(guardar());
+    });
+    expect(anotar).toHaveBeenCalledWith({ tipo: "PROVEEDOR", bolsillo: "QR", monto: 150, nota: "reponer cerveza" });
+  });
 });

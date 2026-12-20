@@ -55,7 +55,7 @@ export interface PrecargaMovimiento {
 
 /**
  * «Anotar»: la plata que se movió y el sistema no ve solo (lo que puse de mi
- * bolsillo, el pago al proveedor, el pase al QR). Con una precarga llega
+ * bolsillo, la compra de mercadería, el pase al QR). Con una precarga llega
  * desde «Ya lo pasé»: el pase al QR con lo sugerido, que se puede corregir.
  */
 export function DialogoMovimiento({
@@ -125,22 +125,33 @@ export function DialogoMovimiento({
         </p>
 
         {opcion && opcion.bolsillo == null && (
-          <Campo label={opcion.tipo === "APORTE" || opcion.tipo === "OTRA_ENTRADA" ? "¿Adónde entró?" : "¿De dónde salió?"}>
-            <div role="group" className="flex gap-2">
+          // Sin <label> (Campo): un label con botones adentro hace que tocar la
+          // pregunta elija el primero (QR) y le da su texto como nombre.
+          <div>
+            <p id="plata-bolsillo" className="mb-1.5 block text-[13px] font-semibold text-texto-2">
+              {opcion.tipo === "APORTE" || opcion.tipo === "OTRA_ENTRADA" ? "¿Adónde entró?" : "¿De dónde salió?"}
+            </p>
+            <div role="group" aria-labelledby="plata-bolsillo" className="flex gap-2">
               {(["QR", "EFECTIVO"] as const).map((b) => (
                 <Chip key={b} activo={bolsillo === b} onClick={() => setBolsillo(b)}>
                   {NOMBRE_BOLSILLO[b]}
                 </Chip>
               ))}
             </div>
-          </Campo>
+          </div>
         )}
 
         <Campo label="Monto">
           <InputMonto value={monto} onChange={setMonto} placeholder="0,00" autoFocus={precarga != null} className="text-lg font-bold" />
         </Campo>
-        <Campo label="Nota (opcional)">
-          <Input value={nota} maxLength={200} onChange={(e) => setNota(e.target.value)} placeholder="Ej. pago de las cervezas" />
+        {/* En la compra, qué se compró: «para que al final no me olvide» (Kevin, 20-dic). */}
+        <Campo label={opcion?.tipo === "PROVEEDOR" ? "¿Qué compraste? (opcional)" : "Nota (opcional)"}>
+          <Input
+            value={nota}
+            maxLength={200}
+            onChange={(e) => setNota(e.target.value)}
+            placeholder={opcion?.tipo === "PROVEEDOR" ? "Ej. reponer cerveza, 2 cajas" : "Para acordarte qué fue"}
+          />
         </Campo>
         <ErrorMsg>{error}</ErrorMsg>
       </div>

@@ -52,8 +52,8 @@ export const OPCIONES_MOVIMIENTO: OpcionMovimiento[] = [
     clave: "proveedor",
     tipo: "PROVEEDOR",
     bolsillo: null,
-    etiqueta: "Pagué al proveedor",
-    ayuda: "Sólo la plata: la mercadería se sigue cargando en Inventario como siempre.",
+    etiqueta: "Compré mercadería (reponer)",
+    ayuda: "Lo que pagaste por la mercadería, por ejemplo para reponer cerveza. Acá va sólo la plata: lo que entra al stock se sigue cargando en Inventario › Movimientos.",
   },
   {
     clave: "otra-entrada",

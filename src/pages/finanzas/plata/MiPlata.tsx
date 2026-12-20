@@ -6,7 +6,9 @@ import { AvisoOk, Boton, Campo, Cargando, Confirmar, ErrorMsg, useAviso } from "
 import { fmtFechaHora, fmtMoney } from "../../../lib/format";
 import { leerMonto } from "../../../lib/montoTecleado";
 import { useApi } from "../../../lib/useApi";
-import { apiPlata, type CuadrePlata, type EstadoPlata, type HechoPlata, type TipoHecho } from "./apiPlata";
+import { BarraPeriodo } from "../../reportes/BarraPeriodo";
+import { usePeriodo } from "../../reportes/usePeriodo";
+import { apiPlata, type CuadrePlata, type EstadoPlata, type HechoPlata, type TipoHecho, type TotalPeriodo } from "./apiPlata";
 import { DialogoCuadre, DialogoFondo, DialogoMovimiento, type PrecargaMovimiento } from "./DialogosPlata";
 import { conSigno, cuandoDe, NOMBRE_BOLSILLO, partesDe, textoDiferencia } from "./plata.datos";
 
@@ -21,11 +23,18 @@ import { conSigno, cuandoDe, NOMBRE_BOLSILLO, partesDe, textoDiferencia } from "
  * banco (o contar el efectivo) muestra la diferencia y vuelve a empezar desde
  * el número de verdad. Nada de esto es venta ni gasto: la ganancia de
  * Reportes no cambia.
+ *
+ * «Lo que movió la plata» va por período, como Reportes (Hoy, Semana, Mes,
+ * Personalizado), con los totales por tipo: «en diciembre, compras Bs 450 ·
+ * saqué para mí Bs 100» (Kevin, 20-dic). Es la historia: no depende de los
+ * cuadres.
  */
 export default function MiPlata() {
   const datos = useApi(() => apiPlata.estado(), []);
   const estado = datos.datos;
   const [aviso, setAviso] = useAviso();
+  // Cada cambio (anotar, anular, cuadrar) vuelve a pedir la lista del período.
+  const [version, setVersion] = useState(0);
   const [dialogo, setDialogo] = useState<
     | { tipo: "movimiento"; precarga?: PrecargaMovimiento }
     | { tipo: "cuadre"; bolsillo: "QR" | "EFECTIVO" }
@@ -36,6 +45,7 @@ export default function MiPlata() {
   // Cada acción devuelve el estado nuevo: se muestra ése sin volver a pedirlo.
   function listo(e: EstadoPlata, texto: string) {
     datos.setDatos(e);
+    setVersion((v) => v + 1);
     setDialogo(null);
     setAviso(texto);
   }
@@ -95,10 +105,7 @@ export default function MiPlata() {
             </Boton>
           </div>
 
-          <ListaHechos
-            hechos={e.hechos}
-            onAnulado={(x) => listo(x, "Anulado.")}
-          />
+          <ListaPeriodo corteMin={e.corteMin} version={version} onAnulado={(x) => listo(x, "Anulado.")} />
           <ListaCuadres cuadres={e.cuadres} onAnulado={(x) => listo(x, "Cuadre anulado: manda el anterior.")} />
 
           <ul className="space-y-1.5 px-1 text-xs text-texto-3">
@@ -329,12 +336,30 @@ const ICONO_HECHO: Record<TipoHecho, NombreIcono> = {
   COBROS: "qr",
   APERTURA: "lock",
   CIERRE: "lock",
+  TURNO: "clock",
   GASTO: "archive",
   RETIRO_SOCIO: "percent",
   MANUAL: "edit",
 };
 
-function ListaHechos({ hechos, onAnulado }: { hechos: HechoPlata[]; onAnulado: (e: EstadoPlata) => void }) {
+/** Lo guardado de la pestaña: el período de Mi plata no pisa el de Reportes. */
+const CLAVE_PERIODO_PLATA = "bamardev_mi_plata_periodo";
+
+function ListaPeriodo({
+  corteMin,
+  version,
+  onAnulado,
+}: {
+  corteMin: number;
+  version: number;
+  onAnulado: (e: EstadoPlata) => void;
+}) {
+  const [periodo, setPeriodo] = usePeriodo(corteMin, CLAVE_PERIODO_PLATA);
+  // Con otro período lo anterior no se muestra como si fuera lo nuevo (`clave`);
+  // después de anotar algo, sí, mientras llega la lista nueva.
+  const lista = useApi(() => apiPlata.movimientos(periodo.desde, periodo.hasta), [periodo.desde, periodo.hasta, version], {
+    clave: `${periodo.desde}|${periodo.hasta}`,
+  });
   const [anulando, setAnulando] = useState<HechoPlata | null>(null);
   const [procesando, setProcesando] = useState(false);
   const [error, setError] = useState("");
@@ -356,47 +381,62 @@ function ListaHechos({ hechos, onAnulado }: { hechos: HechoPlata[]; onAnulado: (
 
   return (
     <section className="card overflow-hidden">
-      <h2 className="border-b border-borde px-4 py-3 text-sm font-bold text-texto">Lo que movió la plata</h2>
+      <h2 className="px-4 pb-2 pt-3 text-sm font-bold text-texto sm:px-6">Lo que movió la plata</h2>
+      <BarraPeriodo periodo={periodo} onCambio={setPeriodo} corteMin={corteMin} enGrilla />
       <ErrorMsg>{error}</ErrorMsg>
-      {hechos.length === 0 ? (
-        <p className="px-4 py-6 text-center text-[13px] text-texto-3">Todavía no pasó nada desde el último cuadre.</p>
+      {lista.error && !lista.datos ? (
+        <div className="px-4 pb-4 sm:px-6">
+          <ErrorMsg onReintentar={lista.recargar}>{lista.error}</ErrorMsg>
+        </div>
+      ) : !lista.datos ? (
+        <Cargando />
+      ) : lista.datos.hechos.length === 0 ? (
+        <p className="border-t border-borde px-4 py-6 text-center text-[13px] text-texto-3">No pasó nada en este período.</p>
       ) : (
-        <ul className="divide-y divide-borde">
-          {hechos.map((h) => (
-            <li key={h.clave} className={`flex items-start gap-3 px-4 py-3 ${h.anulado ? "opacity-60" : ""}`}>
-              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-texto-3">
-                <Icon name={ICONO_HECHO[h.tipo]} size={16} />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className={`text-sm font-semibold text-texto ${h.anulado ? "line-through" : ""}`}>{h.titulo}</p>
-                <p className="text-xs text-texto-3">
-                  {cuandoDe(h)}
-                  {h.detalle ? ` · ${h.detalle}` : ""}
-                  {h.anulado ? " · Anulado" : ""}
-                </p>
-              </div>
-              <div className="flex shrink-0 flex-col items-end gap-1">
-                {partesDe(h).map((p) => (
-                  <span
-                    key={p.bolsillo}
-                    className={`whitespace-nowrap text-sm font-bold ${h.anulado ? "text-texto-4 line-through" : p.monto < 0 ? "text-danger-text" : "text-primary-700"}`}
-                  >
-                    {NOMBRE_BOLSILLO[p.bolsillo]} {conSigno(p.monto)}
-                  </span>
-                ))}
-                {h.movimientoId != null && !h.anulado && (
-                  <button
-                    type="button"
-                    className="min-h-8 text-xs font-semibold text-texto-3 underline-offset-2 hover:text-danger-text hover:underline"
-                    onClick={() => setAnulando(h)}
-                  >
-                    Anular
-                  </button>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
+        <>
+          <Totales totales={lista.datos.totales} />
+          <ul className="divide-y divide-borde border-t border-borde">
+            {lista.datos.hechos.map((h) => (
+              <li key={h.clave} className={`flex items-start gap-3 px-4 py-3 sm:px-6 ${h.anulado ? "opacity-60" : ""}`}>
+                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-texto-3">
+                  <Icon name={ICONO_HECHO[h.tipo]} size={16} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className={`text-sm font-semibold text-texto ${h.anulado ? "line-through" : ""}`}>{h.titulo}</p>
+                  <p className="text-xs text-texto-3">
+                    {cuandoDe(h)}
+                    {h.detalle ? ` · ${h.detalle}` : ""}
+                    {h.anulado ? " · Anulado" : ""}
+                  </p>
+                </div>
+                <div className="flex shrink-0 flex-col items-end gap-1">
+                  {partesDe(h).map((p) => (
+                    <span
+                      key={p.bolsillo}
+                      className={`whitespace-nowrap text-sm font-bold ${h.anulado ? "text-texto-4 line-through" : p.monto < 0 ? "text-danger-text" : "text-primary-700"}`}
+                    >
+                      {NOMBRE_BOLSILLO[p.bolsillo]} {conSigno(p.monto)}
+                    </span>
+                  ))}
+                  {h.movimientoId != null && !h.anulado && (
+                    <button
+                      type="button"
+                      className="min-h-8 text-xs font-semibold text-texto-3 underline-offset-2 hover:text-danger-text hover:underline"
+                      onClick={() => setAnulando(h)}
+                    >
+                      Anular
+                    </button>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+          {lista.datos.recortado && (
+            <p className="border-t border-borde px-4 py-3 text-center text-xs text-texto-3">
+              Se ven los movimientos más nuevos. Los totales de arriba suman todo el período.
+            </p>
+          )}
+        </>
       )}
       <Confirmar
         abierto={anulando != null}
@@ -409,6 +449,42 @@ function ListaHechos({ hechos, onAnulado }: { hechos: HechoPlata[]; onAnulado: (
         onOk={() => void anular()}
       />
     </section>
+  );
+}
+
+/** «En este período»: lo que movió la plata, sumado por tipo. */
+function Totales({ totales }: { totales: TotalPeriodo[] }) {
+  if (totales.length === 0) return null;
+  return (
+    <div className="mx-4 mb-3 rounded-xl bg-slate-100 px-3.5 py-2.5 sm:mx-6">
+      <p className="text-xs font-semibold uppercase tracking-wide text-texto-3">En este período</p>
+      <dl className="mt-1 divide-y divide-borde">
+        {totales.map((t) => {
+          const partes = partesDe(t);
+          return (
+            <div key={t.grupo} className="flex items-start justify-between gap-3 py-1.5">
+              <dt className="text-[13px] text-texto-2">
+                {t.titulo} <span className="text-texto-4">· {t.cantidad}</span>
+              </dt>
+              <dd className="flex shrink-0 flex-col items-end">
+                {partes.length === 0 ? (
+                  <span className="whitespace-nowrap text-[13px] font-bold text-texto-2">{fmtMoney(0)}</span>
+                ) : (
+                  partes.map((p) => (
+                    <span
+                      key={p.bolsillo}
+                      className={`whitespace-nowrap text-[13px] font-bold ${p.monto < 0 ? "text-danger-text" : "text-primary-700"}`}
+                    >
+                      {NOMBRE_BOLSILLO[p.bolsillo]} {conSigno(p.monto)}
+                    </span>
+                  ))
+                )}
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+    </div>
   );
 }
 

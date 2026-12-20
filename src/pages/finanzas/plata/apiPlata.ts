@@ -24,7 +24,8 @@ export interface CajaAbiertaPlata {
   esperado: number;
 }
 
-export type TipoHecho = "COBROS" | "APERTURA" | "CIERRE" | "GASTO" | "RETIRO_SOCIO" | "MANUAL";
+/** TURNO sólo en la lista por período: una caja entera en un renglón. */
+export type TipoHecho = "COBROS" | "APERTURA" | "CIERRE" | "TURNO" | "GASTO" | "RETIRO_SOCIO" | "MANUAL";
 
 /** Algo que movió la plata, con lo que movió en cada bolsillo (con signo). */
 export interface HechoPlata {
@@ -59,6 +60,8 @@ export interface CuadrePlata {
 export interface EstadoPlata {
   iniciado: boolean;
   fondoFijo: number | null;
+  /** A qué hora termina el día del negocio (minutos desde la medianoche): arma «Hoy» y «Mes». */
+  corteMin: number;
   qr: { saldo: number | null; cuadre: CuadreVigente | null };
   efectivo: {
     /** guardado + enCajas. */
@@ -76,10 +79,46 @@ export interface EstadoPlata {
   cuadres: CuadrePlata[];
 }
 
+export type GrupoTotal =
+  | "COBROS"
+  | "TURNOS"
+  | "APORTE"
+  | "OTRA_ENTRADA"
+  | "PROVEEDOR"
+  | "GASTO"
+  | "RETIRO"
+  | "RETIRO_SOCIO"
+  | "OTRA_SALIDA"
+  | "PASE_AL_QR"
+  | "PASE_DEL_QR";
+
+/** Un total del período: «Compras de mercadería · 3 — QR −Bs 150,00». */
+export interface TotalPeriodo {
+  grupo: GrupoTotal;
+  titulo: string;
+  qr: number;
+  efectivo: number;
+  cantidad: number;
+}
+
+/** Lo que movió la plata en un período (días de la jornada, los dos incluidos). */
+export interface MovimientosPeriodo {
+  desde: string;
+  hasta: string;
+  corteMin: number;
+  totales: TotalPeriodo[];
+  hechos: HechoPlata[];
+  /** Hubo más renglones que los que llegaron (los totales suman todos). */
+  recortado: boolean;
+}
+
 const json = (body: unknown) => ({ body: JSON.stringify(body) });
 
 export const apiPlata = {
   estado: () => request<EstadoPlata>("/plata"),
+  /** Lo que movió la plata entre dos días (`yyyy-MM-dd`), con los totales por tipo. */
+  movimientos: (desde: string, hasta: string) =>
+    request<MovimientosPeriodo>(`/plata/movimientos?desde=${desde}&hasta=${hasta}`),
   /** El fondo fijo (con `caja.operar`): la apertura lo propone y el cierre dice cuánto dejar. */
   fondo: () => request<{ fondoFijo: number | null }>("/plata/fondo"),
   guardarFondo: (fondoFijo: number | null) =>
