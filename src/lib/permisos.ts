@@ -207,6 +207,12 @@ export type Seccion =
    * número sale del Estado de resultado, que pide esa llave.
    */
   | "socios"
+  /**
+   * Finanzas › «Mi plata» (billar, 20-dic): cuánto hay en el QR y en efectivo,
+   * y que cuadre con el sistema. Sólo el dueño (`plata.gestionar`) y, en esta
+   * primera versión, sólo en el billar.
+   */
+  | "mi_plata"
   /** El QR de cobro del negocio, la cuenta a la que entra la plata (18-oct). */
   | "qr_cobro"
   // ── Agenda de belleza: configuración ──
@@ -492,6 +498,8 @@ const REQUISITOS: Record<Seccion, Requisito> = {
   // además `reportes.rentabilidad`: sin poder ver el Estado de resultado no hay
   // ganancia que repartir (la carga pide `/reportes/financiero`).
   socios: { permiso: "socios.gestionar", ademas: "reportes.rentabilidad", feature: "reportes_rentabilidad" },
+  // El mismo permiso y la misma feature que el backend (`PlataController`).
+  mi_plata: { permiso: "plata.gestionar", feature: "billar" },
   // El mismo permiso que pide el backend para cambiarlo (de fábrica, sólo el
   // Administrador desde el 16-oct) y la feature de los cobros por QR.
   qr_cobro: { permiso: "qr.configurar", feature: "pago_qr_mixto" },
@@ -779,6 +787,9 @@ const SOLO_EN_RUBRO: Partial<Record<Seccion, Rubro[]>> = {
   // «Día a día» y las metas (2-dic): la primera versión es del restaurante (D6;
   // el backend es genérico). Los demás rubros siguen con el menú de siempre.
   dia_a_dia: ["RESTAURANTE"],
+  // «Mi plata» (20-dic): la primera versión es del billar (el backend es
+  // genérico). El restaurante y los demás siguen con el menú de siempre.
+  mi_plata: ["BILLAR"],
   config_tickets: ["RESTAURANTE"],
   // Personal existe sólo en los negocios con agenda (07-oct): Omar tiene su
   // gente cargada por el backfill, pero no ve la pantalla. El instituto sí:

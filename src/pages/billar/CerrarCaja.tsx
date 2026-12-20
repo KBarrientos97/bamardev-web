@@ -12,6 +12,7 @@ import { MOTIVOS_BILLAR, motivosParaQuien } from "../pos/motivosMovimiento";
 import { tienePermiso } from "../../lib/permisos";
 import { useAuth } from "../../store/AuthContext";
 import ClubEnCierreCaja, { useClubDeCaja } from "./club/ClubEnCierreCaja";
+import { useFondoFijo } from "../finanzas/plata/useFondoFijo";
 
 /**
  * Cerrar caja (§7.13): el mismo cierre del POS, con su arqueo, sus
@@ -30,12 +31,14 @@ export default function CerrarCaja() {
   const caja = useApi(() => api.cajaActual(), []);
   const [cerrada, setCerrada] = useState<Caja | null>(null);
   const club = useClubDeCaja(caja.datos?.caja?.id);
+  // Mi plata (20-dic): con fondo fijo, el cierre dice cuánto dejar y cuánto va al QR.
+  const fondoFijo = useFondoFijo();
   const volver = () => {
     void recargar(true);
     navigate("/billar");
   };
 
-  if (cerrada) return <CierreOk caja={cerrada} onSalir={volver} />;
+  if (cerrada) return <CierreOk caja={cerrada} onSalir={volver} fondoFijo={fondoFijo} />;
   if (caja.cargando) return <Cargando />;
   if (caja.error) return <ErrorMsg onReintentar={caja.recargar}>{caja.error}</ErrorMsg>;
   if (!caja.datos?.caja) {
@@ -59,6 +62,7 @@ export default function CerrarCaja() {
       // El Sueldo sólo se ofrece al administrador (Kevin, 13-dic): a la cajera
       // el servidor se lo rechazaría con 403.
       motivosMovimiento={motivosParaQuien(MOTIVOS_BILLAR, tienePermiso(usuario, "billar.admin"))}
+      fondoFijo={fondoFijo}
     />
   );
 }

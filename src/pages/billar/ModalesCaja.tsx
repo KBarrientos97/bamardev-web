@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Modal } from "../../components/ui";
 import AperturaCaja from "../pos/AperturaCaja";
+import { useFondoFijo } from "../finanzas/plata/useFondoFijo";
 import { audioBloqueado, desbloquearAudio, hablar, zumbido } from "./alertas";
 import { billar, useBillar } from "./store";
 import { BotonB, Nota } from "./ui";
@@ -12,6 +13,8 @@ import { BotonB, Nota } from "./ui";
  */
 export function CajaCerradaAviso() {
   const { mesas, sucursalId } = useBillar();
+  // Mi plata (20-dic): con fondo fijo, la apertura lo propone.
+  const fondoFijo = useFondoFijo();
   const siguen = mesas.filter((m) => m.estado === "abierta").length;
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
@@ -26,7 +29,11 @@ export function CajaCerradaAviso() {
       {/* El dueño con varios locales: se propone el del tablero que está
           mirando, y si abre en otro, el tablero se va con la caja (es donde
           puede operar). Con un solo local es el recargar de siempre. */}
-      <AperturaCaja sucursalInicial={sucursalId} onAbierta={(caja) => billar.seguirCaja(caja.almacenId)} />
+      <AperturaCaja
+        sucursalInicial={sucursalId}
+        fondoFijo={fondoFijo}
+        onAbierta={(caja) => billar.seguirCaja(caja.almacenId)}
+      />
     </div>
   );
 }

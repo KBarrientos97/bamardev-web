@@ -25,6 +25,7 @@ import AvisoSinSubir from "../../components/offline/AvisoSinSubir";
 import { useAuth } from "../../store/AuthContext";
 import { useLocalDelPapel } from "../../lib/useHayVariasSucursales";
 import { esBelleza, esBillar, esPasteleria } from "../../lib/rubro";
+import { textoFondoAlCerrar } from "../finanzas/plata/useFondoFijo";
 import { cuandoCita } from "../../lib/agenda/horaAgenda";
 import type {
   Caja,
@@ -87,6 +88,7 @@ export default function PantallaCierre({
   onIrAEntregas,
   extraResumen,
   motivosMovimiento,
+  fondoFijo = null,
 }: {
   caja: Caja;
   onAtras: () => void;
@@ -103,6 +105,12 @@ export default function PantallaCierre({
    * genérica con «Otro» elegido y sin el selector de socio (el probador, 12-dic).
    */
   motivosMovimiento?: MotivoMovimiento[];
+  /**
+   * Billar (Mi plata, 20-dic): el fondo fijo. Con él, debajo de lo contado se
+   * dice cuánto dejar en la caja y cuánto va al QR. Sin él, el cierre es el de
+   * siempre.
+   */
+  fondoFijo?: number | null;
 }) {
   const { incluye, rubro, puede, negocio, usuario } = useAuth();
   // El local de la caja, sólo con 2+ sucursales: quien cierra tiene que ver
@@ -558,6 +566,11 @@ export default function PantallaCierre({
                     {fmtMoney(Math.abs(diferencia))}
                   </p>
                 </div>
+              )}
+              {conteoHecho && fondoFijo != null && contadoNum != null && (
+                <p className="mt-2 rounded-xl bg-slate-100 px-3.5 py-2.5 text-[13px] text-texto-2">
+                  {textoFondoAlCerrar(contadoNum, fondoFijo)}
+                </p>
               )}
 
               <div className="mt-3">
@@ -1220,7 +1233,16 @@ function AvisoCitas({
  * dos bloques como ellos, y su papel tiene que decir lo mismo que la pantalla
  * con la que se contó. Los demás rubros ven el de siempre.
  */
-export function CierreOk({ caja, onSalir }: { caja: Caja; onSalir: () => void }) {
+export function CierreOk({
+  caja,
+  onSalir,
+  fondoFijo = null,
+}: {
+  caja: Caja;
+  onSalir: () => void;
+  /** Billar (Mi plata, 20-dic): con fondo fijo, el comprobante dice cuánto dejar y cuánto va al QR. */
+  fondoFijo?: number | null;
+}) {
   const { rubro, usuario, puede } = useAuth();
   // La pastelería (con sus anticipos en el arqueo) también lleva el completo.
   if (rubro === "RESTAURANTE" || esBillar(rubro) || rubro === "ACADEMIA" || caja.resumen?.pedidosEncargo) {
@@ -1235,6 +1257,7 @@ export function CierreOk({ caja, onSalir }: { caja: Caja; onSalir: () => void })
         // cierre; sin eso (un servidor anterior), sólo quien tiene Reportes.
         // Los demás rubros no cambian.
         conLoVendido={rubro === "RESTAURANTE" && (caja.resumen?.productos != null || puede("reportes"))}
+        fondoFijo={fondoFijo}
         onSalir={onSalir}
       />
     );
@@ -1258,6 +1281,7 @@ function ComprobanteCompleto({
   rubro,
   cajero,
   conLoVendido = false,
+  fondoFijo = null,
   onSalir,
 }: {
   caja: Caja;
@@ -1265,6 +1289,8 @@ function ComprobanteCompleto({
   cajero: string | undefined;
   /** Con el botón de "Productos vendidos", antes de "Volver". */
   conLoVendido?: boolean;
+  /** Billar (Mi plata): cuánto dejar en la caja y cuánto va al QR. */
+  fondoFijo?: number | null;
   onSalir: () => void;
 }) {
   const diferencia = caja.montoDiferencia ?? 0;
@@ -1387,6 +1413,12 @@ function ComprobanteCompleto({
             </p>
           )}
         </div>
+
+        {fondoFijo != null && caja.montoCierre != null && (
+          <p className="mt-3 rounded-xl bg-slate-100 px-3.5 py-2.5 text-[13px] text-texto-2">
+            {textoFondoAlCerrar(caja.montoCierre, fondoFijo)}
+          </p>
+        )}
 
         {conLoVendido && (
           <BotonProductosVendidos

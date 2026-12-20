@@ -110,6 +110,7 @@ const MermasInventario = lazy(() => import("./pages/inventario/Mermas"));
 // Finanzas › «Día a día» y las metas de ahorro (2-dic): sólo en el restaurante.
 const DiaADia = lazy(() => import("./pages/finanzas/DiaADia"));
 const Socios = lazy(() => import("./pages/finanzas/socios/Socios"));
+const MiPlata = lazy(() => import("./pages/finanzas/plata/MiPlata"));
 const ConfigTickets = lazy(() => import("./pages/tickets/ConfigTickets"));
 // Marcado de asistencia (extra `marcado_qr`): el lector trae la cámara y jsqr.
 const Marcar = lazy(() => import("./pages/marcado/Marcar"));
@@ -1140,6 +1141,17 @@ function Rutas() {
             <Protegida seccion="socios">
               <Suspense fallback={null}>
                 <Socios />
+              </Suspense>
+            </Protegida>
+          }
+        />
+        {/* Cuánto hay en el QR y en efectivo: sólo el dueño, sólo el billar (`mi_plata`). */}
+        <Route
+          path="/mi-plata"
+          element={
+            <Protegida seccion="mi_plata">
+              <Suspense fallback={null}>
+                <MiPlata />
               </Suspense>
             </Protegida>
           }
