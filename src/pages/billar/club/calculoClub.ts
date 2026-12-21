@@ -1,5 +1,5 @@
 import { fechaDeJornada } from "../../../lib/jornada";
-import { promoPara, round2, type Cuenta } from "../calculo";
+import { promoPara, redondearCobro, round2, type Cuenta } from "../calculo";
 import type { TipoMesa } from "../tipos";
 
 /**
@@ -35,7 +35,8 @@ export function acumular(saldo: number, suma: number, meta: number): { saldo: nu
  * Lo que el tiempo valdría sin promo ni recompensa: el precio de lista, que es
  * sobre lo que se descuenta la recompensa.
  *
- * - Libre: lo cobrado más lo que la promo le sacó.
+ * - Libre: lo cobrado más lo que la promo le sacó. Los dos van de a 50
+ *   centavos (`redondearConDescuento`), así que la lista también.
  * - Fijo con promo "también en tiempo fijo": `prepago.precio` ya viene neto, el
  *   bruto es precio / (1 − pct) = precio + precio·pct/(100 − pct).
  */
@@ -60,6 +61,8 @@ export type ResultadoCanje =
       /** La promo que se deja de aplicar: la recompensa no se suma a otra promo. */
       promoDescartada: Cuenta["promo"];
       total: number;
+      /** El total sin el redondeo de 50 centavos (21-dic), como el backend. */
+      totalExacto: number;
     }
   | { ok: false; codigo: CodigoNoCanje };
 
@@ -74,7 +77,15 @@ export type ResultadoCanje =
 export function canje(args: { c: Cuenta; prepago: PrepagoClub | null; t: TipoMesa; montos: number[] }): ResultadoCanje {
   const { c, prepago, t, montos } = args;
   if (montos.length === 0) {
-    return { ok: true, base: c.tiempoBs, descuento: 0, perdido: 0, promoDescartada: null, total: c.total };
+    return {
+      ok: true,
+      base: c.tiempoBs,
+      descuento: 0,
+      perdido: 0,
+      promoDescartada: null,
+      total: c.total,
+      totalExacto: round2(c.exacto.tiempoBs + c.consumosBs),
+    };
   }
   if (montos.length > Math.max(1, Math.floor(c.cobradoMin / 60))) {
     return { ok: false, codigo: "RECOMPENSA_DE_MAS" };
@@ -82,16 +93,24 @@ export function canje(args: { c: Cuenta; prepago: PrepagoClub | null; t: TipoMes
   if (prepago && promoPara(t, prepago.min / 60, true)) {
     return { ok: false, codigo: "RECOMPENSA_CON_PROMO" };
   }
+  // La lista ya viene de a 50 centavos (`redondearConDescuento`). Lo que queda
+  // después de la recompensa también: si no llega a cubrir un tramo de 50
+  // centavos, ese pedazo de la recompensa no se usa (va a `perdido`), como lo
+  // que sobra de una recompensa más grande que el tiempo. Igual que el backend.
   const base = tiempoDeLista(c, prepago, t);
   const suma = round2(montos.reduce((s, m) => s + m, 0));
-  const descuento = round2(Math.min(suma, base));
+  const neto = redondearCobro(base - Math.min(suma, base));
+  const descuento = round2(base - neto);
+  // Lo mismo sin redondear, como lo cuenta una app de antes del redondeo.
+  const baseExacta = prepago ? c.exacto.tiempoBs : round2(c.exacto.tiempoBs + c.exacto.descuento);
   return {
     ok: true,
     base,
     descuento,
     perdido: round2(suma - descuento),
     promoDescartada: prepago ? null : c.promo,
-    total: round2(base - descuento + c.consumosBs),
+    total: round2(neto + c.consumosBs),
+    totalExacto: round2(baseExacta - Math.min(suma, baseExacta) + c.consumosBs),
   };
 }
 

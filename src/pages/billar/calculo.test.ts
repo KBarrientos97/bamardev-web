@@ -14,6 +14,8 @@ import {
   precioTiempoFijo,
   precioDelTiempo,
   promoPara,
+  redondearCobro,
+  redondearConDescuento,
   segundosDesdeQueSeAbrio,
   segundosJugados,
   sePuedeAnular,
@@ -267,7 +269,9 @@ describe("cuentaDe (§5.4, §5.6)", () => {
     const c = cuentaDe(s, CARAMBOLA, AHORA);
     expect(c.secs).toBe(hms(1, 10));
     // 10 min en Carambola: un bloque de 15 → Bs 6,25.
-    expect(c.tiempoBs).toBe(26.25);
+    // Se cobra de a 50 centavos (21-dic); el exacto es la cuenta de los minutos.
+    expect(c.exacto.tiempoBs).toBe(26.25);
+    expect(c.tiempoBs).toBe(26.5);
   });
 
   // Prueba profunda del 18-oct: cada tramo se redondeaba por su cuenta, con
@@ -282,7 +286,7 @@ describe("cuentaDe (§5.4, §5.6)", () => {
     // Antes cobraba Bs 21,25: más que los 44 min enteros en Carambola (18,75).
     // Sube recién a los 48 min del total, con el bloque de 15 a Bs 25/h.
     expect(c.nextSecs).toBe(hms(0, 48));
-    expect(c.nextBs).toBe(21.25);
+    expect(c.nextBs).toBe(21.5); // 21,25 de a 50 centavos
   });
 
   it("33 de Pool y 2:50 de Carambola se cobran 45 min, no 0:30", () => {
@@ -293,7 +297,8 @@ describe("cuentaDe (§5.4, §5.6)", () => {
     const c = cuentaDe(s, CARAMBOLA, AHORA);
     expect(c.cobradoMin).toBe(45);
     // Bs 10 de allá + el bloque de 15 a Bs 25/h.
-    expect(c.tiempoBs).toBe(16.25);
+    expect(c.exacto.tiempoBs).toBe(16.25);
+    expect(c.tiempoBs).toBe(16.5);
   });
 
   it("si la otra mesa redondeó con otra fracción y cobró de más, acá no se cobra hasta pasarla", () => {
@@ -305,7 +310,7 @@ describe("cuentaDe (§5.4, §5.6)", () => {
     expect(c.tiempoBs).toBe(20);
     // El primer bloque que pasa los 60: el de 75, a los 63 min del total.
     expect(c.nextSecs).toBe(hms(1, 3));
-    expect(c.nextBs).toBe(26.25);
+    expect(c.nextBs).toBe(26.5); // 26,25 de a 50 centavos
   });
 
   it("pasar a una mesa de regla más estricta no sube la cuenta en el instante del cambio", () => {
@@ -318,7 +323,7 @@ describe("cuentaDe (§5.4, §5.6)", () => {
     expect(c.tiempoBs).toBe(10);
     // Sube cuando acá se pasa la tolerancia (3 min desde el cambio).
     expect(c.nextSecs).toBe(hms(0, 37));
-    expect(c.nextBs).toBe(16.25);
+    expect(c.nextBs).toBe(16.5); // 16,25 de a 50 centavos
     expect(cuentaDe(sesion({ jugados: hms(0, 3), prev }), CARAMBOLA, AHORA).tiempoBs).toBe(10);
   });
 
@@ -329,7 +334,8 @@ describe("cuentaDe (§5.4, §5.6)", () => {
     expect(cuentaDe(sesion({ jugados: 30, prev }), CARAMBOLA, AHORA).cobradoMin).toBe(30);
     const c = cuentaDe(sesion({ jugados: hms(0, 2, 30), prev }), CARAMBOLA, AHORA);
     expect(c.cobradoMin).toBe(45);
-    expect(c.tiempoBs).toBe(16.25);
+    expect(c.exacto.tiempoBs).toBe(16.25);
+    expect(c.tiempoBs).toBe(16.5);
   });
 
   it("pasada la tolerancia de la mesa nueva, ese bloque se cobra: no se regala", () => {
@@ -337,7 +343,8 @@ describe("cuentaDe (§5.4, §5.6)", () => {
     const prev = { secs: hms(0, 34), min: 30, bs: 10 };
     const c = cuentaDe(sesion({ jugados: hms(0, 3, 1), prev }), CARAMBOLA, AHORA);
     expect(c.cobradoMin).toBe(45);
-    expect(c.tiempoBs).toBe(16.25);
+    expect(c.exacto.tiempoBs).toBe(16.25);
+    expect(c.tiempoBs).toBe(16.5);
     expect(c.nextSecs).toBe(hms(0, 48));
   });
 });
@@ -529,7 +536,7 @@ describe("la promo al cambiar de mesa", () => {
     const c = cuentaDe(sesion({ jugados: hms(0, 30), prev: DE_POOL }), SIN_PROMOS, AHORA);
     expect(c.promo).toEqual({ nombre: "Promo 3 h o más (mesa anterior)", pct: 10, descuento: 6 });
     expect(c.tiempoBs).toBe(66.5);
-    expect(c.nextBs).toBe(72.75);
+    expect(c.nextBs).toBe(73); // 72,75 de a 50 centavos
   });
 
   it("si la promo de la mesa nueva le da más a lo de allá, va la nueva sobre todo, como antes", () => {
@@ -541,8 +548,10 @@ describe("la promo al cambiar de mesa", () => {
   it("con promo en las dos, lo de allá conserva la suya y lo de acá lleva la de acá", () => {
     const prev = { ...DE_POOL, promo: { nombre: "Promo Pool", pct: 20, descuento: 12 } };
     const c = cuentaDe(sesion({ jugados: hms(0, 30), prev }), conPromo(CARAMBOLA, 10), AHORA);
-    expect(c.promo).toEqual({ nombre: "Promo Carambola + mesa anterior", pct: 10, descuento: 13.25 });
-    expect(c.tiempoBs).toBe(59.25);
+    // Exacto 13,25: lista 72,50 y neto 59,25 → 59,50, la diferencia es 13.
+    expect(c.promo).toEqual({ nombre: "Promo Carambola + mesa anterior", pct: 10, descuento: 13 });
+    expect(c.tiempoBs).toBe(59.5);
+    expect(c.exacto).toMatchObject({ tiempoBs: 59.25, descuento: 13.25 });
   });
 
   it("sin promo ganada en la otra mesa da lo mismo que antes", () => {
@@ -553,7 +562,8 @@ describe("la promo al cambiar de mesa", () => {
     expect(cuentaDe(viejo, conPromo(CARAMBOLA, 10), AHORA).promo).toEqual({
       nombre: "Promo Carambola",
       pct: 10,
-      descuento: 7.25,
+      // Exacto 7,25: lista 72,50 y neto 65,25 → 65,50.
+      descuento: 7,
     });
   });
 
@@ -562,5 +572,101 @@ describe("la promo al cambiar de mesa", () => {
     expect(cuentaDe(sesion({ jugados: hms(0, 30), prev }), SIN_PROMOS, AHORA).promo?.nombre).toBe(
       "Promo 3 h o más (mesa anterior)",
     );
+  });
+});
+
+describe("el tiempo se cobra de a 50 centavos (21-dic)", () => {
+  // Kevin: en Bolivia la moneda más chica que se usa es la de 50 centavos. Los
+  // mismos casos que el backend (calculo.spec.ts).
+  const POR_MINUTO: TipoMesa = { ...POOL, fraccion: 1, tolerancia: 0, promos: [] };
+  const DE_A_10: TipoMesa = { ...POOL, fraccion: 10, tolerancia: 0, promos: [] };
+  const consumo = (precio: number) => ({ id: "c", productoId: 1, nombre: "Maní", precio, cant: 1, hora: AHORA });
+
+  it("redondea siempre hacia arriba, de 50 en 50", () => {
+    expect(redondearCobro(30.1)).toBe(30.5);
+    expect(redondearCobro(30.01)).toBe(30.5);
+    expect(redondearCobro(30.5)).toBe(30.5);
+    expect(redondearCobro(30.51)).toBe(31);
+    expect(redondearCobro(30.67)).toBe(31);
+    expect(redondearCobro(33.33)).toBe(33.5);
+    expect(redondearCobro(30)).toBe(30);
+    expect(redondearCobro(0)).toBe(0);
+  });
+
+  it("lista, neto y descuento sin centavos sueltos", () => {
+    expect(redondearConDescuento(33.33, 3.33)).toEqual({ lista: 33.5, neto: 30, descuento: 3.5 });
+    expect(redondearConDescuento(31.67, 3.17)).toEqual({ lista: 32, neto: 28.5, descuento: 3.5 });
+  });
+
+  it("las capturas de Kevin: Bs 20 la hora, juegan 1:32", () => {
+    // Por minuto: 1:32 = Bs 30,67 → Bs 31,00.
+    const a = cuentaDe(sesion({ jugados: hms(1, 32) }), POR_MINUTO, AHORA);
+    expect(a).toMatchObject({ cobradoMin: 92, tiempoBs: 31, total: 31 });
+    expect(a.exacto.tiempoBs).toBe(30.67);
+    // De a 10 min: se cobra 1:40 = Bs 33,33 → Bs 33,50.
+    expect(cuentaDe(sesion({ jugados: hms(1, 32) }), DE_A_10, AHORA)).toMatchObject({ cobradoMin: 100, tiempoBs: 33.5 });
+    // De a 15 min no cambia: 1:45 = Bs 35,00.
+    expect(cuentaDe(sesion({ jugados: hms(1, 32) }), { ...POOL, tolerancia: 0 }, AHORA).tiempoBs).toBe(35);
+  });
+
+  it("a Bs 25 la hora también de a 15 min salen centavos: 1:15 = Bs 31,25 → Bs 31,50", () => {
+    const c = cuentaDe(sesion({ jugados: hms(1, 12) }), { ...CARAMBOLA, tolerancia: 0, promos: [] }, AHORA);
+    expect(c).toMatchObject({ cobradoMin: 75, tiempoBs: 31.5 });
+  });
+
+  it("los consumos no se redondean: van al precio del dueño", () => {
+    const c = cuentaDe(sesion({ jugados: hms(1, 32), consumos: [consumo(7.3)] }), POR_MINUTO, AHORA);
+    expect(c).toMatchObject({ tiempoBs: 31, consumosBs: 7.3, total: 38.3 });
+  });
+
+  it("el «sube a…» salta los minutos que no cambian lo que se cobra", () => {
+    // 1:32 y 1:33 se cobran Bs 31,00; pasando 1:33 son 94 min = 31,33 → 31,50.
+    const c = cuentaDe(sesion({ jugados: hms(1, 32) }), POR_MINUTO, AHORA);
+    expect(c.nextSecs).toBe(hms(1, 33));
+    expect(c.nextBs).toBe(31.5);
+    expect(c.exacto.nextSecs).toBe(hms(1, 32));
+  });
+
+  it("con promo, la lista y el descuento también van de a 50", () => {
+    const conPromo: TipoMesa = {
+      ...DE_A_10,
+      promos: [{ id: "x", nombre: "Hora feliz", desde: 0, pct: 10, activa: true, fijo: false }],
+    };
+    const c = cuentaDe(sesion({ jugados: hms(1, 32) }), conPromo, AHORA);
+    expect(c.tiempoBs).toBe(30);
+    expect(c.promo).toEqual({ nombre: "Hora feliz", pct: 10, descuento: 3.5 });
+    expect(c.exacto).toMatchObject({ tiempoBs: 30, descuento: 3.33 });
+  });
+
+  it("tiempo fijo: lo contratado queda como se vendió y lo que se pasan suma redondeado", () => {
+    const fijo = { min: 60, precio: 20, pagado: true };
+    expect(cuentaDe(sesion({ jugados: hms(1, 3), prepago: fijo }), POR_MINUTO, AHORA)).toMatchObject({
+      tiempoBs: 21,
+      excedenteBs: 1,
+    });
+    const c = cuentaDe(sesion({ jugados: hms(1, 4), prepago: fijo }), POR_MINUTO, AHORA);
+    expect(c).toMatchObject({ tiempoBs: 21.5, excedenteBs: 1.5, excedenteMin: 4 });
+    expect(c.exacto.tiempoBs).toBe(21.33);
+    // Un fijo vendido antes del redondeo, con centavos, no se toca si no se pasan.
+    expect(
+      cuentaDe(sesion({ jugados: hms(0, 50), prepago: { min: 60, precio: 31.33, pagado: true } }), POR_MINUTO, AHORA)
+        .tiempoBs,
+    ).toBe(31.33);
+  });
+
+  it("el precio del tiempo fijo con promo va de a 50 y dice el exacto", () => {
+    const t: TipoMesa = {
+      ...CARAMBOLA,
+      paquetes: [],
+      promos: [{ id: "f", nombre: "Fijo", desde: 1, pct: 10, activa: true, fijo: true }],
+    };
+    // 1 h 30 min a Bs 25 = 37,50; 10 % = 3,75 → 33,75 → 34,00.
+    expect(precioTiempoFijo(t, 90)).toMatchObject({ bruto: 37.5, precio: 34, descuento: 3.5, exacto: 33.75 });
+    expect(precioTiempoFijo({ ...POOL, paquetes: [] }, 90)).toMatchObject({ precio: 30, exacto: 30 });
+  });
+
+  it("una mesa gratis (cuentas sin mesa, tarifa 0) no busca un «sube a» sin fin", () => {
+    const gratis: TipoMesa = { ...POR_MINUTO, tarifa: 0, minimo: 0 };
+    expect(cuentaDe(sesion({ jugados: hms(0, 10) }), gratis, AHORA)).toMatchObject({ tiempoBs: 0, nextBs: 0 });
   });
 });

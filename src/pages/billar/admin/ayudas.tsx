@@ -9,7 +9,7 @@ import { BotonB, Nota } from "../ui";
 import {
   TIPO_EJEMPLO,
   bloque,
-  ejemploConCentavos,
+  ejemploRedondeo,
   ejemploExcedente,
   ejemploMinimo,
   ejemploPaquete,
@@ -134,7 +134,7 @@ export function AyudaFraccion({ tipo }: { tipo: TipoMesa | null }) {
   const t = tipo ?? TIPO_EJEMPLO;
   const b = bloque(t);
   const ejemplos = ejemplosFraccion(t);
-  const conCentavos = ejemploConCentavos(t);
+  const redondeo = ejemploRedondeo(t);
   return (
     <Ayuda titulo="Cobro por fracción">
       <p>
@@ -158,13 +158,14 @@ export function AyudaFraccion({ tipo }: { tipo: TipoMesa | null }) {
         {t.fraccion === 1 ? "Cada minuto" : `Cada bloque de ${t.fraccion} min`} vale <b>{fmtMoney(b.bs)}</b>.
       </p>
       {b.conCentavos && (
-        <Nota tono="ambar" icono="alert">
-          Con {fmtMoney(b.bs)} por {t.fraccion === 1 ? "minuto" : "bloque"} los cobros van a tener centavos que no hay en
-          monedas{conCentavos && ` (como ${conCentavos})`}, y dar el cambio justo se complica.
+        <Nota tono="gris">
+          Con {fmtMoney(b.bs)} por {t.fraccion === 1 ? "minuto" : "bloque"} la cuenta no siempre da justa: el tiempo se
+          cobra <b>redondeando hacia arriba, de 50 en 50 centavos</b>
+          {redondeo && ` (${redondeo.exacto} se cobra ${redondeo.cobra})`}, así siempre hay cambio.
           {b.redonda && (
             <>
               {" "}
-              Cobrando de a {b.redonda.fraccion} min, cada bloque vale {fmtMoney(b.redonda.bs)}.
+              Si preferís que dé justo, cobrando de a {b.redonda.fraccion} min cada bloque vale {fmtMoney(b.redonda.bs)}.
             </>
           )}
         </Nota>
@@ -299,6 +300,10 @@ export function AyudaSimulador() {
       <p>
         Usa lo que está cargado en la tarjeta aunque todavía no lo hayas guardado, y hace la misma cuenta que la mesa al
         cobrar. Es para tiempo libre: el tiempo fijo cobra el precio del paquete.
+      </p>
+      <p>
+        El tiempo se cobra <b>de 50 en 50 centavos, hacia arriba</b>: si la cuenta da Bs 33,33, se cobra Bs 33,50. Los
+        consumos no se redondean.
       </p>
     </Ayuda>
   );

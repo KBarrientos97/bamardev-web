@@ -23,6 +23,39 @@ export function round2(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
 }
 
+/** De a cuánto se cobra el tiempo: la moneda más chica que se usa en Bolivia. */
+export const PASO_COBRO_BS = 0.5;
+
+/**
+ * Lo que se cobra del tiempo va de 50 en 50 centavos, siempre hacia arriba
+ * (Kevin, 21-dic): Bs 20 la hora cobrada por minuto o de a 10 min daba
+ * Bs 30,67 o Bs 33,33, y no hay monedas para dar ese cambio. 30,10 → 30,50;
+ * 30,67 → 31,00; 30,50 queda igual. Sólo el TIEMPO: los consumos van al
+ * precio que les puso el dueño. La misma función que el backend.
+ */
+export function redondearCobro(bs: number): number {
+  // `+ 0`: con 0 el ceil de −1e-9 da −0, y −0 no es 0 para los tests.
+  return Math.ceil(round2(bs) / PASO_COBRO_BS - 1e-9) * PASO_COBRO_BS + 0;
+}
+
+/**
+ * El precio de lista y el neto, los dos de a 50 centavos, y el descuento es
+ * la diferencia: así el ticket dice "Bs 33,50 − Bs 3,50 = Bs 30,00" y no
+ * deja centavos sueltos en ningún renglón. El neto se redondea sobre el exacto
+ * (bruto − descuento), no restando dos números ya redondeados.
+ */
+export function redondearConDescuento(bruto: number, descuento: number) {
+  const lista = redondearCobro(bruto);
+  const neto = redondearCobro(bruto - descuento);
+  return { lista, neto, descuento: round2(lista - neto) };
+}
+
+/**
+ * Hasta cuántos bloques se mira adelante para el "sube a…": por minuto, a
+ * Bs 1 la hora, recién a los 30 minutos sube lo que se cobra.
+ */
+const MAX_BLOQUES_ANUNCIO = 240;
+
 /** La tarifa que rige en la mesa: la propia si tiene, si no la del tipo. */
 export function tarifaDe(mesa: Pick<Mesa, "tarifaPropia">, tipo: TipoMesa): TipoMesa {
   return mesa.tarifaPropia ? { ...tipo, tarifa: mesa.tarifaPropia } : tipo;
@@ -333,7 +366,17 @@ export function precioTiempoFijo(t: TipoMesa, min: number) {
   // Las promos se cuentan en horas ("desde 3 h"): 2 h 30 min no llegan a 3.
   const promo = promoPara(t, min / 60, true);
   const descuento = promo ? round2((base.precio * promo.pct) / 100) : 0;
-  return { ...base, bruto: base.precio, precio: round2(base.precio - descuento), promo, descuento };
+  // De a 50 centavos, como el tiempo libre (`redondearCobro`).
+  const r = redondearConDescuento(base.precio, descuento);
+  return {
+    ...base,
+    bruto: r.lista,
+    precio: r.neto,
+    promo,
+    descuento: r.descuento,
+    /** El precio sin redondear (el backend lo acepta de una app de antes). */
+    exacto: round2(base.precio - descuento),
+  };
 }
 
 // ── §5.4 + §5.6 La cuenta de la mesa ────────────────────────────────────────
@@ -345,10 +388,21 @@ export interface Cuenta {
   restante: number | null;
   /** Minutos cobrados hasta ahora (en fijo: contratados + excedente). */
   cobradoMin: number;
-  /** El tiempo, ya con la promo. */
+  /** El tiempo, ya con la promo y de a 50 centavos (`redondearCobro`). */
   tiempoBs: number;
-  /** Tiempo libre: la promo que aplica ahora. */
+  /**
+   * Tiempo libre: la promo que aplica ahora. Su `descuento` es la diferencia
+   * entre la lista y el neto ya redondeados (`redondearConDescuento`).
+   */
   promo: { nombre: string; pct: number; descuento: number } | null;
+  /**
+   * El tiempo y el descuento de la promo SIN el redondeo de 50 centavos
+   * (21-dic), y cuándo cobra el bloque siguiente aunque no cambie lo
+   * redondeado. Lo usa el backend al cambiar de mesa (lo jugado va exacto y
+   * se redondea una sola vez, al cobrar); acá está para que las dos cuentas
+   * sigan siendo la misma.
+   */
+  exacto: { tiempoBs: number; descuento: number; nextSecs: number };
   /** Segundos jugados en que sube el precio (null si no sube: fijo en curso). */
   nextSecs: number | null;
   /** El tiempo después de subir, con la promo del bloque siguiente. */
@@ -444,34 +498,69 @@ export function cuentaDe(s: Sesion, t: TipoMesa, ahora: number): Cuenta {
   let nextBs: number | null;
   let excedenteMin = 0;
   let excedenteBs = 0;
+  let exacto: Cuenta["exacto"];
 
   if (s.prepago) {
     const lim = s.prepago.min * 60;
+    const precio = s.prepago.precio;
     restante = lim - secs;
+    // Lo contratado queda como se vendió; lo que se pasan se suma y el total
+    // va de a 50 centavos (`redondearCobro`).
+    const conExcedente = (bs: number) => (bs > 0.005 ? redondearCobro(precio + bs) : precio);
     const exc = cobroTiempo(Math.max(0, secs - lim), t, false);
     excedenteMin = exc.min;
-    excedenteBs = exc.bs;
-    tiempoBs = round2(s.prepago.precio + exc.bs);
+    tiempoBs = conExcedente(exc.bs);
+    excedenteBs = round2(tiempoBs - precio);
+    exacto = { tiempoBs: round2(precio + exc.bs), descuento: 0, nextSecs: lim + exc.nextSecs };
     cobradoMin = s.prepago.min + exc.min;
     // Mientras corre lo contratado el precio no sube; cumplido, sube por
-    // fracción como el tiempo libre.
-    nextSecs = lim + exc.nextSecs;
-    nextBs = round2(s.prepago.precio + exc.nextBs);
+    // fracción como el tiempo libre. El anuncio es el primer bloque que cambia
+    // lo que se cobra: por minuto, un minuto más puede quedar en el mismo
+    // redondeo.
+    let e = exc;
+    let sig = conExcedente(e.nextBs);
+    for (let i = 0; t.tarifa > 0 && Math.abs(sig - tiempoBs) < 0.005 && i < MAX_BLOQUES_ANUNCIO; i++) {
+      e = cobroTiempo(e.nextSecs + 1, t, false);
+      sig = conExcedente(e.nextBs);
+    }
+    nextSecs = lim + e.nextSecs;
+    nextBs = sig;
   } else {
+    const previa = s.prev;
     // Lo traído de otra mesa ya pagó el mínimo allá, y el tiempo se redondea
     // sobre el total (`cobroTramo`), no tramo por tramo.
-    const c = s.prev ? cobroTramo(secsMesa, s.prev, t) : cobroTiempo(secsMesa, t, true);
-    cobradoMin = previoMin + c.min;
-    const bruto = round2(previoBs + c.bs);
-    const p = promoPara(t, cobradoMin / 60);
-    promo = promoDeLaCuenta(p, previoBs, c.bs, bruto, s.prev?.promo);
-    tiempoBs = round2(bruto - (promo?.descuento ?? 0));
-    nextSecs = (s.prev?.secs ?? 0) + c.nextSecs;
-    const brutoSig = round2(previoBs + c.nextBs);
-    // Con los minutos del bloque siguiente de verdad (con lo traído de una mesa
-    // de otra fracción no siempre son `cobradoMin + fraccion`), como el backend.
-    const pSig = promoPara(t, (previoMin + c.nextMin) / 60);
-    nextBs = round2(brutoSig - (promoDeLaCuenta(pSig, previoBs, c.nextBs, brutoSig, s.prev?.promo)?.descuento ?? 0));
+    const aLos = (sm: number) => {
+      const c = previa ? cobroTramo(sm, previa, t) : cobroTiempo(sm, t, true);
+      const min = previoMin + c.min;
+      const bruto = round2(previoBs + c.bs);
+      const pr = promoDeLaCuenta(promoPara(t, min / 60), previoBs, c.bs, bruto, previa?.promo);
+      const brutoSig = round2(previoBs + c.nextBs);
+      // Con los minutos del bloque siguiente de verdad (con lo traído de una mesa
+      // de otra fracción no siempre son `cobradoMin + fraccion`), como el backend.
+      const pSig = promoPara(t, (previoMin + c.nextMin) / 60);
+      const promoSig = promoDeLaCuenta(pSig, previoBs, c.nextBs, brutoSig, previa?.promo);
+      return { c, min, bruto, promo: pr, sig: redondearCobro(brutoSig - (promoSig?.descuento ?? 0)) };
+    };
+    const a = aLos(secsMesa);
+    cobradoMin = a.min;
+    const descuento = a.promo?.descuento ?? 0;
+    const r = redondearConDescuento(a.bruto, descuento);
+    tiempoBs = r.neto;
+    promo = a.promo ? { ...a.promo, descuento: r.descuento } : null;
+    exacto = {
+      tiempoBs: round2(a.bruto - descuento),
+      descuento,
+      nextSecs: (previa?.secs ?? 0) + a.c.nextSecs,
+    };
+    // El "sube a…": el primer bloque que cambia lo que se cobra ya
+    // redondeado. Por minuto a Bs 20 la hora, 1:32 y 1:33 se cobran igual
+    // (Bs 31,00): anunciar el minuto siguiente diría "sube a Bs 31,00".
+    let p = a;
+    for (let i = 0; t.tarifa > 0 && Math.abs(p.sig - tiempoBs) < 0.005 && i < MAX_BLOQUES_ANUNCIO; i++) {
+      p = aLos(p.c.nextSecs + 1);
+    }
+    nextSecs = (previa?.secs ?? 0) + p.c.nextSecs;
+    nextBs = p.sig;
   }
 
   const total = round2(tiempoBs + consumosBs);
@@ -481,6 +570,7 @@ export function cuentaDe(s: Sesion, t: TipoMesa, ahora: number): Cuenta {
     cobradoMin,
     tiempoBs,
     promo,
+    exacto,
     nextSecs,
     nextBs,
     excedenteMin,
@@ -587,6 +677,8 @@ export function simularLibre(t: TipoMesa, secs: number) {
     bruto: round2(c.tiempoBs + (c.promo?.descuento ?? 0)),
     promo: c.promo,
     total: c.tiempoBs,
+    /** Lo mismo sin el redondeo de 50 centavos: para que la ayuda lo explique. */
+    exacto: c.exacto.tiempoBs,
   };
 }
 

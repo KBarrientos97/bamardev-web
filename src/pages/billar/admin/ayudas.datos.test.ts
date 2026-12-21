@@ -3,7 +3,7 @@ import type { TipoMesa } from "../tipos";
 import {
   bloque,
   ejemploCobro,
-  ejemploConCentavos,
+  ejemploRedondeo,
   ejemploExcedente,
   ejemploMinimo,
   ejemploPaquete,
@@ -39,10 +39,11 @@ describe("ayudas de Tarifas y paquetes", () => {
     ]);
   });
 
-  it("por minuto el ejemplo muestra los centavos que después aparecen en el simulador", () => {
+  it("por minuto el ejemplo muestra lo que cobra el simulador: de a 50 centavos (21-dic)", () => {
     expect(ejemplosFraccion(POR_MINUTO)).toEqual([
       { juegan: "1:00", cobra: "1:00", bs: "Bs 20,00" },
-      { juegan: "1:34", cobra: "1:34", bs: "Bs 31,33" },
+      // 1:34 son Bs 31,33 exactos: se cobra Bs 31,50.
+      { juegan: "1:34", cobra: "1:34", bs: "Bs 31,50" },
     ]);
   });
 
@@ -56,20 +57,21 @@ describe("ayudas de Tarifas y paquetes", () => {
     expect(ejemploCobro(conPromo, 64).bs).toBe("Bs 25,00");
   });
 
-  it("avisa cuando cada bloque tiene centavos que no se pueden dar en monedas, y sugiere la fracción redonda", () => {
+  it("dice cuándo un bloque no va de 50 en 50 centavos, y la fracción más chica que da justo", () => {
     // Bs 20 la hora por minuto: el minuto vale Bs 0,333… y 1:34 sale Bs 31,33.
     expect(bloque(POR_MINUTO)).toEqual({ bs: 0.33, conCentavos: true, redonda: { fraccion: 15, bs: 5 } });
     expect(bloque(POOL)).toEqual({ bs: 5, conCentavos: false, redonda: null });
     expect(bloque({ ...POOL, tarifa: 25 })).toEqual({ bs: 6.25, conCentavos: true, redonda: { fraccion: 30, bs: 12.5 } });
-    // Bs 24 la hora: el minuto vale Bs 0,40, que sí se paga justo.
-    expect(bloque({ ...POR_MINUTO, tarifa: 24 }).conCentavos).toBe(false);
+    // Bs 24 la hora: el minuto vale Bs 0,40, que ya no va justo (la moneda más
+    // chica es la de 50, 21-dic); de a 5 min el bloque es Bs 2,00.
+    expect(bloque({ ...POR_MINUTO, tarifa: 24 })).toEqual({ bs: 0.4, conCentavos: true, redonda: { fraccion: 5, bs: 2 } });
   });
 
-  it("el ejemplo del aviso de centavos es uno que de verdad no se paga justo", () => {
-    // A Bs 25 de a 15 min, 1:30 sale Bs 37,50 (se paga justo); 1:15, Bs 31,25 (no).
-    expect(ejemploConCentavos({ ...POOL, tarifa: 25 })).toBe("Bs 31,25");
-    expect(ejemploConCentavos(POR_MINUTO)).toBe("Bs 31,33");
-    expect(ejemploConCentavos(POOL)).toBeNull();
+  it("el ejemplo del redondeo es uno que de verdad tiene centavos, con lo que se cobra", () => {
+    // A Bs 25 de a 15 min, 1:30 sale Bs 37,50 (justo); 1:15, Bs 31,25 → Bs 31,50.
+    expect(ejemploRedondeo({ ...POOL, tarifa: 25 })).toEqual({ exacto: "Bs 31,25", cobra: "Bs 31,50" });
+    expect(ejemploRedondeo(POR_MINUTO)).toEqual({ exacto: "Bs 31,33", cobra: "Bs 31,50" });
+    expect(ejemploRedondeo(POOL)).toBeNull();
   });
 
   it("la tolerancia no tiene ejemplo cobrando por minuto, porque no existe", () => {
