@@ -29,6 +29,8 @@ export interface MiembroLista {
   recompensasDisponibles: number;
   ultimaVisita: string | null;
   creadoEn: string;
+  /** Se anotó solo desde el enlace del club (21-dic). Falta en un backend anterior. */
+  porSuCuenta?: boolean;
 }
 
 export type EstadoRecompensa = "DISPONIBLE" | "CANJEADA" | "ANULADA" | "VENCIDA";
@@ -110,6 +112,10 @@ export const apiClub = {
     request<ReporteClubApi>(
       `/billar/club/reporte?desde=${desde}&hasta=${hasta}${sucursalId != null ? `&sucursalId=${sucursalId}` : ""}`,
     ),
+  /** El enlace para que el cliente se registre solo: la llave vigente, o null si nunca se generó. */
+  enlaceRegistro: () => request<{ token: string | null }>("/billar/club/enlace-registro"),
+  /** Una llave nueva: el QR o el enlace anterior dejan de andar. */
+  nuevoEnlaceRegistro: () => enviar<{ token: string }>("/billar/club/enlace-registro"),
   /** Lo que se dejó de cobrar en esa caja por recompensas (para el cierre de caja). */
   deCaja: (cajaId: number) => request<{ cantidad: number; bs: number }>(`/billar/club/caja/${cajaId}`),
 };

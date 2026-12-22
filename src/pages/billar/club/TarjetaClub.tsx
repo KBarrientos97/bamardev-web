@@ -3,6 +3,7 @@ import { Boton, Input } from "../../../components/ui";
 import { Casilla, Etiqueta } from "../admin/piezas";
 import { ErrorAccion, Nota, Tarjeta } from "../ui";
 import { apiClub, type AjustesClub } from "./apiClub";
+import { EnlaceRegistroClub } from "./EnlaceRegistroClub";
 import { listaDeDias } from "./calculoClub";
 
 const DIAS = [
@@ -209,6 +210,7 @@ export function TarjetaClub({
             Guardar el club
           </Boton>
         </div>
+        {guardadoClub && <EnlaceRegistroClub guardado={guardadoClub} />}
       </div>
     </Tarjeta>
   );

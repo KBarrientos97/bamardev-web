@@ -55,9 +55,12 @@ function conPosthog(accion: (p: PostHog) => void) {
  *
  * También la TV del salón del billar (`/tv/billar/<llave>`): la llave va en
  * la URL y es lo único que abre esa pantalla, y el televisor no es de nadie.
+ * Y «Sumate al club» del billar (`/club/<llave>`, 21-dic): el celular es de un
+ * cliente del billar, no de un usuario de BamarDev. Ojo: `/club-billar` (la
+ * pantalla del club en la app) no es pública.
  */
 export function esRutaPublica(ruta = typeof location === "undefined" ? "" : location.pathname): boolean {
-  return enHostLink() || /^\/(r|p|tv)(\/|$)/.test(ruta);
+  return enHostLink() || /^\/(r|p|tv|club)(\/|$)/.test(ruta);
 }
 
 /**

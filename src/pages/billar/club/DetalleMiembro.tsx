@@ -79,7 +79,7 @@ export default function DetalleMiembro({
   const m = d?.miembro;
 
   return (
-    <Modal abierto={id != null} titulo={m?.nombre ?? "Cliente del club"} subtitulo={m?.celular} onClose={onClose} ancho="max-w-xl">
+    <Modal abierto={id != null} titulo={m?.nombre ?? "Cliente del club"} subtitulo={m ? (m.porSuCuenta ? `${m.celular} · se registró solo` : m.celular) : undefined} onClose={onClose} ancho="max-w-xl">
       {error ? (
         <ErrorMsg onReintentar={cargar}>{error}</ErrorMsg>
       ) : !d || !m ? (
