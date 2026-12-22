@@ -569,6 +569,9 @@ const ITEMS: (ItemNav & { bloque: Bloque })[] = [
       // Cuánto le toca a cada socio de la ganancia del mes (12-dic). Sólo el
       // dueño: ver `socios` en permisos.ts.
       { a: "/socios", label: "Reparto entre socios", icono: "percent", seccion: "socios" },
+      // Cuánto hay en el QR y en efectivo (20-dic). Sólo el dueño y, por ahora,
+      // sólo el billar: ver `mi_plata` en permisos.ts.
+      { a: "/mi-plata", label: "Mi plata", icono: "coins", seccion: "mi_plata" },
     ],
   },
   // Reportes, suelto y de primer nivel (13-oct-2026): junta los de TODAS las

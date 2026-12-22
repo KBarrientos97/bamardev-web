@@ -275,6 +275,13 @@ export interface VentaBillar {
    * 18-oct): sin separarlos, todo el tiempo salía con el tipo de la última mesa.
    */
   tiempoPrevioMin?: number;
+  /**
+   * De qué hora a qué hora se jugó en ESTA mesa (backend del 26-oct; lo de
+   * otra mesa va en `tiempoPrevioMin`). Sólo en una venta de mesa. Desde el
+   * 20-dic lo muestran también Ventas › Ver y el ticket: con la mesa cerrada
+   * era lo único que decía a qué hora empezó, y estaba sólo en Supervisión.
+   */
+  juego?: { desde: number; hasta: number };
   tiempoBs: number;
   promo?: { nombre: string; pct: number; descuento: number };
   /**

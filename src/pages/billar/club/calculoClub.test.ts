@@ -150,6 +150,26 @@ describe("canje", () => {
   });
 });
 
+describe("canje de a 50 centavos (21-dic)", () => {
+  const POR_MINUTO: TipoMesa = { ...SIN_PROMO, fraccion: 1, tolerancia: 0 };
+
+  it("lo que queda después de la recompensa también va de a 50: el pedazo que no llega se pierde", () => {
+    // 95 min a Bs 20 = 31,67 → 32,00 de lista. Una recompensa de 18,75 deja
+    // 13,25 → se cobra 13,50: la recompensa descuenta 18,50 y 0,25 no se usa.
+    const c = cuenta(95, POR_MINUTO);
+    expect(c.tiempoBs).toBe(32);
+    const r = canje({ c, prepago: null, t: POR_MINUTO, montos: [18.75] });
+    expect(r).toMatchObject({ ok: true, base: 32, descuento: 18.5, perdido: 0.25, total: 13.5 });
+    expect(r.ok && r.totalExacto).toBe(12.92);
+  });
+
+  it("sin recompensa, el exacto es el de la cuenta", () => {
+    const c = cuenta(95, POR_MINUTO, null, [{ id: "1", productoId: 1, nombre: "Paceña", precio: 25, cant: 1, hora: 0 }]);
+    const r = canje({ c, prepago: null, t: POR_MINUTO, montos: [] });
+    expect(r).toMatchObject({ ok: true, total: 57, totalExacto: 56.67 });
+  });
+});
+
 describe("tiempoDeLista", () => {
   it("libre: lo cobrado más lo que la promo sacó", () => {
     expect(tiempoDeLista(cuenta(180, POOL), null, POOL)).toBe(60);

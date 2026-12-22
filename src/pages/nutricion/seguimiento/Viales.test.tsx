@@ -171,7 +171,8 @@ describe("Viales: Corregir lo que queda", () => {
     api.anotarViales.mockResolvedValue(tratamiento());
     const { dialogo, onCambio } = abrir();
     toca(dialogo, "Corregir lo que queda");
-    expect(dialogo).toHaveTextContent("Contá lo que tiene hoy, después de la dosis de hoy.");
+    // El conteo es una foto del momento en que se anota (el servidor pone después lo que se anota después).
+    expect(dialogo).toHaveTextContent("Contá lo que tiene ahora. Las semanas y compras que anotes después se cuentan desde acá.");
     toca(dialogo, "2");
     toca(dialogo, "No hay ninguno abierto");
     expect(within(dialogo).getByRole("button", { name: "No hay ninguno abierto" })).toHaveAttribute("aria-pressed", "true");

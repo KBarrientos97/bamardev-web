@@ -1,5 +1,15 @@
 import { fmtMoney } from "../../../lib/format";
-import { cobroTiempo, fmtCobrado, fmtTiempoFijo, MAX_FIJO_MIN, precioTiempoFijo, round2, simularLibre } from "../calculo";
+import {
+  cobroTiempo,
+  fmtCobrado,
+  fmtTiempoFijo,
+  MAX_FIJO_MIN,
+  PASO_COBRO_BS,
+  precioTiempoFijo,
+  redondearCobro,
+  round2,
+  simularLibre,
+} from "../calculo";
 import type { TipoMesa } from "../tipos";
 import { FRACCIONES } from "./borrador";
 
@@ -65,20 +75,24 @@ function minutosDeEjemplo(t: TipoMesa): number[] {
   return [b + t.tolerancia, b + t.tolerancia + 1, b + t.fraccion + t.tolerancia + 1];
 }
 
-/** Si un monto no se puede pagar justo con monedas de 10 centavos (Bs 0,33; Bs 6,25). */
+/**
+ * Si un monto no va justo de 50 en 50 centavos (Bs 0,33; Bs 6,25; Bs 0,40):
+ * la moneda más chica que se usa (21-dic). Antes se miraban las de 10.
+ */
 function conCentavos(bs: number): boolean {
-  return Math.abs(bs * 10 - Math.round(bs * 10)) > 1e-6;
+  return Math.abs(bs / PASO_COBRO_BS - Math.round(bs / PASO_COBRO_BS)) > 1e-6;
 }
 
 /**
- * El primero de los ejemplos de la fracción que sale con centavos sin moneda,
- * para el aviso. No siempre es el último: a Bs 25 la hora de a 15 min, 1:30
- * sale Bs 37,50 (que se paga justo) y 1:15 sale Bs 31,25 (que no).
+ * El primero de los ejemplos de la fracción cuya cuenta exacta tiene centavos,
+ * con lo que se cobra al redondear, para la nota del redondeo. No siempre es
+ * el último: a Bs 25 la hora de a 15 min, 1:30 sale Bs 37,50 (justo) y 1:15
+ * sale Bs 31,25 (se cobra Bs 31,50).
  */
-export function ejemploConCentavos(t: TipoMesa): string | null {
+export function ejemploRedondeo(t: TipoMesa): { exacto: string; cobra: string } | null {
   for (const m of minutosDeEjemplo(t)) {
-    const total = simularLibre({ ...t, promos: [] }, m * 60).total;
-    if (conCentavos(total)) return fmtMoney(total);
+    const r = simularLibre({ ...t, promos: [] }, m * 60);
+    if (conCentavos(r.exacto)) return { exacto: fmtMoney(r.exacto), cobra: fmtMoney(r.total) };
   }
   return null;
 }
@@ -93,10 +107,10 @@ export interface Bloque {
 
 /**
  * Cuánto vale cada bloque. Por minuto a Bs 20 la hora, el minuto vale
- * Bs 0,333… y una mesa de 1:34 sale Bs 31,33: un monto que no se puede dar
- * justo en efectivo (no hay monedas de 1 centavo) y que en cada cobro deja
- * unos centavos de diferencia en el arqueo. Se avisa y se sugiere la fracción
- * más chica que da bloques redondos; elegirla es del dueño.
+ * Bs 0,333… y una mesa de 1:34 sale Bs 31,33, que se cobra Bs 31,50 (el
+ * tiempo va de a 50 centavos, `redondearCobro`). La ayuda lo explica y dice
+ * la fracción más chica con bloques justos, por si el dueño prefiere que la
+ * cuenta dé exacta; elegirla es de él.
  */
 export function bloque(t: TipoMesa): Bloque {
   const exacto = (f: number) => (t.tarifa * f) / 60;
@@ -153,10 +167,14 @@ export function ejemploPaquete(t: TipoMesa): EjemploPaquete {
   return { tiempo: fmtTiempoFijo(min), partes: r.partes.join(" + "), bs: fmtMoney(r.precio), promo: r.promo?.nombre ?? null };
 }
 
-/** Lo que se cobra si se pasan 10 min del tiempo fijo: por fracción y sin mínimo, como en la mesa. */
+/**
+ * Lo que se cobra si se pasan 10 min del tiempo fijo: por fracción y sin
+ * mínimo, como en la mesa, y de a 50 centavos (con un precio de paquete justo,
+ * lo que suma el excedente es el excedente redondeado).
+ */
 export function ejemploExcedente(t: TipoMesa): Ejemplo {
   const c = cobroTiempo(10 * 60, t, false);
-  return { juegan: fmtCobrado(10), cobra: fmtCobrado(c.min), bs: fmtMoney(c.bs) };
+  return { juegan: fmtCobrado(10), cobra: fmtCobrado(c.min), bs: fmtMoney(redondearCobro(c.bs)) };
 }
 
 export interface EjemploPromo {

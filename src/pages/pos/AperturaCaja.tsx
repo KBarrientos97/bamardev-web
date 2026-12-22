@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { configPosDe } from "../../lib/configPos";
 import { conteoEnUso, normalizarConfigConteo } from "../../lib/conteo";
 import ConteoDeApertura from "./ConteoDeApertura";
@@ -21,6 +21,7 @@ const SUGERENCIAS = [50, 100, 200];
 export default function AperturaCaja({
   onAbierta,
   sucursalInicial = null,
+  fondoFijo = null,
 }: {
   /** Recibe la caja recién abierta (con su sucursal). */
   onAbierta: (caja: Caja) => void;
@@ -30,6 +31,12 @@ export default function AperturaCaja({
    * la principal, como siempre.
    */
   sucursalInicial?: number | null;
+  /**
+   * Billar (Mi plata, 20-dic): el fondo fijo del negocio. Se propone como monto
+   * (sin pisar lo que ya se escribió) y va primero en los atajos. Sin él, la
+   * apertura es la de siempre.
+   */
+  fondoFijo?: number | null;
 }) {
   const { usuario, rubro, vocabulario, negocio } = useAuth();
   // Lo que se cuenta al abrir es un ajuste del dueño (Configuración › Caja y
@@ -41,6 +48,11 @@ export default function AperturaCaja({
   // "Sucursal" o como la llame el rubro (en un instituto, "Sede").
   const palabraSucursal = conMayuscula(termino(rubro, "sucursal", vocabulario));
   const [monto, setMonto] = useState("");
+  // El fondo fijo llega después de pintar: se pone sólo si el campo sigue vacío.
+  useEffect(() => {
+    if (fondoFijo != null) setMonto((m) => (m.trim() === "" ? montoParaEditar(fondoFijo) : m));
+  }, [fondoFijo]);
+  const sugerencias = fondoFijo != null && !SUGERENCIAS.includes(fondoFijo) ? [fondoFijo, ...SUGERENCIAS] : SUGERENCIAS;
   const [descripcion, setDescripcion] = useState("");
   const [error, setError] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -132,7 +144,11 @@ export default function AperturaCaja({
 
           <Campo
             label="Monto de apertura"
-            hint="Es el fondo con el que empezás: se descuenta del arqueo al cerrar"
+            hint={
+              fondoFijo != null
+                ? `El fondo fijo es ${fmtMoney(fondoFijo)}: se descuenta del arqueo al cerrar`
+                : "Es el fondo con el que empezás: se descuenta del arqueo al cerrar"
+            }
           >
             <InputMonto
               value={monto}
@@ -144,7 +160,7 @@ export default function AperturaCaja({
           </Campo>
 
           <div className="flex flex-wrap gap-2">
-            {SUGERENCIAS.map((s) => (
+            {sugerencias.map((s) => (
               <button
                 key={s}
                 onClick={() => setMonto(montoParaEditar(s))}

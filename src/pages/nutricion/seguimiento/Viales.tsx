@@ -463,7 +463,7 @@ export function DialogoViales({
           <div>
             <h3 className="text-[15px] font-bold text-texto">{tipo === "COMPRA" ? (corrigiendo ? "Corregir la compra" : "Compró viales") : corrigiendo ? "Corregir el conteo" : "Corregir lo que queda"}</h3>
             {tipo === "CONTEO" && !corrigiendo && (
-              <p className="mt-0.5 text-[13px] text-texto-3">Contá lo que tiene hoy, después de la dosis de hoy. Desde acá se vuelve a descontar.</p>
+              <p className="mt-0.5 text-[13px] text-texto-3">Contá lo que tiene ahora. Las semanas y compras que anotes después se cuentan desde acá.</p>
             )}
           </div>
 

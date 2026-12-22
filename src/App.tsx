@@ -29,6 +29,8 @@ const RutasLink = lazy(() => import("./pages/pagina/RutasLink"));
 const RutasTv = lazy(() => import("./publico/tv/TvBillar"));
 /** «Mirá tu cuenta» (`/mesa/<llave>`): la cuenta de una mesa del billar para quien escanea su QR, sin sesión. */
 const CuentaMesa = lazy(() => import("./publico/cuenta/CuentaMesa"));
+/** «Sumate al club» (`/club/<llave>`): el cliente del billar se anota solo en el club, sin sesión. */
+const RegistroClub = lazy(() => import("./publico/club/RegistroClub"));
 /** La pantalla del QR de marcado de la sucursal, con la credencial de su equipo. */
 const PantallaMarcado = lazy(() => import("./publico/marcado/PantallaMarcado"));
 
@@ -86,6 +88,17 @@ export default function App() {
             element={
               <Suspense fallback={<div className="min-h-dvh bg-fondo" aria-busy="true" />}>
                 <CuentaMesa />
+              </Suspense>
+            }
+          />
+          {/* «Sumate al club»: lo abre un cliente desde el QR del club del
+              billar. Fuera del AuthProvider por lo mismo que la cuenta de la
+              mesa. */}
+          <Route
+            path="/club/:llave"
+            element={
+              <Suspense fallback={<div className="min-h-dvh bg-fondo" aria-busy="true" />}>
+                <RegistroClub />
               </Suspense>
             }
           />

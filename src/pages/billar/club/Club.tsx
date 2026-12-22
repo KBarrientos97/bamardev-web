@@ -123,6 +123,11 @@ export default function Club() {
                           {m.ultimaVisita ? ` · última vez ${fmtFecha(m.ultimaVisita)}` : ""}
                         </span>
                       </span>
+                      {m.porSuCuenta && (
+                        <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-texto-3">
+                          Se registró solo
+                        </span>
+                      )}
                       {m.recompensasDisponibles > 0 && (
                         <span className="shrink-0 rounded-full bg-primary-50 px-2 py-0.5 text-[11px] font-bold text-primary-700">
                           {m.recompensasDisponibles} {m.recompensasDisponibles === 1 ? "recompensa" : "recompensas"}

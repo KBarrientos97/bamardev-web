@@ -131,3 +131,30 @@ describe("BUG-caja-4: el conteo por billetes se descarta si el monto se corrige"
     expect(abrirCaja).toHaveBeenCalledWith(expect.objectContaining({ montoApertura: 100 }));
   });
 });
+
+describe("Mi plata (20-dic): el fondo fijo del billar", () => {
+  it("con fondo fijo, el monto arranca en él y va primero en los atajos", async () => {
+    render(<AperturaCaja onAbierta={vi.fn()} fondoFijo={55} />);
+    await act(async () => {});
+    expect((screen.getByPlaceholderText("0,00") as HTMLInputElement).value).toBe("55,00");
+    expect(screen.getByText(/El fondo fijo es Bs 55,00/)).toBeInTheDocument();
+    const atajos = screen.getAllByRole("button", { name: /^Bs \d/ }).map((b) => b.textContent);
+    expect(atajos[0]).toBe("Bs 55,00");
+  });
+
+  it("si llega cuando ya se escribió un monto, no lo pisa", async () => {
+    const { rerender } = render(<AperturaCaja onAbierta={vi.fn()} />);
+    await act(async () => {});
+    fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: "100" } });
+    rerender(<AperturaCaja onAbierta={vi.fn()} fondoFijo={55} />);
+    await act(async () => {});
+    expect((screen.getByPlaceholderText("0,00") as HTMLInputElement).value).toBe("100");
+  });
+
+  it("sin fondo fijo, la apertura de siempre", async () => {
+    render(<AperturaCaja onAbierta={vi.fn()} />);
+    await act(async () => {});
+    expect((screen.getByPlaceholderText("0,00") as HTMLInputElement).value).toBe("");
+    expect(screen.getByText(/Es el fondo con el que empezás/)).toBeInTheDocument();
+  });
+});
