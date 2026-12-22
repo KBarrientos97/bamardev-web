@@ -19,6 +19,13 @@ export type TamanoMenu = "s" | "m" | "l";
 export const ANIMADOS_MENU = ["presentacion", "carrusel", "mosaico"] as const;
 export type AnimadoMenu = (typeof ANIMADOS_MENU)[number];
 
+/**
+ * La decoración de Navidad (Kevin, 22-dic): va encima del diseño y del tema
+ * que ya tiene la TV, así al sacarla queda como estaba.
+ */
+export const NAVIDAD_MENU = ["nieve", "clasica", "noche"] as const;
+export type NavidadMenu = (typeof NAVIDAD_MENU)[number];
+
 export type LadoLogo = "izquierda" | "derecha";
 
 export interface PantallaMenu {
@@ -35,6 +42,12 @@ export interface PantallaMenu {
   ocultos: number[];
   columnas: number;
   tamano: TamanoMenu;
+  /**
+   * «A++», la letra para leer de lejos: vale con `tamano` en "l" (ver
+   * `letraDe`). Aparte de `tamano` por la app Android, que lee un valor que no
+   * conoce como "m" y lo guarda así. Ausente (backend anterior) = no.
+   */
+  letraGigante?: boolean;
   rotarSeg: number;
   logo: boolean;
   fotos: boolean;
@@ -61,6 +74,8 @@ export interface PantallaMenu {
   ladoLogo?: LadoLogo;
   /** El orden de los platos en ESTA TV, dentro de su categoría. Vacío = por nombre. */
   orden?: number[];
+  /** Null o ausente = sin decorar. */
+  navidad?: NavidadMenu | null;
 }
 
 export const ETIQUETAS_PLATO = ["MAS_VENDIDO", "NUEVO", "PROMO"] as const;

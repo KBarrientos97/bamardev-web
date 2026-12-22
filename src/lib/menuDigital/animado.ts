@@ -1,6 +1,6 @@
 import type { AnimadoMenu, LadoLogo, PantallaMenu } from "../../types/menuDigital";
 import { categoriasDeBebidas, esBebida } from "./bebidas";
-import { filasFotos, llenarColumnas, ordenar, type BloqueLista, type PlatoTv } from "./paginar";
+import { columnasFotos, filasFotos, letraDe, llenarColumnas, llenarColumnasXl, ordenar, type BloqueLista, type PlatoTv } from "./paginar";
 
 /**
  * Los diseños animados del menú digital (Kevin, 8-nov: "muy estático, que
@@ -62,6 +62,8 @@ export const MS_INTRO = 6500;
 export const MS_CATEGORIA = 2800;
 /** Bebidas por grupo en Presentación: 4 × 2, que se leen de lejos. */
 export const POR_GRUPO = 8;
+/** Con la letra gigante, 3 × 2. */
+export const POR_GRUPO_XL = 6;
 
 /**
  * Renglones de la lista del Carrusel. Más que los del Destacado quieto: va sin
@@ -94,6 +96,7 @@ type Categoria = { id: number; nombre: string };
 
 export function armarAnimacion(pantalla: PantallaMenu, platosSinOrden: PlatoTv[], categorias: Categoria[]): Animacion {
   const a = conAnimacion(pantalla);
+  const letra = letraDe(pantalla);
   const deBebidas = categoriasDeBebidas(categorias, platosSinOrden);
   const bebida = (p: PlatoTv) => esBebida(p, deBebidas);
   // Lo elaborado primero, después las bebidas; adentro, el orden de la TV.
@@ -106,7 +109,7 @@ export function armarAnimacion(pantalla: PantallaMenu, platosSinOrden: PlatoTv[]
     return { escenas: [{ tipo: "intro", clave: "intro", ms: MS_INTRO }], cinta: [] };
   }
 
-  if (a.animado === "presentacion") return { escenas: [...intro, ...presentacion(platos, categorias, bebida, a)], cinta: [] };
+  if (a.animado === "presentacion") return { escenas: [...intro, ...presentacion(platos, categorias, bebida, a, letra === "xl" ? POR_GRUPO_XL : POR_GRUPO)], cinta: [] };
 
   const hayAmbos = platos.some(bebida) && platos.some((p) => !bebida(p));
   const aparte = hayAmbos && a.bebidasEnCinta;
@@ -114,7 +117,7 @@ export function armarAnimacion(pantalla: PantallaMenu, platosSinOrden: PlatoTv[]
   const cinta = aparte ? platos.filter(bebida) : [];
 
   if (a.animado === "mosaico") {
-    const porPagina = Math.max(1, pantalla.columnas * filasFotos(pantalla.tamano, pantalla.fotos));
+    const porPagina = Math.max(1, columnasFotos(pantalla) * filasFotos(letra, pantalla.fotos));
     const escenas: Escena[] = [];
     for (let i = 0; i < arriba.length; i += porPagina) {
       const pagina = arriba.slice(i, i + porPagina);
@@ -127,14 +130,14 @@ export function armarAnimacion(pantalla: PantallaMenu, platosSinOrden: PlatoTv[]
   // Carrusel (y lo que no se reconozca): cada plato es protagonista una vez y
   // la columna de al lado es la página en la que está. La lista va sin
   // descripciones: la del plato ya se lee en grande, y así entran más.
-  const columnas = llenarColumnas(arriba, categorias, RENGLONES_CARRUSEL[pantalla.tamano], false);
+  const columnas = letra === "xl" ? llenarColumnasXl(arriba, categorias, false) : llenarColumnas(arriba, categorias, RENGLONES_CARRUSEL[letra], false);
   const escenas: Escena[] = columnas.flatMap((columna) =>
     columna.flatMap((b) => b.platos.map((heroe) => ({ tipo: "carrusel" as const, clave: `c-${heroe.id}`, ms: a.segPlato * 1000, heroe, columna }))),
   );
   return { escenas: [...intro, ...escenas], cinta };
 }
 
-function presentacion(platos: PlatoTv[], categorias: Categoria[], bebida: (p: PlatoTv) => boolean, a: AjustesAnimados): Escena[] {
+function presentacion(platos: PlatoTv[], categorias: Categoria[], bebida: (p: PlatoTv) => boolean, a: AjustesAnimados, porGrupo: number): Escena[] {
   const nombreDe = new Map(categorias.map((c) => [c.id, c.nombre]));
   // Los grupos seguidos de una misma categoría (ya vienen ordenados).
   const grupos: { nombre: string; platos: PlatoTv[]; bebidas: boolean }[] = [];
@@ -150,9 +153,9 @@ function presentacion(platos: PlatoTv[], categorias: Categoria[], bebida: (p: Pl
     if (g.bebidas) {
       // Las bebidas en grupo: de a una, veinte gaseosas son dos minutos de
       // botellas, y casi nunca tienen foto.
-      const partes = Math.ceil(g.platos.length / POR_GRUPO);
+      const partes = Math.ceil(g.platos.length / porGrupo);
       for (let i = 0; i < partes; i++) {
-        const lote = g.platos.slice(i * POR_GRUPO, (i + 1) * POR_GRUPO);
+        const lote = g.platos.slice(i * porGrupo, (i + 1) * porGrupo);
         escenas.push({
           tipo: "grupo",
           clave: `g-${g.nombre}-${i}`,

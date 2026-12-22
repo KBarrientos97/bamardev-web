@@ -101,6 +101,22 @@
   to { opacity: 0; transform: scale(1.06); }
 }
 
+/* La Navidad. El copo está quieto en su lugar (--y); al nevar entra por arriba
+   de la TV y sale por abajo, corriéndose --x de costado. */
+@keyframes md-nevar {
+  from { transform: translate(0, calc(-30px - var(--y))); }
+  50% { transform: translate(var(--x), calc(450px - var(--y))); }
+  to { transform: translate(0, calc(930px - var(--y))); }
+}
+@keyframes md-titilar {
+  0%, 100% { opacity: 0.8; }
+  50% { opacity: 0.2; }
+}
+@keyframes md-foquito {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
 /* El brillo que cruza el logo de vez en cuando. Va enmascarado con el mismo
    logo: en uno con fondo transparente pasa sólo por el dibujo, no por el aire.
    Si la máscara no carga, no se ve (no queda una franja suelta). */

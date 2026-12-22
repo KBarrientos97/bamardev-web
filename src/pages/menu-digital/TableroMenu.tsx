@@ -1,7 +1,9 @@
 import IconoProducto from "../../components/IconoProducto";
-import { filasFotos, LETRA, precioTv, simboloMoneda, type BloqueLista, type PaginaMenu, type PlatoTv } from "../../lib/menuDigital/paginar";
+import { AIRE_NAVIDAD, columnasFotos, filasFotos, grillaGigante, LETRA, letraDe, precioTv, simboloMoneda, type BloqueLista, type PaginaMenu, type PlatoTv } from "../../lib/menuDigital/paginar";
 import { coloresMenu } from "../../lib/menuDigital/colores";
 import { TEXTO_ETIQUETA, type PantallaMenu } from "../../types/menuDigital";
+import { FondoNavidad, GuirnaldaNavidad } from "./DecoracionNavidad";
+import { PlatoGigante, TextoQueEntra } from "./piezasTv";
 
 /**
  * Una TV del menú digital: el título, los platos de la página que toca y la
@@ -35,18 +37,27 @@ export function TableroMenu({
 }) {
   const { pantalla } = datos;
   const c = coloresMenu(pantalla);
+  const xl = letraDe(pantalla) === "xl";
+  const aire = pantalla.navidad ? AIRE_NAVIDAD : 0;
   return (
+    // `md-quieto`: es un diseño quieto, la decoración de Navidad también.
     <div
-      className="flex flex-col"
-      style={{ width: 1600, height: 900, padding: "36px 56px 28px", background: c.fondo, color: c.texto }}
+      className="md-quieto relative flex flex-col overflow-hidden"
+      style={{ width: 1600, height: 900, padding: `${36 + aire}px 56px 28px`, background: c.fondo, color: c.texto }}
     >
-      <header className="flex shrink-0 items-start justify-between" style={{ height: 112, gap: 32 }}>
+      {pantalla.navidad && (
+        <>
+          <FondoNavidad estilo={pantalla.navidad} fondo={c.fondo} />
+          <GuirnaldaNavidad estilo={pantalla.navidad} fondo={c.fondo} />
+        </>
+      )}
+      <header className="relative flex shrink-0 items-start justify-between" style={{ height: 112, gap: 32 }}>
         <div className="min-w-0">
           <h1 className="truncate font-black" style={{ fontSize: 60, lineHeight: 1.05, letterSpacing: "-0.01em" }}>
             {pantalla.titulo || datos.negocio}
           </h1>
           {pantalla.subtitulo && (
-            <p className="truncate" style={{ fontSize: 26, opacity: 0.82, marginTop: 6 }}>
+            <p className="truncate" style={{ fontSize: xl ? 36 : 26, lineHeight: xl ? 1.2 : undefined, opacity: xl ? 0.95 : 0.82, marginTop: 6 }}>
               {pantalla.subtitulo}
             </p>
           )}
@@ -64,8 +75,8 @@ export function TableroMenu({
         )}
       </header>
 
-      <main className="min-h-0 flex-1" style={{ marginTop: 18 }}>
-        {pagina.diseno === "fotos" && <GrillaFotos platos={pagina.platos} datos={datos} c={c} />}
+      <main className="relative min-h-0 flex-1" style={{ marginTop: 18 }}>
+        {pagina.diseno === "fotos" && <GrillaFotos platos={pagina.platos} datos={datos} c={c} alto={640 - aire} />}
         {pagina.diseno === "lista" && (
           <div className="grid h-full grid-cols-2" style={{ gap: 64 }}>
             {[0, 1].map((i) => (
@@ -84,10 +95,10 @@ export function TableroMenu({
       </main>
 
       <footer
-        className="flex shrink-0 items-center justify-between"
+        className="relative flex shrink-0 items-center justify-between"
         style={{ height: 52, marginTop: 14, borderTop: `2px solid ${c.borde}`, gap: 24 }}
       >
-        <p className="truncate" style={{ fontSize: 22, opacity: 0.9 }}>
+        <p className={`truncate ${xl ? "font-semibold" : ""}`} style={{ fontSize: xl ? 34 : 22, opacity: 0.9 }}>
           {pantalla.cinta}
         </p>
         {totalPaginas > 1 && (
@@ -121,11 +132,11 @@ function Precio({ valor, moneda, tam, c, tachado }: { valor: number; moneda?: st
   );
 }
 
-function Etiqueta({ texto, c }: { texto: string; c: Colores }) {
+function Etiqueta({ texto, c, tam = 13 }: { texto: string; c: Colores; tam?: number }) {
   return (
     <span
-      className="font-extrabold uppercase"
-      style={{ background: c.acento, color: c.sobreAcento, fontSize: 13, letterSpacing: "0.08em", borderRadius: 999, padding: "4px 12px" }}
+      className="shrink-0 font-extrabold uppercase"
+      style={{ background: c.acento, color: c.sobreAcento, fontSize: tam, letterSpacing: "0.08em", borderRadius: 999, padding: "4px 12px" }}
     >
       {texto}
     </span>
@@ -169,17 +180,20 @@ function Imagen({ plato, datos, c, alto, lado }: { plato: PlatoTv; datos: DatosT
   );
 }
 
-function GrillaFotos({ platos, datos, c }: { platos: PlatoTv[]; datos: DatosTableroMenu; c: Colores }) {
+function GrillaFotos({ platos, datos, c, alto }: { platos: PlatoTv[]; datos: DatosTableroMenu; c: Colores; alto: number }) {
   const p = datos.pantalla;
-  const filas = filasFotos(p.tamano, p.fotos);
-  // 640 = los 900 del lienzo menos márgenes, título y cinta.
-  const altoTarjeta = Math.floor((640 - (filas - 1) * 22) / filas);
+  const tamano = letraDe(p);
+  const xl = tamano === "xl";
+  const entera = { columnas: columnasFotos(p), filas: filasFotos(tamano, p.fotos) };
+  const { columnas, filas } = xl && p.fotos ? grillaGigante(platos.length, entera.columnas, entera.filas) : entera;
+  // `alto` = los 900 del lienzo menos márgenes, título y cinta.
+  const altoTarjeta = Math.floor((alto - (filas - 1) * 22) / filas);
   const altoImagen = p.fotos ? Math.round(altoTarjeta * (filas === 3 ? 0.5 : 0.58)) : 0;
-  const letra = LETRA[p.tamano];
+  const letra = LETRA[tamano];
   return (
     <div
       className="grid"
-      style={{ gridTemplateColumns: `repeat(${p.columnas}, minmax(0, 1fr))`, gridAutoRows: altoTarjeta, gap: 22 }}
+      style={{ gridTemplateColumns: `repeat(${columnas}, minmax(0, 1fr))`, gridAutoRows: altoTarjeta, gap: 22 }}
     >
       {platos.map((x) => (
         <article
@@ -187,29 +201,45 @@ function GrillaFotos({ platos, datos, c }: { platos: PlatoTv[]; datos: DatosTabl
           className="relative flex flex-col overflow-hidden"
           style={{ background: c.tarjeta, border: `1.5px solid ${c.borde}`, borderRadius: 22 }}
         >
-          {p.fotos && <Imagen plato={x} datos={datos} c={c} alto={altoImagen} lado={Math.round(altoImagen * 0.72)} />}
+          {xl && p.fotos && (
+            <PlatoGigante
+              plato={x}
+              url={datos.url}
+              alto={altoTarjeta}
+              columnas={columnas}
+              brillo={`${c.acento}40`}
+              precio={(tam) => <Precio valor={x.precio} moneda={datos.moneda} tam={tam} c={c} tachado={x.agotado} />}
+            />
+          )}
+          {!xl && p.fotos && <Imagen plato={x} datos={datos} c={c} alto={altoImagen} lado={Math.round(altoImagen * 0.72)} />}
           {(p.etiquetas && x.etiqueta) || x.agotado ? (
-            <div className="absolute flex" style={{ top: 12, left: 12, gap: 6 }}>
-              {x.agotado ? <Etiqueta texto="Agotado" c={{ ...c, acento: "#111111", sobreAcento: "#FFFFFF" }} /> : null}
-              {!x.agotado && p.etiquetas && x.etiqueta ? <Etiqueta texto={TEXTO_ETIQUETA[x.etiqueta]} c={c} /> : null}
+            <div className="absolute flex" style={{ ...(xl && !p.fotos ? { bottom: 14, left: 18 } : { top: 12, left: 12 }), gap: 6 }}>
+              {x.agotado ? <Etiqueta texto="Agotado" c={{ ...c, acento: "#111111", sobreAcento: "#FFFFFF" }} tam={xl ? 20 : 13} /> : null}
+              {!x.agotado && p.etiquetas && x.etiqueta ? <Etiqueta texto={TEXTO_ETIQUETA[x.etiqueta]} c={c} tam={xl ? 20 : 13} /> : null}
             </div>
           ) : null}
-          <div className="flex min-h-0 flex-1 flex-col" style={{ padding: "12px 18px 14px", opacity: x.agotado ? 0.55 : 1 }}>
-            <div className="flex items-start justify-between" style={{ gap: 10 }}>
-              <h3
-                className="min-w-0 font-extrabold"
-                style={{ fontSize: letra.nombre, lineHeight: 1.12, textDecoration: x.agotado ? "line-through" : undefined }}
-              >
-                {x.nombre}
-              </h3>
+          {!(xl && p.fotos) && <div className="flex min-h-0 flex-1 flex-col" style={{ padding: "12px 18px 14px", opacity: x.agotado ? 0.55 : 1 }}>
+            <div className="flex items-start justify-between" style={{ gap: xl ? 18 : 10 }}>
+              {xl ? (
+                <h3 className="min-w-0 flex-1">
+                  <TextoQueEntra texto={x.nombre} max={letra.nombre} min={26} alto={104} className="font-extrabold" style={{ textDecoration: x.agotado ? "line-through" : undefined }} />
+                </h3>
+              ) : (
+                <h3
+                  className="min-w-0 font-extrabold"
+                  style={{ fontSize: letra.nombre, lineHeight: 1.12, textDecoration: x.agotado ? "line-through" : undefined }}
+                >
+                  {x.nombre}
+                </h3>
+              )}
               <Precio valor={x.precio} moneda={datos.moneda} tam={letra.precio} c={c} tachado={x.agotado} />
             </div>
-            {p.descripciones && x.descripcion && (
-              <p className="overflow-hidden" style={{ fontSize: letra.desc, lineHeight: 1.3, opacity: 0.8, marginTop: 6, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>
+            {p.descripciones && x.descripcion && !(xl && (x.agotado || (p.etiquetas && x.etiqueta))) && (
+              <p className="overflow-hidden" style={{ fontSize: letra.desc, lineHeight: 1.3, opacity: 0.8, marginTop: 6, display: "-webkit-box", WebkitLineClamp: xl ? 1 : 2, WebkitBoxOrient: "vertical" }}>
                 {x.descripcion}
               </p>
             )}
-          </div>
+          </div>}
         </article>
       ))}
     </div>
@@ -218,25 +248,31 @@ function GrillaFotos({ platos, datos, c }: { platos: PlatoTv[]; datos: DatosTabl
 
 function ColumnaLista({ bloques, datos, c }: { bloques: BloqueLista[]; datos: DatosTableroMenu; c: Colores }) {
   const p = datos.pantalla;
-  const letra = LETRA[p.tamano];
+  const tamano = letraDe(p);
+  const xl = tamano === "xl";
+  const letra = LETRA[tamano];
   return (
-    <div className="flex flex-col" style={{ gap: 18 }}>
+    <div className="flex flex-col" style={{ gap: xl ? 14 : 18 }}>
       {bloques.map((b, i) => (
         <section key={`${b.categoria}-${i}`}>
           <h2
             className="font-extrabold uppercase"
-            style={{ color: c.acento, fontSize: 22, letterSpacing: "0.2em", borderBottom: `2px solid ${c.borde}`, paddingBottom: 6, marginBottom: 8 }}
+            style={{ color: c.acento, fontSize: xl ? 34 : 22, lineHeight: xl ? 1.2 : undefined, letterSpacing: "0.2em", borderBottom: `2px solid ${c.borde}`, paddingBottom: 6, marginBottom: 8 }}
           >
             {b.categoria}
           </h2>
-          <ul className="flex flex-col" style={{ gap: 8 }}>
+          <ul className="flex flex-col" style={{ gap: xl ? 12 : 8 }}>
             {b.platos.map((x) => (
               <li key={x.id} style={{ opacity: x.agotado ? 0.55 : 1 }}>
                 <div className="flex items-end" style={{ gap: 12 }}>
-                  <span className="truncate font-bold" style={{ fontSize: letra.lista, textDecoration: x.agotado ? "line-through" : undefined }}>
-                    {x.nombre}
-                  </span>
-                  {p.etiquetas && x.etiqueta && !x.agotado && <Etiqueta texto={TEXTO_ETIQUETA[x.etiqueta]} c={c} />}
+                  {xl ? (
+                    <TextoQueEntra texto={x.nombre} max={letra.lista} min={36} className="font-bold" style={{ textDecoration: x.agotado ? "line-through" : undefined }} />
+                  ) : (
+                    <span className="truncate font-bold" style={{ fontSize: letra.lista, textDecoration: x.agotado ? "line-through" : undefined }}>
+                      {x.nombre}
+                    </span>
+                  )}
+                  {p.etiquetas && x.etiqueta && !x.agotado && <Etiqueta texto={TEXTO_ETIQUETA[x.etiqueta]} c={c} tam={xl ? 18 : 13} />}
                   <span className="min-w-6 flex-1" style={{ borderBottom: `2px dotted ${c.borde}`, marginBottom: 8 }} />
                   {x.agotado ? (
                     <span className="shrink-0 font-extrabold uppercase" style={{ fontSize: Math.round(letra.lista * 0.85), letterSpacing: "0.14em", opacity: 0.85 }}>
@@ -262,24 +298,30 @@ function ColumnaLista({ bloques, datos, c }: { bloques: BloqueLista[]; datos: Da
 
 function Heroe({ plato, datos, c }: { plato: PlatoTv | null; datos: DatosTableroMenu; c: Colores }) {
   const p = datos.pantalla;
+  const xl = letraDe(p) === "xl";
+  const conDescripcion = p.descripciones && !!plato?.descripcion;
   if (!plato) return <div style={{ width: 600 }} />;
   return (
     <article
       className="relative flex shrink-0 flex-col overflow-hidden"
       style={{ width: 600, background: c.tarjeta, border: `1.5px solid ${c.borde}`, borderRadius: 28 }}
     >
-      <Imagen plato={plato} datos={datos} c={c} alto={p.fotos ? 400 : 260} lado={p.fotos ? 300 : 200} />
+      <Imagen plato={plato} datos={datos} c={c} alto={xl ? (conDescripcion ? 280 : 320) : p.fotos ? 400 : 260} lado={xl ? 230 : p.fotos ? 300 : 200} />
       {p.etiquetas && plato.etiqueta && !plato.agotado && (
         <div className="absolute" style={{ top: 16, left: 16 }}>
           <Etiqueta texto={TEXTO_ETIQUETA[plato.etiqueta]} c={c} />
         </div>
       )}
       <div className="flex flex-1 flex-col justify-center text-center" style={{ padding: "18px 28px", opacity: plato.agotado ? 0.55 : 1 }}>
-        <h3 className="font-black" style={{ fontSize: 40, lineHeight: 1.1, textDecoration: plato.agotado ? "line-through" : undefined }}>
-          {plato.nombre}
+        <h3 className="font-black" style={xl ? undefined : { fontSize: 40, lineHeight: 1.1, textDecoration: plato.agotado ? "line-through" : undefined }}>
+          {xl ? (
+            <TextoQueEntra texto={plato.nombre} max={62} min={34} alto={124} style={{ textDecoration: plato.agotado ? "line-through" : undefined }} />
+          ) : (
+            plato.nombre
+          )}
         </h3>
-        {p.descripciones && plato.descripcion && (
-          <p style={{ fontSize: 22, opacity: 0.82, marginTop: 8 }}>{plato.descripcion}</p>
+        {conDescripcion && (
+          <p className={xl ? "truncate" : undefined} style={{ fontSize: xl ? 28 : 22, lineHeight: xl ? 1.25 : undefined, opacity: 0.82, marginTop: 8 }}>{plato.descripcion}</p>
         )}
         <div style={{ marginTop: 14 }}>
           {plato.agotado ? (
@@ -287,7 +329,7 @@ function Heroe({ plato, datos, c }: { plato: PlatoTv | null; datos: DatosTablero
               Agotado
             </span>
           ) : (
-            <Precio valor={plato.precio} moneda={datos.moneda} tam={92} c={c} />
+            <Precio valor={plato.precio} moneda={datos.moneda} tam={xl ? 120 : 92} c={c} />
           )}
         </div>
       </div>

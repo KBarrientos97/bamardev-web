@@ -3,8 +3,10 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import IconoProducto from "../../components/IconoProducto";
 import { conAnimacion, type Escena } from "../../lib/menuDigital/animado";
 import { coloresMenu, conAlfa } from "../../lib/menuDigital/colores";
-import { filasFotos, LETRA, precioTv, simboloMoneda, type BloqueLista, type PlatoTv } from "../../lib/menuDigital/paginar";
+import { AIRE_NAVIDAD, columnasFotos, filasFotos, grillaGigante, LETRA, letraDe, precioTv, simboloMoneda, type BloqueLista, type PlatoTv } from "../../lib/menuDigital/paginar";
 import { TEXTO_ETIQUETA, type EtiquetaPlato } from "../../types/menuDigital";
+import { ArbolesNavidad, FondoNavidad, GuirnaldaNavidad } from "./DecoracionNavidad";
+import { PlatoGigante, TextoQueEntra } from "./piezasTv";
 import type { DatosTableroMenu } from "./TableroMenu";
 
 /**
@@ -64,8 +66,9 @@ export function TableroAnimado({
   const presentacion = a.animado === "presentacion";
   const pantallaEntera = escena?.tipo === "intro";
   const conCinta = !presentacion && (cinta.length > 0 || !!p.cinta);
-  const arriba = presentacion ? 140 : 166;
-  const abajo = presentacion ? 76 : conCinta ? 92 : 36;
+  const aire = p.navidad ? AIRE_NAVIDAD : 0;
+  const arriba = (presentacion ? 140 : 166) + aire;
+  const abajo = presentacion ? 76 : conCinta ? altoCinta(p) + 22 : 36;
   const cuerpo: CSSProperties = pantallaEntera ? { inset: 0 } : { top: arriba, bottom: abajo, left: 56, right: 56 };
 
   return (
@@ -73,16 +76,20 @@ export function TableroAnimado({
       className={`md-tablero relative overflow-hidden ${quieto ? "md-quieto" : ""}`}
       style={{ width: 1600, height: 900, background: c.fondo, color: c.texto }}
     >
-      <Fondo c={c} />
+      {p.navidad ? <FondoNavidad estilo={p.navidad} fondo={c.fondo} /> : <Fondo c={c} />}
       {!pantallaEntera && <Encabezado datos={datos} c={c} chico={presentacion} />}
       <div className="absolute" style={cuerpo}>
         {escena && <Cuerpo escena={escena} datos={datos} c={c} vuelta={vuelta} alto={900 - arriba - abajo} quieto={quieto} pausado={pausado} />}
       </div>
       {!pantallaEntera && presentacion && <PieDePresentacion datos={datos} c={c} escena={escena} vuelta={vuelta} />}
       {!pantallaEntera && conCinta && <CintaQueCorre datos={datos} c={c} platos={cinta} />}
+      {p.navidad && <GuirnaldaNavidad estilo={p.navidad} fondo={c.fondo} />}
     </div>
   );
 }
+
+/** El alto de la cinta que corre; con la letra gigante es más alta. */
+const altoCinta = (p: DatosTableroMenu["pantalla"]) => (letraDe(p) === "xl" ? 96 : 70);
 
 function Cuerpo({
   escena: e,
@@ -167,15 +174,16 @@ function Encabezado({ datos, c, chico }: { datos: DatosTableroMenu; c: Colores; 
       <LogoVivo src={datos.url(datos.logo)} alt={datos.negocio} alto={chico ? 84 : 108} ancho={chico ? 230 : 290} />
     ) : null;
   const izquierda = a.ladoLogo === "izquierda";
+  const xl = letraDe(p) === "xl";
   return (
-    <header className="absolute flex items-center" style={{ top: 28, left: 56, right: 56, height: chico ? 92 : 116, gap: 30 }}>
+    <header className="absolute flex items-center" style={{ top: 28 + (p.navidad ? AIRE_NAVIDAD : 0), left: 56, right: 56, height: chico ? 92 : 116, gap: 30 }}>
       {izquierda && logo}
       <div className="min-w-0 flex-1" style={anim(izquierda ? "md-entra-der" : "md-entra-izq", 800)}>
         <h1 className="truncate font-black" style={{ fontSize: chico ? 48 : 60, lineHeight: 1.05, letterSpacing: "-0.01em" }}>
           {p.titulo || datos.negocio}
         </h1>
         {p.subtitulo && (
-          <p className="truncate" style={{ fontSize: chico ? 22 : 26, opacity: 0.82, marginTop: 4 }}>
+          <p className="truncate" style={{ fontSize: xl ? 34 : chico ? 22 : 26, lineHeight: xl ? 1.15 : undefined, opacity: xl ? 0.95 : 0.82, marginTop: xl ? 2 : 4 }}>
             {p.subtitulo}
           </p>
         )}
@@ -191,11 +199,12 @@ function Encabezado({ datos, c, chico }: { datos: DatosTableroMenu; c: Colores; 
 
 /** Abajo en la Presentación: la cinta del dueño y la barra que cuenta lo que le queda al plato. */
 function PieDePresentacion({ datos, c, escena, vuelta }: { datos: DatosTableroMenu; c: Colores; escena: Escena | undefined; vuelta: number }) {
+  const xl = letraDe(datos.pantalla) === "xl";
   const cuenta = escena && (escena.tipo === "plato" || escena.tipo === "grupo");
   return (
     <>
       {datos.pantalla.cinta && (
-        <p className="absolute truncate font-semibold" style={{ left: 56, right: 56, bottom: 26, fontSize: 24, opacity: 0.9 }}>
+        <p className="absolute truncate font-semibold" style={{ left: 56, right: 56, bottom: xl ? 18 : 26, fontSize: xl ? 36 : 24, lineHeight: xl ? 1.2 : undefined, opacity: 0.9 }}>
           {datos.pantalla.cinta}
         </p>
       )}
@@ -217,22 +226,25 @@ function PieDePresentacion({ datos, c, escena, vuelta }: { datos: DatosTableroMe
  */
 function CintaQueCorre({ datos, c, platos }: { datos: DatosTableroMenu; c: Colores; platos: PlatoTv[] }) {
   const p = datos.pantalla;
+  const xl = letraDe(p) === "xl";
+  // Ancho aproximado de una letra: decide cuántas veces se repite la cinta.
+  const letra = xl ? 27 : 17;
   const piezas: { clave: string; nodo: ReactNode; largo: number }[] = [];
   if (p.cinta) {
-    piezas.push({ clave: "texto", nodo: <span className="font-black">{p.cinta}</span>, largo: p.cinta.length * 17 + 60 });
+    piezas.push({ clave: "texto", nodo: <span className="font-black">{p.cinta}</span>, largo: p.cinta.length * letra + 60 });
   }
   for (const x of platos) {
     piezas.push({
       clave: `p${x.id}`,
-      largo: x.nombre.length * 17 + 230,
+      largo: x.nombre.length * letra + (xl ? 320 : 230),
       nodo: (
         <span className="inline-flex items-center" style={{ gap: 12, opacity: x.agotado ? 0.6 : 1 }}>
-          <Imagen plato={x} datos={datos} lado={48} conFoto={p.fotos} redondo />
+          <Imagen plato={x} datos={datos} lado={xl ? 72 : 48} conFoto={p.fotos} redondo />
           <span className="font-extrabold" style={{ textDecoration: x.agotado ? "line-through" : undefined }}>
             {x.nombre}
           </span>
           <span className="font-black tabular-nums">
-            <span style={{ fontSize: 16, verticalAlign: "top", marginRight: 2 }}>{simboloMoneda(datos.moneda)}</span>
+            <span style={{ fontSize: xl ? 24 : 16, verticalAlign: "top", marginRight: 2 }}>{simboloMoneda(datos.moneda)}</span>
             {precioTv(x.precio)}
           </span>
         </span>
@@ -241,7 +253,7 @@ function CintaQueCorre({ datos, c, platos }: { datos: DatosTableroMenu; c: Color
   }
   const largo = piezas.reduce((s, x) => s + x.largo, 0) || 1;
   const veces = Math.max(1, Math.ceil(1700 / largo));
-  const segundos = Math.max(18, (largo * veces) / 110);
+  const segundos = Math.max(18, (largo * veces) / (xl ? 150 : 110));
   const tira = (copia: number) => (
     <div className="flex shrink-0 items-center" aria-hidden={copia > 0 || undefined}>
       {Array.from({ length: veces }, (_, v) =>
@@ -257,7 +269,7 @@ function CintaQueCorre({ datos, c, platos }: { datos: DatosTableroMenu; c: Color
   return (
     <div
       className="absolute flex items-center overflow-hidden whitespace-nowrap"
-      style={{ left: 0, right: 0, bottom: 0, height: 70, background: c.acento, color: c.sobreAcento, fontSize: 28 }}
+      style={{ left: 0, right: 0, bottom: 0, height: altoCinta(p), background: c.acento, color: c.sobreAcento, fontSize: xl ? 46 : 28 }}
     >
       <div className="md-cinta-pista" style={{ animationDuration: `${segundos}s` }}>
         {tira(0)}
@@ -281,7 +293,7 @@ function Precio({ valor, moneda, tam, c, color }: { valor: number; moneda?: stri
 function Etiqueta({ etiqueta, c, tam = 15 }: { etiqueta: EtiquetaPlato; c: Colores; tam?: number }) {
   return (
     <span
-      className="inline-block font-extrabold uppercase"
+      className="inline-block shrink-0 font-extrabold uppercase"
       style={{ background: c.acento, color: c.sobreAcento, fontSize: tam, letterSpacing: "0.1em", borderRadius: 999, padding: `${Math.round(tam / 3)}px ${tam}px` }}
     >
       {TEXTO_ETIQUETA[etiqueta]}
@@ -418,7 +430,7 @@ function Estrella({ valor, moneda, c, lado, demora }: { valor: number; moneda?: 
         </svg>
         <span className="relative font-black tabular-nums" style={{ color: c.sobreAcento, lineHeight: 1 }}>
           <span style={{ fontSize: Math.round(lado * 0.13), verticalAlign: "top", marginRight: 4 }}>{simboloMoneda(moneda)}</span>
-          <span style={{ fontSize: Math.round(lado * (texto.length > 4 ? 0.24 : texto.length > 3 ? 0.28 : 0.36)) }}>{texto}</span>
+          <span style={{ fontSize: Math.round(lado * (texto.length > 5 ? 0.2 : texto.length > 4 ? 0.24 : texto.length > 3 ? 0.28 : 0.36)) }}>{texto}</span>
         </span>
       </div>
     </div>
@@ -504,7 +516,7 @@ function Intro({ datos, c, ms, sinSalida }: { datos: DatosTableroMenu; c: Colore
         }}
       />
       <div className="pointer-events-none absolute inset-0" style={{ background: `radial-gradient(circle at 50% 44%, transparent 0%, ${conAlfa(c.fondo, 0.25)} 32%, ${c.fondo} 80%)` }} />
-      <Particulas c={c} cuantas={16} />
+      {p.navidad ? <ArbolesNavidad /> : <Particulas c={c} cuantas={16} />}
       <div className="relative flex flex-col items-center text-center" style={{ maxWidth: 1440 }}>
         {logo && (
           <div className="relative flex items-center justify-center" style={{ marginBottom: 30 }}>
@@ -522,7 +534,7 @@ function Intro({ datos, c, ms, sinSalida }: { datos: DatosTableroMenu; c: Colore
                     src={logo}
                     alt={datos.negocio}
                     className="block"
-                    style={{ maxHeight: 400, maxWidth: 620, objectFit: "contain", filter: `drop-shadow(0 18px 40px ${conAlfa("#000000", 0.45)})` }}
+                    style={{ maxHeight: p.navidad ? 340 : 400, maxWidth: 620, objectFit: "contain", filter: `drop-shadow(0 18px 40px ${conAlfa("#000000", 0.45)})` }}
                   />
                   <span className="md-brillo" style={{ WebkitMaskImage: `url("${logo}")`, maskImage: `url("${logo}")` }} />
                 </div>
@@ -540,8 +552,13 @@ function Intro({ datos, c, ms, sinSalida }: { datos: DatosTableroMenu; c: Colore
           className="block"
           style={{ width: 380, height: 10, borderRadius: 99, background: c.acento, marginTop: 24, ...anim("md-barra", 700, { demora: finLetras }) }}
         />
+        {p.navidad && (
+          <p className="font-black" style={{ color: c.acento, fontSize: 60, lineHeight: 1.1, marginTop: 20, ...anim("md-entra-zoom", 800, { demora: finLetras + 150, curva: REBOTE }) }}>
+            ¡Felices fiestas!
+          </p>
+        )}
         {p.subtitulo && (
-          <p className="font-semibold" style={{ fontSize: 36, marginTop: 20, opacity: 0.92, ...anim("md-entra-arriba", 700, { demora: finLetras + 300 }) }}>
+          <p className="font-semibold" style={{ fontSize: 36, marginTop: p.navidad ? 10 : 20, opacity: 0.92, ...anim("md-entra-arriba", 700, { demora: finLetras + 300 }) }}>
             {p.subtitulo}
           </p>
         )}
@@ -586,6 +603,13 @@ function PlatoGrande({ e, datos, c }: { e: Extract<Escena, { tipo: "plato" }>; d
   const x = e.plato;
   const p = datos.pantalla;
   const tamNombre = x.nombre.length > 24 ? 64 : x.nombre.length > 14 ? 80 : 96;
+  const xl = letraDe(p) === "xl";
+  // Con la letra gigante el nombre se queda con lo que dejan los demás: así
+  // nunca empuja el precio fuera de la TV.
+  const conEtiqueta = p.etiquetas && !!x.etiqueta && !x.agotado;
+  const conDescripcion = p.descripciones && !!x.descripcion;
+  const ladoEstrella = xl ? (conDescripcion ? 270 : 330) : 290;
+  const altoNombre = 684 - (p.navidad ? AIRE_NAVIDAD : 0) - 48 - 14 - 26 - ladoEstrella - (conDescripcion ? 112 : 0) - (conEtiqueta ? 72 : 0);
   return (
     <div className="absolute inset-0 flex items-center" style={{ gap: 56 }}>
       <div className="relative flex shrink-0 items-center justify-center" style={{ width: 760, height: "100%" }}>
@@ -605,9 +629,10 @@ function PlatoGrande({ e, datos, c }: { e: Extract<Escena, { tipo: "plato" }>; d
         <div className="relative" style={anim("md-entra-izq", 850, { curva: "cubic-bezier(0.2, 0.9, 0.3, 1.1)" })}>
           {p.fotos && x.foto && x.fotoSinFondo ? (
             // Sin fondo flota sobre los rayos como el ícono, más grande: el
-            // marco era para tapar la mesa de la foto, y acá no hay mesa.
+            // marco era para tapar la mesa de la foto, y acá no hay mesa. 660 es lo
+            // que entra bajo el encabezado contando los 14 que sube al flotar.
             <div style={anim("md-flotar", 3200, { repetir: true, curva: "ease-in-out" })}>
-              <Imagen plato={x} datos={datos} lado={580} conFoto />
+              <Imagen plato={x} datos={datos} lado={p.navidad ? 640 : 660} conFoto />
             </div>
           ) : p.fotos && x.foto ? (
             <FotoEnmarcada
@@ -626,10 +651,14 @@ function PlatoGrande({ e, datos, c }: { e: Extract<Escena, { tipo: "plato" }>; d
         </div>
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
-        <p className="font-extrabold uppercase" style={{ color: c.acento, fontSize: 26, letterSpacing: "0.2em", ...anim("md-entra-arriba", 600, { demora: 200 }) }}>
+        <p className={`font-extrabold uppercase ${xl ? "truncate" : ""}`} style={{ color: c.acento, fontSize: xl ? 38 : 26, lineHeight: xl ? "48px" : undefined, letterSpacing: xl ? "0.12em" : "0.2em", ...anim("md-entra-arriba", 600, { demora: 200 }) }}>
           {e.categoria} · {e.numero} de {e.de}
         </p>
-        <h2
+        {xl ? (
+          <h2 style={{ marginTop: 14, ...anim("md-entra-der", 750, { demora: 300 }) }}>
+            <TextoQueEntra texto={x.nombre} max={132} min={56} alto={altoNombre} className="font-black" style={{ textDecoration: x.agotado ? "line-through" : undefined }} />
+          </h2>
+        ) : <h2
           className="font-black"
           style={{
             fontSize: tamNombre,
@@ -644,14 +673,14 @@ function PlatoGrande({ e, datos, c }: { e: Extract<Escena, { tipo: "plato" }>; d
           }}
         >
           {x.nombre}
-        </h2>
+        </h2>}
         {p.etiquetas && x.etiqueta && !x.agotado && (
           <div style={{ marginTop: 18, ...anim("md-entra-izq", 600, { demora: 1000, curva: REBOTE }) }}>
-            <Etiqueta etiqueta={x.etiqueta} c={c} tam={22} />
+            <Etiqueta etiqueta={x.etiqueta} c={c} tam={xl ? 28 : 22} />
           </div>
         )}
         {p.descripciones && x.descripcion && (
-          <p style={{ fontSize: 30, lineHeight: 1.3, opacity: 0.86, marginTop: 18, ...anim("md-entra-arriba", 700, { demora: 550 }) }}>{x.descripcion}</p>
+          <p className={xl ? "line-clamp-2" : undefined} style={{ fontSize: xl ? 36 : 30, lineHeight: 1.3, opacity: 0.86, marginTop: 18, ...anim("md-entra-arriba", 700, { demora: 550 }) }}>{x.descripcion}</p>
         )}
         <div style={{ marginTop: 26 }}>
           {x.agotado ? (
@@ -659,7 +688,7 @@ function PlatoGrande({ e, datos, c }: { e: Extract<Escena, { tipo: "plato" }>; d
               Agotado
             </span>
           ) : (
-            <Estrella valor={x.precio} moneda={datos.moneda} c={c} lado={290} demora={800} />
+            <Estrella valor={x.precio} moneda={datos.moneda} c={c} lado={ladoEstrella} demora={800} />
           )}
         </div>
       </div>
@@ -670,6 +699,10 @@ function PlatoGrande({ e, datos, c }: { e: Extract<Escena, { tipo: "plato" }>; d
 /** Presentación: las bebidas en grupo, con burbujas que suben. */
 function Grupo({ e, datos, c }: { e: Extract<Escena, { tipo: "grupo" }>; datos: DatosTableroMenu; c: Colores }) {
   const p = datos.pantalla;
+  const xl = letraDe(p) === "xl";
+  const g = xl ? grillaGigante(e.platos.length, 3, 2) : { columnas: 4, filas: 2 };
+  // Una sola fila de bebidas: la tarjeta es el doble de alta y todo crece.
+  const alta = xl && g.filas === 1;
   return (
     <div className="absolute inset-0 flex flex-col">
       {/* Recortadas al medio: si no, subían por encima del título de la TV. */}
@@ -686,7 +719,7 @@ function Grupo({ e, datos, c }: { e: Extract<Escena, { tipo: "grupo" }>; datos: 
           </span>
         )}
       </div>
-      <div className="relative grid min-h-0 flex-1" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gridTemplateRows: "repeat(2, minmax(0, 1fr))", gap: 22 }}>
+      <div className="relative grid min-h-0 flex-1" style={{ gridTemplateColumns: `repeat(${g.columnas}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${g.filas}, minmax(0, 1fr))`, gap: 22 }}>
         {e.platos.map((x, i) => (
           <div key={x.id} className="min-h-0" style={anim("md-entra-arriba", 700, { demora: 250 + i * 110, curva: REBOTE })}>
             <article
@@ -694,21 +727,27 @@ function Grupo({ e, datos, c }: { e: Extract<Escena, { tipo: "grupo" }>; datos: 
               style={{ background: c.tarjeta, border: `2px solid ${c.borde}`, borderRadius: 28, padding: "12px 16px", opacity: x.agotado ? 0.55 : 1 }}
             >
               <div style={anim("md-mecer", 3600 + (i % 3) * 500, { repetir: true, demora: -i * 400, curva: "ease-in-out" })}>
-                <Imagen plato={x} datos={datos} lado={136} conFoto={p.fotos} />
+                <Imagen plato={x} datos={datos} lado={alta ? 260 : xl ? 112 : 136} conFoto={p.fotos} />
               </div>
-              <h3
-                className="w-full truncate font-extrabold"
-                style={{ fontSize: 27, lineHeight: 1.15, marginTop: 8, textDecoration: x.agotado ? "line-through" : undefined }}
-              >
-                {x.nombre}
-              </h3>
+              {xl ? (
+                <h3 className="w-full" style={{ marginTop: 6 }}>
+                  <TextoQueEntra texto={x.nombre} max={alta ? 68 : 48} min={32} className="font-extrabold" style={{ textDecoration: x.agotado ? "line-through" : undefined }} />
+                </h3>
+              ) : (
+                <h3
+                  className="w-full truncate font-extrabold"
+                  style={{ fontSize: 27, lineHeight: 1.15, marginTop: 8, textDecoration: x.agotado ? "line-through" : undefined }}
+                >
+                  {x.nombre}
+                </h3>
+              )}
               <div style={{ marginTop: 6 }}>
                 {x.agotado ? (
-                  <span className="font-extrabold uppercase" style={{ fontSize: 22, letterSpacing: "0.12em" }}>
+                  <span className="font-extrabold uppercase" style={{ fontSize: xl ? 36 : 22, letterSpacing: "0.12em" }}>
                     Agotado
                   </span>
                 ) : (
-                  <Precio valor={x.precio} moneda={datos.moneda} tam={44} c={c} />
+                  <Precio valor={x.precio} moneda={datos.moneda} tam={alta ? 120 : xl ? 76 : 44} c={c} />
                 )}
               </div>
             </article>
@@ -729,6 +768,8 @@ function Carrusel({ e, datos, c, vuelta }: { e: Extract<Escena, { tipo: "carruse
   const x = e.heroe;
   const p = datos.pantalla;
   const pagina = e.columna[0]?.platos[0]?.id ?? 0;
+  const xl = letraDe(p) === "xl";
+  const altoFoto = xl ? (p.descripciones && x.descripcion ? 262 : 300) : 390;
   return (
     <div className="absolute inset-0 flex" style={{ gap: 48 }}>
       <article
@@ -736,12 +777,12 @@ function Carrusel({ e, datos, c, vuelta }: { e: Extract<Escena, { tipo: "carruse
         className="relative flex shrink-0 flex-col overflow-hidden"
         style={{ width: 620, background: c.tarjeta, border: `1.5px solid ${c.borde}`, borderRadius: 30, ...anim("md-entra-zoom", 600) }}
       >
-        <div className="relative shrink-0 overflow-hidden" style={{ height: 390 }}>
+        <div className="relative shrink-0 overflow-hidden" style={{ height: altoFoto }}>
           <div className="absolute inset-0" style={{ background: `radial-gradient(circle at 50% 55%, ${conAlfa(c.acento, 0.45)}, transparent 70%)` }} />
           <div className="absolute inset-0 flex items-center justify-center" style={anim("md-entra-der", 750, { curva: "cubic-bezier(0.2, 0.9, 0.3, 1.1)" })}>
             {p.fotos && x.foto && x.fotoSinFondo ? (
               <div style={anim("md-flotar", 3200, { repetir: true, curva: "ease-in-out" })}>
-                <Imagen plato={x} datos={datos} lado={340} conFoto />
+                <Imagen plato={x} datos={datos} lado={altoFoto - 50} conFoto />
               </div>
             ) : p.fotos && x.foto ? (
               <img
@@ -752,13 +793,13 @@ function Carrusel({ e, datos, c, vuelta }: { e: Extract<Escena, { tipo: "carruse
               />
             ) : (
               <div style={anim("md-flotar", 3200, { repetir: true, curva: "ease-in-out" })}>
-                <Imagen plato={x} datos={datos} lado={290} conFoto={false} />
+                <Imagen plato={x} datos={datos} lado={xl ? 230 : 290} conFoto={false} />
               </div>
             )}
           </div>
           {p.etiquetas && x.etiqueta && !x.agotado && (
             <div className="absolute" style={{ top: 18, left: 18, ...anim("md-entra-izq", 600, { demora: 500, curva: REBOTE }) }}>
-              <Etiqueta etiqueta={x.etiqueta} c={c} tam={17} />
+              <Etiqueta etiqueta={x.etiqueta} c={c} tam={xl ? 24 : 17} />
             </div>
           )}
           {x.agotado && <Sello tam={56} />}
@@ -766,12 +807,12 @@ function Carrusel({ e, datos, c, vuelta }: { e: Extract<Escena, { tipo: "carruse
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center text-center" style={{ padding: "12px 26px 18px" }}>
           <h3
             className="font-black"
-            style={{ fontSize: x.nombre.length > 22 ? 36 : 44, lineHeight: 1.08, textDecoration: x.agotado ? "line-through" : undefined, ...anim("md-entra-arriba", 600, { demora: 150 }) }}
+            style={{ ...(xl ? { width: "100%" } : { fontSize: x.nombre.length > 22 ? 36 : 44, lineHeight: 1.08 }), textDecoration: x.agotado ? "line-through" : undefined, ...anim("md-entra-arriba", 600, { demora: 150 }) }}
           >
-            {x.nombre}
+            {xl ? <TextoQueEntra texto={x.nombre} max={62} min={34} alto={124} /> : x.nombre}
           </h3>
           {p.descripciones && x.descripcion && (
-            <p className="w-full truncate" style={{ fontSize: 21, opacity: 0.82, marginTop: 6, ...anim("md-entra-arriba", 600, { demora: 300 }) }}>
+            <p className="w-full truncate" style={{ fontSize: xl ? 28 : 21, lineHeight: xl ? 1.2 : undefined, opacity: 0.82, marginTop: 6, ...anim("md-entra-arriba", 600, { demora: 300 }) }}>
               {x.descripcion}
             </p>
           )}
@@ -782,7 +823,7 @@ function Carrusel({ e, datos, c, vuelta }: { e: Extract<Escena, { tipo: "carruse
                   Agotado
                 </span>
               ) : (
-                <Precio valor={x.precio} moneda={datos.moneda} tam={84} c={c} />
+                <Precio valor={x.precio} moneda={datos.moneda} tam={xl ? 118 : 84} c={c} />
               )}
             </div>
           </div>
@@ -801,7 +842,9 @@ function Carrusel({ e, datos, c, vuelta }: { e: Extract<Escena, { tipo: "carruse
 
 function ListaMarcada({ bloques, marcado, datos, c }: { bloques: BloqueLista[]; marcado: number; datos: DatosTableroMenu; c: Colores }) {
   const p = datos.pantalla;
-  const letra = LETRA[p.tamano];
+  const tamano = letraDe(p);
+  const xl = tamano === "xl";
+  const letra = LETRA[tamano];
   let n = 0;
   return (
     <div className="flex flex-col" style={{ gap: 14 }}>
@@ -811,7 +854,8 @@ function ListaMarcada({ bloques, marcado, datos, c }: { bloques: BloqueLista[]; 
             className="font-extrabold uppercase"
             style={{
               color: c.acento,
-              fontSize: 22,
+              fontSize: xl ? 34 : 22,
+              lineHeight: xl ? 1.2 : undefined,
               letterSpacing: "0.2em",
               borderBottom: `2px solid ${c.borde}`,
               paddingBottom: 6,
@@ -821,7 +865,7 @@ function ListaMarcada({ bloques, marcado, datos, c }: { bloques: BloqueLista[]; 
           >
             {b.categoria}
           </h2>
-          <ul className="flex flex-col" style={{ gap: 2 }}>
+          <ul className="flex flex-col" style={{ gap: xl ? 4 : 2 }}>
             {b.platos.map((x) => {
               const marcadoAhora = x.id === marcado;
               return (
@@ -838,10 +882,14 @@ function ListaMarcada({ bloques, marcado, datos, c }: { bloques: BloqueLista[]; 
                       opacity: x.agotado ? 0.55 : 1,
                     }}
                   >
-                    <span className="truncate font-bold" style={{ fontSize: letra.lista, textDecoration: x.agotado ? "line-through" : undefined }}>
-                      {x.nombre}
-                    </span>
-                    {p.etiquetas && x.etiqueta && !x.agotado && <Etiqueta etiqueta={x.etiqueta} c={c} tam={12} />}
+                    {xl ? (
+                      <TextoQueEntra texto={x.nombre} max={letra.lista} min={36} className="font-bold" style={{ textDecoration: x.agotado ? "line-through" : undefined }} />
+                    ) : (
+                      <span className="truncate font-bold" style={{ fontSize: letra.lista, textDecoration: x.agotado ? "line-through" : undefined }}>
+                        {x.nombre}
+                      </span>
+                    )}
+                    {p.etiquetas && x.etiqueta && !x.agotado && <Etiqueta etiqueta={x.etiqueta} c={c} tam={xl ? 18 : 12} />}
                     <span className="min-w-6 flex-1" style={{ borderBottom: `2px dotted ${c.borde}`, marginBottom: 8 }} />
                     {x.agotado ? (
                       <span className="shrink-0 font-extrabold uppercase" style={{ fontSize: Math.round(letra.lista * 0.85), letterSpacing: "0.14em", opacity: 0.85 }}>
@@ -902,15 +950,19 @@ function Mosaico({
     };
   }, [e.ms, n, entrada, quieto]);
 
-  const filas = filasFotos(p.tamano, p.fotos);
+  const tamano = letraDe(p);
+  const xl = tamano === "xl";
+  const gigante = xl && p.fotos;
+  const entera = { columnas: columnasFotos(p), filas: filasFotos(tamano, p.fotos) };
+  const { columnas, filas } = gigante ? grillaGigante(n, entera.columnas, entera.filas) : entera;
   const gap = 22;
   const altoTarjeta = Math.floor((alto - 8 - (filas - 1) * gap) / filas);
   const altoImagen = p.fotos ? Math.round(altoTarjeta * (filas === 3 ? 0.5 : 0.58)) : 0;
-  const letra = LETRA[p.tamano];
+  const letra = LETRA[tamano];
 
   return (
     <div className="absolute inset-0" style={{ paddingTop: 8 }}>
-      <div className="grid" style={{ gridTemplateColumns: `repeat(${p.columnas}, minmax(0, 1fr))`, gridAutoRows: altoTarjeta, gap }}>
+      <div className="grid" style={{ gridTemplateColumns: `repeat(${columnas}, minmax(0, 1fr))`, gridAutoRows: altoTarjeta, gap }}>
         {e.platos.map((x, i) => {
           const enFoco = i === foco;
           return (
@@ -921,11 +973,25 @@ function Mosaico({
                   background: c.tarjeta,
                   border: `2px solid ${enFoco ? c.acento : c.borde}`,
                   borderRadius: 22,
-                  transform: enFoco ? "scale(1.06) translateY(-6px)" : "none",
+                  transform: enFoco ? (xl ? "scale(1.03)" : "scale(1.06) translateY(-6px)") : "none",
                   boxShadow: enFoco ? `0 18px 48px ${conAlfa(c.acento, 0.45)}` : "none",
                 }}
               >
-                {p.fotos && (
+                {gigante && (
+                  <PlatoGigante
+                    plato={x}
+                    url={datos.url}
+                    alto={altoTarjeta}
+                    columnas={columnas}
+                    brillo={conAlfa(c.acento, 0.3)}
+                    precio={(tam) => <Precio valor={x.precio} moneda={datos.moneda} tam={tam} c={c} />}
+                    claseFoto="md-foco-foto"
+                    estiloFoto={{ transform: enFoco ? "scale(1.12)" : "none" }}
+                  >
+                    {enFoco && <span className="md-destello" />}
+                  </PlatoGigante>
+                )}
+                {!xl && p.fotos && (
                   <div
                     className="relative flex shrink-0 items-center justify-center overflow-hidden"
                     style={{ height: altoImagen, background: `radial-gradient(circle at 50% 55%, ${conAlfa(c.acento, 0.3)}, transparent 70%)` }}
@@ -960,34 +1026,42 @@ function Mosaico({
                   </div>
                 )}
                 {(x.agotado || (p.etiquetas && x.etiqueta)) && (
-                  <div className="absolute" style={{ top: 12, left: 12 }}>
+                  // Sin foto, arriba tapaba el nombre: con la letra gigante va abajo, en
+                  // el lugar de la descripción.
+                  <div className="absolute" style={xl && !p.fotos ? { bottom: 14, left: 18 } : { top: 12, left: 12 }}>
                     {x.agotado ? (
-                      <span className="inline-block font-extrabold uppercase" style={{ background: "#111111", color: "#FFFFFF", fontSize: 13, letterSpacing: "0.08em", borderRadius: 999, padding: "4px 12px" }}>
+                      <span className="inline-block font-extrabold uppercase" style={{ background: "#111111", color: "#FFFFFF", fontSize: xl ? 20 : 13, letterSpacing: "0.08em", borderRadius: 999, padding: "4px 12px" }}>
                         Agotado
                       </span>
                     ) : (
-                      x.etiqueta && <Etiqueta etiqueta={x.etiqueta} c={c} tam={13} />
+                      x.etiqueta && <Etiqueta etiqueta={x.etiqueta} c={c} tam={xl ? 20 : 13} />
                     )}
                   </div>
                 )}
-                <div className="flex min-h-0 flex-1 flex-col" style={{ padding: "12px 18px 14px", opacity: x.agotado ? 0.55 : 1 }}>
-                  <div className="flex items-start justify-between" style={{ gap: 10 }}>
-                    <h3 className="min-w-0 font-extrabold" style={{ fontSize: letra.nombre, lineHeight: 1.12, textDecoration: x.agotado ? "line-through" : undefined }}>
-                      {x.nombre}
-                    </h3>
-                    <span className="inline-block shrink-0" style={{ transform: enFoco ? "scale(1.18)" : "none", transformOrigin: "right top", transition: "transform 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.3)" }}>
+                {!gigante && <div className="flex min-h-0 flex-1 flex-col" style={{ padding: "12px 18px 14px", opacity: x.agotado ? 0.55 : 1 }}>
+                  <div className="flex items-start justify-between" style={{ gap: xl ? 18 : 10 }}>
+                    {xl ? (
+                      <h3 className="min-w-0 flex-1">
+                        <TextoQueEntra texto={x.nombre} max={letra.nombre} min={26} alto={104} className="font-extrabold" style={{ textDecoration: x.agotado ? "line-through" : undefined }} />
+                      </h3>
+                    ) : (
+                      <h3 className="min-w-0 font-extrabold" style={{ fontSize: letra.nombre, lineHeight: 1.12, textDecoration: x.agotado ? "line-through" : undefined }}>
+                        {x.nombre}
+                      </h3>
+                    )}
+                    <span className="inline-block shrink-0" style={{ transform: enFoco ? `scale(${xl ? 1.08 : 1.18})` : "none", transformOrigin: "right top", transition: "transform 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.3)" }}>
                       <Precio valor={x.precio} moneda={datos.moneda} tam={letra.precio} c={c} />
                     </span>
                   </div>
-                  {p.descripciones && x.descripcion && (
+                  {p.descripciones && x.descripcion && !(xl && (x.agotado || (p.etiquetas && x.etiqueta))) && (
                     <p
                       className="overflow-hidden"
-                      style={{ fontSize: letra.desc, lineHeight: 1.3, opacity: 0.8, marginTop: 6, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}
+                      style={{ fontSize: letra.desc, lineHeight: 1.3, opacity: 0.8, marginTop: 6, display: "-webkit-box", WebkitLineClamp: xl ? 1 : 2, WebkitBoxOrient: "vertical" }}
                     >
                       {x.descripcion}
                     </p>
                   )}
-                </div>
+                </div>}
                 {!p.fotos && enFoco && <span className="md-destello" />}
               </article>
             </div>

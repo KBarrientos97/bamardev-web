@@ -16,7 +16,7 @@ import {
   nombreDeEscena,
 } from "../../lib/menuDigital/animado";
 import { categoriasDeBebidas } from "../../lib/menuDigital/bebidas";
-import { ordenar, paginar, platosDeLaPantalla } from "../../lib/menuDigital/paginar";
+import { columnasFotos, letraDe, ordenar, paginar, platosDeLaPantalla } from "../../lib/menuDigital/paginar";
 import { useRelojEscenas } from "../../lib/menuDigital/useRelojEscenas";
 import { useArrastreGrilla } from "../pos/useArrastreGrilla";
 import { prepararFotoPlato } from "../../lib/pagina/imagen";
@@ -25,12 +25,14 @@ import {
   ANIMADOS_MENU,
   DISENOS_MENU,
   ETIQUETAS_PLATO,
+  NAVIDAD_MENU,
   TEMAS_MENU,
   TEXTO_ETIQUETA,
   type AnimadoMenu,
   type DisenoMenu,
   type EditorMenu,
   type EtiquetaPlato,
+  type NavidadMenu,
   type PantallaMenu,
   type PlatoMenu,
   type TemaMenu,
@@ -198,6 +200,13 @@ const NOMBRE_ANIMADO: Record<AnimadoMenu, { texto: string; ayuda: string; icono:
   },
 };
 
+/** Las decoraciones de Navidad (22-dic): encima de cualquier diseño de los de arriba. */
+const NOMBRE_NAVIDAD: Record<NavidadMenu, { texto: string; ayuda: string }> = {
+  nieve: { texto: "Nieve", ayuda: "Luces arriba y nieve cayendo, con los colores del tema que ya tiene la TV." },
+  clasica: { texto: "Clásica", ayuda: "Rojo y dorado, con guirnalda de pino y esferas." },
+  noche: { texto: "Nochebuena", ayuda: "Noche azul con estrellas, nieve y luces de colores." },
+};
+
 /** "Fotos", "Carrusel": el nombre del diseño que tiene la TV. */
 function nombreDelDiseno(p: PantallaMenu): string {
   const a = conAnimacion(p).animado;
@@ -299,6 +308,8 @@ function PestanaPantallas({
     setElegida(libre);
   };
 
+  const navidadEnTodas = (navidad: NavidadMenu | null) => guardar(pantallas.map((p) => ({ ...p, navidad })));
+
   const eliminar = () => {
     if (!actual) return;
     const resto = pantallas.filter((p) => p.numero !== actual.numero);
@@ -325,7 +336,7 @@ function PestanaPantallas({
             <p className="mt-2 truncate px-1 text-sm font-bold text-texto">{p.nombre}</p>
             <p className="flex items-center gap-1 truncate px-1 text-[12px] text-texto-3">
               {conAnimacion(p).animado && <Icon name="play" size={11} className="shrink-0 text-primary-700" />}
-              {nombreDelDiseno(p)} · {NOMBRE_TEMA[p.tema]}
+              {nombreDelDiseno(p)} · {p.navidad ? `Navidad: ${NOMBRE_NAVIDAD[p.navidad].texto}` : NOMBRE_TEMA[p.tema]}
             </p>
           </button>
         ))}
@@ -370,6 +381,7 @@ function PestanaPantallas({
           sucursalId={sucursalId}
           guardado={guardado}
           onCambiar={cambiar}
+          onNavidadEnTodas={pantallas.some((p) => (p.navidad ?? null) !== (actual.navidad ?? null)) ? navidadEnTodas : undefined}
           onEliminar={() => setBorrar(true)}
         />
       )}
@@ -427,6 +439,7 @@ function EditorPantalla({
   sucursalId,
   guardado,
   onCambiar,
+  onNavidadEnTodas,
   onEliminar,
 }: {
   pantalla: PantallaMenu;
@@ -436,6 +449,8 @@ function EditorPantalla({
   sucursalId: number | null;
   guardado: "" | "guardando" | "guardado" | "error";
   onCambiar: (parcial: Partial<PantallaMenu>) => void;
+  /** Deja todas las TVs con la Navidad de ésta. Sin esto, ya están iguales. */
+  onNavidadEnTodas?: (navidad: NavidadMenu | null) => void;
   onEliminar: () => void;
 }) {
   const { negocio } = useAuth();
@@ -501,6 +516,8 @@ function EditorPantalla({
       setAviso("No se pudo copiar el enlace.");
     }
   };
+  const navidad = p.navidad ?? null;
+  const gigante = letraDe(p) === "xl";
   const toggle = (lista: number[], id: number) => (lista.includes(id) ? lista.filter((x) => x !== id) : [...lista, id]);
 
   return (
@@ -644,6 +661,42 @@ function EditorPantalla({
             })}
           </div>
           <p className="mt-2 text-[12px] text-texto-3">{ani.animado ? NOMBRE_ANIMADO[ani.animado].ayuda : NOMBRE_DISENO[p.diseno].ayuda}</p>
+          <p className="mb-1.5 mt-3 text-[11px] font-bold uppercase tracking-[0.1em] text-texto-3">Navideños</p>
+          <div className="grid grid-cols-2 gap-2">
+            {([null, ...NAVIDAD_MENU] as const).map((n) => {
+              const elegido = navidad === n;
+              const c = coloresMenu({ ...p, navidad: n });
+              return (
+                <button
+                  key={n ?? "sin"}
+                  type="button"
+                  aria-pressed={elegido}
+                  onClick={() => onCambiar({ navidad: n })}
+                  className={`flex items-center justify-center gap-2 rounded-xl border-2 px-1 py-2.5 text-[12px] font-semibold ${
+                    elegido ? "border-primary-boton bg-primary-50 text-primary-700" : "border-borde text-texto-2 hover:bg-muted"
+                  }`}
+                >
+                  {n && (
+                    <span className="flex gap-1" aria-hidden="true">
+                      <span className="h-4 w-4 rounded-full border border-black/10" style={{ background: c.fondo }} />
+                      <span className="h-4 w-4 rounded-full border border-black/10" style={{ background: c.acento }} />
+                    </span>
+                  )}
+                  {n ? NOMBRE_NAVIDAD[n].texto : "Sin Navidad"}
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-2 text-[12px] text-texto-3">
+            {navidad
+              ? `${NOMBRE_NAVIDAD[navidad].ayuda} Con «Sin Navidad» la TV vuelve a como estaba.`
+              : "Decora la TV sin cambiar su diseño. Se saca cuando quieras."}
+          </p>
+          {onNavidadEnTodas && (
+            <button type="button" onClick={() => onNavidadEnTodas(navidad)} className="mt-1.5 text-[13px] font-semibold text-primary-700 hover:underline">
+              {navidad ? "Usar en todas las TVs" : "Sacar la Navidad de todas las TVs"}
+            </button>
+          )}
         </Tarjeta>
 
         {ani.animado && (
@@ -707,6 +760,11 @@ function EditorPantalla({
         )}
 
         <Tarjeta titulo="Tema">
+          {navidad && navidad !== "nieve" && (
+            <p role="note" className="mb-3 text-[12px] text-texto-3">
+              Ahora se ven los colores de «{NOMBRE_NAVIDAD[navidad].texto}». El tema que elijas acá vuelve al sacar la Navidad.
+            </p>
+          )}
           <div className="grid grid-cols-3 gap-2">
             {TEMAS_MENU.map((t) => {
               const c = coloresMenu({ tema: t, colores: p.colores });
@@ -814,24 +872,30 @@ function EditorPantalla({
             <FilaAjuste etiqueta="Columnas">
               <Segmentado
                 etiqueta="Columnas"
-                valor={p.columnas}
+                valor={columnasFotos(p)}
                 onCambiar={(v) => onCambiar({ columnas: v })}
-                opciones={[2, 3, 4, 5].map((n) => ({ valor: n, texto: String(n) }))}
+                opciones={(gigante ? [2, 3] : [2, 3, 4, 5]).map((n) => ({ valor: n, texto: String(n) }))}
               />
             </FilaAjuste>
           )}
           <FilaAjuste etiqueta="Tamaño de letra">
             <Segmentado
               etiqueta="Tamaño de letra"
-              valor={p.tamano}
-              onCambiar={(v) => onCambiar({ tamano: v })}
+              valor={letraDe(p)}
+              onCambiar={(v) => onCambiar(v === "xl" ? { tamano: "l", letraGigante: true } : { tamano: v, letraGigante: false })}
               opciones={[
                 { valor: "s", texto: "A-" },
                 { valor: "m", texto: "A" },
                 { valor: "l", texto: "A+" },
+                { valor: "xl", texto: "A++" },
               ]}
             />
           </FilaAjuste>
+          <p className="mb-1 text-[12px] text-texto-3">
+            {gigante
+              ? `Para leer desde lejos: entran menos platos y la TV va pasando.${p.fotos && p.descripciones && ((p.diseno === "fotos" && !ani.animado) || ani.animado === "mosaico") ? " En las tarjetas con foto no sale la descripción." : ""}`
+              : "¿No se lee desde la fila? Probá con A++."}
+          </p>
           {/* En Presentación y Carrusel no hay páginas: manda «Cada plato dura». */}
           {(!ani.animado || ani.animado === "mosaico") && (
             <FilaAjuste etiqueta="Cambiar página cada">
