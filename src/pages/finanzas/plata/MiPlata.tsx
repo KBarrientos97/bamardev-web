@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { EncabezadoPagina } from "../../../components/filtros";
+import { Chips, EncabezadoPagina } from "../../../components/filtros";
 import { Icon, type NombreIcono } from "../../../components/Icon";
 import InputMonto from "../../../components/InputMonto";
 import { AvisoOk, Boton, Campo, Cargando, Confirmar, ErrorMsg, useAviso } from "../../../components/ui";
@@ -9,6 +9,7 @@ import { useApi } from "../../../lib/useApi";
 import { BarraPeriodo } from "../../reportes/BarraPeriodo";
 import { usePeriodo } from "../../reportes/usePeriodo";
 import { apiPlata, type CuadrePlata, type EstadoPlata, type HechoPlata, type TipoHecho, type TotalPeriodo } from "./apiPlata";
+import CuentasClaras from "./CuentasClaras";
 import { DialogoCuadre, DialogoFondo, DialogoMovimiento, type PrecargaMovimiento } from "./DialogosPlata";
 import { conSigno, cuandoDe, NOMBRE_BOLSILLO, partesDe, textoDiferencia } from "./plata.datos";
 
@@ -28,8 +29,13 @@ import { conSigno, cuandoDe, NOMBRE_BOLSILLO, partesDe, textoDiferencia } from "
  * Personalizado), con los totales por tipo: «en diciembre, compras Bs 450 ·
  * saqué para mí Bs 100» (Kevin, 20-dic). Es la historia: no depende de los
  * cuadres.
+ *
+ * Dos vistas (Kevin, 25-dic): «Cuánto hay», que es todo lo de arriba, y
+ * «Cuentas claras», para mirar entre socios de dónde sale la plata y para qué
+ * es (`CuentasClaras.tsx`).
  */
 export default function MiPlata() {
+  const [vista, setVista] = useState<Vista>("hay");
   const datos = useApi(() => apiPlata.estado(), []);
   const estado = datos.datos;
   const [aviso, setAviso] = useAviso();
@@ -68,9 +74,15 @@ export default function MiPlata() {
   const e = estado;
   return (
     <Pagina onFondo={() => setDialogo({ tipo: "fondo" })} fondoFijo={e.fondoFijo}>
+      <Chips valor={vista} opciones={VISTAS} onChange={setVista} envolver grande />
       <AvisoOk>{aviso}</AvisoOk>
 
-      {!e.iniciado ? (
+      {vista === "cuentas" ? (
+        <CuentasClaras
+          version={version}
+          onAnotarCompra={(monto) => setDialogo({ tipo: "movimiento", precarga: { clave: "proveedor", monto } })}
+        />
+      ) : !e.iniciado ? (
         <PuntoDePartida estado={e} onListo={(x) => listo(x, "Listo: desde ahora se suma desde acá.")} />
       ) : (
         <>
@@ -127,6 +139,12 @@ export default function MiPlata() {
     </Pagina>
   );
 }
+
+type Vista = "hay" | "cuentas";
+const VISTAS = [
+  ["hay", "Cuánto hay"],
+  ["cuentas", "Cuentas claras"],
+] as const;
 
 function Pagina({
   children,

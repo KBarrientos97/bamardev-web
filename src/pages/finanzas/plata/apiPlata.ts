@@ -118,6 +118,99 @@ export interface MovimientosPeriodo {
   recortado: boolean;
 }
 
+// ───────────────────────── Cuentas claras ─────────────────────────
+
+/** Un producto que falta reponer: habia + entraron − salieron = hay. */
+export interface ProductoAReponer {
+  id: number;
+  nombre: string;
+  habia: number;
+  entraron: number;
+  salieron: number;
+  hay: number;
+  falta: number;
+  costoInicial: number;
+  costoHoy: number;
+  /** Cuánto subió (+) o bajó (−) el costo desde el inicio, en %. */
+  variacion: number;
+  alInicio: number;
+  aHoy: number;
+}
+
+export interface GrupoAReponer {
+  categoria: string;
+  unidades: number;
+  alInicio: number;
+  aHoy: number;
+  productos: ProductoAReponer[];
+}
+
+export interface CambioDeCosto {
+  id: number;
+  nombre: string;
+  costoInicial: number;
+  costoHoy: number;
+  variacion: number;
+  compras: { dia: string; cantidad: number; costo: number; variacion: number }[];
+}
+
+export interface LineaCuentas {
+  clave: string;
+  titulo: string;
+  /** Con signo: + entró, − salió. */
+  monto: number;
+  detalle: { dia: string | null; titulo: string; monto: number }[];
+}
+
+export interface GastoPorVenir {
+  concepto: string;
+  dia: string | null;
+  /** null = todavía no se sabe cuánto. */
+  monto: number | null;
+}
+
+/** «Cuentas claras» (Kevin, 25-dic): cuánta plata hay, de dónde salió y para qué es. */
+export interface CuentasClaras {
+  /** Desde qué día se cuenta (`yyyy-MM-dd`). */
+  desde: string;
+  /** false = nadie lo eligió: es el día de la primera venta. */
+  desdeElegido: boolean;
+  plataInicial: number;
+  hoy: string;
+  /** `total` null = falta decir cuánto hay en el QR o en efectivo. */
+  hay: { qr: number | null; efectivo: number | null; total: number | null };
+  lineas: LineaCuentas[];
+  deberia: number;
+  /** hay − debería: + sobra, − falta. null sin `hay.total`. */
+  diferencia: number | null;
+  /** Compras cargadas después del último cuadre sin anotar con qué se pagaron. */
+  sinAnotar: number;
+  /** Compras pagadas que no están cargadas en Inventario. */
+  sinCargar: number;
+  reposicion: {
+    grupos: GrupoAReponer[];
+    unidades: number;
+    alInicio: number;
+    /** Lo que se movió por el cambio de los costos: aHoy − alInicio. */
+    porCostos: number;
+    aHoy: number;
+    sinCosto: { id: number; nombre: string; falta: number }[];
+    demas: { unidades: number; monto: number };
+  };
+  costos: CambioDeCosto[];
+  porPagar: GastoPorVenir[];
+  viene: GastoPorVenir[];
+  destino: {
+    reponer: number;
+    porPagar: number;
+    fondo: number;
+    libre: number;
+    viene: number;
+    /** libre − viene: lo que se podría repartir, o (negativo) lo que falta juntar. */
+    despues: number;
+  };
+}
+
 const json = (body: unknown) => ({ body: JSON.stringify(body) });
 
 export const apiPlata = {
@@ -125,6 +218,11 @@ export const apiPlata = {
   /** Lo que movió la plata entre dos días (`yyyy-MM-dd`), con los totales por tipo. */
   movimientos: (desde: string, hasta: string) =>
     request<MovimientosPeriodo>(`/plata/movimientos?desde=${desde}&hasta=${hasta}`),
+  /** «Cuentas claras»: cuánta plata hay, de dónde salió y para qué es. */
+  cuentas: () => request<CuentasClaras>("/plata/cuentas"),
+  /** Desde qué día se cuenta y cuánta plata había; `desde: null` = desde la primera venta. */
+  guardarInicio: (desde: string | null, plataInicial = 0) =>
+    request<CuentasClaras>("/plata/cuentas/inicio", { method: "PUT", ...json({ desde, plataInicial }) }),
   /** El fondo fijo (con `caja.operar`): la apertura lo propone y el cierre dice cuánto dejar. */
   fondo: () => request<{ fondoFijo: number | null }>("/plata/fondo"),
   guardarFondo: (fondoFijo: number | null) =>
