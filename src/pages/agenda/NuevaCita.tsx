@@ -109,7 +109,7 @@ export default function NuevaCita({
   onClose: () => void;
   onCreada: (cita: Cita) => void;
 }) {
-  const { usuario } = useAuth();
+  const { usuario, negocio } = useAuth();
   // Quien ve sólo su agenda agenda sólo para sí (PLAN-ROLES-NEGOCIO).
   const esProfesional = veSoloSuAgenda(usuario);
   // Superponer sin PIN: el permiso `agenda.sobreturno` (a la recepción se le
@@ -543,7 +543,15 @@ export default function NuevaCita({
 
   const campoNota = (
     <Campo label="Nota (opcional)">
-      <Input value={nota} onChange={(e) => setNota(e.target.value)} placeholder="Ej. fórmula del tinte, pidió no cortar las puntas" />
+      <Input
+        value={nota}
+        onChange={(e) => setNota(e.target.value)}
+        placeholder={
+          negocio?.tipoNegocio === "MASCOTAS"
+            ? "Ej. Luna, caniche mediana: se asusta con el secador"
+            : "Ej. fórmula del tinte, pidió no cortar las puntas"
+        }
+      />
     </Campo>
   );
 

@@ -96,16 +96,18 @@ export default function AvisoMarcado() {
 
   const nombre = yo.nombre.split(" ")[0];
   return (
-    <div className="border-b border-borde bg-white px-4 py-3">
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-50 text-primary-700">
+    // En el celular, una sola línea de alto: con el ícono y la bajada se comía
+    // 150 px arriba de cada pantalla (26-dic).
+    <div className="border-b border-borde bg-white px-4 py-2 sm:py-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-50 text-primary-700 sm:flex">
           <Icon name={yo.equipo ? "clock" : "qr"} size={20} />
         </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-[15px] font-semibold text-texto">
+        <div className="min-w-0 flex-1 basis-36 sm:basis-0">
+          <p className="text-[14px] font-semibold leading-snug text-texto sm:text-[15px]">
             {yo.equipo ? `Buen día, ${nombre}. ¿Marcamos tu entrada?` : "Te toca marcar tu entrada"}
           </p>
-          <p className="text-[13px] text-texto-3">
+          <p className="hidden text-[13px] text-texto-3 sm:block">
             {yo.equipo ? `Desde ${yo.equipo.nombre}, con un toque.` : "Con el QR de la pantalla de la sucursal."}
           </p>
         </div>

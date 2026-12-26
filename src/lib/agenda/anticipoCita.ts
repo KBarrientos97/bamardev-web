@@ -87,7 +87,10 @@ export function lineaAnticipo(a: AnticipoCita | null | undefined): { texto: stri
   if (!a) return null;
   const monto = fmtPlata(a.monto);
   switch (a.estado) {
+    // El cliente mandó la foto, pero nadie miró todavía si la plata entró:
+    // «pagado» hacía creer que ya estaba en el banco (26-dic).
     case "POR_REVISAR":
+      return { texto: `Mandó el comprobante de ${monto}: falta revisarlo`, pendiente: true };
     case "APROBADO":
       return { texto: `Anticipo pagado: ${monto}`, pendiente: false };
     case "APLICADO":

@@ -369,6 +369,17 @@ export interface AgendaDia {
   cola: Cita[];
 }
 
+/** `GET /agenda/reservas`: todas las citas con hora de un rango de fechas. */
+export interface ReservasRespuesta {
+  desde: string;
+  hasta: string;
+  sucursalId: number;
+  /** También las canceladas, rechazadas y vencidas: la pantalla las separa. */
+  citas: Cita[];
+  /** Cuántas siguen en pie pasado `hasta`. */
+  despues: number;
+}
+
 export interface ContadoresHoy {
   porConfirmar: number;
   enEspera: number;

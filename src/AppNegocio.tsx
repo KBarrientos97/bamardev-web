@@ -26,6 +26,7 @@ import Personal from "./pages/Personal";
 import Agenda from "./pages/agenda/Agenda";
 import Clientes from "./pages/agenda/Clientes";
 import MiAgenda from "./pages/agenda/MiAgenda";
+import Reservas from "./pages/agenda/Reservas";
 import Solicitudes from "./pages/agenda/Solicitudes";
 import Comisiones from "./pages/agenda/comisiones/Comisiones";
 import Almacenes from "./pages/inventario/Almacenes";
@@ -637,6 +638,15 @@ function Rutas() {
           element={
             <Protegida seccion="agenda">
               <Agenda />
+            </Protegida>
+          }
+        />
+        {/* Todas las reservas juntas, por día (26-dic). */}
+        <Route
+          path="/reservas"
+          element={
+            <Protegida seccion="agenda">
+              <Reservas />
             </Protegida>
           }
         />

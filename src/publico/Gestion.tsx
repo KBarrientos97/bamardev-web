@@ -266,7 +266,7 @@ export default function Gestion() {
                 Agregar a mi calendario
               </a>
             )}
-            {!activa && datos && (
+            {!activa && !cita.puede.subirComprobante && datos && (
               <Link
                 to={rutaPublica(sub, "/reservar")}
                 className="flex min-h-12 items-center justify-center rounded-xl bg-primary-boton text-[15px] font-bold text-white"
@@ -370,7 +370,11 @@ function Explicacion({ cita }: { cita: CitaPublica }) {
           ? `El negocio no pudo aceptarla: «${cita.motivoRechazo}».`
           : "El negocio no pudo aceptar esta reserva.";
       case "EXPIRADA":
-        return "Nadie la confirmó a tiempo y el horario se liberó. Podés volver a reservar.";
+        // Si venció por no mandar el comprobante, el motivo ya lo dice la línea
+        // del anticipo: «nadie la confirmó» culpaba al negocio (26-dic).
+        return cita.anticipo?.estado === "VENCIDO"
+          ? "Podés volver a reservar."
+          : "Nadie la confirmó a tiempo y el horario se liberó. Podés volver a reservar.";
       case "CANCELADA":
         return cita.canceladaPorCliente ? "Cancelaste esta cita." : "El negocio canceló esta cita.";
       case "NO_ASISTIO":

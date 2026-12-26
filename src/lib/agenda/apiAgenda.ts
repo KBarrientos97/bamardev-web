@@ -18,6 +18,7 @@ import type {
   Propuesta,
   Recurso,
   ReglasAgenda,
+  ReservasRespuesta,
   Servicio,
 } from "./tiposAgenda";
 
@@ -39,6 +40,10 @@ export const apiAgenda = {
   // ── Agenda y citas (§10.2) ─────────────────────────────────────────────────
   dia: (fecha: string, sucursalId?: number | null) =>
     request<AgendaDia>(`/agenda/dia${qs({ fecha, sucursalId })}`),
+
+  /** Todas las reservas juntas, de `desde` a `hasta` (los dos incluidos). */
+  reservas: (desde: string, hasta: string, sucursalId?: number | null) =>
+    request<ReservasRespuesta>(`/agenda/reservas${qs({ desde, hasta, sucursalId })}`),
 
   huecos: (input: { fecha: string; sucursalId: number; lineas: LineaPedida[] }) =>
     request<{ huecos: Propuesta[] }>("/agenda/huecos", {

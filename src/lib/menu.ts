@@ -239,6 +239,8 @@ const ITEMS: (ItemNav & { bloque: Bloque })[] = [
     bloque: "agenda",
     hijos: [
       { a: "/agenda", label: "Agenda del día", icono: "calendar", seccion: "agenda", exacto: true },
+      // 26-dic: todas las reservas juntas, por día, sin ir de a una fecha.
+      { a: "/reservas", label: "Reservas", titulo: "Todas las reservas", icono: "lista", seccion: "agenda" },
       {
         a: "/configuracion/agenda",
         label: "Configuración",

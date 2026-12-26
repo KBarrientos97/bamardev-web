@@ -53,6 +53,8 @@ describe("textos del anticipo", () => {
 
   it("cada estado dice lo suyo en el detalle de la cita", () => {
     const l = (a: Parameters<typeof lineaAnticipo>[0]) => lineaAnticipo(a)?.texto;
+    // Con el comprobante sin mirar, «pagado» sería prometer plata que nadie vio.
+    expect(l({ monto: 50, estado: "POR_REVISAR" })).toBe("Mandó el comprobante de Bs 50: falta revisarlo");
     expect(l({ monto: 50, estado: "APROBADO" })).toBe("Anticipo pagado: Bs 50");
     expect(l({ monto: 50, estado: "APLICADO", montoAplicado: 40 })).toBe("Anticipo descontado en la venta: Bs 40");
     expect(l({ monto: 50, estado: "RETENIDO", resolucion: "NO_VINO" })).toBe(

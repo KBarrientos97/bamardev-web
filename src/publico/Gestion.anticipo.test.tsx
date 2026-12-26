@@ -72,4 +72,28 @@ describe("Gestion: el enlace del cliente con el anticipo pagado", () => {
     expect(await screen.findByText("Cancelar mi cita")).toBeTruthy();
     expect(screen.queryByText(new RegExp(TEXTO))).toBeNull();
   });
+
+  it("esperando el pago no ofrece «Hacer otra reserva»: invitaba a duplicarla", async () => {
+    ver.mockResolvedValue(
+      cita(
+        { estado: "PENDIENTE_PAGO", anticipo: { monto: 50, pct: 20, estado: "ESPERANDO_PAGO", pagarHasta: null } },
+        { subirComprobante: true, motivoNoCancelar: null },
+      ),
+    );
+    montar();
+    expect(await screen.findByText("Enviar comprobante")).toBeTruthy();
+    expect(screen.queryByText("Hacer otra reserva")).toBeNull();
+  });
+
+  it("vencida por no pagar: dice un solo motivo, no «nadie la confirmó»", async () => {
+    ver.mockResolvedValue(
+      cita(
+        { estado: "EXPIRADA", anticipo: { monto: 50, pct: 20, estado: "VENCIDO", pagarHasta: null } },
+        { motivoNoCancelar: null },
+      ),
+    );
+    montar();
+    expect(await screen.findByText(/No llegó el comprobante a tiempo/)).toBeTruthy();
+    expect(screen.queryByText(/Nadie la confirmó/)).toBeNull();
+  });
 });

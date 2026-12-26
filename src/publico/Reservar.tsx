@@ -120,11 +120,18 @@ function Asistente({ datos, sucursal, sub }: { datos: NegocioPublico; sucursal: 
   const [nombre, setNombre] = useState("");
   const [telefono, setTelefono] = useState("");
   const [nota, setNota] = useState("");
+  // En una estética de mascotas el negocio necesita saber a quién atiende: sin
+  // esto llegaba «Baño grande» y había que llamar para preguntar (26-dic).
+  const conMascota = datos.negocio.rubro === "MASCOTAS";
+  const [mascota, setMascota] = useState("");
   const [aceptaCancelacion, setAceptaCancelacion] = useState(false);
   const [aceptaPrivacidad, setAceptaPrivacidad] = useState(false);
   const [trampa, setTrampa] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState("");
+  // Cuántas veces tocó «Reservar» con algo sin llenar: el aviso dice lo que
+  // falta AHORA y se va solo al completarlo (quedaba pegado con todo lleno).
+  const [intentos, setIntentos] = useState(0);
   const [version, setVersion] = useState(0);
   const [hecha, setHecha] = useState<{ token: string; cita: CitaPublica } | null>(null);
   const errorRef = useRef<HTMLDivElement>(null);
@@ -139,8 +146,8 @@ function Asistente({ datos, sucursal, sub }: { datos: NegocioPublico; sucursal: 
   // El error del pie queda debajo de la barra fija: se lo lleva a la vista
   // para que no parezca que el botón no hace nada (B17).
   useEffect(() => {
-    if (error) errorRef.current?.scrollIntoView?.({ behavior: "smooth", block: "center" });
-  }, [error]);
+    if (error || intentos) errorRef.current?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+  }, [error, intentos]);
 
   const irAlHorario = () => {
     setParams({ paso: "horario" }, { state: { desdeServicios: true } });
@@ -193,11 +200,13 @@ function Asistente({ datos, sucursal, sub }: { datos: NegocioPublico; sucursal: 
   if (!inicio) faltan.push("elegí un horario");
   if (nombre.trim().length < 2) faltan.push("escribí tu nombre");
   if (telefono.replace(/\D/g, "").length < 7) faltan.push("escribí tu teléfono");
+  if (conMascota && mascota.trim().length < 2) faltan.push("contanos de tu mascota");
   if (!aceptaCancelacion || !aceptaPrivacidad) faltan.push("marcá las dos casillas");
 
   function reservar() {
     if (!inicio || faltan.length) {
-      setError(`Para reservar, ${faltan.join(", ")}.`);
+      setError("");
+      setIntentos((n) => n + 1);
       return;
     }
     setError("");
@@ -218,7 +227,7 @@ function Asistente({ datos, sucursal, sub }: { datos: NegocioPublico; sucursal: 
         inicio,
         nombre: nombre.trim(),
         telefono: telefono.trim(),
-        nota: nota.trim() || undefined,
+        nota: notaParaElNegocio(conMascota ? mascota : "", nota) || undefined,
         aceptaPrivacidad,
         privacidadVersion: datos.privacidadVersion,
         sitioWeb: trampa || undefined,
@@ -226,6 +235,10 @@ function Asistente({ datos, sucursal, sub }: { datos: NegocioPublico; sucursal: 
       });
       ultimaReserva.guardar(sub, r.token);
       setHecha(r);
+      // Para pagar el anticipo se va a la app del banco, y al volver el
+      // teléfono suele recargar la página: con la dirección de la reserva
+      // vuelve a su QR y a subir el comprobante, no a empezar de cero.
+      window.history.replaceState(window.history.state, "", rutaPublica(sub, `/c/${r.token}`));
       window.scrollTo?.(0, 0);
     } catch (e) {
       const huecos = huecosDelConflicto(e);
@@ -265,6 +278,7 @@ function Asistente({ datos, sucursal, sub }: { datos: NegocioPublico; sucursal: 
       duracion={duracion}
       precio={sucursal.reglas.mostrarPrecios ? total : null}
       desde={desde}
+      anticipoPct={sucursal.reglas.anticipoPct ?? null}
     />
   );
 
@@ -274,7 +288,7 @@ function Asistente({ datos, sucursal, sub }: { datos: NegocioPublico; sucursal: 
         <Pasos hechos={1} total={2} />
         <div className="flex flex-1 flex-col gap-3.5 px-5 pb-5 pt-2 lg:gap-5 lg:px-8 lg:pb-8 lg:pt-4">
           <div>
-            <h1 className="text-xl font-bold">¿Qué te hacés?</h1>
+            <h1 className="text-xl font-bold">{conMascota ? "¿Qué necesita tu mascota?" : "¿Qué te hacés?"}</h1>
             <p className="text-[13px] text-[#6B7280]">Podés elegir más de uno: se hacen uno después del otro.</p>
           </div>
           {categorias.map(([cat, lista]) => (
@@ -327,11 +341,7 @@ function Asistente({ datos, sucursal, sub }: { datos: NegocioPublico; sucursal: 
             </strong>
             <span className="text-[13px] text-[#6B7280]">
               {sucursal.reglas.mostrarPrecios && elegidos.length ? `${desde}${precioTexto(total)} · ` : ""}
-              {sucursal.reglas.anticipoPct
-                ? sucursal.reglas.anticipoPct >= 100
-                  ? "Se paga por QR al reservar"
-                  : `Anticipo del ${sucursal.reglas.anticipoPct} % por QR al reservar`
-                : "Se paga en el local"}
+              {cuandoSePaga(sucursal.reglas.anticipoPct)}
             </span>
           </div>
           <BotonPrincipal
@@ -423,17 +433,29 @@ function Asistente({ datos, sucursal, sub }: { datos: NegocioPublico; sucursal: 
               maxLength={30}
             />
           </div>
+          {conMascota && (
+            <CampoTexto
+              etiqueta="Tu mascota: nombre, raza y tamaño"
+              valor={mascota}
+              onCambio={setMascota}
+              autoComplete="off"
+              placeholder="Luna, caniche, mediana"
+              maxLength={MAX_MASCOTA}
+            />
+          )}
           <label className="flex flex-col gap-1.5 text-[13px] text-[#374151]">
             Nota para el negocio (opcional)
             <textarea
               value={nota}
               onChange={(e) => setNota(e.target.value)}
-              maxLength={300}
+              maxLength={conMascota ? MAX_NOTA - MAX_MASCOTA - ROTULO_MASCOTA.length - 2 : MAX_NOTA}
               rows={2}
               className="rounded-xl border border-[#E5E7EB] px-3.5 py-2.5 text-base outline-none focus:border-primary"
             />
             <span className="text-xs text-[#6B7280]">
-              No escribas datos de salud (alergias, tratamientos): contalos en el local.
+              {conMascota
+                ? "Por ejemplo: se asusta con el secador o tiene la piel sensible."
+                : "No escribas datos de salud (alergias, tratamientos): contalos en el local."}
             </span>
           </label>
 
@@ -467,7 +489,7 @@ function Asistente({ datos, sucursal, sub }: { datos: NegocioPublico; sucursal: 
           </Casilla>
           <Verificacion v={verificacion} color="var(--color-primary-boton)" />
           <div ref={errorRef} className="scroll-mb-28">
-            <Aviso>{error}</Aviso>
+            <Aviso>{error || (intentos > 0 && faltan.length > 0 ? `Para reservar, ${faltan.join(", ")}.` : "")}</Aviso>
           </div>
         </section>
       </div>
@@ -497,6 +519,7 @@ function ResumenReserva({
   duracion,
   precio,
   desde,
+  anticipoPct,
 }: {
   servicios: SucursalPublica["servicios"];
   /** False en el negocio que no pregunta con quién: no va la fila. */
@@ -508,6 +531,8 @@ function ResumenReserva({
   /** null si el negocio no muestra precios online. */
   precio: number | null;
   desde: string;
+  /** El % que se paga por QR al reservar, o null si todo se paga en el local. */
+  anticipoPct: number | null;
 }) {
   return (
     <section aria-labelledby="titulo-resumen" className="flex flex-col gap-4">
@@ -551,9 +576,26 @@ function ResumenReserva({
           )}
         </div>
       )}
-      <p className="text-xs text-[#6B7280]">Se paga en el local. Sin registrarte ni bajar nada.</p>
+      <p className="text-xs text-[#6B7280]">{cuandoSePaga(anticipoPct)}. Sin registrarte ni bajar nada.</p>
     </section>
   );
+}
+
+/** Con anticipo decía igual «Se paga en el local», y al final pedía el QR. */
+function cuandoSePaga(anticipoPct: number | null | undefined): string {
+  if (!anticipoPct) return "Se paga en el local";
+  return anticipoPct >= 100 ? "Se paga por QR al reservar" : `Anticipo del ${anticipoPct} % por QR al reservar`;
+}
+
+/** Lo que entra en la nota de la cita (lo valida el backend). */
+const MAX_NOTA = 300;
+const MAX_MASCOTA = 80;
+const ROTULO_MASCOTA = "Mascota: ";
+
+/** «Mascota: Luna, caniche. Se asusta con el secador»: viaja en la nota de la cita. */
+function notaParaElNegocio(mascota: string, nota: string): string {
+  const cual = mascota.trim();
+  return [cual && `${ROTULO_MASCOTA}${cual}`, nota.trim()].filter(Boolean).join(". ").slice(0, MAX_NOTA);
 }
 
 function CampoTexto({
