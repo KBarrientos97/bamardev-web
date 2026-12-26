@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { api } from "../api";
 import { tieneFeature } from "../permisos";
-import { esFarmacia } from "../rubro";
+import { esBillar, esFarmacia } from "../rubro";
 import { useAuth } from "../../store/AuthContext";
 import { useCupo } from "../../store/useCupo";
 import type { Venta } from "../../types";
@@ -24,6 +24,14 @@ import { ventaSinInternet } from "./modo";
  */
 
 let alSubirVenta: ((v: Venta) => void) | undefined;
+
+/**
+ * En el billar la copia es la del Punto de venta (`paraVenta`): viene sin lo que
+ * ya está cargado en las mesas, igual que con internet (25-dic). Con la otra, al
+ * cortarse la señal volvía a ofrecer las cervezas ya servidas. En los demás
+ * rubros se pide la de siempre.
+ */
+let copiaDelBillar = false;
 
 /** El botón "Sincronizar" y los disparadores pasan por acá. */
 export function sincronizarAhora(): Promise<ResultadoSync> {
@@ -48,7 +56,7 @@ async function precargar(opts: { catalogo: boolean; fiado: boolean }) {
     conCopia("categorias", () => api.getCategorias(false)),
     // Farmacia busca contra el servidor: no se baja el catálogo entero.
     ...(opts.catalogo && caja?.caja
-      ? [conCopia(claveCatalogo(almacen), () => api.getProductos(false, almacen))]
+      ? [conCopia(claveCatalogo(almacen), () => (copiaDelBillar ? api.getProductos(false, almacen, true) : api.getProductos(false, almacen)))]
       : []),
     ...(opts.fiado ? [conCopia("clientes_credito", () => api.getClientesCredito())] : []),
   ]);
@@ -74,6 +82,7 @@ export function useMotorOffline() {
   const auth = useAuth() as Partial<ReturnType<typeof useAuth>>;
   const conCatalogo = !esFarmacia(auth.rubro);
   const conFiado = tieneFeature(auth.negocio?.features, "fiado");
+  const billar = esBillar(auth.rubro);
 
   useEffect(() => {
     // El contador del cupo vuelve a ser el del servidor con cada venta subida.
@@ -86,6 +95,7 @@ export function useMotorOffline() {
   }, [actualizarCupo]);
 
   useEffect(() => {
+    copiaDelBillar = billar;
     if (!ventaSinInternet()) return;
     let vivo = true;
     const temporizadores: ReturnType<typeof setTimeout>[] = [];
@@ -130,5 +140,5 @@ export function useMotorOffline() {
       window.removeEventListener("online", alVolverLaRed);
       document.removeEventListener("visibilitychange", alVolverALaApp);
     };
-  }, [conCatalogo, conFiado]);
+  }, [conCatalogo, conFiado, billar]);
 }
