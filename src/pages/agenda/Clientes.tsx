@@ -13,6 +13,7 @@ import { hayVariasEntre } from "../../lib/useSucursales";
 import { FichaTecnicaCliente } from "../belleza/ExtrasAgenda";
 import { BadgeEstado, Rotulo } from "./piezas";
 import FichaSpa from "./FichaSpa";
+import MascotasCliente from "../jaulas/MascotasCliente";
 import NuevoCliente from "./NuevoCliente";
 
 /** Lo que tarda en buscar después de la última tecla. */
@@ -232,6 +233,8 @@ export function FichaCliente({
               <Resumen ficha={f} />
               {/* Fase 3 (spa): paquetes y salud, cada uno con su feature. */}
               <FichaSpa clienteId={f.id} />
+              {/* Peluquería de mascotas: las suyas, con la feature `jaulas`. */}
+              <MascotasCliente clienteId={f.id} />
               <section className="space-y-2">
                 <div className="flex items-center justify-between">
                   <Rotulo>Datos de cuidado</Rotulo>

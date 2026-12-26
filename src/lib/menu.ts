@@ -160,6 +160,9 @@ const GRUPO_CONFIGURACION: ItemNav & { bloque: Bloque } = {
       icono: "perillas",
       seccion: "marcado_config",
     },
+    // Las jaulas de espera de cada sucursal (feature `jaulas`): se arman una
+    // vez, como las mesas, así que van con la configuración del negocio.
+    { a: "/configuracion/jaulas", label: "Jaulas de espera", icono: "jaula", seccion: "jaulas_config" },
     // Pastelería: anticipación, anticipo mínimo, cancelación y el extra.
     { a: "/configuracion/pedidos", label: "Ajustes de pedidos", icono: "perillas", seccion: "ajustes_pedidos" },
     // E17: carreras, materias y planes de pago.
@@ -251,6 +254,19 @@ const ITEMS: (ItemNav & { bloque: Bloque })[] = [
         seccion: "recetas_servicio",
       },
     ],
+  },
+  // Las jaulas de espera de la peluquería de mascotas (26-dic-2026): justo
+  // debajo de la agenda, porque es lo otro que se mira todo el día —quién
+  // espera, quién está en el baño, quién está listo—. Fuera del grupo: es su
+  // propia feature (`jaulas`), y sin ella a nadie se le mueve el menú. El
+  // historial cuelga de la misma ruta y la deja encendida.
+  {
+    a: "/jaulas",
+    label: "Jaulas",
+    titulo: "Jaulas de espera",
+    icono: "jaula",
+    seccion: "jaulas",
+    bloque: "agenda",
   },
   // Fuera del grupo: la ficha es su propia feature (`clientes`) y la cartera
   // de clientes no es una pantalla de la agenda, es a quién se atiende.

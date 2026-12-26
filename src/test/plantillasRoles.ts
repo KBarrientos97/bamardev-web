@@ -102,6 +102,10 @@ export const FEATURE_DE_PERMISO: Record<string, string | null> = {
   "marcado.ver": "marcado_qr",
   "marcado.corregir": "marcado_qr",
   "marcado.configurar": "marcado_qr",
+  // Jaulas de espera (rubro Mascotas, 26-dic-2026).
+  "jaulas.ver": "jaulas",
+  "jaulas.gestionar": "jaulas",
+  "jaulas.configurar": "jaulas",
   // Educación (PLAN-ACADEMIAS-TECNICO §5.2).
   "academia.ver": "academia",
   "academia.configurar": "academia",
@@ -220,6 +224,9 @@ export const PLANTILLAS = {
     "marcado.ver",
     "marcado.corregir",
     "marcado.configurar",
+    "jaulas.ver",
+    "jaulas.gestionar",
+    "jaulas.configurar",
     "academia.ver",
     "academia.configurar",
     "academia.grupos",
@@ -312,6 +319,10 @@ export const PLANTILLAS = {
     "recibo.configurar",
     "marcado.ver",
     "marcado.corregir",
+    // Jaulas de espera: el encargado también arma las jaulas.
+    "jaulas.ver",
+    "jaulas.gestionar",
+    "jaulas.configurar",
     // Coordinación (§5.3): academia.* salvo configurar, asistencia y notas.
     // Sin planilla.ver desde el 22-oct: la planilla es sólo del admin (D1).
     "academia.ver",
@@ -356,6 +367,9 @@ export const PLANTILLAS = {
     "fichatecnica.editar",
     "billar.operar",
     "tickets.despachar",
+    // Jaulas de espera: la recepción mete y retira mascotas.
+    "jaulas.ver",
+    "jaulas.gestionar",
     // Secretaría (§5.3).
     "academia.ver",
     "academia.inscribir",
@@ -392,6 +406,9 @@ export const PLANTILLAS = {
     // D7: su «Llegué» en Mis clases, sólo en las clases que dicta él.
     "asistencia.llegadas:PROPIO",
     "notas.registrar:PROPIO",
+    // Jaulas de espera: el peluquero saca a la mascota para bañarla. GENERAL.
+    "jaulas.ver",
+    "jaulas.gestionar",
   ],
   /**
    * No es una plantilla global: es la de RUBRO «Nutricionista» de NUTRICION

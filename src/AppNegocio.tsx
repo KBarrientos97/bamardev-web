@@ -117,6 +117,10 @@ const Marcar = lazy(() => import("./pages/marcado/Marcar"));
 const AsistenciaHoy = lazy(() => import("./pages/marcado/Asistencia"));
 const AsistenciaPersona = lazy(() => import("./pages/marcado/AsistenciaPersona"));
 const ConfigMarcado = lazy(() => import("./pages/marcado/ConfigMarcado"));
+// Jaulas de espera (rubro Mascotas, feature `jaulas`): sólo se bajan en una peluquería de mascotas.
+const Jaulas = lazy(() => import("./pages/jaulas/Jaulas"));
+const HistorialJaulas = lazy(() => import("./pages/jaulas/HistorialJaulas"));
+const ConfigJaulas = lazy(() => import("./pages/jaulas/ConfigJaulas"));
 // Reportes: veintipico de pantallas con sus gráficos; se bajan al entrar.
 const Reportes = lazy(() => import("./pages/reportes/Reportes"));
 // Educación (PLAN-ACADEMIAS-TECNICO §8): sólo se bajan en un instituto.
@@ -550,6 +554,36 @@ function Rutas() {
             <Protegida seccion="marcado_config">
               <Suspense fallback={null}>
                 <ConfigMarcado />
+              </Suspense>
+            </Protegida>
+          }
+        />
+        <Route
+          path="/jaulas"
+          element={
+            <Protegida seccion="jaulas">
+              <Suspense fallback={null}>
+                <Jaulas />
+              </Suspense>
+            </Protegida>
+          }
+        />
+        <Route
+          path="/jaulas/historial"
+          element={
+            <Protegida seccion="jaulas">
+              <Suspense fallback={null}>
+                <HistorialJaulas />
+              </Suspense>
+            </Protegida>
+          }
+        />
+        <Route
+          path="/configuracion/jaulas"
+          element={
+            <Protegida seccion="jaulas_config">
+              <Suspense fallback={null}>
+                <ConfigJaulas />
               </Suspense>
             </Protegida>
           }
