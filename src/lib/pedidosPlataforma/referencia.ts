@@ -16,6 +16,9 @@ const REFERENCIA_LEGIBLE = new Map<string, string>([
   ["COMIDA_PERSONAL_ANULADA", "Comida del personal anulada"],
   // Venta suelta (15-dic): el sistema abrió una caja solo para vender unidades sueltas.
   ["CAJA_ABIERTA", "Caja abierta para vender suelto"],
+  // Billar (25-dic): el consumo baja al cargarlo a la mesa o la cuenta, no al cobrar.
+  ["CONSUMO_BILLAR", "Consumo del billar"],
+  ["CONSUMO_BILLAR_ANULADO", "Consumo del billar anulado"],
 ]);
 
 /**

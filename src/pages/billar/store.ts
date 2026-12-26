@@ -587,7 +587,7 @@ export const billar = {
     return ponerMesa(await apiBillar.asociarMiembro(sesionId, miembroId));
   },
 
-  /** Carga a la cuenta. El stock se descuenta al cobrar, pero ya no se ofrece a otra mesa. */
+  /** Carga a la cuenta. El stock baja en el momento, sin esperar el cobro. */
   /** `clienteRequestId`: el mismo en un reintento de la misma carga (ver reintentos.ts). */
   async agregarConsumos(
     mesaId: number,
@@ -760,7 +760,7 @@ export const billar = {
     return { cuenta: ponerCuenta(r), consumo: r.consumo };
   },
 
-  /** Como en una mesa: el stock se descuenta al cobrar, pero ya no se ofrece a nadie más. */
+  /** Como en una mesa: el stock baja en el momento, sin esperar el cobro. */
   async agregarConsumosCuenta(
     id: number,
     items: { productoId: number; cant: number }[],

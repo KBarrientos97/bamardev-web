@@ -18,8 +18,8 @@ import { vistaCuenta, vistaDe } from "./vista";
 
 /**
  * Agregar consumo a una mesa (§7.4): el POS, con destino "Mesa N". Confirmar
- * carga a la cuenta (no cobra). El stock se descuenta al cobrar la mesa, como
- * en el salón; mientras tanto lo cargado ya no se ofrece a otra mesa.
+ * carga a la cuenta (no cobra). El stock baja ahí mismo, no al cobrar la mesa:
+ * lo servido ya salió de la heladera (25-dic-2026).
  */
 export default function ConsumoMesa() {
   const { mesaId } = useParams();
