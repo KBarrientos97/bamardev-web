@@ -370,6 +370,7 @@ export function Tarjeta({
   icono,
   titulo,
   extra,
+  extraAbajo = false,
   children,
   className = "",
   cuerpo = "px-4 py-4 sm:px-5",
@@ -377,6 +378,8 @@ export function Tarjeta({
   icono?: NombreIcono;
   titulo: ReactNode;
   extra?: ReactNode;
+  /** En el celular, `extra` baja a su propio renglón: con dos botones al lado, el título se parte. */
+  extraAbajo?: boolean;
   children: ReactNode;
   className?: string;
   /** Clases del cuerpo: una tabla va sin relleno. */
@@ -387,7 +390,9 @@ export function Tarjeta({
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-borde-soft px-4 py-3.5 sm:px-5">
         {icono && <Circulo icono={icono} size={36} />}
         <h2 className="min-w-0 flex-1 text-[15px] font-bold text-texto">{titulo}</h2>
-        {extra && <span className="text-[12px] text-texto-3">{extra}</span>}
+        {extra && (
+          <span className={`text-[12px] text-texto-3 ${extraAbajo ? "max-sm:mt-2 max-sm:w-full" : ""}`}>{extra}</span>
+        )}
       </header>
       <div className={cuerpo}>{children}</div>
     </section>

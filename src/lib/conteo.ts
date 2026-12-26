@@ -83,7 +83,17 @@ export function conteoEnUso(c: ConfigConteo): boolean {
   return c.activo && c.categorias.length > 0;
 }
 
-/** Una fila de la apertura: lo que quedaba y lo que el cajero dejó escrito. */
+/**
+ * Lo tecleado como cantidad de vasos: vacío o roto = no escribió nada (null),
+ * que no es lo mismo que 0 («no hay ninguno»).
+ */
+export function leerCantidad(texto: string | undefined): number | null {
+  if (texto == null || texto.trim() === "") return null;
+  const n = Number(texto);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
+}
+
+/** Una fila de la apertura (o de «Corregir»): lo que quedaba y lo que se dejó escrito. */
 export interface FilaApertura {
   categoriaId: number;
   /** Lo que quedaba del turno anterior; null = nunca se contó en esta sucursal. */
@@ -109,7 +119,8 @@ export function lineasCambiadas(filas: FilaApertura[]): { categoriaId: number; c
 }
 
 /**
- * Si `alAbrir + repuesto − vendido` da lo que quedan. No siempre: «quedan» es
+ * Si `alAbrir + repuesto − vendido` (con lo que corrigió el dueño, si
+ * corrigió) da lo que quedan. No siempre: «quedan» es
  * lo del LOCAL, y cuenta también lo vendido en otras cajas del mismo local, lo
  * repuesto fuera de este turno y, desde el 18-nov, los pedidos por cobrar
  * (delivery o para recoger) que todavía no se entregaron: el vaso sale al
@@ -117,9 +128,9 @@ export function lineasCambiadas(filas: FilaApertura[]): { categoriaId: number; c
  * suma recién al entregarlos. Sin alguno de los dos extremos no hay nada que
  * comparar.
  */
-export function cuadra(item: Pick<ItemConteoCaja, "alAbrir" | "repuesto" | "vendido" | "quedan">): boolean {
+export function cuadra(item: Pick<ItemConteoCaja, "alAbrir" | "repuesto" | "vendido" | "corregido" | "quedan">): boolean {
   if (item.alAbrir == null || item.quedan == null) return true;
-  return Math.abs(item.alAbrir + item.repuesto - item.vendido - item.quedan) < 0.0005;
+  return Math.abs(item.alAbrir + item.repuesto - item.vendido + (item.corregido ?? 0) - item.quedan) < 0.0005;
 }
 
 // ── El tope en el punto de venta (18-nov) ──────────────────────────────────────

@@ -1006,6 +1006,15 @@ export const api = {
         lineas: input.lineas,
       }),
     }),
+  /** Fija cuántos HAY en una sucursal (`caja.ver_todas`): sólo las categorías que cambian. */
+  corregirConteo: (input: { sucursalId?: number | null; lineas: { categoriaId: number; cantidad: number }[] }) =>
+    request<EstadoConteoSucursal>("/conteo/corregir", {
+      method: "POST",
+      body: JSON.stringify({
+        ...(input.sucursalId != null ? { sucursalId: input.sucursalId } : {}),
+        lineas: input.lineas,
+      }),
+    }),
   /** «Productos vendidos» del turno que mira la Supervisión: lo mismo que el del cierre. */
   productosDelTurnoSupervision: (cajaId: number, soloCaja = false) =>
     // Sin `soloCaja`, como siempre (el local en la ventana del turno). Con él, sólo

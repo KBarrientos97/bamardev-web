@@ -516,6 +516,8 @@ export interface ItemConteoCaja {
   alAbrir: number | null;
   repuesto: number;
   vendido: number;
+  /** Cuánto movió el total lo que corrigió el dueño en el turno, con signo. Ausente si no corrigió (o con un backend viejo). */
+  corregido?: number;
   quedan: number | null;
 }
 export interface ConteoDeCaja {

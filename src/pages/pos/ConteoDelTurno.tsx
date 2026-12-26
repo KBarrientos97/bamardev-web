@@ -2,6 +2,9 @@ import { cuadra, nombreConteo } from "../../lib/conteo";
 import { fmtNum } from "../../lib/format";
 import type { ConteoDeCaja } from "../../types";
 
+/** «+3» o «−4», con el signo menos de verdad (el guion se pierde al lado del número). */
+const fmtConSigno = (n: number) => `${n < 0 ? "−" : "+"}${fmtNum(Math.abs(n))}`;
+
 /**
  * El conteo por categoría del turno, en el cierre y en «Caja cerrada» (17-nov):
  * por cada tamaño, cuántos había al abrir, cuántos se vendieron y cuántos
@@ -38,6 +41,8 @@ export default function ConteoDelTurno({
                 {i.alAbrir == null ? "Al abrir sin contar" : `Al abrir ${fmtNum(i.alAbrir)}`}
                 {" · "}Vendidos {fmtNum(i.vendido)}
                 {i.repuesto > 0 && <> · Repuestos +{fmtNum(i.repuesto)}</>}
+                {/* El dueño corrigió el número en Supervisión: sin esto, la fila no cierra y nadie sabe por qué. */}
+                {!!i.corregido && <> · Corregidos {fmtConSigno(i.corregido)}</>}
               </p>
             </div>
             <div className="shrink-0 text-right">

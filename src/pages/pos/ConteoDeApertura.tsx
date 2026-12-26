@@ -2,22 +2,16 @@ import { useEffect, useMemo, useState } from "react";
 import { Icon } from "../../components/Icon";
 import { api } from "../../lib/api";
 import { fmtNum } from "../../lib/format";
-import { fraseContar, lineasCambiadas, type FilaApertura } from "../../lib/conteo";
+import { fraseContar, leerCantidad, lineasCambiadas, type FilaApertura } from "../../lib/conteo";
 import { useApi } from "../../lib/useApi";
 import type { CategoriaContada } from "../../types";
-
-/** Lo tecleado, leído: vacío o roto = no escribió nada (null). */
-function leerNumero(texto: string | undefined): number | null {
-  if (texto == null || texto.trim() === "") return null;
-  const n = Number(texto);
-  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
-}
 
 /**
  * El conteo por categoría al abrir la caja (17-nov): cuántos vasos (o cajas, o
  * envases) de cada tamaño hay AHORA en el local.
  *
- * Es el ÚNICO momento en que el cajero cambia el conteo: lo que quedó del
+ * Es el ÚNICO momento en que el cajero cambia el conteo (a mitad del turno lo
+ * corrige el dueño, desde Supervisión): lo que quedó del
  * turno anterior ya viene escrito y, si repuso («le quedaban 20, borra y pone
  * 100»), escribe cuántos hay. Misma estética que el corte por denominación
  * (`CorteDeCaja`) porque se hace en el mismo gesto, con el cajón a la vista.
@@ -68,7 +62,7 @@ export default function ConteoDeApertura({
     const aplicar: FilaApertura[] = filas.map((f) => ({
       categoriaId: f.categoriaId,
       quedaban: f.quedaban,
-      cantidad: leerNumero(escrito[f.categoriaId]),
+      cantidad: leerCantidad(escrito[f.categoriaId]),
     }));
     return lineasCambiadas(aplicar);
   }, [filas, escrito]);
@@ -117,7 +111,7 @@ export default function ConteoDeApertura({
             <ul className="space-y-2">
               {filas.map((f) => {
                 const texto = escrito[f.categoriaId] ?? "";
-                const actual = leerNumero(texto);
+                const actual = leerCantidad(texto);
                 // Sin escribir, + y − parten de lo que quedaba.
                 const base = actual ?? f.quedaban ?? 0;
                 return (
