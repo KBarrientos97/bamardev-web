@@ -352,7 +352,12 @@ export type Seccion =
   /** Asistencia de hoy: quién marcó, a qué hora, quién falta, para revisar. */
   | "marcado_hoy"
   /** Qué se marca, el resumen del día y los equipos de cada sucursal. */
-  | "marcado_config";
+  | "marcado_config"
+  // ── Jaulas de espera (rubro Mascotas, 26-dic-2026, feature `jaulas`) ──
+  /** El tablero de las jaulas, lo que llega hoy y el historial del día. */
+  | "jaulas"
+  /** Las jaulas de cada sucursal: cuántas hay, de qué tamaño, en qué orden. */
+  | "jaulas_config";
 
 /**
  * Qué pide cada sección: un permiso (o varios, con `tambien`: alcanza con
@@ -631,6 +636,12 @@ const REQUISITOS: Record<Seccion, Requisito> = {
   marcar: { permiso: "", sinPermiso: true, feature: "marcado_qr" },
   marcado_hoy: { permiso: "marcado.ver", feature: "marcado_qr" },
   marcado_config: { permiso: "marcado.configurar", feature: "marcado_qr" },
+  // ── Jaulas de espera (rubro Mascotas): lo mismo que pide el backend ──
+  // Ver el tablero lo tienen el dueño, el encargado, la recepción y quien
+  // baña; armar las jaulas, sólo el dueño y el encargado. Meter, mover y
+  // retirar (`jaulas.gestionar`) se mira adentro, botón por botón.
+  jaulas: { permiso: "jaulas.ver", feature: "jaulas" },
+  jaulas_config: { permiso: "jaulas.configurar", feature: "jaulas" },
 };
 
 /**
@@ -704,6 +715,8 @@ const FEATURES_ESTRICTAS: Feature[] = [
   "pedidos_encargo",
   // El marcado de asistencia con QR (08-nov): un extra que se prende a mano.
   "marcado_qr",
+  // Las jaulas de espera (26-dic): nacen con Espuma Pet, nadie las tuvo antes.
+  "jaulas",
 ];
 
 /**
@@ -809,6 +822,13 @@ const SOLO_EN_RUBRO: Partial<Record<Seccion, Rubro[]>> = {
   precios_tamano: ["PASTELERIA"],
   // El servidor responde 400 a «Cargar producción» en cualquier otro rubro.
   cargar_produccion: ["PASTELERIA"],
+  // Las jaulas de espera nacieron para la peluquería de mascotas, que es de la
+  // vertical Belleza: segundo candado además de la feature estricta, como la
+  // agenda. Va con todo Belleza y no sólo MASCOTAS porque hay peluquerías de
+  // mascotas dadas de alta como PELUQUERIA (Espuma Pet en PROD, hasta que le
+  // cambien el rubro): con la feature prendida en el panel tienen que verlas.
+  jaulas: RUBROS_BELLEZA,
+  jaulas_config: RUBROS_BELLEZA,
 };
 
 /**
@@ -1283,6 +1303,9 @@ const ORDEN_INICIO: [Seccion, string][] = [
   ["solicitudes", "/solicitudes"],
   ["reportes_agenda", "/reportes"],
   ["agenda_config", "/configuracion/agenda"],
+  // Un rol armado a mano que sólo mira o arma las jaulas entra ahí.
+  ["jaulas", "/jaulas"],
+  ["jaulas_config", "/configuracion/jaulas"],
   ["recetas_servicio", "/configuracion/insumos-servicio"],
   ["mesas", "/mesas"],
   ["mesas_billar", "/mesas-billar"],

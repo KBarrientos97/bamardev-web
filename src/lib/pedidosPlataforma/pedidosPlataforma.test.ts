@@ -350,6 +350,13 @@ describe("la bitácora de stock dice de qué pedido salió", () => {
     expect(etiquetaReferenciaStock({ referenciaTipo: null })).toBeNull();
   });
 
+  it("lo cargado a una mesa del billar baja sin esperar el cobro, y se nombra (25-dic)", () => {
+    expect(etiquetaReferenciaStock({ referenciaTipo: "CONSUMO_BILLAR", referenciaId: 7 })).toBe("Consumo del billar");
+    expect(etiquetaReferenciaStock({ referenciaTipo: "CONSUMO_BILLAR_ANULADO", referenciaId: 7 })).toBe(
+      "Consumo del billar anulado",
+    );
+  });
+
   it("lo que movió una producción o una merma, y su anulación (CONTRATO-produccion-mermas §3.5)", () => {
     expect(etiquetaReferenciaStock({ referenciaTipo: "PRODUCCION" })).toBe("Producción");
     expect(etiquetaReferenciaStock({ referenciaTipo: "PRODUCCION_ANULADA" })).toBe("Producción anulada");

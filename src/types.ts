@@ -83,7 +83,9 @@ export type FeatureConocida =
   /** El botón de Ayuda de la web (IDEAS/11). Se prende por negocio desde el panel. */
   | "ayuda"
   /** Marcado de asistencia con QR (PLAN-MARCADO-QR). Extra para cualquier rubro. */
-  | "marcado_qr";
+  | "marcado_qr"
+  /** Jaulas de espera de la peluquería de mascotas (26-dic-2026). Se prende en el panel. */
+  | "jaulas";
 export type Feature = FeatureConocida | (string & {});
 
 export interface SesionUsuario {
