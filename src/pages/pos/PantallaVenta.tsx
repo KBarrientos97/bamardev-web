@@ -1343,7 +1343,9 @@ function TarjetaVenta({
           }}
           disabled={agotado}
           title={avisoConteo ?? (yaEnLaVenta ? "Lo que queda ya está en esta venta" : undefined)}
-          className="flex flex-1 flex-col text-left"
+          // Toda la tarjeta agrega, también el borde de 12 px: tocando ahí no pasaba
+          // nada. Con el contador a la vista no, para no sumar de más al errarle.
+          className={`flex flex-1 flex-col text-left ${enCarrito ? "" : "after:absolute after:inset-0"}`}
         >
           {conFila && (
           // Sin ícono, lo del stock queda arriba a la derecha, como con él. Y
