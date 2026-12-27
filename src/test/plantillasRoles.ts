@@ -106,6 +106,8 @@ export const FEATURE_DE_PERMISO: Record<string, string | null> = {
   "jaulas.ver": "jaulas",
   "jaulas.gestionar": "jaulas",
   "jaulas.configurar": "jaulas",
+  // Traspaso entre sucursales (27-dic-2026): sólo la vertical Belleza.
+  "inventario.traspasar": "inventario",
   // Educación (PLAN-ACADEMIAS-TECNICO §5.2).
   "academia.ver": "academia",
   "academia.configurar": "academia",
@@ -227,6 +229,8 @@ export const PLANTILLAS = {
     "jaulas.ver",
     "jaulas.gestionar",
     "jaulas.configurar",
+    // Mandar a otra sucursal lo que allá falta.
+    "inventario.traspasar",
     "academia.ver",
     "academia.configurar",
     "academia.grupos",
@@ -323,6 +327,8 @@ export const PLANTILLAS = {
     "jaulas.ver",
     "jaulas.gestionar",
     "jaulas.configurar",
+    // Mandar a otra sucursal lo que allá falta.
+    "inventario.traspasar",
     // Coordinación (§5.3): academia.* salvo configurar, asistencia y notas.
     // Sin planilla.ver desde el 22-oct: la planilla es sólo del admin (D1).
     "academia.ver",
@@ -370,6 +376,8 @@ export const PLANTILLAS = {
     // Jaulas de espera: la recepción mete y retira mascotas.
     "jaulas.ver",
     "jaulas.gestionar",
+    // Mandar a otra sucursal lo que allá falta.
+    "inventario.traspasar",
     // Secretaría (§5.3).
     "academia.ver",
     "academia.inscribir",

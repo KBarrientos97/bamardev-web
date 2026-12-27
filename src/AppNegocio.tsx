@@ -122,6 +122,8 @@ const ConfigMarcado = lazy(() => import("./pages/marcado/ConfigMarcado"));
 const Jaulas = lazy(() => import("./pages/jaulas/Jaulas"));
 const HistorialJaulas = lazy(() => import("./pages/jaulas/HistorialJaulas"));
 const ConfigJaulas = lazy(() => import("./pages/jaulas/ConfigJaulas"));
+// Traspaso de productos entre sucursales (27-dic-2026): rubros con agenda.
+const Traspasos = lazy(() => import("./pages/inventario/Traspasos"));
 // Reportes: veintipico de pantallas con sus gráficos; se bajan al entrar.
 const Reportes = lazy(() => import("./pages/reportes/Reportes"));
 // Educación (PLAN-ACADEMIAS-TECNICO §8): sólo se bajan en un instituto.
@@ -585,6 +587,16 @@ function Rutas() {
             <Protegida seccion="jaulas_config">
               <Suspense fallback={null}>
                 <ConfigJaulas />
+              </Suspense>
+            </Protegida>
+          }
+        />
+        <Route
+          path="/inventario/traspasos"
+          element={
+            <Protegida seccion="traspasos">
+              <Suspense fallback={null}>
+                <Traspasos />
               </Suspense>
             </Protegida>
           }
