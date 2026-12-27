@@ -87,7 +87,7 @@ export default function TabServicios({
             {sinDuracion.length === 1
               ? "1 servicio no tiene duración"
               : `${sinDuracion.length} servicios no tienen duración`}
-            : no se pueden agendar hasta que le cargues cuánto dura (
+            : no se {sinDuracion.length === 1 ? "puede" : "pueden"} agendar hasta que le cargues cuánto dura (
             {sinDuracion.map((s) => s.nombre).join(", ")}).
           </span>
         </div>

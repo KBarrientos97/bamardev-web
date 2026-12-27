@@ -12,6 +12,7 @@ import { compartirTexto, copiarTexto, puedeCompartirTexto } from "../../../lib/a
 import type { Recurso, Servicio } from "../../../lib/agenda/tiposConfigAgenda";
 import { useApi } from "../../../lib/useApi";
 import { useAuth } from "../../../store/AuthContext";
+import { AvisoHorarioLocal } from "../AvisoHorarioLocal";
 import { useSpa } from "../../../lib/agenda/spa";
 import { Bloque, Casilla } from "./comun";
 import { mensajeDe, nombreRecurso, useNombreProfesional } from "./utilConfig";
@@ -78,6 +79,8 @@ export default function TabReservaOnline({
           </span>
         </p>
       )}
+
+      <AvisoHorarioLocal />
 
       <Enlace conf={c} publicadas={publicadas} />
 

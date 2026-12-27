@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AvisoOk,
   Boton,
@@ -21,6 +21,7 @@ import {
 } from "../../../lib/agenda/horarios";
 import type { CitaAfectada, Recurso, TramoHorario } from "../../../lib/agenda/tiposConfigAgenda";
 import { useApi } from "../../../lib/useApi";
+import { AvisoHorarioLocal } from "../AvisoHorarioLocal";
 import { AvisoCitasAfectadas, Casilla } from "./comun";
 import { codigoDe, mensajeDe, nombreRecurso, type Pestana, type Sucursal } from "./utilConfig";
 import EditorTramos from "./EditorTramos";
@@ -51,6 +52,13 @@ export default function TabHorarios({
     [recursoId],
   );
 
+  /** Cuenta los guardados: el aviso se vuelve a comparar. */
+  const [guardados, setGuardados] = useState(0);
+  /** Se sumaron horas desde el aviso: el editor arranca de lo nuevo. */
+  const [completados, setCompletados] = useState(0);
+  /** Con la semana a medio editar no se ofrece: al sumar se perdería lo tecleado. */
+  const [editando, setEditando] = useState(false);
+
   if (!activos.length) {
     return (
       <div className="card">
@@ -66,6 +74,23 @@ export default function TabHorarios({
 
   return (
     <div className="space-y-4">
+      {!editando && (
+        <AvisoHorarioLocal
+          version={guardados}
+          onCompletado={() => {
+            if (recursoId == null) return;
+            // Primero lo nuevo y después la clave: al revés, el editor
+            // arrancaba con la semana de antes.
+            void apiConfigAgenda
+              .horarios(recursoId)
+              .then((t) => {
+                horarios.setDatos(t);
+                setCompletados((n) => n + 1);
+              })
+              .catch(horarios.recargar);
+          }}
+        />
+      )}
       <div className="card grid grid-cols-1 gap-3 p-4 sm:grid-cols-2">
         <Campo label="Horario de">
           <Select
@@ -112,12 +137,16 @@ export default function TabHorarios({
         <EditorSemana
           // La clave reinicia lo editado al cambiar de recurso o de sucursal:
           // sin ella, lo tecleado para uno se guardaría en el otro.
-          key={`${recursoId}-${sucursalId}`}
+          key={`${recursoId}-${sucursalId}-${completados}`}
           recursoId={recursoId!}
           sucursalId={sucursalId}
           sucursales={sucursales}
           todos={horarios.datos}
-          onGuardado={horarios.setDatos}
+          onEditando={setEditando}
+          onGuardado={(t) => {
+            horarios.setDatos(t);
+            setGuardados((n) => n + 1);
+          }}
         />
       )}
     </div>
@@ -129,12 +158,14 @@ function EditorSemana({
   sucursalId,
   sucursales,
   todos,
+  onEditando,
   onGuardado,
 }: {
   recursoId: number;
   sucursalId: number;
   sucursales: Sucursal[];
   todos: TramoHorario[];
+  onEditando: (v: boolean) => void;
   onGuardado: (t: TramoHorario[]) => void;
 }) {
   const [semana, setSemana] = useState<Semana>(() => semanaDeSucursal(todos, sucursalId));
@@ -145,6 +176,12 @@ function EditorSemana({
   const [guardando, setGuardando] = useState(false);
   const [aviso, setAviso] = useAviso();
   const [afectadas, setAfectadas] = useState<CitaAfectada[]>([]);
+
+  const sucio = JSON.stringify(semana) !== JSON.stringify(semanaDeSucursal(todos, sucursalId));
+  useEffect(() => {
+    onEditando(sucio);
+    return () => onEditando(false);
+  }, [sucio, onEditando]);
 
   const hayErrores = DIAS.some(({ dia }) => erroresTramos(semana[dia] ?? []).length > 0);
 

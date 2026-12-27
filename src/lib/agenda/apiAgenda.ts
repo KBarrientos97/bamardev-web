@@ -1,5 +1,6 @@
 import { ApiError, qs, request } from "../api";
 import type { DecisionAnticipo } from "./anticipoCita";
+import type { MotivoSinHoras } from "./horarioLocal";
 import type {
   AccionCita,
   AgendaDia,
@@ -45,8 +46,9 @@ export const apiAgenda = {
   reservas: (desde: string, hasta: string, sucursalId?: number | null) =>
     request<ReservasRespuesta>(`/agenda/reservas${qs({ desde, hasta, sucursalId })}`),
 
-  huecos: (input: { fecha: string; sucursalId: number; lineas: LineaPedida[] }) =>
-    request<{ huecos: Propuesta[] }>("/agenda/huecos", {
+  /** `excluirCitaId`: la cita que se está moviendo, que no se tapa a sí misma. */
+  huecos: (input: { fecha: string; sucursalId: number; lineas: LineaPedida[]; excluirCitaId?: number }) =>
+    request<{ huecos: Propuesta[]; motivo?: MotivoSinHoras }>("/agenda/huecos", {
       method: "POST",
       body: JSON.stringify(input),
     }),

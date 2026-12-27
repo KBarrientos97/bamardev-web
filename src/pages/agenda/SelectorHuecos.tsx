@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { horaNegocio } from "../../lib/agenda/horaAgenda";
+import type { MotivoSinHoras } from "../../lib/agenda/horarioLocal";
 import type { Propuesta } from "../../lib/agenda/tiposAgenda";
+import { DiaSinEquipo } from "./AvisoHorarioLocal";
 import { useNombreProfesional } from "./config/utilConfig";
 
 /** Cuántos horarios se ven antes de "Ver más": un día entero son 40 chips. */
@@ -18,6 +20,11 @@ export function SelectorHuecos({
   cargando,
   nombreServicio,
   nombreRecurso,
+  motivo,
+  recursoIds,
+  fecha,
+  sucursalId,
+  onAbierto,
 }: {
   huecos: Propuesta[] | null;
   elegida: number;
@@ -25,6 +32,14 @@ export function SelectorHuecos({
   cargando: boolean;
   nombreServicio: (id: number) => string;
   nombreRecurso: (id: number) => string;
+  /** Por qué no hay ninguna (el backend lo dice sólo con la lista vacía). */
+  motivo?: MotivoSinHoras;
+  /** Con quién se pidió cada servicio; null = cualquiera. */
+  recursoIds: (number | null)[];
+  fecha: string;
+  sucursalId: number;
+  /** Se abrió ese día en el horario: hay que volver a pedir. */
+  onAbierto: () => void;
 }) {
   const [todos, setTodos] = useState(false);
   const nombres = useNombreProfesional();
@@ -40,6 +55,24 @@ export function SelectorHuecos({
     );
   }
   if (huecos.length === 0) {
+    if (motivo === "SIN_HORARIO") {
+      const elegidos = [...new Set(recursoIds)];
+      return (
+        <DiaSinEquipo
+          fecha={fecha}
+          sucursalId={sucursalId}
+          quien={elegidos.length === 1 && elegidos[0] != null ? nombreRecurso(elegidos[0]) : undefined}
+          onAbierto={onAbierto}
+        />
+      );
+    }
+    if (motivo === "DIA_LIBRE") {
+      return (
+        <p className="rounded-xl bg-warning-bg px-3.5 py-2.5 text-[13px] text-warning-text">
+          Ese día está marcado como libre en el horario. Probá otra fecha.
+        </p>
+      );
+    }
     return (
       <p className="rounded-xl bg-warning-bg px-3.5 py-2.5 text-[13px] text-warning-text">
         {/* Con la palabra del rubro y sin género (QA DIA-17b: "otro profesional" en el spa). */}
@@ -49,7 +82,10 @@ export function SelectorHuecos({
     );
   }
 
-  const lista = todos ? huecos : huecos.slice(0, VISIBLES);
+  // Viniendo de un hueco de la grilla (o de la tarde) la elegida puede estar
+  // más allá del corte: se abre todo, para que lo marcado se vea.
+  const completa = todos || elegida >= VISIBLES;
+  const lista = completa ? huecos : huecos.slice(0, VISIBLES);
   const p = huecos[elegida] ?? huecos[0];
 
   return (
@@ -71,7 +107,7 @@ export function SelectorHuecos({
             {horaNegocio(h.inicio)}
           </button>
         ))}
-        {!todos && huecos.length > VISIBLES && (
+        {!completa && huecos.length > VISIBLES && (
           <button
             type="button"
             onClick={() => setTodos(true)}

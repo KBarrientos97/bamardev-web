@@ -209,7 +209,13 @@ export default function DetalleCita({
               {fecha
                 ? `${capitalizar(fechaLarga(fecha))} · ${horaNegocio(cita.inicio)} – ${horaNegocio(cita.fin)}`
                 : "En la cola, sin hora todavía"}
-              {donde ? ` · ${donde}` : ""}
+              {/* En el celular va en su renglón: si no, el de arriba terminaba en un «·» suelto. */}
+              {donde && (
+                <>
+                  <span className="hidden sm:inline"> · </span>
+                  <span className="block sm:inline">{donde}</span>
+                </>
+              )}
             </p>
           </div>
           <button
@@ -366,7 +372,7 @@ export default function DetalleCita({
                   href={whatsapp}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-borde bg-white px-3 text-sm text-texto-2 hover:bg-muted"
+                  className="flex h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-borde bg-white px-3 text-sm text-texto-2 hover:bg-muted"
                 >
                   <IconoWhatsApp /> Enviar por WhatsApp
                 </a>
@@ -640,6 +646,9 @@ function lineaHistorial(ev: EventoCita): string {
           : // Resolver el anticipo no mueve la cita: sin esto se leía «Cancelada → Cancelada».
             ev.accion === "ANTICIPO_RESUELTO"
             ? "resolvió el anticipo"
+            : // Ni moverla: decía «Confirmada → Confirmada».
+              ev.accion === "MOVER"
+            ? "la cambió de horario o de servicio"
             : ev.de
             ? `${ETIQUETA_ESTADO[ev.de]} → ${ETIQUETA_ESTADO[ev.a]}`
             : `creó la cita (${ETIQUETA_ESTADO[ev.a]})`;

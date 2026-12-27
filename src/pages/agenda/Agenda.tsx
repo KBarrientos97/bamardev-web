@@ -9,6 +9,7 @@ import { useSolicitudesPendientes } from "../../lib/agenda/contadorSolicitudes";
 import { accionesRapidas, vaEnGrilla } from "../../lib/agenda/estadosCita";
 import {
   capitalizar,
+  citaAgendada,
   diaCorto,
   fechaLarga,
   fechaNegocio,
@@ -26,6 +27,7 @@ import { useAuth } from "../../store/AuthContext";
 import { Desplegable, Leyenda, PaginadorColumnas, SwitchVista } from "./BarraAgenda";
 import ColaEspera from "./ColaEspera";
 import DetalleCita from "./DetalleCita";
+import { DiaSinEquipo } from "./AvisoHorarioLocal";
 import GrillaDia from "./GrillaDia";
 import NuevaCita, { type PrecargaCita } from "./NuevaCita";
 import SinCita from "./SinCita";
@@ -229,6 +231,9 @@ export default function Agenda() {
   // Con una sola persona, «Todos» y ella son lo mismo: sus huecos se ven igual.
   const deQuien = persona?.id ?? (personas.length === 1 ? personas[0].id : null);
   const sinSucursal = !suc.sucursalId && !datos?.sucursalId;
+  // Hay equipo y ese día no atiende ninguno (y no quedó ninguna cita colgada).
+  const sinEquipo =
+    datos?.fecha === fecha && personas.length > 0 && personas.every((r) => !r.tramos.length) && !listaDelDia.length;
 
   const tarjeta = (c: Cita) => (
     <TarjetaCita
@@ -577,6 +582,21 @@ export default function Agenda() {
         {/* Sin lugar al costado; nunca empuja la grilla de costado. Vacía no
             se muestra: anotar está en el botón «Sin cita». */}
         {colaArriba && <div className="px-3 pt-3 sm:px-4">{cola}</div>}
+        {/* Todo gris y sin decir por qué: era un domingo sin nadie en el horario. */}
+        {sinEquipo && datos && (
+          <div className="px-3 pt-2 sm:px-4">
+            <DiaSinEquipo
+              key={fecha}
+              fecha={fecha}
+              sucursalId={datos.sucursalId}
+              puntual
+              onAbierto={(listo) => {
+                setAviso(listo);
+                dia.recargar();
+              }}
+            />
+          </div>
+        )}
         {contenido}
       </div>
       {angosto && !abierta && !nueva && !sinCita && (
@@ -620,7 +640,7 @@ export default function Agenda() {
           onCreada={(c) => {
             setNueva(null);
             dia.setDatos((d) => conCita(d, c));
-            setAviso(`Cita agendada: ${c.cliente.nombre} a las ${horaNegocio(c.inicio)}`);
+            setAviso(citaAgendada(c.cliente.nombre, c.inicio, fecha));
             dia.refrescar();
           }}
         />

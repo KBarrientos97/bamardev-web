@@ -107,6 +107,7 @@ export default function SelectorHorario({
     if (inicio && dias && !dias.some((d) => d.inicios.includes(inicio))) onInicio(null);
   }, [dias, inicio, onInicio]);
 
+  const cerrados = (dias ?? []).filter((d) => d.cerrado && !d.inicios.length);
   const anterior = sumarDias(desde, -DIAS_POR_PAGINA);
   const hayAnterior = desde > inicioRango;
   const siguiente = sumarDias(desde, DIAS_POR_PAGINA);
@@ -169,13 +170,13 @@ export default function SelectorHorario({
                   type="button"
                   disabled={lleno}
                   aria-pressed={elegido}
-                  aria-label={`${capitalizar(fechaLarga(d.fecha))}${lleno ? ", sin lugar" : ""}`}
+                  aria-label={`${capitalizar(fechaLarga(d.fecha))}${!lleno ? "" : d.cerrado ? ", cerrado" : ", sin lugar"}`}
                   onClick={() => setFecha(d.fecha)}
                   className={`flex h-[58px] flex-col items-center justify-center gap-0.5 rounded-xl text-[#374151] lg:h-[72px] ${
                     elegido
                       ? "bg-primary-boton text-white"
                       : lleno
-                        ? "border border-[#F0F1F4] bg-[#F9FAFB] text-[#9CA3AF] line-through"
+                        ? `border border-[#F0F1F4] bg-[#F9FAFB] text-[#9CA3AF] ${d.cerrado ? "" : "line-through"}`
                         : "border border-[#E5E7EB] bg-white lg:hover:bg-[#F9FAFB]"
                   }`}
                 >
@@ -185,6 +186,12 @@ export default function SelectorHorario({
               );
             })}
           </div>
+        )}
+        {/* Tachado es «lleno»; que un día no se atienda se dice con palabras. */}
+        {cerrados.length > 0 && (
+          <p className="text-[13px] text-[#6B7280]">
+            {profesional != null ? "No atiende" : "Cerrado"}: {cerrados.map((d) => fechaLarga(d.fecha)).join(", ")}.
+          </p>
         )}
       </section>
 
@@ -198,7 +205,9 @@ export default function SelectorHorario({
         )}
         {dias && fecha && !delDia.length && (
           <p className="rounded-xl bg-[#F9FAFB] px-3.5 py-3 text-[13px] text-[#4B5563]">
-            No quedan horarios libres este día. Probá con otro
+            {dias.find((d) => d.fecha === fecha)?.cerrado
+              ? `Este día no ${profesional != null ? "atiende" : "atendemos"}. Probá con otro`
+              : "No quedan horarios libres este día. Probá con otro"}
             {profesional != null ? " o con «Cualquiera»" : ""}.
           </p>
         )}

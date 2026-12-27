@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Boton, Campo, ErrorMsg, Input, Modal, Select } from "../../components/ui";
 import { apiAgenda, huecosDelConflicto, mensajeDe, mensajeSinEspacio } from "../../lib/agenda/apiAgenda";
 import { fechaNegocio } from "../../lib/agenda/horaAgenda";
+import type { MotivoSinHoras } from "../../lib/agenda/horarioLocal";
 import { lineasDePropuesta } from "../../lib/agenda/lineasCita";
 import type { Cita, Propuesta } from "../../lib/agenda/tiposAgenda";
 import { useApi } from "../../lib/useApi";
@@ -29,6 +30,9 @@ export default function MoverCita({
   const [elegida, setElegida] = useState(0);
   const [cargando, setCargando] = useState(false);
   const [conflicto, setConflicto] = useState("");
+  const [motivo, setMotivo] = useState<MotivoSinHoras>();
+  /** Se abrió ese día en el horario: se vuelve a pedir lo mismo. */
+  const [version, setVersion] = useState(0);
   const [error, setError] = useState("");
   const [enviando, setEnviando] = useState(false);
 
@@ -46,17 +50,23 @@ export default function MoverCita({
   const pedido = JSON.stringify({
     fecha,
     sucursalId: cita.sucursalId,
+    // Sin esto la cita se tapaba a sí misma y no se la podía correr media hora.
+    excluirCitaId: cita.id,
     lineas: cita.lineas.map((l, i) => ({ servicioId: l.servicioId, recursoId: elegidos[i] ?? null })),
   });
 
   useEffect(() => {
     let vivo = true;
     setCargando(true);
+    // El error y el aviso eran de lo que se había pedido antes.
+    setError("");
+    setConflicto("");
     apiAgenda
       .huecos(JSON.parse(pedido))
       .then((r) => {
         if (!vivo) return;
         setHuecos(r.huecos);
+        setMotivo(r.motivo);
         setElegida(0);
       })
       .catch((e: unknown) => {
@@ -68,7 +78,7 @@ export default function MoverCita({
     return () => {
       vivo = false;
     };
-  }, [pedido]);
+  }, [pedido, version]);
 
   async function guardar() {
     const p = huecos?.[elegida];
@@ -138,6 +148,11 @@ export default function MoverCita({
           cargando={cargando}
           nombreServicio={nombreServicio}
           nombreRecurso={nombreRecurso}
+          motivo={motivo}
+          recursoIds={elegidos}
+          fecha={fecha}
+          sucursalId={cita.sucursalId}
+          onAbierto={() => setVersion((v) => v + 1)}
         />
         {conflicto && (
           <p role="alert" className="rounded-xl bg-warning-bg px-3.5 py-2.5 text-sm font-semibold text-warning-text">

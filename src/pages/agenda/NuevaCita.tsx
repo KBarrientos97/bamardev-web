@@ -10,6 +10,7 @@ import {
 } from "../../lib/agenda/apiAgenda";
 import { useSpa } from "../../lib/agenda/spa";
 import { aMinutos, duracionTexto, fechaLarga, fechaNegocio, horaNegocio, sumarDias } from "../../lib/agenda/horaAgenda";
+import type { MotivoSinHoras } from "../../lib/agenda/horarioLocal";
 import { lineasDePropuesta, lineasManuales } from "../../lib/agenda/lineasCita";
 import { modoDe } from "../../lib/agenda/modoAgenda";
 import type {
@@ -144,9 +145,12 @@ export default function NuevaCita({
   const recursos = useApi(() => apiAgenda.recursos(), []);
 
   const listaServicios = useMemo(
-    () => (servicios.datos ?? []).filter((s) => s.activo !== false),
+    // Sin duración no se puede agendar (el servidor lo rechaza): ofrecerlo era
+    // dejar elegir algo que siempre terminaba en error. La app hace lo mismo.
+    () => (servicios.datos ?? []).filter((s) => s.activo !== false && s.duracionMin != null),
     [servicios.datos],
   );
+  const faltaDuracion = (servicios.datos ?? []).some((s) => s.activo !== false && s.duracionMin == null);
   // Con la feature `espacios`, la cabina la asigna el backend: no va en "Con"
   // entre las personas (QA S2-15). Sin la feature, un spa que agenda por
   // cabina (§7.6) sí la elige ahí.
@@ -265,6 +269,9 @@ export default function NuevaCita({
           lineas: lineas.map((l) => ({ servicioId: l.servicioId, recursoId: l.recursoId })),
         })
       : null;
+  const [motivo, setMotivo] = useState<MotivoSinHoras>();
+  /** Se abrió ese día en el horario: se vuelve a pedir lo mismo. */
+  const [version, setVersion] = useState(0);
   const horaPreferida = precarga?.hora && precarga.fecha === fecha ? precarga.hora : null;
 
   useEffect(() => {
@@ -280,6 +287,7 @@ export default function NuevaCita({
       .then((r) => {
         if (!vivo) return;
         setHuecos(r.huecos);
+        setMotivo(r.motivo);
         const i = horaPreferida ? r.huecos.findIndex((h) => horaNegocio(h.inicio) === horaPreferida) : -1;
         setElegida(i >= 0 ? i : 0);
       })
@@ -292,7 +300,7 @@ export default function NuevaCita({
     return () => {
       vivo = false;
     };
-  }, [pedido, horaPreferida]);
+  }, [pedido, horaPreferida, version]);
 
   // Día cerrado o lleno: se busca el próximo con lugar (hasta una semana) para
   // ofrecerlo, en vez de que haya que probar fecha por fecha.
@@ -507,6 +515,11 @@ export default function NuevaCita({
         cargando={cargandoHuecos}
         nombreServicio={nombreServicio}
         nombreRecurso={nombreRecurso}
+        motivo={motivo}
+        recursoIds={lineas.map((l) => l.recursoId)}
+        fecha={fecha}
+        sucursalId={sucursalId}
+        onAbierto={() => setVersion((v) => v + 1)}
       />
       {sinHorarios && proximo && (
         <button
@@ -663,7 +676,11 @@ export default function NuevaCita({
                 );
               })}
               {!servicios.cargando && listaServicios.length === 0 && (
-                <p className="text-[13px] text-texto-3">No hay servicios cargados: se agregan en Configuración de la agenda.</p>
+                <p className="text-[13px] text-texto-3">
+                  {faltaDuracion
+                    ? "Falta cargar cuánto dura cada servicio, en Configuración de la agenda."
+                    : "No hay servicios cargados: se agregan en Configuración de la agenda."}
+                </p>
               )}
             </div>
           </div>

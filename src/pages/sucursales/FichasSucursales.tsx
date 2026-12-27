@@ -13,6 +13,7 @@ import { tieneFeature } from "../../lib/permisos";
 import { termino } from "../../lib/rubro";
 import { useApi } from "../../lib/useApi";
 import { useAuth } from "../../store/AuthContext";
+import { AvisoHorarioLocal } from "../agenda/AvisoHorarioLocal";
 import EditorHorario from "../pagina/EditorHorario";
 
 // El editor de horario pide un color: el verde de la app (la ficha no es de
@@ -87,6 +88,8 @@ function TarjetaFicha({ ficha, onGuardada }: { ficha: FichaSucursal; onGuardada:
   const [horario, setHorario] = useState<Tramo[] | null>(ficha.horarioSemanal);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState("");
+  /** Cuenta los guardados: el horario nuevo se vuelve a comparar con la agenda. */
+  const [guardados, setGuardados] = useState(0);
 
   const antes = ubicacionDe(ficha);
   // Sólo lo que cambió: un PATCH que no menciona algo no lo toca.
@@ -105,6 +108,7 @@ function TarjetaFicha({ ficha, onGuardada }: { ficha: FichaSucursal; onGuardada:
     setError("");
     try {
       onGuardada(await apiPagina.guardarFichaSucursal(ficha.id, cambios));
+      setGuardados((n) => n + 1);
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo guardar");
     } finally {
@@ -149,6 +153,9 @@ function TarjetaFicha({ ficha, onGuardada }: { ficha: FichaSucursal; onGuardada:
       <div>
         <EditorHorario nombre={ficha.nombre} valor={horario} c={COLOR} onCambio={setHorario} />
       </div>
+      {/* Con agenda: las horas para reservar salen del horario del equipo, no
+          de éste. Si no coinciden se dice acá, con el botón que lo arregla. */}
+      <AvisoHorarioLocal sucursalId={ficha.id} version={guardados} />
       <div className="flex justify-end">
         <Boton disabled={!sucio || guardando} onClick={() => void guardar()}>
           {guardando ? "Guardando…" : "Guardar"}
