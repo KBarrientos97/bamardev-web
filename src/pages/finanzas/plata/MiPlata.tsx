@@ -12,6 +12,8 @@ import { apiPlata, type CuadrePlata, type EstadoPlata, type HechoPlata, type Tip
 import CuentasClaras from "./CuentasClaras";
 import { DialogoCuadre, DialogoFondo, DialogoMovimiento, type PrecargaMovimiento } from "./DialogosPlata";
 import { conSigno, cuandoDe, NOMBRE_BOLSILLO, partesDe, textoDiferencia } from "./plata.datos";
+import { AvisoTurno } from "./TurnoAbierto";
+import { QrDelTurno } from "./QrDelTurno";
 
 /**
  * Finanzas › «Mi plata» (billar, Kevin, 20-dic-2026): cuánto tiene el negocio
@@ -24,6 +26,9 @@ import { conSigno, cuandoDe, NOMBRE_BOLSILLO, partesDe, textoDiferencia } from "
  * banco (o contar el efectivo) muestra la diferencia y vuelve a empezar desde
  * el número de verdad. Nada de esto es venta ni gasto: la ganancia de
  * Reportes no cambia.
+ *
+ * Lo que se vende con la caja abierta no suma hasta que se cierra (Kevin,
+ * 27-dic): se ve aparte, en gris.
  *
  * «Lo que movió la plata» va por período, como Reportes (Hoy, Semana, Mes,
  * Personalizado), con los totales por tipo: «en diciembre, compras Bs 450 ·
@@ -129,6 +134,7 @@ export default function MiPlata() {
           bolsillo={dialogo.bolsillo}
           sistema={(dialogo.bolsillo === "QR" ? e.qr.saldo : e.efectivo.guardado) ?? 0}
           hayCajaAbierta={e.cajasAbiertas.length > 0}
+          qrDelTurno={e.turno?.qr ?? 0}
           onClose={() => setDialogo(null)}
           onListo={(x) => listo(x, "Cuadre guardado.")}
         />
@@ -179,8 +185,10 @@ function PuntoDePartida({ estado, onListo }: { estado: EstadoPlata; onListo: (e:
   const [qr, setQr] = useState("");
   const [efectivo, setEfectivo] = useState("");
   const [fondo, setFondo] = useState(estado.fondoFijo != null ? String(estado.fondoFijo).replace(".", ",") : "");
+  const [yaEnElBanco, setYaEnElBanco] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState("");
+  const qrDelTurno = estado.turno?.qr ?? 0;
   const qrNum = leerMonto(qr);
   const efNum = leerMonto(efectivo);
   const fondoNum = fondo.trim() === "" ? null : leerMonto(fondo);
@@ -196,7 +204,7 @@ function PuntoDePartida({ estado, onListo }: { estado: EstadoPlata; onListo: (e:
       onListo(
         await apiPlata.cuadrar(
           [
-            { bolsillo: "QR", saldoReal: qrNum! },
+            { bolsillo: "QR", saldoReal: qrNum!, ...(yaEnElBanco && qrDelTurno > 0 ? { turnoIncluido: true } : {}) },
             { bolsillo: "EFECTIVO", saldoReal: efNum! },
           ],
           "Punto de partida",
@@ -214,7 +222,7 @@ function PuntoDePartida({ estado, onListo }: { estado: EstadoPlata; onListo: (e:
       <div>
         <h2 className="text-base font-bold text-texto">Empezá diciendo cuánto tenés hoy</h2>
         <p className="mt-1 text-[13px] text-texto-3">
-          Desde acá el sistema suma solo lo que se cobra por QR, lo que entra y sale de la caja y los gastos que cargás.
+          Desde acá el sistema suma solo lo que deja cada caja al cerrarse (QR y efectivo) y resta los gastos que cargás.
         </p>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -238,6 +246,7 @@ function PuntoDePartida({ estado, onListo }: { estado: EstadoPlata; onListo: (e:
           {estado.cajasAbiertas.map((c) => `turno de ${c.cajero}`).join(", ")}): no cuentes lo que está adentro.
         </p>
       )}
+      {qrDelTurno > 0 && <QrDelTurno monto={qrDelTurno} yaEstan={yaEnElBanco} onCambio={setYaEnElBanco} />}
       <div className="max-w-xs">
         <Campo label="Fondo fijo de la caja (opcional)" hint="Lo que queda siempre en la caja para el próximo turno">
           <InputMonto value={fondo} onChange={setFondo} placeholder="Ej. 55" />
@@ -263,10 +272,11 @@ function Saldos({ estado: e, onCuadrar }: { estado: EstadoPlata; onCuadrar: (b: 
           {e.cajasAbiertas.length === 0
             ? "QR + efectivo"
             : e.cajasAbiertas.length === 1
-              ? "QR + efectivo, con lo que está en la caja abierta"
-              : "QR + efectivo, con lo que está en las cajas abiertas"}
+              ? "QR + efectivo, con el cambio de la caja abierta"
+              : "QR + efectivo, con el cambio de las cajas abiertas"}
         </p>
       </div>
+      <AvisoTurno turno={e.turno} className="rounded-xl" />
       <div className="grid gap-3 sm:grid-cols-2">
         <Bolsillo
           icono="qr"
@@ -291,8 +301,8 @@ function Saldos({ estado: e, onCuadrar }: { estado: EstadoPlata; onCuadrar: (b: 
             </div>
             {e.cajasAbiertas.map((c) => (
               <div key={c.cajaId} className="flex justify-between gap-3">
-                <dt className="text-texto-3">En la caja abierta · {c.cajero}</dt>
-                <dd className="font-semibold text-texto-2">{fmtMoney(c.esperado)}</dd>
+                <dt className="text-texto-3">Cambio en la caja · {c.cajero}</dt>
+                <dd className="font-semibold text-texto-2">{fmtMoney(c.cambio)}</dd>
               </div>
             ))}
           </dl>
@@ -504,11 +514,20 @@ function ListaPeriodo({
                   {partesDe(h).map((p) => (
                     <span
                       key={p.bolsillo}
-                      className={`whitespace-nowrap text-sm font-bold ${h.anulado ? "text-texto-4 line-through" : p.monto < 0 ? "text-danger-text" : "text-primary-700"}`}
+                      className={`whitespace-nowrap text-sm font-bold ${
+                        h.anulado
+                          ? "text-texto-4 line-through"
+                          : h.turnoAbierto
+                            ? "text-texto-4"
+                            : p.monto < 0
+                              ? "text-danger-text"
+                              : "text-primary-700"
+                      }`}
                     >
                       {NOMBRE_BOLSILLO[p.bolsillo]} {conSigno(p.monto)}
                     </span>
                   ))}
+                  {h.turnoAbierto && <span className="text-xs text-texto-4">Entra al cerrar la caja</span>}
                   {h.movimientoId != null && !h.anulado && (
                     <button
                       type="button"

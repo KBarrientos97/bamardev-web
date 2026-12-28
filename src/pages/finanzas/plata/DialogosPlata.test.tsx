@@ -8,15 +8,61 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  */
 
 const anotar = vi.hoisted(() => vi.fn());
-vi.mock("./apiPlata", () => ({ apiPlata: { anotar } }));
+const cuadrar = vi.hoisted(() => vi.fn());
+vi.mock("./apiPlata", () => ({ apiPlata: { anotar, cuadrar } }));
 
-import { DialogoMovimiento } from "./DialogosPlata";
+import { DialogoCuadre, DialogoMovimiento } from "./DialogosPlata";
 
 const guardar = () => screen.getByRole("button", { name: /Guardar/ });
 
 beforeEach(() => {
   anotar.mockReset();
   anotar.mockResolvedValue({});
+  cuadrar.mockReset();
+  cuadrar.mockResolvedValue({});
+});
+
+/** Cuadrar con la caja abierta (27-dic): los QR del turno entran al cerrar, salvo que ya estén en el banco. */
+describe("DialogoCuadre", () => {
+  const abrir = (p: Partial<Parameters<typeof DialogoCuadre>[0]> = {}) =>
+    render(
+      <DialogoCuadre bolsillo="QR" sistema={793} hayCajaAbierta qrDelTurno={190} onClose={vi.fn()} onListo={vi.fn()} {...p} />,
+    );
+  const escribir = (v: string) => fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: v } });
+  const tocarGuardar = () =>
+    act(async () => {
+      fireEvent.click(guardar());
+    });
+
+  it("el sistema no cuenta los QR del turno: con lo del banco, cuadra", async () => {
+    abrir();
+    expect(screen.getByText("Bs 793,00")).toBeInTheDocument();
+    escribir("793");
+    expect(screen.getByRole("status")).toHaveTextContent("Cuadra");
+    await tocarGuardar();
+    expect(cuadrar).toHaveBeenCalledWith([{ bolsillo: "QR", saldoReal: 793 }], undefined);
+  });
+
+  it("si sobra justo lo del turno lo dice, y con «Sí, ya están» cuadra y lo manda", async () => {
+    abrir();
+    escribir("983");
+    expect(screen.getByRole("status")).toHaveTextContent("Sobran Bs 190,00");
+    expect(screen.getByText(/Es justo lo del turno abierto/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Sí, ya están" }));
+    expect(screen.getByText("Bs 983,00")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Cuadra");
+    expect(screen.queryByText(/Es justo lo del turno abierto/)).not.toBeInTheDocument();
+    await tocarGuardar();
+    expect(cuadrar).toHaveBeenCalledWith([{ bolsillo: "QR", saldoReal: 983, turnoIncluido: true }], undefined);
+  });
+
+  it("sin QR en el turno, o contando el efectivo, no pregunta nada de eso", () => {
+    const { unmount } = abrir({ qrDelTurno: 0 });
+    expect(screen.queryByText(/Ya están en tu banco/)).not.toBeInTheDocument();
+    unmount();
+    abrir({ bolsillo: "EFECTIVO", sistema: 1910 });
+    expect(screen.queryByText(/ya están en tu banco/i)).not.toBeInTheDocument();
+  });
 });
 
 describe("DialogoMovimiento", () => {

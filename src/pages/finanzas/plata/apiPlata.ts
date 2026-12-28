@@ -20,8 +20,19 @@ export interface CajaAbiertaPlata {
   cajaId: number;
   cajero: string;
   abiertaEn: string;
+  /** Con cuánto se abrió: es plata del negocio y suma al efectivo. */
+  cambio: number;
   /** Lo que debería haber ahora en el cajón (el esperado del arqueo). */
   esperado: number;
+  /** Lo cobrado por QR y otros medios en este turno, que todavía no suma. */
+  qr: number;
+}
+
+/** Lo que lleva el turno abierto: no está en ningún saldo, entra al cerrar la caja. */
+export interface TurnoAbierto {
+  qr: number;
+  /** Lo vendido en efectivo menos lo que salió del cajón (puede ser negativo). */
+  efectivo: number;
 }
 
 /** TURNO sólo en la lista por período: una caja entera en un renglón. */
@@ -41,6 +52,8 @@ export interface HechoPlata {
   /** Los anotados a mano: se pueden anular. */
   movimientoId: number | null;
   anulado: boolean;
+  /** Un TURNO con la caja abierta: se ve lo que lleva y no está en los totales. */
+  turnoAbierto: boolean;
 }
 
 export interface CuadrePlata {
@@ -68,11 +81,14 @@ export interface EstadoPlata {
     saldo: number | null;
     /** El efectivo fuera de una caja abierta (con el fondo que espera al próximo turno). */
     guardado: number | null;
+    /** El cambio con que se abrieron las cajas que siguen abiertas. */
     enCajas: number;
     cuadre: CuadreVigente | null;
   };
   total: number | null;
   cajasAbiertas: CajaAbiertaPlata[];
+  /** Lo vendido con la caja abierta, que todavía no suma. null sin caja abierta. */
+  turno: TurnoAbierto | null;
   /** Lo que se sugiere pasar al QR (con fondo fijo), o null. */
   aPasar: number | null;
   /**
@@ -169,6 +185,14 @@ export interface GastoPorVenir {
   monto: number | null;
 }
 
+/** Lo que hay de verdad en un bolsillo. */
+export interface CuadreNuevo {
+  bolsillo: Bolsillo;
+  saldoReal: number;
+  /** Sólo del QR: los cobros del turno abierto ya están en el banco (no se suman otra vez al cerrar). */
+  turnoIncluido?: boolean;
+}
+
 /** «Cuentas claras» (Kevin, 25-dic): cuánta plata hay, de dónde salió y para qué es. */
 export interface CuentasClaras {
   /** Desde qué día se cuenta (`yyyy-MM-dd`). */
@@ -179,6 +203,8 @@ export interface CuentasClaras {
   hoy: string;
   /** `total` null = falta decir cuánto hay en el QR o en efectivo. */
   hay: { qr: number | null; efectivo: number | null; total: number | null };
+  /** Lo del turno abierto: no está en `hay` ni en `lineas`, entra al cerrar la caja. */
+  turno: TurnoAbierto | null;
   lineas: LineaCuentas[];
   deberia: number;
   /** hay − debería: + sobra, − falta. null sin `hay.total`. */
@@ -227,7 +253,7 @@ export const apiPlata = {
   fondo: () => request<{ fondoFijo: number | null }>("/plata/fondo"),
   guardarFondo: (fondoFijo: number | null) =>
     request<EstadoPlata>("/plata/ajustes", { method: "PUT", ...json({ fondoFijo }) }),
-  cuadrar: (cuadres: { bolsillo: Bolsillo; saldoReal: number }[], nota?: string) =>
+  cuadrar: (cuadres: CuadreNuevo[], nota?: string) =>
     request<EstadoPlata>("/plata/cuadres", { method: "POST", ...json({ cuadres, ...(nota ? { nota } : {}) }) }),
   anularCuadre: (id: number) => request<EstadoPlata>(`/plata/cuadres/${id}/anular`, { method: "POST" }),
   /** «Lo dejo en efectivo»: lo que sobra se queda en efectivo y el pase deja de pedirse. */

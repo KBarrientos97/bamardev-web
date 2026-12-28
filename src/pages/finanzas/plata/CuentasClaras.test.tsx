@@ -39,6 +39,14 @@ describe("Cuentas claras", () => {
     expect(sale.getByText("Debería haber")).toBeInTheDocument();
   });
 
+  it("con la caja abierta, lo del turno va aparte y no en la cuenta", async () => {
+    cuentas.mockResolvedValue({ ...LA_TACADA, turno: { qr: 190, efectivo: 75 } });
+    abrir();
+    expect(await screen.findByText("En el turno abierto: QR Bs 190,00 · efectivo Bs 75,00.")).toBeInTheDocument();
+    expect(screen.getByText(/Entra acá cuando cierren la caja/)).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Cuadra");
+  });
+
   it("dice para qué es, y cuánto falta juntar para lo que viene", async () => {
     abrir();
     const para = await tarjeta("Para qué es esa plata");

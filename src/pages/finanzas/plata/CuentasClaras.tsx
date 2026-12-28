@@ -21,6 +21,7 @@ import {
   unidades,
 } from "./cuentas.datos";
 import { conSigno } from "./plata.datos";
+import { AvisoTurno } from "./TurnoAbierto";
 
 /**
  * Finanzas › Mi plata › «Cuentas claras» (billar, Kevin, 25-dic-2026): la
@@ -120,6 +121,7 @@ function LaPlata({ cuentas: c, onAnotarCompra }: { cuentas: Cuentas; onAnotarCom
           <strong className="text-sm">{estado.titulo}.</strong> {estado.texto}
         </p>
       </div>
+      <AvisoTurno turno={c.turno} className="border-t border-borde sm:px-5" />
       {c.sinAnotar > 0 && (
         <div className="flex flex-col gap-3 border-t border-borde px-4 py-3 sm:flex-row sm:items-center sm:px-5">
           <p className="flex-1 text-[13px] text-texto-2">

@@ -5,24 +5,8 @@ import { fmtMoney } from "../../../lib/format";
 import { leerMonto, montoParaEditar } from "../../../lib/montoTecleado";
 import { apiPlata, type Bolsillo, type EstadoPlata } from "./apiPlata";
 import { NOMBRE_BOLSILLO, OPCIONES_MOVIMIENTO, textoDiferencia } from "./plata.datos";
-
-/** El botón de una opción tipo chip, el mismo en los tres diálogos. */
-function Chip({ activo, onClick, children }: { activo: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={activo}
-      onClick={onClick}
-      className={`min-h-11 rounded-xl border px-3.5 py-2 text-left text-[13px] font-semibold transition-colors ${
-        activo
-          ? "border-primary bg-primary-50 text-primary-700"
-          : "border-borde bg-white text-texto-2 hover:border-primary hover:bg-primary-50"
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
+import { Chip } from "./Chip";
+import { QrDelTurno } from "./QrDelTurno";
 
 /** Lo que se manda una sola vez aunque se toque dos veces el botón. */
 function useEnvio(onListo: (e: EstadoPlata) => void) {
@@ -165,11 +149,15 @@ export function DialogoMovimiento({
  * Cuadrar: lo que dice la app del banco (el QR) o lo que se contó (el
  * efectivo guardado). Se ve al toque si cuadra con el sistema; al guardar,
  * desde ahí se vuelve a sumar.
+ *
+ * Con la caja abierta, los QR del turno no están en «El sistema dice»: entran
+ * al cerrar. Si ya se los pasaron, se dice acá y no se cuentan dos veces.
  */
 export function DialogoCuadre({
   bolsillo,
-  sistema,
+  sistema: sinTurno,
   hayCajaAbierta,
+  qrDelTurno = 0,
   onClose,
   onListo,
 }: {
@@ -177,19 +165,27 @@ export function DialogoCuadre({
   /** Lo que dice el sistema ahora (del efectivo, lo guardado). */
   sistema: number;
   hayCajaAbierta: boolean;
+  /** Lo cobrado por QR en el turno abierto, que todavía no suma. */
+  qrDelTurno?: number;
   onClose: () => void;
   onListo: (e: EstadoPlata) => void;
 }) {
   const [real, setReal] = useState("");
+  const [yaEnElBanco, setYaEnElBanco] = useState(false);
   const [nota, setNota] = useState("");
   const { enviando, error, setError, enviar } = useEnvio(onListo);
   const realNum = leerMonto(real);
   const valido = realNum != null && realNum >= 0;
   const esQr = bolsillo === "QR";
+  const conTurno = esQr && qrDelTurno > 0;
+  const sistema = conTurno && yaEnElBanco ? sinTurno + qrDelTurno : sinTurno;
 
   function guardar() {
     if (!valido) return setError(esQr ? "Poné lo que dice tu banco." : "Poné lo que contaste.");
-    void enviar(() => apiPlata.cuadrar([{ bolsillo, saldoReal: realNum! }], nota.trim() || undefined));
+    void enviar(() => apiPlata.cuadrar(
+        [{ bolsillo, saldoReal: realNum!, ...(conTurno && yaEnElBanco ? { turnoIncluido: true } : {}) }],
+        nota.trim() || undefined,
+      ));
   }
 
   const dif = valido ? realNum! - sistema : null;
@@ -216,6 +212,7 @@ export function DialogoCuadre({
           <span className="text-texto-2">El sistema dice</span>
           <span className="font-bold text-texto">{fmtMoney(sistema)}</span>
         </div>
+        {conTurno && <QrDelTurno monto={qrDelTurno} yaEstan={yaEnElBanco} onCambio={setYaEnElBanco} />}
         <Campo
           label={esQr ? "¿Cuánto dice la app de tu banco?" : "¿Cuánto efectivo contaste?"}
           hint={
@@ -228,6 +225,11 @@ export function DialogoCuadre({
         >
           <InputMonto value={real} onChange={setReal} placeholder="0,00" autoFocus className="text-lg font-bold" />
         </Campo>
+        {dif != null && conTurno && !yaEnElBanco && Math.abs(dif - qrDelTurno) < 0.005 && (
+          <p className="rounded-xl bg-slate-100 px-3.5 py-2.5 text-[13px] text-texto-2">
+            Es justo lo del turno abierto: si ya te lo pasaron, tocá «Sí, ya están».
+          </p>
+        )}
         {dif != null && (
           <p
             role="status"

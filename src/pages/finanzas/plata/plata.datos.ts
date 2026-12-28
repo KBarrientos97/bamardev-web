@@ -1,5 +1,5 @@
 import { fmtFecha, fmtFechaHora, fmtMoney } from "../../../lib/format";
-import type { Bolsillo, HechoPlata, TipoMovimiento } from "./apiPlata";
+import type { Bolsillo, HechoPlata, TipoMovimiento, TurnoAbierto } from "./apiPlata";
 
 /**
  * Lo que la pantalla de «Mi plata» decide sin la base: las opciones de lo que
@@ -81,6 +81,13 @@ export function textoDiferencia(dif: number): string {
 /** «+Bs 69,00» / «−Bs 55,00» (con el signo menos de verdad, no un guion). */
 export function conSigno(n: number): string {
   return n < 0 ? `−${fmtMoney(-n)}` : `+${fmtMoney(n)}`;
+}
+
+/** «En el turno abierto: QR Bs 230,00 · efectivo Bs 75,00». */
+export function textoTurno(t: TurnoAbierto): string {
+  // Negativo: salió del cajón más de lo que se vendió en efectivo (un sueldo, un gasto).
+  const ef = t.efectivo < 0 ? `−${fmtMoney(-t.efectivo)}` : fmtMoney(t.efectivo);
+  return `En el turno abierto: QR ${fmtMoney(t.qr)} · efectivo ${ef}`;
 }
 
 /** Cuándo pasó: con hora, o sólo el día si es lo único que se sabe. */
