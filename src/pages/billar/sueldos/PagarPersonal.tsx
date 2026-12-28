@@ -14,15 +14,21 @@ import {
   avisoDeMes,
   baseDe,
   diaDeSemana,
+  faltaEnDias,
+  filaDeDia,
   horasExtraBien,
   leerHoras,
+  montoDeDia,
   renglonesDe,
   rotuloDeDia,
   textoComoGana,
   textoPagoHecho,
+  TIPOS_DE_DIA,
   totalDe,
   unidadDe,
+  type AjusteDeDia,
   type CuentaPago,
+  type FilaDeDia,
 } from "./pagoPersonal.datos";
 
 /**
@@ -33,6 +39,10 @@ import {
  *
  * Cómo gana y cada cuánto cobra se configura en Mesas de billar → Personal. Los
  * precios vienen de ahí y se pueden cambiar sólo para este pago.
+ *
+ * No todos los días valen lo mismo (Kevin, 28-dic): a quien gana según el día
+ * cada uno le sale con lo suyo, y a quien gana por día se le puede cambiar uno
+ * suelto (medio día, por horas, otro monto).
  *
  * El pago en el día con la plata de la caja sigue en Supervisión › Sueldo: lo
  * que ya se pagó ahí se avisa, para no pagarlo dos veces.
@@ -156,9 +166,13 @@ const COMO: [Como, string][] = [
 function Pago({ persona: p, datos, onPagado }: { persona: PersonaSueldo; datos: PagosDePersona; onPagado: (texto: string) => void }) {
   const { periodo } = datos;
   const { forma } = p;
+  const segunDia = forma === "SEGUN_DIA";
   // El día suelto ya dice qué día es: no hay nada que elegir.
-  const eligeDias = forma === "DIA" && periodo.cada !== "DIA";
+  const eligeDias = (forma === "DIA" || segunDia) && periodo.cada !== "DIA";
   const [dias, setDias] = useState<string[]>([]);
+  /** Lo que se cambió de algún día, sólo para este pago. */
+  const [ajustes, setAjustes] = useState<Record<string, AjusteDeDia>>({});
+  const [detallando, setDetallando] = useState(false);
   const [horas, setHoras] = useState("");
   const [tarifa, setTarifa] = useState(p.montoBs != null ? montoParaEditar(p.montoBs) : "");
   const [horasExtra, setHorasExtra] = useState("");
@@ -174,10 +188,17 @@ function Pago({ persona: p, datos, onPagado }: { persona: PersonaSueldo; datos: 
 
   const horasNum = leerHoras(horas);
   const extraNum = leerHoras(horasExtra);
+  const diasDelPago = eligeDias ? [...dias].sort() : segunDia ? [periodo.desde] : [];
+  const precios = { tarifa: segunDia ? null : leerMonto(tarifa), patron: p.porDia, horaExtraBs: p.horaExtraBs };
+  const filas = diasDelPago.map((d) => filaDeDia(d, ajustes[d], precios));
+  const porDia = segunDia || (detallando && diasDelPago.some((d) => ajustes[d]));
+  // Cobra cada día y hoy sólo hizo horas extra: ese día no se paga.
+  const soloExtra = segunDia && !eligeDias && (extraNum ?? 0) > 0 && filas.every((f) => montoDeDia(f.pago) === 0 && f.horas.trim() === "");
   const cuenta: CuentaPago = {
     forma,
     tarifa: leerMonto(tarifa) ?? 0,
     cantidad: forma === "HORA" ? (horasNum ?? 0) : eligeDias ? dias.length : 1,
+    porDia: porDia ? (soloExtra ? [] : filas.map((f) => f.pago)) : null,
     horasExtra: extraNum ?? 0,
     valorExtra: leerMonto(valorExtra) ?? 0,
   };
@@ -197,7 +218,9 @@ function Pago({ persona: p, datos, onPagado }: { persona: PersonaSueldo; datos: 
     if (extraNum > 0 && cuenta.valorExtra <= 0) return "Poné a cuánto es cada hora extra.";
     if (eligeDias && dias.length === 0 && extraNum === 0) return "Elegí los días que trabajó.";
     if (forma === "HORA" && horasNum === 0 && extraNum === 0) return "Poné cuántas horas trabajó.";
-    if (cuenta.cantidad > 0 && cuenta.tarifa <= 0 && (eligeDias || forma === "HORA" || extraNum === 0)) {
+    const enDias = porDia && !soloExtra ? faltaEnDias(filas) : null;
+    if (enDias) return enDias;
+    if (!porDia && cuenta.cantidad > 0 && cuenta.tarifa <= 0 && (eligeDias || forma === "HORA" || extraNum === 0)) {
       return `Poné cuánto se le paga por ${unidadDe(forma)}.`;
     }
     if (total <= 0) return "El total tiene que ser mayor a cero.";
@@ -219,8 +242,8 @@ function Pago({ persona: p, datos, onPagado }: { persona: PersonaSueldo; datos: 
         cada: periodo.cada,
         desde: periodo.desde,
         forma,
-        tarifaBs: cuenta.tarifa,
-        ...(eligeDias ? { dias: [...dias].sort() } : {}),
+        tarifaBs: segunDia ? 0 : cuenta.tarifa,
+        ...(cuenta.porDia ? { porDia: cuenta.porDia } : eligeDias ? { dias: diasDelPago } : {}),
         ...(forma === "HORA" ? { horas: cuenta.cantidad } : {}),
         horasExtra: cuenta.horasExtra,
         valorHoraExtraBs: cuenta.horasExtra > 0 ? cuenta.valorExtra : null,
@@ -265,7 +288,18 @@ function Pago({ persona: p, datos, onPagado }: { persona: PersonaSueldo; datos: 
         </Ojo>
       ))}
 
-      {eligeDias && <Dias dias={periodo.dias} hoy={periodo.hoy} elegidos={dias} pagados={pagados} porMes={periodo.cada === "MES"} onCambiar={setDias} />}
+      {eligeDias && (
+        <Dias
+          dias={periodo.dias}
+          hoy={periodo.hoy}
+          // Quien gana según el día: de un toque, sólo los que trabaja.
+          suyos={p.porDia.map((d) => d.dia)}
+          elegidos={dias}
+          pagados={pagados}
+          porMes={periodo.cada === "MES"}
+          onCambiar={setDias}
+        />
+      )}
       {repetidos && (
         <p className="text-xs font-semibold text-danger-text">Elegiste un día que ya está anotado: se le va a pagar otra vez.</p>
       )}
@@ -276,11 +310,39 @@ function Pago({ persona: p, datos, onPagado }: { persona: PersonaSueldo; datos: 
             <Input inputMode="decimal" autoComplete="off" placeholder="0" className="font-bold" value={horas} onChange={(e) => setHoras(e.target.value)} />
           </Campo>
         )}
-        <div className={forma === "HORA" ? "min-w-0" : "col-span-2"}>
-          <Campo label={rotuloTarifa} hint={p.montoBs == null ? "Cargalo en Personal y la próxima viene puesto" : undefined}>
-            <InputMonto value={tarifa} onChange={setTarifa} placeholder="0,00" className="font-bold" />
-          </Campo>
-        </div>
+        {!segunDia && (
+          <div className={forma === "HORA" ? "min-w-0" : "col-span-2"}>
+            <Campo label={rotuloTarifa} hint={p.montoBs == null ? "Cargalo en Personal y la próxima viene puesto" : undefined}>
+              <InputMonto value={tarifa} onChange={setTarifa} placeholder="0,00" className="font-bold" />
+            </Campo>
+          </div>
+        )}
+        {forma === "DIA" && dias.length > 0 && !detallando && (
+          <button
+            type="button"
+            className="col-span-2 min-h-8 justify-self-start text-left text-[13px] font-semibold text-primary-700 underline underline-offset-2"
+            onClick={() => setDetallando(true)}
+          >
+            ¿Algún día fue distinto? Medio día, por horas u otro monto
+          </button>
+        )}
+        {filas.length > 0 && (segunDia || detallando) && (
+          <div className="col-span-2">
+            <LoDeCadaDia
+              filas={filas}
+              onAjustar={(dia, a) => setAjustes((antes) => ({ ...antes, [dia]: a }))}
+              ajustes={ajustes}
+              onTodosIguales={
+                segunDia
+                  ? undefined
+                  : () => {
+                      setAjustes({});
+                      setDetallando(false);
+                    }
+              }
+            />
+          </div>
+        )}
         <Campo label="Horas extra">
           <Input
             inputMode="decimal"
@@ -352,10 +414,107 @@ function Pago({ persona: p, datos, onPagado }: { persona: PersonaSueldo; datos: 
   );
 }
 
+/**
+ * Lo de cada día elegido, en un renglón: a quien gana por hora ese día se le
+ * escriben las horas ahí mismo. El lápiz cambia ese día sólo en este pago.
+ */
+function LoDeCadaDia({
+  filas,
+  ajustes,
+  onAjustar,
+  onTodosIguales,
+}: {
+  filas: FilaDeDia[];
+  ajustes: Record<string, AjusteDeDia>;
+  onAjustar: (dia: string, a: AjusteDeDia) => void;
+  /** Volver a pagar todos los días igual; sin esto no se ofrece. */
+  onTodosIguales?: () => void;
+}) {
+  const [abierto, setAbierto] = useState<string | null>(null);
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-[13px] font-semibold text-texto-2">Lo de cada día</p>
+        {onTodosIguales && (
+          <button
+            type="button"
+            className="min-h-8 text-[13px] font-semibold text-primary-700 underline underline-offset-2"
+            onClick={onTodosIguales}
+          >
+            Todos iguales
+          </button>
+        )}
+      </div>
+      <p className="mb-1.5 text-xs text-texto-4">Con el lápiz cambiás un día: medio día, por hora u otro monto.</p>
+      <ul className="divide-y divide-borde rounded-xl border border-borde px-3">
+        {filas.map((f) => {
+          const { nombre, numero } = rotuloDeDia(f.dia);
+          const cual = `${nombre} ${numero}`;
+          const ajustar = (a: Partial<AjusteDeDia>) =>
+            onAjustar(f.dia, { tipo: f.tipo, horas: f.horas, monto: ajustes[f.dia]?.monto ?? null, ...a });
+          const abre = abierto === f.dia;
+          return (
+            <li key={f.dia} className="py-1">
+              <div className="flex min-h-11 items-center gap-1.5 text-[13px] tabular-nums text-texto-2">
+                <span className="w-14 shrink-0 font-bold text-texto">{cual}</span>
+                {f.tipo === "HORA" ? (
+                  <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                    <span className="w-14 shrink-0">
+                      <Input
+                        aria-label={`Horas del ${cual}`}
+                        inputMode="decimal"
+                        autoComplete="off"
+                        placeholder="0"
+                        className="px-2 text-center font-bold"
+                        value={f.horas}
+                        onChange={(e) => ajustar({ horas: e.target.value })}
+                      />
+                    </span>
+                    <span className="min-w-0 truncate">h × {fmtMoney(f.pago.tarifaBs)}</span>
+                  </span>
+                ) : (
+                  <span className="min-w-0 flex-1 truncate">{f.tipo === "MEDIO" ? "Medio día" : "Día entero"}</span>
+                )}
+                <span className="shrink-0 font-bold text-texto" data-testid={`monto-${f.dia}`}>
+                  {fmtMoney(montoDeDia(f.pago))}
+                </span>
+                <button
+                  type="button"
+                  aria-label={`Cambiar el ${cual}`}
+                  aria-expanded={abre}
+                  className="-mr-2 flex h-11 w-9 shrink-0 items-center justify-center rounded-xl text-texto-3 hover:bg-muted"
+                  onClick={() => setAbierto(abre ? null : f.dia)}
+                >
+                  <Icon name={abre ? "check" : "edit"} size={16} />
+                </button>
+              </div>
+              {abre && (
+                <div className="space-y-2 pb-2">
+                  <div role="group" aria-label={`Cómo se paga el ${cual}`} className="flex flex-wrap gap-2">
+                    {TIPOS_DE_DIA.map(([tipo, texto]) => (
+                      <Chip key={tipo} activo={f.tipo === tipo} onClick={() => ajustar({ tipo, monto: null })}>
+                        {texto}
+                      </Chip>
+                    ))}
+                  </div>
+                  <Campo label={f.tipo === "HORA" ? "Bs por hora ese día" : "Bs por ese día"}>
+                    <InputMonto value={f.monto} onChange={(monto) => ajustar({ monto })} placeholder="0,00" className="font-bold" />
+                  </Campo>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 /** Los días que trabajó: los siete de la semana, o el mes como en el almanaque. */
 function Dias({
   dias,
   hoy,
+  suyos,
   elegidos,
   pagados,
   porMes,
@@ -363,13 +522,16 @@ function Dias({
 }: {
   dias: string[];
   hoy: string;
+  /** Los días de la semana que trabaja (lunes = 0); vacío = cualquiera. */
+  suyos: number[];
   elegidos: string[];
   pagados: Set<string>;
   porMes: boolean;
   onCambiar: (dias: string[]) => void;
 }) {
   // De un toque, sólo los que ya pasaron: el que viene se marca a propósito.
-  const pasados = dias.filter((d) => d <= hoy);
+  const deTrabajo = suyos.length ? dias.filter((d) => suyos.includes(diaDeSemana(d))) : dias;
+  const pasados = deTrabajo.filter((d) => d <= hoy);
   const libres = pasados.filter((d) => !pagados.has(d));
   const todos = libres.length > 0 && libres.every((d) => elegidos.includes(d));
   return (
@@ -384,7 +546,7 @@ function Dias({
             className="min-h-8 text-[13px] font-semibold text-primary-700 underline underline-offset-2"
             onClick={() => onCambiar(todos ? [] : libres)}
           >
-            {todos ? "Ninguno" : libres.length < pasados.length ? "Los que faltan" : pasados.length < dias.length ? "Hasta hoy" : "Todos"}
+            {todos ? "Ninguno" : libres.length < pasados.length ? "Los que faltan" : pasados.length < deTrabajo.length ? "Hasta hoy" : "Todos"}
           </button>
         )}
       </div>

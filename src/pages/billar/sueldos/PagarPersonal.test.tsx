@@ -13,7 +13,7 @@ vi.mock("../../../lib/useSucursalGasto", () => ({
   useSucursalDelGasto: () => ({ elegir: false, validar: () => null, paraEnviar: () => null }),
 }));
 
-import type { CadaCuanto, FormaSueldo, PagosDePersona } from "./apiSueldos";
+import type { CadaCuanto, FormaSueldo, PagosDePersona, PatronDeDia } from "./apiSueldos";
 import { BotonPagarPersonal } from "./BotonPagarPersonal";
 import PagarPersonal from "./PagarPersonal";
 
@@ -48,6 +48,8 @@ const persona = (nombre: string, forma: FormaSueldo, montoBs: number | null, cad
   activo: true,
   forma,
   montoBs,
+  porDia: [] as PatronDeDia[],
+  deHoy: null,
   cada,
   horaExtraBs,
   pagadoHoy: 0,
@@ -120,6 +122,90 @@ describe("PagarPersonal", () => {
     expect(screen.getByText("Listo: Rosa, Bs 525,00 por QR.")).toBeInTheDocument();
     expect(screen.queryByTestId("total-pago")).not.toBeInTheDocument();
     expect(onPagado).toHaveBeenCalledTimes(1);
+  });
+
+  it("un día distinto: el lunes medio día, y se puede volver a todos iguales", async () => {
+    await abrir(persona("Rosa", "DIA", 100));
+    for (const d of ["Lun 21", "Mié 23", "Vie 25", "Sáb 26", "Dom 27"]) await tocar(d);
+    escribir("Horas extra", "5");
+    expect(total()).toHaveTextContent("Bs 575,00");
+    await tocar(/Algún día fue distinto/);
+    // Hasta cambiar uno, es la misma cuenta.
+    expect(total()).toHaveTextContent("Bs 575,00");
+    await tocar("Cambiar el Lun 21");
+    await tocar("Medio día");
+    expect(screen.getByTestId("monto-2026-12-21")).toHaveTextContent("Bs 50,00");
+    expect(screen.getByText("4 días × Bs 100,00 = Bs 400,00")).toBeInTheDocument();
+    expect(screen.getByText("1 medio día × Bs 50,00 = Bs 50,00")).toBeInTheDocument();
+    expect(total()).toHaveTextContent("Bs 525,00");
+    // Otro monto, a mano; y por horas, a lo que vale su hora extra.
+    escribir("Bs por ese día", "60");
+    expect(total()).toHaveTextContent("Bs 535,00");
+    await tocar("Por hora");
+    escribir("Horas del Lun 21", "3");
+    expect(total()).toHaveTextContent("Bs 520,00");
+    await tocar("Medio día");
+    await tocar("Efectivo");
+    await tocar("Todos iguales");
+    expect(total()).toHaveTextContent("Bs 575,00");
+    await tocar(/Algún día fue distinto/);
+    await tocar("Cambiar el Lun 21");
+    await tocar("Medio día");
+    await tocar("Pagar a Rosa");
+    const entero = (dia: string) => ({ dia, tipo: "DIA", horas: null, tarifaBs: 100 });
+    expect(pagar).toHaveBeenCalledExactlyOnceWith({
+      personalId: 1,
+      cada: "SEMANA",
+      desde: "2026-12-21",
+      forma: "DIA",
+      tarifaBs: 100,
+      porDia: [
+        { dia: "2026-12-21", tipo: "MEDIO", horas: null, tarifaBs: 50 },
+        ...["2026-12-23", "2026-12-25", "2026-12-26", "2026-12-27"].map(entero),
+      ],
+      horasExtra: 5,
+      valorHoraExtraBs: 15,
+      monto: 525,
+      metodoPago: "EFECTIVO",
+      sucursalId: null,
+    });
+  });
+
+  it("según el día: «Todos» marca los que trabaja, y sólo se escriben las horas", async () => {
+    const porDia: PatronDeDia[] = [
+      ...[0, 1, 2].map((dia) => ({ dia, forma: "HORA" as const, montoBs: 15 })),
+      ...[4, 5, 6].map((dia) => ({ dia, forma: "DIA" as const, montoBs: 100 })),
+    ];
+    await abrir({ ...persona("Rosa", "SEGUN_DIA", null), porDia });
+    expect(screen.getByText(/lun a mié Bs 15,00 la hora; vie a dom Bs 100,00 el día\. Cobra cada semana\./)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Sueldo por día")).not.toBeInTheDocument();
+    await tocar("Todos");
+    expect(screen.getByRole("button", { name: "Jue 24" })).toHaveAttribute("aria-pressed", "false");
+    expect(total()).toHaveTextContent("Bs 300,00");
+    await tocar("QR");
+    await tocar("Pagar a Rosa");
+    expect(screen.getByText("Poné cuántas horas trabajó el lun 21.")).toBeInTheDocument();
+    for (const d of ["Lun 21", "Mar 22", "Mié 23"]) escribir(`Horas del ${d}`, "4");
+    expect(screen.getByText("12 h × Bs 15,00 = Bs 180,00")).toBeInTheDocument();
+    expect(total()).toHaveTextContent("Bs 480,00");
+    await tocar("Pagar a Rosa");
+    const enviado = pagar.mock.calls[0][0];
+    expect(enviado).toMatchObject({ forma: "SEGUN_DIA", tarifaBs: 0, monto: 480 });
+    expect(enviado.dias).toBeUndefined();
+    expect(enviado.porDia).toHaveLength(6);
+    expect(enviado.porDia[0]).toEqual({ dia: "2026-12-21", tipo: "HORA", horas: 4, tarifaBs: 15 });
+  });
+
+  it("según el día y cobra cada día: el día ya está puesto, y sólo horas extra también vale", async () => {
+    const lunes = { ...SEMANA, cada: "DIA" as CadaCuanto, hasta: "2026-12-21", titulo: "Lun 21 dic", dias: ["2026-12-21"] };
+    await abrir({ ...persona("Rosa", "SEGUN_DIA", null, "DIA"), porDia: [{ dia: 0, forma: "HORA", montoBs: 15 }] }, { periodo: lunes });
+    await tocar("Efectivo");
+    await tocar("Pagar a Rosa");
+    expect(screen.getByText("Poné cuántas horas trabajó el lun 21.")).toBeInTheDocument();
+    escribir("Horas extra", "2");
+    expect(total()).toHaveTextContent("Bs 30,00");
+    await tocar("Pagar a Rosa");
+    expect(pagar.mock.calls[0][0]).toMatchObject({ porDia: [], horasExtra: 2, monto: 30 });
   });
 
   it("por hora: pide las horas, con las extra aparte y a otro precio sólo en este pago", async () => {

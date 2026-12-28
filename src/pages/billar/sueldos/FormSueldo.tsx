@@ -11,6 +11,7 @@ import {
   PASO_HORAS,
   avisoPagadoAparte,
   avisoPagadoHoy,
+  comoGanaHoy,
   filtrarPersonas,
   moverHoras,
   personasPagables,
@@ -72,8 +73,9 @@ export default function FormSueldo({
     setBusqueda("");
   };
 
-  const porHora = persona?.forma === "HORA";
-  const chipSueldo = persona?.forma === "DIA" ? textoChipSueldo(persona.montoBs) : null;
+  const hoy = persona ? comoGanaHoy(persona) : null;
+  const porHora = hoy?.forma === "HORA";
+  const chipSueldo = hoy?.forma === "DIA" ? textoChipSueldo(hoy.montoBs) : null;
   const aviso = persona ? (avisoPagadoHoy(persona.pagadoHoy) ?? avisoPagadoAparte(persona.pagadoAparte)) : null;
   // Mientras nadie los toque, los precios son los de su ficha.
   const deSuFicha = (monto: number | null | undefined) => (monto == null ? "" : montoParaEditar(monto));
@@ -188,7 +190,7 @@ export default function FormSueldo({
               </Campo>
               <Campo label="Bs por hora">
                 <InputMonto
-                  value={borrador.tarifa ?? deSuFicha(persona.montoBs)}
+                  value={borrador.tarifa ?? deSuFicha(hoy?.montoBs)}
                   onChange={(t) => onCambiar({ ...borrador, tarifa: t })}
                   placeholder="0,00"
                   className="font-bold"
@@ -208,7 +210,7 @@ export default function FormSueldo({
               {chipSueldo && (
                 <button
                   type="button"
-                  onClick={() => onCambiar({ ...borrador, sueldo: montoParaEditar(persona.montoBs ?? 0) })}
+                  onClick={() => onCambiar({ ...borrador, sueldo: montoParaEditar(hoy?.montoBs ?? 0) })}
                   className="mt-2 max-w-full truncate rounded-xl border border-borde bg-white px-3 py-2 text-[13px] font-semibold text-texto-2 hover:bg-muted"
                 >
                   {chipSueldo}

@@ -4,6 +4,7 @@ import {
   borradorDe,
   cambioDeFila,
   conForma,
+  conFormaDeDia,
   errorDeAlta,
   hayCambio,
   montoDeTexto,
@@ -13,7 +14,13 @@ import {
   textoDeMonto,
 } from "./Personal.datos";
 
-const base = { forma: "DIA", montoBs: 80, cada: "SEMANA", horaExtraBs: 10 } as const;
+const base: Pick<PersonaSueldo, "forma" | "montoBs" | "porDia" | "cada" | "horaExtraBs"> = {
+  forma: "DIA",
+  montoBs: 80,
+  porDia: [],
+  cada: "SEMANA",
+  horaExtraBs: 10,
+};
 const sinCargar = { ...base, montoBs: null, horaExtraBs: null };
 const con = (monto: string, hora: string) => ({ ...PAGO_VACIO, monto, hora });
 
@@ -61,9 +68,36 @@ describe("los montos del personal (Kevin, 13-dic)", () => {
   it("cambiar cómo gana vacía el monto, y al volver vuelve el suyo", () => {
     const guardado = borradorDe(base);
     const porHora = conForma(guardado, "HORA", guardado);
-    expect(porHora).toEqual({ forma: "HORA", monto: "", cada: "SEMANA", hora: "10,00" });
+    expect(porHora).toEqual({ ...guardado, forma: "HORA", monto: "" });
     expect(hayCambio(base, porHora)).toBe(true);
     expect(conForma(porHora, "DIA", guardado)).toEqual(guardado);
+  });
+
+  it("según el día: lunes a miércoles por hora y viernes a domingo por día, escribiendo cada monto una vez", () => {
+    const guardado = borradorDe(base);
+    let b = conForma(guardado, "SEGUN_DIA", guardado);
+    expect(cambioDeFila(b).error).toBe("Elegí qué días trabaja y cómo gana cada uno.");
+    const poner = (dia: number, monto: string) => (b = { ...b, porDia: b.porDia.map((d, i) => (i === dia ? { ...d, monto } : d)) });
+    const elegir = (dia: number, forma: "HORA" | "DIA" | "") => (b = { ...b, porDia: conFormaDeDia(b.porDia, dia, forma) });
+    elegir(0, "HORA");
+    expect(cambioDeFila(b).error).toBe("Poné cuánto gana el lunes.");
+    poner(0, "15");
+    elegir(1, "HORA");
+    elegir(2, "HORA");
+    elegir(4, "DIA");
+    poner(4, "100");
+    elegir(5, "DIA");
+    elegir(6, "DIA");
+    const porDia = [
+      ...[0, 1, 2].map((dia) => ({ dia, forma: "HORA" as const, montoBs: 15 })),
+      ...[4, 5, 6].map((dia) => ({ dia, forma: "DIA" as const, montoBs: 100 })),
+    ];
+    expect(cambioDeFila(b)).toEqual({ error: null, cambio: { forma: "SEGUN_DIA", montoBs: null, porDia, cada: "SEMANA", horaExtraBs: 10 } });
+    // Lo guardado vuelve igual, y cambiar un solo día es un cambio.
+    const ya = { ...base, forma: "SEGUN_DIA" as const, montoBs: null, porDia };
+    expect(hayCambio(ya, borradorDe(ya))).toBe(false);
+    expect(hayCambio(ya, { ...b, porDia: conFormaDeDia(b.porDia, 6, "") })).toBe(true);
+    expect(hayCambio(ya, { ...b, porDia: b.porDia.map((d, i) => (i === 4 ? { ...d, monto: "90" } : d)) })).toBe(true);
   });
 
   it("el fijo por semana o por mes se paga con ese ritmo; por hora o por día, se elige", () => {

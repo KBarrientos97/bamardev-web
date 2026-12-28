@@ -9,7 +9,25 @@ import { qs, request } from "../../../lib/api";
  */
 
 /** Cómo gana la persona. */
-export type FormaSueldo = "HORA" | "DIA" | "SEMANA" | "MES";
+export type FormaSueldo = "HORA" | "DIA" | "SEMANA" | "MES" | "SEGUN_DIA";
+
+/** Lo que gana un día de la semana quien gana según el día (lunes = 0). El que no está, no trabaja. */
+export interface PatronDeDia {
+  dia: number;
+  forma: "HORA" | "DIA";
+  montoBs: number;
+}
+
+/** Lo que se paga por un día: entero, medio o por horas. */
+export interface PagoDeDia {
+  /** `yyyy-MM-dd`. */
+  dia: string;
+  tipo: "DIA" | "MEDIO" | "HORA";
+  /** Sólo por horas. */
+  horas: number | null;
+  /** Bs por hora, o lo de ese día. */
+  tarifaBs: number;
+}
 /** Cada cuánto se le paga. */
 export type CadaCuanto = "DIA" | "SEMANA" | "MES";
 
@@ -24,6 +42,9 @@ export interface PersonaSueldo {
   /** Cómo gana, y cuánto por cada hora, día, semana o mes (null = no cargado). */
   forma: FormaSueldo;
   montoBs: number | null;
+  /** Si gana según el día: lo de cada uno, y lo que toca hoy (null = hoy no le toca). */
+  porDia: PatronDeDia[];
+  deHoy: PatronDeDia | null;
   /** Cada cuánto se le paga. El fijo por semana o por mes va con su ritmo. */
   cada: CadaCuanto;
   /** Lo que vale cada hora extra; null = no cargado. */
@@ -39,12 +60,14 @@ export interface AltaPersonaInput {
   telefono?: string;
   forma: FormaSueldo;
   montoBs: number | null;
+  porDia?: PatronDeDia[];
   cada: CadaCuanto;
   horaExtraBs: number | null;
 }
 
 export interface CambioPersonaInput {
   forma?: FormaSueldo;
+  porDia?: PatronDeDia[];
   cada?: CadaCuanto;
   /** null = borrar el monto cargado. */
   montoBs?: number | null;
@@ -93,10 +116,12 @@ export interface PagarPersonalInput {
   desde: string;
   /** Queda guardada con el pago: cambiarla después no lo toca. */
   forma: FormaSueldo;
-  /** Bs por hora, por día, por semana o por mes. */
+  /** Bs por hora, por día, por semana o por mes; 0 según el día. */
   tarifaBs: number;
   /** Si gana por día. */
   dias?: string[];
+  /** Lo de cada día: si gana según el día, o si alguno fue distinto. Va en vez de `dias`. */
+  porDia?: PagoDeDia[];
   /** Si gana por hora. */
   horas?: number;
   horasExtra: number;

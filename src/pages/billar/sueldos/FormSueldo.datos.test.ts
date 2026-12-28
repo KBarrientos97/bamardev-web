@@ -6,6 +6,7 @@ import {
   avisoPagadoAparte,
   avisoPagadoHoy,
   calcularSueldo,
+  comoGanaHoy,
   filtrarPersonas,
   montoExtra,
   moverHoras,
@@ -26,6 +27,8 @@ function persona(extra: Partial<PersonaSueldo> = {}): PersonaSueldo {
     activo: true,
     forma: "DIA",
     montoBs: 80,
+    porDia: [],
+    deHoy: null,
     cada: "SEMANA",
     horaExtraBs: 10,
     pagadoHoy: 0,
@@ -33,6 +36,29 @@ function persona(extra: Partial<PersonaSueldo> = {}): PersonaSueldo {
     ...extra,
   };
 }
+
+describe("quien gana según el día (Kevin, 28-dic)", () => {
+  const segunDia = (deHoy: PersonaSueldo["deHoy"]) => persona({ forma: "SEGUN_DIA", montoBs: null, porDia: deHoy ? [deHoy] : [], deHoy });
+
+  it("si hoy le toca por hora, se piden las horas a su precio", () => {
+    const lunes = segunDia({ dia: 0, forma: "HORA", montoBs: 15 });
+    const b = { ...BORRADOR_VACIO, personalId: 1 };
+    expect(calcularSueldo(b, lunes, leerMonto).falta).toBe("Poné las horas que trabajó.");
+    expect(calcularSueldo({ ...b, horas: "4" }, lunes, leerMonto).pago).toEqual({
+      personalId: 1,
+      sueldoBs: 60,
+      horasExtra: 0,
+      horas: 4,
+      tarifaBs: 15,
+    });
+  });
+
+  it("si hoy le toca por día, el sueldo del día; si no le toca, se escribe", () => {
+    expect(comoGanaHoy(segunDia({ dia: 4, forma: "DIA", montoBs: 100 }))).toMatchObject({ forma: "DIA", montoBs: 100 });
+    expect(comoGanaHoy(segunDia(null))).toEqual({ forma: "DIA", montoBs: null });
+    expect(calcularSueldo({ ...BORRADOR_VACIO, personalId: 1, sueldo: "50" }, segunDia(null), leerMonto).total).toBe(50);
+  });
+});
 
 describe("el total del sueldo (Kevin, 13-dic)", () => {
   it("suma el sueldo del día y las horas extra a su valor fijo", () => {

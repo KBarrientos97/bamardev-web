@@ -4,16 +4,18 @@ import { Input, Select } from "../../../components/ui";
 import { useApi } from "../../../lib/useApi";
 import { BotonB, ErrorAccion, Nota, Tarjeta } from "../ui";
 import { apiSueldos, type CadaCuanto, type FormaSueldo, type PersonaSueldo } from "../sueldos/apiSueldos";
-import { CADAS, FORMAS, unidadDe } from "../sueldos/pagoPersonal.datos";
+import { CADAS, DIAS_LARGOS, FORMAS, unidadDe } from "../sueldos/pagoPersonal.datos";
 import {
   borradorDe,
   cambioDeFila,
   conForma,
+  conFormaDeDia,
   errorDeAlta,
   hayCambio,
   nombreLimpio,
   ordenarPersonal,
   PAGO_VACIO,
+  type BorradorDia,
   type BorradorPago,
 } from "../sueldos/Personal.datos";
 import { Etiqueta } from "./piezas";
@@ -21,8 +23,8 @@ import { Etiqueta } from "./piezas";
 /**
  * Mesas de billar → Personal (Kevin, 13-dic): lo que se le paga a cada
  * persona, y quién es esa persona. El pago NO se registra acá: acá se carga cómo
- * gana (por hora, día, semana o mes), lo que vale su hora extra y cada cuánto se
- * le paga (Kevin, 27-dic), y después el pago lo propone. Cambiarlo no toca los
+ * gana (por hora, día, semana o mes, o según el día), lo que vale su hora extra y
+ * cada cuánto se le paga (Kevin, 27-dic), y después el pago lo propone. Cambiarlo no toca los
  * pagos ya hechos: cada uno guarda el suyo.
  *
  * Guarda POR FILA y no con el «Guardar cambios» de Tarifas: son rutas
@@ -43,7 +45,8 @@ export function TabPersonal() {
   return (
     <div className="space-y-4">
       <Nota tono="gris">
-        Elegí cómo gana cada uno (por hora, por día, por semana o por mes), cuánto, y a cuánto es su hora extra. Se le paga en
+        Elegí cómo gana cada uno (por hora, por día, por semana o por mes), cuánto, y a cuánto es su hora extra. Si unos días
+        gana por hora y otros por día, elegí «Según el día». Se le paga en
         Gastos operativos, con «Pagar al personal»; o en el día con la plata de la caja, en Supervisión, con «Sueldo». Lo que
         cambies acá no toca los pagos ya hechos.
       </Nota>
@@ -122,10 +125,11 @@ function CamposDePago({
   deshabilitado: boolean;
 }) {
   const fijo = pago.forma === "SEMANA" || pago.forma === "MES";
+  const segunDia = pago.forma === "SEGUN_DIA";
   const monto = `Sueldo por ${unidadDe(pago.forma)}`;
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <div className="min-w-0">
+    <div className={`grid grid-cols-2 gap-3 ${segunDia ? "lg:grid-cols-3" : "lg:grid-cols-4"}`}>
+      <div className={segunDia ? "col-span-2 min-w-0 lg:col-span-1" : "min-w-0"}>
         <Etiqueta>Gana</Etiqueta>
         <Select
           aria-label={`Cómo gana${de}`}
@@ -140,16 +144,22 @@ function CamposDePago({
           ))}
         </Select>
       </div>
-      <div className="min-w-0">
-        <Etiqueta>{monto}</Etiqueta>
-        <InputMonto
-          aria-label={`${monto}${de}`}
-          value={pago.monto}
-          onChange={(t) => onCambiar({ ...pago, monto: t })}
-          placeholder="Sin cargar"
-          disabled={deshabilitado}
-        />
-      </div>
+      {segunDia ? (
+        <div className="order-last col-span-full">
+          <DiasDeLaSemana dias={pago.porDia} onCambiar={(porDia) => onCambiar({ ...pago, porDia })} de={de} deshabilitado={deshabilitado} />
+        </div>
+      ) : (
+        <div className="min-w-0">
+          <Etiqueta>{monto}</Etiqueta>
+          <InputMonto
+            aria-label={`${monto}${de}`}
+            value={pago.monto}
+            onChange={(t) => onCambiar({ ...pago, monto: t })}
+            placeholder="Sin cargar"
+            disabled={deshabilitado}
+          />
+        </div>
+      )}
       <div className="min-w-0">
         <Etiqueta>Hora extra</Etiqueta>
         <InputMonto
@@ -180,6 +190,54 @@ function CamposDePago({
   );
 }
 
+/** Lo que gana cada día de la semana: por hora, por día, o no trabaja. */
+function DiasDeLaSemana({
+  dias,
+  onCambiar,
+  de,
+  deshabilitado,
+}: {
+  dias: BorradorDia[];
+  onCambiar: (dias: BorradorDia[]) => void;
+  de: string;
+  deshabilitado: boolean;
+}) {
+  return (
+    <ul className="max-w-xl space-y-2">
+      {dias.map((d, i) => {
+        const nombre = DIAS_LARGOS[i];
+        return (
+          <li key={nombre} className="grid grid-cols-[2.25rem_minmax(0,1fr)_minmax(0,1fr)] items-center gap-2 sm:grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,1fr)]">
+            <span className="text-[13px] font-semibold text-texto-2">
+              {nombre.slice(0, 3)}
+              <span className="hidden sm:inline">{nombre.slice(3)}</span>
+            </span>
+            <Select
+              aria-label={`${nombre}: cómo gana${de}`}
+              value={d.forma}
+              disabled={deshabilitado}
+              onChange={(e) => onCambiar(conFormaDeDia(dias, i, e.target.value as BorradorDia["forma"]))}
+            >
+              <option value="">No trabaja</option>
+              <option value="HORA">Por hora</option>
+              <option value="DIA">Por día</option>
+            </Select>
+            {d.forma !== "" && (
+              <InputMonto
+                aria-label={`${nombre}: ${d.forma === "HORA" ? "Bs por hora" : "Bs por el día"}${de}`}
+                value={d.monto}
+                onChange={(t) => onCambiar(dias.map((x, j) => (j === i ? { ...x, monto: t } : x)))}
+                placeholder={d.forma === "HORA" ? "Bs la hora" : "Bs el día"}
+                disabled={deshabilitado}
+              />
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 /** Una persona: quién es y lo que se le paga, con su propio «Guardar» que aparece al cambiar algo. */
 function FilaPersona({ persona, onGuardada }: { persona: PersonaSueldo; onGuardada: (mensaje: string) => void }) {
   const [pago, setPago] = useState(() => borradorDe(persona));
@@ -188,10 +246,10 @@ function FilaPersona({ persona, onGuardada }: { persona: PersonaSueldo; onGuarda
 
   // Lo guardado manda: tras recargar la lista, la fila vuelve a lo que tiene el servidor.
   useEffect(() => {
-    const { forma, montoBs, cada, horaExtraBs } = persona;
-    setPago(borradorDe({ forma, montoBs, cada, horaExtraBs }));
+    const { forma, montoBs, porDia, cada, horaExtraBs } = persona;
+    setPago(borradorDe({ forma, montoBs, porDia, cada, horaExtraBs }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [persona.forma, persona.montoBs, persona.cada, persona.horaExtraBs]);
+  }, [persona.forma, persona.montoBs, JSON.stringify(persona.porDia), persona.cada, persona.horaExtraBs]);
 
   const cambio = hayCambio(persona, pago);
 

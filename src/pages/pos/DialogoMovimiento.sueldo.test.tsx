@@ -34,6 +34,8 @@ const persona = (id: number, nombre: string, extra: Partial<PersonaSueldo> = {})
   activo: true,
   forma: "DIA",
   montoBs: 80,
+  porDia: [],
+  deHoy: null,
   cada: "SEMANA",
   horaExtraBs: 10,
   pagadoHoy: 0,

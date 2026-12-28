@@ -1,7 +1,7 @@
 import { aCentavos } from "../../../lib/dinero";
 import { fmtMoney, fmtPlata } from "../../../lib/format";
 import { normalizar } from "../../../lib/texto";
-import type { PersonaSueldo } from "./apiSueldos";
+import type { FormaSueldo, PersonaSueldo } from "./apiSueldos";
 import { leerHoras } from "./pagoPersonal.datos";
 
 /**
@@ -49,6 +49,10 @@ export const BORRADOR_VACIO: BorradorSueldo = {
   tarifa: null,
   valorExtra: null,
 };
+
+/** Cómo gana HOY: quien gana según el día, lo que toca hoy; si hoy no le toca, el sueldo se escribe. */
+export const comoGanaHoy = (p: PersonaSueldo): { forma: FormaSueldo; montoBs: number | null } =>
+  p.forma === "SEGUN_DIA" ? (p.deHoy ?? { forma: "DIA", montoBs: null }) : p;
 
 /** Sube o baja las horas de media en media, sin salirse de 0..24. */
 export function moverHoras(actual: number, paso: number): number {
@@ -152,10 +156,11 @@ export function calcularSueldo(
 ): CalculoSueldo {
   const todavia = (falta: string, total = 0): CalculoSueldo => ({ listo: false, pago: null, total, falta });
   if (b.personalId == null || !persona) return todavia("Elegí a quién se le paga.");
-  const porHora = persona.forma === "HORA";
+  const hoy = comoGanaHoy(persona);
+  const porHora = hoy.forma === "HORA";
   const horas = porHora ? leerHoras(b.horas) : 0;
   if (horas == null || horas > MAX_HORAS) return todavia("Las horas trabajadas no se entienden.");
-  const tarifa = precio(b.tarifa, persona.montoBs, leer) ?? 0;
+  const tarifa = precio(b.tarifa, hoy.montoBs, leer) ?? 0;
   if (horas > 0 && tarifa <= 0) return todavia("Poné a cuánto es la hora.");
   const sueldo = porHora ? aCentavos(horas * tarifa) : b.sueldo.trim() === "" ? 0 : leer(b.sueldo);
   if (sueldo == null || sueldo < 0) return todavia("El sueldo del día no se entiende.");
