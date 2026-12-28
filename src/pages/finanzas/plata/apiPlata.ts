@@ -38,6 +38,38 @@ export interface TurnoAbierto {
 /** TURNO sólo en la lista por período: una caja entera en un renglón. */
 export type TipoHecho = "COBROS" | "APERTURA" | "CIERRE" | "TURNO" | "GASTO" | "RETIRO_SOCIO" | "MANUAL";
 
+/** Una compra de Inventario sin anotar con qué se pagó. */
+export interface CompraPorAnotar {
+  /** El movimiento de Inventario. */
+  id: number;
+  /** `yyyy-MM-dd` */
+  dia: string;
+  /** «24 Paceña, 12 Coca». */
+  titulo: string;
+  total: number;
+  /** Lo que falta anotar: menos que `total` si ya hay una parte. */
+  falta: number;
+  /** Ese bolsillo se cuadró después de la compra: anotarla ahí no resta otra vez. */
+  contada: { qr: boolean; efectivo: boolean };
+}
+
+/** Una venta por QR que no pagaron. */
+export interface Deuda {
+  id: number;
+  en: string;
+  titulo: string;
+  monto: number;
+  nota: string | null;
+}
+
+/** Una venta cobrada por QR, para elegir la que no pagaron. */
+export interface VentaPorQr {
+  id: number;
+  en: string;
+  titulo: string;
+  monto: number;
+}
+
 /** Algo que movió la plata, con lo que movió en cada bolsillo (con signo). */
 export interface HechoPlata {
   clave: string;
@@ -52,7 +84,7 @@ export interface HechoPlata {
   /** Los anotados a mano: se pueden anular. */
   movimientoId: number | null;
   anulado: boolean;
-  /** Un TURNO con la caja abierta: se ve lo que lleva y no está en los totales. */
+  /** De una caja que sigue abierta (su turno, o una venta suya sin pagar): se ve y no está en los totales. */
   turnoAbierto: boolean;
 }
 
@@ -89,6 +121,10 @@ export interface EstadoPlata {
   cajasAbiertas: CajaAbiertaPlata[];
   /** Lo vendido con la caja abierta, que todavía no suma. null sin caja abierta. */
   turno: TurnoAbierto | null;
+  /** De la más vieja a la más nueva. */
+  comprasPorAnotar: CompraPorAnotar[];
+  /** Las ventas por QR que todavía no pagaron. */
+  teDeben: Deuda[];
   /** Lo que se sugiere pasar al QR (con fondo fijo), o null. */
   aPasar: number | null;
   /**
@@ -106,6 +142,8 @@ export type GrupoTotal =
   | "TURNOS"
   | "APORTE"
   | "OTRA_ENTRADA"
+  | "YA_PAGARON"
+  | "NO_PAGARON"
   | "PROVEEDOR"
   | "GASTO"
   | "RETIRO"
@@ -209,7 +247,7 @@ export interface CuentasClaras {
   deberia: number;
   /** hay − debería: + sobra, − falta. null sin `hay.total`. */
   diferencia: number | null;
-  /** Compras cargadas después del último cuadre sin anotar con qué se pagaron. */
+  /** Compras cargadas sin anotar con qué se pagaron (`comprasPorAnotar`). */
   sinAnotar: number;
   /** Compras pagadas que no están cargadas en Inventario. */
   sinCargar: number;
@@ -260,5 +298,16 @@ export const apiPlata = {
   dejarEnEfectivo: () => request<EstadoPlata>("/plata/dejar-en-efectivo", { method: "POST" }),
   anotar: (m: { tipo: TipoMovimiento; bolsillo: Bolsillo; monto: number; nota?: string }) =>
     request<EstadoPlata>("/plata/movimientos", { method: "POST", ...json(m) }),
+  /** Con qué se pagó una compra: efectivo + qr = lo que falta anotar de ella. */
+  pagarCompra: (id: number, efectivo: number, qr: number) =>
+    request<EstadoPlata>(`/plata/compras/${id}/pago`, { method: "POST", ...json({ efectivo, qr }) }),
+  /** Las ventas por QR de los últimos 14 días. */
+  ventasPorQr: () => request<VentaPorQr[]>("/plata/ventas-qr"),
+  /** «No me pagaron una venta»: no cambia la venta ni la ganancia. Sin monto, toda. */
+  ventaNoPagada: (id: number, datos: { monto?: number; nota?: string } = {}) =>
+    request<EstadoPlata>(`/plata/ventas/${id}/no-pagada`, { method: "POST", ...json(datos) }),
+  /** «Ya me pagó»: entra a ese bolsillo. */
+  yaMePago: (id: number, bolsillo: Bolsillo) =>
+    request<EstadoPlata>(`/plata/deudas/${id}/pagada`, { method: "POST", ...json({ bolsillo }) }),
   anularMovimiento: (id: number) => request<EstadoPlata>(`/plata/movimientos/${id}/anular`, { method: "POST" }),
 };

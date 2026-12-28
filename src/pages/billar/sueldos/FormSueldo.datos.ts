@@ -35,10 +35,10 @@ export interface BorradorSueldo {
 
 export const BORRADOR_VACIO: BorradorSueldo = { personalId: null, sueldo: "", horasExtra: 0 };
 
-/** Sube o baja las horas de media en media, sin salirse de 0..24. */
-export function moverHoras(actual: number, paso: number): number {
+/** Sube o baja las horas de media en media, sin salirse de 0..24 (o del `max` de la semana). */
+export function moverHoras(actual: number, paso: number, max = MAX_HORAS): number {
   const n = Math.round((actual + paso) / PASO_HORAS) * PASO_HORAS;
-  return Math.min(MAX_HORAS, Math.max(0, n));
+  return Math.min(max, Math.max(0, n));
 }
 
 /** «1,5», «2», «0,5»: con coma, y sin «,0» de sobra. */

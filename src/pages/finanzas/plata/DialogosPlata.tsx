@@ -3,9 +3,13 @@ import InputMonto from "../../../components/InputMonto";
 import { Boton, Campo, ErrorMsg, Input, Modal } from "../../../components/ui";
 import { fmtMoney } from "../../../lib/format";
 import { leerMonto, montoParaEditar } from "../../../lib/montoTecleado";
-import { apiPlata, type Bolsillo, type EstadoPlata } from "./apiPlata";
+import { useAuth } from "../../../store/AuthContext";
+import { apiPlata, type Bolsillo, type CompraPorAnotar, type Deuda, type EstadoPlata } from "./apiPlata";
 import { NOMBRE_BOLSILLO, OPCIONES_MOVIMIENTO, textoDiferencia } from "./plata.datos";
 import { Chip } from "./Chip";
+import { FormGastoPagado } from "./FormGastoPagado";
+import { FormNoPagada } from "./FormNoPagada";
+import { PistasDelCuadre } from "./PistasDelCuadre";
 import { QrDelTurno } from "./QrDelTurno";
 
 /** Lo que se manda una sola vez aunque se toque dos veces el botón. */
@@ -37,10 +41,13 @@ export interface PrecargaMovimiento {
   monto?: number;
 }
 
+/** El formulario de las dos opciones que tienen el suyo: lo manda «Guardar», al pie. */
+const FORM = "plata-anotar";
+
 /**
  * «Anotar»: la plata que se movió y el sistema no ve solo (lo que puse de mi
- * bolsillo, la compra de mercadería, el pase al QR). Con una precarga llega
- * desde «Ya lo pasé»: el pase al QR con lo sugerido, que se puede corregir.
+ * bolsillo, un gasto, el pase al QR). Con una precarga llega desde «Ya lo
+ * pasé»: el pase al QR con lo sugerido, que se puede corregir.
  */
 export function DialogoMovimiento({
   precarga,
@@ -57,19 +64,25 @@ export function DialogoMovimiento({
   const [monto, setMonto] = useState(precarga?.monto ? montoParaEditar(precarga.monto) : "");
   const [nota, setNota] = useState("");
   const { enviando, error, setError, enviar } = useEnvio(onListo);
+  const { puede } = useAuth();
 
-  const opcion = OPCIONES_MOVIMIENTO.find((o) => o.clave === clave) ?? null;
+  // El gasto es de Gastos operativos: sin esa pantalla, no se ofrece.
+  const opciones = OPCIONES_MOVIMIENTO.filter((o) => o.tipo !== "GASTO" || puede("gastos"));
+  const opcion = opciones.find((o) => o.clave === clave) ?? null;
+  const conFormulario = opcion?.tipo === "GASTO" || opcion?.tipo === "NO_PAGADA";
   const bolsillo = opcion?.bolsillo ?? bolsilloElegido;
   const montoNum = leerMonto(monto);
   const valido = opcion != null && bolsillo != null && montoNum != null && montoNum > 0;
 
   function guardar() {
     if (!opcion) return setError("Elegí qué pasó.");
+    const { tipo } = opcion;
+    if (tipo === "GASTO" || tipo === "NO_PAGADA") return; // Los manda su formulario.
     if (!bolsillo) return setError("Elegí el bolsillo.");
     if (!valido) return setError("Poné cuánto fue.");
     void enviar(() =>
       apiPlata.anotar({
-        tipo: opcion.tipo,
+        tipo,
         bolsillo,
         monto: montoNum!,
         ...(nota.trim() ? { nota: nota.trim() } : {}),
@@ -90,16 +103,29 @@ export function DialogoMovimiento({
           <Boton variante="ghost" className="min-h-11" onClick={onClose} disabled={enviando}>
             Cancelar
           </Boton>
-          <Boton icono="save" className="min-h-11" onClick={guardar} disabled={enviando || !valido}>
-            {enviando ? "Guardando…" : "Guardar"}
-          </Boton>
+          {conFormulario ? (
+            <Boton icono="save" className="min-h-11" type="submit" form={FORM} disabled={enviando}>
+              {enviando ? "Guardando…" : "Guardar"}
+            </Boton>
+          ) : (
+            <Boton icono="save" className="min-h-11" onClick={guardar} disabled={enviando || !valido}>
+              {enviando ? "Guardando…" : "Guardar"}
+            </Boton>
+          )}
         </>
       }
     >
       <div className="space-y-4">
-        <div role="group" aria-label="Qué pasó" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {OPCIONES_MOVIMIENTO.map((o) => (
-            <Chip key={o.clave} activo={o.clave === clave} onClick={() => setClave(o.clave)}>
+        <div role="group" aria-label="Qué pasó" className="grid grid-cols-2 gap-2">
+          {opciones.map((o) => (
+            <Chip
+              key={o.clave}
+              activo={o.clave === clave}
+              onClick={() => {
+                setClave(o.clave);
+                setError("");
+              }}
+            >
               {o.etiqueta}
             </Chip>
           ))}
@@ -108,7 +134,10 @@ export function DialogoMovimiento({
           {opcion?.ayuda ?? "Elegí qué pasó con la plata."}
         </p>
 
-        {opcion && opcion.bolsillo == null && (
+        {opcion?.tipo === "GASTO" && <FormGastoPagado id={FORM} enviar={enviar} onError={setError} />}
+        {opcion?.tipo === "NO_PAGADA" && <FormNoPagada id={FORM} enviar={enviar} onError={setError} />}
+
+        {opcion && !conFormulario && opcion.bolsillo == null && (
           // Sin <label> (Campo): un label con botones adentro hace que tocar la
           // pregunta elija el primero (QR) y le da su texto como nombre.
           <div>
@@ -125,18 +154,22 @@ export function DialogoMovimiento({
           </div>
         )}
 
-        <Campo label="Monto">
-          <InputMonto value={monto} onChange={setMonto} placeholder="0,00" autoFocus={precarga != null} className="text-lg font-bold" />
-        </Campo>
-        {/* En la compra, qué se compró: «para que al final no me olvide» (Kevin, 20-dic). */}
-        <Campo label={opcion?.tipo === "PROVEEDOR" ? "¿Qué compraste? (opcional)" : "Nota (opcional)"}>
-          <Input
-            value={nota}
-            maxLength={200}
-            onChange={(e) => setNota(e.target.value)}
-            placeholder={opcion?.tipo === "PROVEEDOR" ? "Ej. reponer cerveza, 2 cajas" : "Para acordarte qué fue"}
-          />
-        </Campo>
+        {!conFormulario && (
+          <>
+            <Campo label="Monto">
+              <InputMonto value={monto} onChange={setMonto} placeholder="0,00" autoFocus={precarga != null} className="text-lg font-bold" />
+            </Campo>
+            {/* En la compra, qué se compró: «para que al final no me olvide» (Kevin, 20-dic). */}
+            <Campo label={opcion?.tipo === "PROVEEDOR" ? "¿Qué compraste? (opcional)" : "Nota (opcional)"}>
+              <Input
+                value={nota}
+                maxLength={200}
+                onChange={(e) => setNota(e.target.value)}
+                placeholder={opcion?.tipo === "PROVEEDOR" ? "Ej. reponer cerveza, 2 cajas" : "Para acordarte qué fue"}
+              />
+            </Campo>
+          </>
+        )}
         <ErrorMsg>{error}</ErrorMsg>
       </div>
     </Modal>
@@ -152,14 +185,22 @@ export function DialogoMovimiento({
  *
  * Con la caja abierta, los QR del turno no están en «El sistema dice»: entran
  * al cerrar. Si ya se los pasaron, se dice acá y no se cuentan dos veces.
+ *
+ * Si no da, antes de guardar la diferencia se dice qué mirar, y se anota ahí
+ * mismo (`PistasDelCuadre`).
  */
 export function DialogoCuadre({
   bolsillo,
   sistema: sinTurno,
   hayCajaAbierta,
   qrDelTurno = 0,
+  compras = [],
+  deudas = [],
+  realInicial = "",
   onClose,
   onListo,
+  onAnotado,
+  onAnotar,
 }: {
   bolsillo: Bolsillo;
   /** Lo que dice el sistema ahora (del efectivo, lo guardado). */
@@ -167,10 +208,19 @@ export function DialogoCuadre({
   hayCajaAbierta: boolean;
   /** Lo cobrado por QR en el turno abierto, que todavía no suma. */
   qrDelTurno?: number;
+  /** Lo que puede explicar que no dé. */
+  compras?: CompraPorAnotar[];
+  deudas?: Deuda[];
+  /** Lo ya escrito, al volver de «Anotarlo». */
+  realInicial?: string;
   onClose: () => void;
   onListo: (e: EstadoPlata) => void;
+  /** Se anotó algo desde una pista: el diálogo sigue abierto con el saldo nuevo. */
+  onAnotado: (e: EstadoPlata, texto: string) => void;
+  /** «Anotarlo»: abre «Anotar un movimiento» y después vuelve con lo escrito. */
+  onAnotar: (real: string) => void;
 }) {
-  const [real, setReal] = useState("");
+  const [real, setReal] = useState(realInicial);
   const [yaEnElBanco, setYaEnElBanco] = useState(false);
   const [nota, setNota] = useState("");
   const { enviando, error, setError, enviar } = useEnvio(onListo);
@@ -243,6 +293,16 @@ export function DialogoCuadre({
           >
             {textoDiferencia(dif)}
           </p>
+        )}
+        {dif != null && Math.abs(dif) >= 0.005 && (
+          <PistasDelCuadre
+            dif={dif}
+            bolsillo={bolsillo}
+            compras={compras}
+            deudas={deudas}
+            onAnotado={onAnotado}
+            onAnotar={() => onAnotar(real)}
+          />
         )}
         <Campo label="Nota (opcional)">
           <Input value={nota} maxLength={200} onChange={(e) => setNota(e.target.value)} placeholder="Ej. faltó anotar el pago de la luz" />

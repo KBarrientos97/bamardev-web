@@ -9,11 +9,14 @@ import { useApi } from "../../../lib/useApi";
 import { BarraPeriodo } from "../../reportes/BarraPeriodo";
 import { usePeriodo } from "../../reportes/usePeriodo";
 import { apiPlata, type CuadrePlata, type EstadoPlata, type HechoPlata, type TipoHecho, type TotalPeriodo } from "./apiPlata";
+import { ComprasPorAnotar } from "./ComprasPorAnotar";
 import CuentasClaras from "./CuentasClaras";
+import { BotonPagarSemana } from "../../billar/sueldos/BotonPagarSemana";
 import { DialogoCuadre, DialogoFondo, DialogoMovimiento, type PrecargaMovimiento } from "./DialogosPlata";
 import { conSigno, cuandoDe, NOMBRE_BOLSILLO, partesDe, textoDiferencia } from "./plata.datos";
 import { AvisoTurno } from "./TurnoAbierto";
 import { QrDelTurno } from "./QrDelTurno";
+import { TeDeben } from "./TeDeben";
 
 /**
  * Finanzas › «Mi plata» (billar, Kevin, 20-dic-2026): cuánto tiene el negocio
@@ -22,7 +25,8 @@ import { QrDelTurno } from "./QrDelTurno";
  * Se empieza diciendo cuánto hay hoy (el punto de partida). Desde ahí el
  * sistema suma solo lo que ya sabe: lo cobrado por QR, lo que se abre y se
  * cierra en la caja, los gastos operativos según cómo se pagaron y los
- * retiros de socio desde el banco. Lo demás se anota a mano. Cuadrar con el
+ * retiros de socio desde el banco. Las compras cargadas en Inventario se
+ * anotan con un toque («¿Cómo la pagaste?») y lo demás, a mano. Cuadrar con el
  * banco (o contar el efectivo) muestra la diferencia y vuelve a empezar desde
  * el número de verdad. Nada de esto es venta ni gasto: la ganancia de
  * Reportes no cambia.
@@ -46,19 +50,17 @@ export default function MiPlata() {
   const [aviso, setAviso] = useAviso();
   // Cada cambio (anotar, anular, cuadrar) vuelve a pedir la lista del período.
   const [version, setVersion] = useState(0);
-  const [dialogo, setDialogo] = useState<
-    | { tipo: "movimiento"; precarga?: PrecargaMovimiento }
-    | { tipo: "cuadre"; bolsillo: "QR" | "EFECTIVO" }
-    | { tipo: "fondo" }
-    | null
-  >(null);
+  const [dialogo, setDialogo] = useState<Dialogo>(null);
 
   // Cada acción devuelve el estado nuevo: se muestra ése sin volver a pedirlo.
-  function listo(e: EstadoPlata, texto: string) {
+  function anotado(e: EstadoPlata, texto: string) {
     datos.setDatos(e);
     setVersion((v) => v + 1);
-    setDialogo(null);
     setAviso(texto);
+  }
+  function listo(e: EstadoPlata, texto: string) {
+    anotado(e, texto);
+    setDialogo(null);
   }
 
   if (datos.error && !estado) {
@@ -83,10 +85,7 @@ export default function MiPlata() {
       <AvisoOk>{aviso}</AvisoOk>
 
       {vista === "cuentas" ? (
-        <CuentasClaras
-          version={version}
-          onAnotarCompra={(monto) => setDialogo({ tipo: "movimiento", precarga: { clave: "proveedor", monto } })}
-        />
+        <CuentasClaras version={version} compras={e.comprasPorAnotar} onAnotada={anotado} />
       ) : !e.iniciado ? (
         <PuntoDePartida estado={e} onListo={(x) => listo(x, "Listo: desde ahora se suma desde acá.")} />
       ) : (
@@ -105,10 +104,20 @@ export default function MiPlata() {
             />
           )}
 
+          <ComprasPorAnotar compras={e.comprasPorAnotar} onListo={anotado} />
+          <TeDeben deudas={e.teDeben} onListo={anotado} />
+
           <div className="flex flex-wrap gap-2">
             <Boton icono="plus" className="min-h-11" onClick={() => setDialogo({ tipo: "movimiento" })}>
               Anotar un movimiento
             </Boton>
+            <BotonPagarSemana
+              className="min-h-11"
+              onPagado={() => {
+                datos.recargar();
+                setVersion((v) => v + 1);
+              }}
+            />
           </div>
 
           <ListaPeriodo corteMin={e.corteMin} version={version} onAnulado={(x) => listo(x, "Anulado.")} />
@@ -125,8 +134,11 @@ export default function MiPlata() {
       {dialogo?.tipo === "movimiento" && (
         <DialogoMovimiento
           precarga={dialogo.precarga}
-          onClose={() => setDialogo(null)}
-          onListo={(x) => listo(x, "Anotado.")}
+          onClose={() => setDialogo(dialogo.volverA ?? null)}
+          onListo={(x) => {
+            anotado(x, "Anotado.");
+            setDialogo(dialogo.volverA ?? null);
+          }}
         />
       )}
       {dialogo?.tipo === "cuadre" && (
@@ -135,8 +147,13 @@ export default function MiPlata() {
           sistema={(dialogo.bolsillo === "QR" ? e.qr.saldo : e.efectivo.guardado) ?? 0}
           hayCajaAbierta={e.cajasAbiertas.length > 0}
           qrDelTurno={e.turno?.qr ?? 0}
+          compras={e.comprasPorAnotar}
+          deudas={e.teDeben}
+          realInicial={dialogo.real}
           onClose={() => setDialogo(null)}
           onListo={(x) => listo(x, "Cuadre guardado.")}
+          onAnotado={anotado}
+          onAnotar={(real) => setDialogo({ tipo: "movimiento", volverA: { ...dialogo, real } })}
         />
       )}
       {dialogo?.tipo === "fondo" && (
@@ -145,6 +162,13 @@ export default function MiPlata() {
     </Pagina>
   );
 }
+
+type DialogoDeCuadre = { tipo: "cuadre"; bolsillo: "QR" | "EFECTIVO"; real?: string };
+type Dialogo =
+  | { tipo: "movimiento"; precarga?: PrecargaMovimiento; volverA?: DialogoDeCuadre }
+  | DialogoDeCuadre
+  | { tipo: "fondo" }
+  | null;
 
 type Vista = "hay" | "cuentas";
 const VISTAS = [
@@ -527,7 +551,11 @@ function ListaPeriodo({
                       {NOMBRE_BOLSILLO[p.bolsillo]} {conSigno(p.monto)}
                     </span>
                   ))}
-                  {h.turnoAbierto && <span className="text-xs text-texto-4">Entra al cerrar la caja</span>}
+                  {h.turnoAbierto && (
+                    <span className="text-xs text-texto-4">
+                      {h.tipo === "TURNO" ? "Entra al cerrar la caja" : "Cuenta al cerrar la caja"}
+                    </span>
+                  )}
                   {h.movimientoId != null && !h.anulado && (
                     <button
                       type="button"

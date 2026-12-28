@@ -230,7 +230,8 @@ export default function FormSueldo({
           {/* Es la misma plata que «Gastos operativos → Sueldos»: cargada en los
               dos lados, el Estado de resultado la restaría dos veces. */}
           <p className="text-[12px] text-texto-3">
-            Sale del cajón y resta de la ganancia. No lo cargues también en Gastos operativos → Sueldos.
+            Es para pagar en el día con la plata de la caja: sale del cajón y resta de la ganancia. No lo cargues también en
+            Gastos operativos. Si pagás la semana con la plata guardada, va en Gastos operativos → Pagar la semana.
           </p>
         </>
       )}

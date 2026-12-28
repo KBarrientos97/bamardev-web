@@ -4,6 +4,7 @@ import { Icon } from "../components/Icon";
 import InputMonto from "../components/InputMonto";
 import { Buscador, Chips, EncabezadoPagina } from "../components/filtros";
 import { AvisoGastosAtrasados } from "../components/AvisoGastosAtrasados";
+import { BotonPagarSemana } from "./billar/sueldos/BotonPagarSemana";
 import { CampoCategoria, PanelCategorias } from "../components/CategoriasGasto";
 import { ProximosAutomaticos } from "../components/ProximosAutomaticos";
 import {
@@ -162,9 +163,13 @@ export default function Gastos() {
         titulo="Gastos operativos"
         subtitulo="Lo que gasta el negocio, aparte de lo que sale de la caja"
         accion={
-          <Boton onClick={() => setEditando(null)}>
-            <Icon name="plus" size={16} /> Nuevo gasto
-          </Boton>
+          <>
+            {/* Sólo en el billar: en los demás rubros no dibuja nada. */}
+            <BotonPagarSemana className="mr-2" onPagado={recargar} />
+            <Boton onClick={() => setEditando(null)}>
+              <Icon name="plus" size={16} /> Nuevo gasto
+            </Boton>
+          </>
         }
       />
 
