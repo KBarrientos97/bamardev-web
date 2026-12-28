@@ -216,13 +216,13 @@ describe("Pagué un gasto", () => {
     expect(onListo).toHaveBeenCalledWith({ iniciado: true });
   });
 
-  it("dice qué falta, y el sueldo no se ofrece: va en «Pagar la semana»", async () => {
+  it("dice qué falta, y el sueldo no se ofrece: va en «Pagar al personal»", async () => {
     abrirGasto();
     await tocarGuardar();
     expect(screen.getByText("Escribí qué pagaste.")).toBeInTheDocument();
     await screen.findByRole("option", { name: /Descartables/ });
     expect(screen.queryByRole("option", { name: /Sueldos/ })).not.toBeInTheDocument();
-    expect(screen.getByText(/Los sueldos van en «Pagar la semana»/)).toBeInTheDocument();
+    expect(screen.getByText(/Los sueldos van en «Pagar al personal»/)).toBeInTheDocument();
     expect(crearGasto).not.toHaveBeenCalled();
   });
 

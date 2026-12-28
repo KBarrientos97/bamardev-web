@@ -1145,7 +1145,16 @@ export const api = {
        * el servidor lo recalcula y, si el valor cambió, contesta 409
        * `SUELDO_CAMBIO`.
        */
-      sueldo?: { personalId: number; sueldoBs: number; horasExtra: number };
+      sueldo?: {
+        personalId: number;
+        sueldoBs: number;
+        horasExtra: number;
+        /** El precio de la hora extra, sólo si se cambió el de su ficha para este pago. */
+        valorHoraExtraBs?: number;
+        /** Quien gana por hora: cuántas y a cuánto. `sueldoBs` es esa cuenta. */
+        horas?: number;
+        tarifaBs?: number;
+      };
     },
   ) =>
     request<MovimientoCaja>(`/caja/${id}/movimientos`, {

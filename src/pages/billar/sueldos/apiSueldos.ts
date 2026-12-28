@@ -1,12 +1,17 @@
 import { qs, request } from "../../../lib/api";
 
 /**
- * Cliente del sueldo por día del personal del billar (CONTRATO-sueldos-billar,
- * Kevin, 13-dic). El pago en sí NO viaja por acá: es un movimiento de efectivo
- * con motivo SUELDO (`api.crearMovimientoCaja` con `sueldo`); esto es la gente
- * y sus montos. La semana entera, con la plata guardada, sí (`pagarSemana`):
+ * Cliente del sueldo del personal del billar (CONTRATO-sueldos-billar, Kevin,
+ * 13-dic). El pago en el día con la caja NO viaja por acá: es un movimiento de
+ * efectivo con motivo SUELDO (`api.crearMovimientoCaja` con `sueldo`); esto es
+ * la gente y sus montos. El de un período, con la plata guardada, sí (`pagar`):
  * crea su gasto operativo.
  */
+
+/** Cómo gana la persona. */
+export type FormaSueldo = "HORA" | "DIA" | "SEMANA" | "MES";
+/** Cada cuánto se le paga. */
+export type CadaCuanto = "DIA" | "SEMANA" | "MES";
 
 /** Una persona del personal del billar, con lo que se le paga. */
 export interface PersonaSueldo {
@@ -16,74 +21,94 @@ export interface PersonaSueldo {
   /** Tiene usuario del sistema. Sin usuario es gente que no entra (quien limpia). */
   conUsuario: boolean;
   activo: boolean;
-  /** Lo que se le paga por día; null = no cargado. */
-  sueldoDiaBs: number | null;
+  /** Cómo gana, y cuánto por cada hora, día, semana o mes (null = no cargado). */
+  forma: FormaSueldo;
+  montoBs: number | null;
+  /** Cada cuánto se le paga. El fijo por semana o por mes va con su ritmo. */
+  cada: CadaCuanto;
   /** Lo que vale cada hora extra; null = no cargado. */
   horaExtraBs: number | null;
   /** Lo ya pagado hoy (pagos que no se anularon), para avisar del doble pago. */
   pagadoHoy: number;
+  /** Hoy ya está pagado con la plata guardada: «semana 21 al 27 dic»; null = no. */
+  pagadoAparte: string | null;
 }
 
 export interface AltaPersonaInput {
   nombre: string;
   telefono?: string;
-  sueldoDiaBs?: number;
-  horaExtraBs?: number;
+  forma: FormaSueldo;
+  montoBs: number | null;
+  cada: CadaCuanto;
+  horaExtraBs: number | null;
 }
 
 export interface CambioPersonaInput {
+  forma?: FormaSueldo;
+  cada?: CadaCuanto;
   /** null = borrar el monto cargado. */
-  sueldoDiaBs?: number | null;
+  montoBs?: number | null;
   horaExtraBs?: number | null;
   /** Sólo gente sin usuario: a quien tiene login se lo cambia en Usuarios. */
   nombre?: string;
   activo?: boolean;
 }
 
-/** Un día de la semana que ya tiene un pago: de la caja, o de un «Pagar la semana» anterior. */
-export interface DiaPagado {
-  /** `yyyy-MM-dd`, el día de la jornada. */
-  dia: string;
-  por: "CAJA" | "SEMANA";
+/** Un pago que ya se hizo y toca el período que se está mirando. */
+export interface PagoHecho {
+  /** «23 dic, de la caja», «semana 21 al 27 dic». */
+  texto: string;
+  /** Los días de este período que ya cubre; vacío si fueron sólo horas extra. */
+  dias: string[];
   monto: number;
+  /** Anotado, todavía sin pagar. */
+  pendiente: boolean;
 }
 
-export interface PersonaSemana {
-  id: number;
-  nombre: string;
-  cargo: string | null;
-  sueldoDiaBs: number | null;
-  horaExtraBs: number | null;
-  pagados: DiaPagado[];
-  /** Gastos de Sueldos cargados a mano que pueden ser esta misma semana. */
+/** El período que le toca cobrar a una persona, y qué ya se le pagó en esas fechas. */
+export interface PagosDePersona {
+  personalId: number;
+  periodo: {
+    cada: CadaCuanto;
+    /** El primer día y el último, `yyyy-MM-dd`. */
+    desde: string;
+    hasta: string;
+    /** «Semana del 21 al 27 dic», «Enero 2027», «Dom 27 dic». */
+    titulo: string;
+    dias: string[];
+    /** La jornada de hoy: los días que siguen todavía no se trabajaron. */
+    hoy: string;
+    anterior: string;
+    /** null: el que sigue todavía no empezó. */
+    siguiente: string | null;
+  };
+  pagos: PagoHecho[];
+  /** Gastos de Sueldos cargados a mano que pueden ser este mismo pago. */
   sueltos: { id: number; concepto: string; dia: string; monto: number }[];
 }
 
-export interface SemanaSueldos {
-  lunes: string;
-  domingo: string;
-  /** «21 al 27 dic». */
-  texto: string;
-  /** Los siete, de lunes a domingo. */
-  dias: string[];
-  anterior: string;
-  /** null: la que sigue todavía no empezó. */
-  siguiente: string | null;
-  personas: PersonaSemana[];
-}
-
-export interface PagarSemanaInput {
+export interface PagarPersonalInput {
   personalId: number;
-  lunes: string;
-  dias: string[];
-  sueldoDiaBs: number;
+  cada: CadaCuanto;
+  desde: string;
+  /** Queda guardada con el pago: cambiarla después no lo toca. */
+  forma: FormaSueldo;
+  /** Bs por hora, por día, por semana o por mes. */
+  tarifaBs: number;
+  /** Si gana por día. */
+  dias?: string[];
+  /** Si gana por hora. */
+  horas?: number;
   horasExtra: number;
-  /** El total que se ve: si la hora extra cambió mientras tanto, 409 `SUELDO_CAMBIO`. */
+  /** A cuánto cada hora extra, en este pago. */
+  valorHoraExtraBs: number | null;
   monto: number;
+  /** El total se corrigió a mano: no es el de la cuenta. */
+  corregido?: boolean;
   /** null = todavía no se pagó: queda pendiente. */
   metodoPago: "EFECTIVO" | "QR" | null;
   sucursalId: number | null;
-  /** Eligió a propósito un día que ya tenía un pago. */
+  /** Vio que esas fechas ya tenían un pago y paga igual. */
   confirmarRepetido?: boolean;
 }
 
@@ -91,14 +116,12 @@ export const apiSueldos = {
   /** Sólo `billar.admin`. Activos primero y por nombre. */
   personal: (incluirInactivos = false) =>
     request<PersonaSueldo[]>(`/billar/sueldos/personal${qs({ incluirInactivos: incluirInactivos ? "true" : undefined })}`),
-  /** La gente y qué días ya se pagaron. Sin `lunes`, la última semana que terminó. */
-  semana: (lunes?: string) => request<SemanaSueldos>(`/billar/sueldos/semana${qs({ lunes })}`),
-  /** «Pagar la semana»: un gasto operativo de Sueldos, pagado o pendiente. */
-  pagarSemana: (input: PagarSemanaInput) =>
-    request<{ gastoId: number; semana: SemanaSueldos }>("/billar/sueldos/semana", {
-      method: "POST",
-      body: JSON.stringify(input),
-    }),
+  /** El período que le toca (el de `dia`, o el último que terminó) y lo ya pagado. */
+  pagos: (personalId: number, dia?: string) =>
+    request<PagosDePersona>(`/billar/sueldos/pagos/${personalId}${qs({ dia })}`),
+  /** «Pagar al personal»: un gasto operativo de Sueldos, pagado o pendiente. */
+  pagar: (input: PagarPersonalInput) =>
+    request<{ gastoId: number }>("/billar/sueldos/pagos", { method: "POST", body: JSON.stringify(input) }),
   altaPersona: (input: AltaPersonaInput) =>
     request<PersonaSueldo>("/billar/sueldos/personal", { method: "POST", body: JSON.stringify(input) }),
   cambiarPersona: (id: number, input: CambioPersonaInput) =>

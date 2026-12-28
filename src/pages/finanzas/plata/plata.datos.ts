@@ -26,7 +26,7 @@ export const OPCIONES_MOVIMIENTO: OpcionMovimiento[] = [
     tipo: "GASTO",
     bolsillo: null,
     etiqueta: "Pagué un gasto",
-    ayuda: "Hielo, vasos, la luz… Queda en Gastos operativos, ya pagado: no lo cargues otra vez allá. Los sueldos van en «Pagar la semana».",
+    ayuda: "Hielo, vasos, la luz… Queda en Gastos operativos, ya pagado: no lo cargues otra vez allá. Los sueldos van en «Pagar al personal».",
   },
   {
     clave: "proveedor",
@@ -82,7 +82,7 @@ export const OPCIONES_MOVIMIENTO: OpcionMovimiento[] = [
     tipo: "OTRA_SALIDA",
     bolsillo: null,
     etiqueta: "Otra salida",
-    ayuda: "Plata que salió y no es un gasto. Si pagaste algo del negocio, usá «Pagué un gasto». Los sueldos van en «Pagar la semana».",
+    ayuda: "Plata que salió y no es un gasto. Si pagaste algo del negocio, usá «Pagué un gasto». Los sueldos van en «Pagar al personal».",
   },
 ];
 

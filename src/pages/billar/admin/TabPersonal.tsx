@@ -1,17 +1,29 @@
 import { useEffect, useState } from "react";
 import InputMonto from "../../../components/InputMonto";
-import { Input } from "../../../components/ui";
+import { Input, Select } from "../../../components/ui";
 import { useApi } from "../../../lib/useApi";
 import { BotonB, ErrorAccion, Nota, Tarjeta } from "../ui";
-import { apiSueldos, type PersonaSueldo } from "../sueldos/apiSueldos";
-import { cambioDeFila, errorDeAlta, hayCambioMontos, montoDeTexto, nombreLimpio, ordenarPersonal, textoDeMonto } from "../sueldos/Personal.datos";
+import { apiSueldos, type CadaCuanto, type FormaSueldo, type PersonaSueldo } from "../sueldos/apiSueldos";
+import { CADAS, FORMAS, unidadDe } from "../sueldos/pagoPersonal.datos";
+import {
+  borradorDe,
+  cambioDeFila,
+  conForma,
+  errorDeAlta,
+  hayCambio,
+  nombreLimpio,
+  ordenarPersonal,
+  PAGO_VACIO,
+  type BorradorPago,
+} from "../sueldos/Personal.datos";
 import { Etiqueta } from "./piezas";
 
 /**
  * Mesas de billar → Personal (Kevin, 13-dic): lo que se le paga a cada
- * persona, y quién es esa persona. El pago del día NO se registra acá sino en
- * Supervisión (como la cena): acá sólo se carga el sueldo por día y lo que vale
- * la hora extra, que después el pago propone.
+ * persona, y quién es esa persona. El pago NO se registra acá: acá se carga cómo
+ * gana (por hora, día, semana o mes), lo que vale su hora extra y cada cuánto se
+ * le paga (Kevin, 27-dic), y después el pago lo propone. Cambiarlo no toca los
+ * pagos ya hechos: cada uno guarda el suyo.
  *
  * Guarda POR FILA y no con el «Guardar cambios» de Tarifas: son rutas
  * distintas, y mezclarlas haría que tocar el sueldo de una persona dejara
@@ -31,8 +43,9 @@ export function TabPersonal() {
   return (
     <div className="space-y-4">
       <Nota tono="gris">
-        Cargá lo que se le paga a cada uno por día y lo que vale su hora extra. El pago se registra en Supervisión, con el botón
-        «Sueldo»: ahí se propone el monto de acá y lo podés cambiar.
+        Elegí cómo gana cada uno (por hora, por día, por semana o por mes), cuánto, y a cuánto es su hora extra. Se le paga en
+        Gastos operativos, con «Pagar al personal»; o en el día con la plata de la caja, en Supervisión, con «Sueldo». Lo que
+        cambies acá no toca los pagos ya hechos.
       </Nota>
 
       {aviso && (
@@ -92,29 +105,104 @@ export function TabPersonal() {
   );
 }
 
-/** Una persona: quién es y sus dos montos, con su propio «Guardar» que aparece al cambiar algo. */
+/** Cómo gana, cuánto, su hora extra y cada cuánto cobra. La misma pieza en la fila y en el alta. */
+function CamposDePago({
+  pago,
+  guardado,
+  onCambiar,
+  de = "",
+  deshabilitado,
+}: {
+  pago: BorradorPago;
+  /** Lo que tiene cargado: al volver a su forma, vuelve su monto. */
+  guardado: BorradorPago;
+  onCambiar: (p: BorradorPago) => void;
+  /** « de Rosa», para que cada campo se nombre solo en la lista. */
+  de?: string;
+  deshabilitado: boolean;
+}) {
+  const fijo = pago.forma === "SEMANA" || pago.forma === "MES";
+  const monto = `Sueldo por ${unidadDe(pago.forma)}`;
+  return (
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="min-w-0">
+        <Etiqueta>Gana</Etiqueta>
+        <Select
+          aria-label={`Cómo gana${de}`}
+          value={pago.forma}
+          disabled={deshabilitado}
+          onChange={(e) => onCambiar(conForma(pago, e.target.value as FormaSueldo, guardado))}
+        >
+          {FORMAS.map((f) => (
+            <option key={f.valor} value={f.valor}>
+              {f.texto}
+            </option>
+          ))}
+        </Select>
+      </div>
+      <div className="min-w-0">
+        <Etiqueta>{monto}</Etiqueta>
+        <InputMonto
+          aria-label={`${monto}${de}`}
+          value={pago.monto}
+          onChange={(t) => onCambiar({ ...pago, monto: t })}
+          placeholder="Sin cargar"
+          disabled={deshabilitado}
+        />
+      </div>
+      <div className="min-w-0">
+        <Etiqueta>Hora extra</Etiqueta>
+        <InputMonto
+          aria-label={`Valor de la hora extra${de}`}
+          value={pago.hora}
+          onChange={(t) => onCambiar({ ...pago, hora: t })}
+          placeholder="Sin cargar"
+          disabled={deshabilitado}
+        />
+      </div>
+      <div className="min-w-0">
+        <Etiqueta>Se le paga</Etiqueta>
+        <Select
+          aria-label={`Cada cuánto se le paga${de}`}
+          value={pago.cada}
+          // El monto fijo por semana o por mes va con su ritmo.
+          disabled={deshabilitado || fijo}
+          onChange={(e) => onCambiar({ ...pago, cada: e.target.value as CadaCuanto })}
+        >
+          {CADAS.map((c) => (
+            <option key={c.valor} value={c.valor}>
+              {c.texto}
+            </option>
+          ))}
+        </Select>
+      </div>
+    </div>
+  );
+}
+
+/** Una persona: quién es y lo que se le paga, con su propio «Guardar» que aparece al cambiar algo. */
 function FilaPersona({ persona, onGuardada }: { persona: PersonaSueldo; onGuardada: (mensaje: string) => void }) {
-  const [sueldo, setSueldo] = useState(textoDeMonto(persona.sueldoDiaBs));
-  const [hora, setHora] = useState(textoDeMonto(persona.horaExtraBs));
+  const [pago, setPago] = useState(() => borradorDe(persona));
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState("");
 
   // Lo guardado manda: tras recargar la lista, la fila vuelve a lo que tiene el servidor.
   useEffect(() => {
-    setSueldo(textoDeMonto(persona.sueldoDiaBs));
-    setHora(textoDeMonto(persona.horaExtraBs));
-  }, [persona.sueldoDiaBs, persona.horaExtraBs]);
+    const { forma, montoBs, cada, horaExtraBs } = persona;
+    setPago(borradorDe({ forma, montoBs, cada, horaExtraBs }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [persona.forma, persona.montoBs, persona.cada, persona.horaExtraBs]);
 
-  const cambio = hayCambioMontos(persona, sueldo, hora);
+  const cambio = hayCambio(persona, pago);
 
   const guardar = async () => {
     if (guardando) return;
-    const c = cambioDeFila(sueldo, hora);
-    if (!c.ok) return setError(c.error);
+    const c = cambioDeFila(pago);
+    if (c.error) return setError(c.error);
     setGuardando(true);
     setError("");
     try {
-      await apiSueldos.cambiarPersona(persona.id, { sueldoDiaBs: c.sueldoDiaBs, horaExtraBs: c.horaExtraBs });
+      await apiSueldos.cambiarPersona(persona.id, c.cambio);
       onGuardada(`Guardado lo de ${persona.nombre}.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo guardar.");
@@ -152,27 +240,8 @@ function FilaPersona({ persona, onGuardada }: { persona: PersonaSueldo; onGuarda
         {persona.cargo && <span className="min-w-0 truncate text-[12px] text-texto-3">{persona.cargo}</span>}
       </div>
 
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <div className="min-w-0">
-          <Etiqueta>Sueldo por día</Etiqueta>
-          <InputMonto
-            aria-label={`Sueldo por día de ${persona.nombre}`}
-            value={sueldo}
-            onChange={setSueldo}
-            placeholder="Sin cargar"
-            disabled={guardando}
-          />
-        </div>
-        <div className="min-w-0">
-          <Etiqueta>Hora extra</Etiqueta>
-          <InputMonto
-            aria-label={`Valor de la hora extra de ${persona.nombre}`}
-            value={hora}
-            onChange={setHora}
-            placeholder="Sin cargar"
-            disabled={guardando}
-          />
-        </div>
+      <div className="mt-3">
+        <CamposDePago pago={pago} guardado={borradorDe(persona)} onCambiar={setPago} de={` de ${persona.nombre}`} deshabilitado={guardando} />
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -185,8 +254,7 @@ function FilaPersona({ persona, onGuardada }: { persona: PersonaSueldo; onGuarda
           <BotonB
             disabled={guardando}
             onClick={() => {
-              setSueldo(textoDeMonto(persona.sueldoDiaBs));
-              setHora(textoDeMonto(persona.horaExtraBs));
+              setPago(borradorDe(persona));
               setError("");
             }}
           >
@@ -209,25 +277,21 @@ function FilaPersona({ persona, onGuardada }: { persona: PersonaSueldo; onGuarda
 function FormAlta({ onCerrar, onCreada }: { onCerrar: () => void; onCreada: (nombre: string) => void }) {
   const [nombre, setNombre] = useState("");
   const [celular, setCelular] = useState("");
-  const [sueldo, setSueldo] = useState("");
-  const [hora, setHora] = useState("");
+  const [pago, setPago] = useState(PAGO_VACIO);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState("");
 
   const crear = async () => {
     if (guardando) return;
-    const falta = errorDeAlta(nombre, sueldo, hora);
+    const falta = errorDeAlta(nombre, pago);
     if (falta) return setError(falta);
     setGuardando(true);
     setError("");
     try {
-      const s = montoDeTexto(sueldo);
-      const h = montoDeTexto(hora);
       await apiSueldos.altaPersona({
         nombre: nombreLimpio(nombre),
         ...(celular.trim() ? { telefono: celular.trim() } : {}),
-        ...(s != null ? { sueldoDiaBs: s } : {}),
-        ...(h != null ? { horaExtraBs: h } : {}),
+        ...cambioDeFila(pago).cambio,
       });
       onCreada(nombreLimpio(nombre));
     } catch (e) {
@@ -250,15 +314,8 @@ function FormAlta({ onCerrar, onCreada }: { onCerrar: () => void; onCreada: (nom
             <Etiqueta opcional>Celular</Etiqueta>
             <Input aria-label="Celular" inputMode="tel" value={celular} onChange={(e) => setCelular(e.target.value)} maxLength={20} />
           </div>
-          <div className="min-w-0">
-            <Etiqueta opcional>Sueldo por día</Etiqueta>
-            <InputMonto aria-label="Sueldo por día" value={sueldo} onChange={setSueldo} placeholder="Sin cargar" />
-          </div>
-          <div className="min-w-0">
-            <Etiqueta opcional>Hora extra</Etiqueta>
-            <InputMonto aria-label="Valor de la hora extra" value={hora} onChange={setHora} placeholder="Sin cargar" />
-          </div>
         </div>
+        <CamposDePago pago={pago} guardado={PAGO_VACIO} onCambiar={setPago} deshabilitado={guardando} />
         <ErrorAccion texto={error} />
         <div className="flex flex-wrap justify-end gap-2">
           <BotonB disabled={guardando} onClick={onCerrar}>

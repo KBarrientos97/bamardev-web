@@ -1,11 +1,41 @@
 import { aCentavos } from "../../../lib/dinero";
 import { leerMonto, montoParaEditar } from "../../../lib/montoTecleado";
-import type { PersonaSueldo } from "./apiSueldos";
+import type { CadaCuanto, FormaSueldo, PersonaSueldo } from "./apiSueldos";
+import { cadaSegunForma, unidadDe } from "./pagoPersonal.datos";
 
 /**
  * Las cuentas de Mesas de billar → Personal (Kevin, 13-dic): lo que se le paga
- * a cada uno. Sin pantalla: `TabPersonal.tsx` las dibuja.
+ * a cada uno, y desde el 27-dic cómo gana (por hora, día, semana o mes) y cada
+ * cuánto se le paga. Sin pantalla: `TabPersonal.tsx` las dibuja.
  */
+
+/** Lo que se está escribiendo en la fila de una persona. */
+export interface BorradorPago {
+  forma: FormaSueldo;
+  monto: string;
+  cada: CadaCuanto;
+  hora: string;
+}
+
+/** Alguien nuevo: por día y cada semana, como venía el billar. */
+export const PAGO_VACIO: BorradorPago = { forma: "DIA", monto: "", cada: "SEMANA", hora: "" };
+
+type Guardado = Pick<PersonaSueldo, "forma" | "montoBs" | "cada" | "horaExtraBs">;
+
+export const borradorDe = (p: Guardado): BorradorPago => ({
+  forma: p.forma,
+  monto: textoDeMonto(p.montoBs),
+  cada: p.cada,
+  hora: textoDeMonto(p.horaExtraBs),
+});
+
+/**
+ * Cambiar cómo gana vacía el monto: Bs 80 por día no son Bs 80 por hora. Al
+ * volver a la forma guardada, vuelve su monto.
+ */
+export function conForma(b: BorradorPago, forma: FormaSueldo, guardado: BorradorPago): BorradorPago {
+  return { ...b, forma, monto: forma === guardado.forma ? guardado.monto : "", cada: cadaSegunForma(forma, b.cada) };
+}
 
 /** El monto guardado, como texto para el campo: vacío si no se cargó (vacío = sin cargar, no cero). */
 export function textoDeMonto(monto: number | null | undefined): string {
@@ -23,27 +53,32 @@ export function montoDeTexto(texto: string): number | null | undefined {
 }
 
 /** ¿Cambió algo respecto de lo guardado? Compara montos, no textos: «80» y «80,00» son lo mismo. */
-export function hayCambioMontos(p: Pick<PersonaSueldo, "sueldoDiaBs" | "horaExtraBs">, sueldo: string, hora: string): boolean {
-  const s = montoDeTexto(sueldo);
-  const h = montoDeTexto(hora);
+export function hayCambio(p: Guardado, b: BorradorPago): boolean {
+  if (b.forma !== p.forma || b.cada !== p.cada) return true;
+  const s = montoDeTexto(b.monto);
+  const h = montoDeTexto(b.hora);
   const igual = (a: number | null | undefined, guardado: number | null) =>
     a === undefined ? false : (a === null && guardado === null) || (a !== null && guardado !== null && aCentavos(a) === aCentavos(guardado));
-  return !(igual(s, p.sueldoDiaBs) && igual(h, p.horaExtraBs));
+  return !(igual(s, p.montoBs) && igual(h, p.horaExtraBs));
 }
 
 /**
  * Lo que se puede mandar al guardar una fila, o el motivo por el que no. Un
  * campo que no se entiende frena el guardado en vez de borrar el monto.
  */
-export function cambioDeFila(
-  sueldo: string,
-  hora: string,
-): { ok: boolean; error: string; sueldoDiaBs: number | null; horaExtraBs: number | null } {
-  const s = montoDeTexto(sueldo);
-  const h = montoDeTexto(hora);
-  if (s === undefined) return { ok: false, error: "El sueldo por día no se entiende.", sueldoDiaBs: null, horaExtraBs: null };
-  if (h === undefined) return { ok: false, error: "El valor de la hora extra no se entiende.", sueldoDiaBs: null, horaExtraBs: null };
-  return { ok: true, error: "", sueldoDiaBs: s, horaExtraBs: h };
+export function cambioDeFila(b: BorradorPago): { error: string | null; cambio: Guardado } {
+  const montoBs = montoDeTexto(b.monto);
+  const horaExtraBs = montoDeTexto(b.hora);
+  const error =
+    montoBs === undefined
+      ? `El sueldo por ${unidadDe(b.forma)} no se entiende.`
+      : horaExtraBs === undefined
+        ? "El valor de la hora extra no se entiende."
+        : null;
+  return {
+    error,
+    cambio: { forma: b.forma, montoBs: montoBs ?? null, cada: cadaSegunForma(b.forma, b.cada), horaExtraBs: horaExtraBs ?? null },
+  };
 }
 
 /** El nombre como lo espera el servidor (2 a 80, espacios colapsados). */
@@ -52,13 +87,11 @@ export function nombreLimpio(nombre: string): string {
 }
 
 /** Lo que falta para dar de alta a alguien sin usuario; null si está bien. */
-export function errorDeAlta(nombre: string, sueldo: string, hora: string): string | null {
+export function errorDeAlta(nombre: string, pago: BorradorPago): string | null {
   const n = nombreLimpio(nombre);
   if (n.length < 2) return "Escribí el nombre (al menos 2 letras).";
   if (n.length > 80) return "El nombre es muy largo (hasta 80 letras).";
-  if (montoDeTexto(sueldo) === undefined) return "El sueldo por día no se entiende.";
-  if (montoDeTexto(hora) === undefined) return "El valor de la hora extra no se entiende.";
-  return null;
+  return cambioDeFila(pago).error;
 }
 
 /** Activos primero y por nombre, como los trae el servidor; por si llega desordenado. */

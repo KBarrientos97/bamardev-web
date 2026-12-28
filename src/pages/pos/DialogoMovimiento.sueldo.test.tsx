@@ -32,9 +32,12 @@ const persona = (id: number, nombre: string, extra: Partial<PersonaSueldo> = {})
   cargo: null,
   conUsuario: true,
   activo: true,
-  sueldoDiaBs: 80,
+  forma: "DIA",
+  montoBs: 80,
+  cada: "SEMANA",
   horaExtraBs: 10,
   pagadoHoy: 0,
+  pagadoAparte: null,
   ...extra,
 });
 
@@ -55,7 +58,7 @@ describe("pagar un sueldo desde el cuadro", () => {
     const d = await abrir([persona(1, "Rosa")]);
     expect(within(d).queryByLabelText("Monto")).toBeNull();
     fireEvent.click(within(d).getByRole("button", { name: "Rosa" }));
-    const campo = within(d).getByPlaceholderText("0,00") as HTMLInputElement;
+    const campo = within(d).getByLabelText("Sueldo del día") as HTMLInputElement;
     expect(campo.value).toBe("");
     // Se propone con el chip; no se rellena solo.
     expect(within(d).getByRole("button", { name: "Bs 80 · su sueldo del día" })).toBeInTheDocument();
@@ -67,7 +70,8 @@ describe("pagar un sueldo desde el cuadro", () => {
     fireEvent.click(within(d).getByRole("button", { name: "Bs 80 · su sueldo del día" }));
     const mas = within(d).getByRole("button", { name: "Una media hora más" });
     for (let i = 0; i < 4; i++) fireEvent.click(mas);
-    expect(within(d).getByText("× Bs 10 = Bs 20")).toBeInTheDocument();
+    expect(within(d).getByLabelText("Precio de la hora extra")).toHaveValue("10,00");
+    expect(within(d).getByText("= Bs 20,00")).toBeInTheDocument();
     expect(within(d).getByTestId("total-sueldo").textContent).toMatch(/100,00/);
     await act(async () => {
       fireEvent.click(within(d).getByRole("button", { name: "Registrar" }));
@@ -87,11 +91,46 @@ describe("pagar un sueldo desde el cuadro", () => {
     expect(within(d).getByText(/Hoy ya se le pagó Bs 80/)).toBeInTheDocument();
   });
 
-  it("sin valor de hora extra el stepper queda apagado y dice dónde cargarlo", async () => {
+  it("avisa que lo de hoy ya está pagado con la plata guardada", async () => {
+    const d = await abrir([persona(1, "Rosa", { pagadoAparte: "semana 21 al 27 dic" })]);
+    fireEvent.click(within(d).getByRole("button", { name: "Rosa" }));
+    expect(within(d).getByText(/Lo de hoy ya está pagado con la plata guardada \(semana 21 al 27 dic\)/)).toBeInTheDocument();
+  });
+
+  it("la hora extra se puede pagar a otro precio: 5 h a Bs 15, sin tocar su ficha", async () => {
     const d = await abrir([persona(1, "Rosa", { horaExtraBs: null })]);
     fireEvent.click(within(d).getByRole("button", { name: "Rosa" }));
-    expect(within(d).getByRole("button", { name: "Una media hora más" })).toBeDisabled();
-    expect(within(d).getByText(/Mesas de billar → Personal/)).toBeInTheDocument();
+    expect(within(d).getByText(/Cargá su precio en Mesas de billar → Personal/)).toBeInTheDocument();
+    for (let i = 0; i < 10; i++) fireEvent.click(within(d).getByRole("button", { name: "Una media hora más" }));
+    await act(async () => {
+      fireEvent.click(within(d).getByRole("button", { name: "Registrar" }));
+    });
+    expect(screen.getByText("Poné a cuánto es la hora extra.")).toBeInTheDocument();
+    fireEvent.change(within(d).getByLabelText("Precio de la hora extra"), { target: { value: "15" } });
+    expect(within(d).getByTestId("total-sueldo").textContent).toMatch(/75,00/);
+    await act(async () => {
+      fireEvent.click(within(d).getByRole("button", { name: "Registrar" }));
+    });
+    expect(api.crearMovimientoCaja).toHaveBeenCalledExactlyOnceWith(
+      7,
+      expect.objectContaining({ monto: 75, sueldo: { personalId: 1, sueldoBs: 0, horasExtra: 5, valorHoraExtraBs: 15 } }),
+    );
+  });
+
+  it("a quien gana por hora le pide las horas, con su precio puesto", async () => {
+    const d = await abrir([persona(1, "Beto", { forma: "HORA", montoBs: 12.5 })]);
+    fireEvent.click(within(d).getByRole("button", { name: "Beto" }));
+    expect(within(d).queryByLabelText("Sueldo del día")).toBeNull();
+    expect(within(d).getByLabelText("Bs por hora")).toHaveValue("12,50");
+    fireEvent.change(within(d).getByLabelText("Horas trabajadas"), { target: { value: "8" } });
+    expect(within(d).getByTestId("total-sueldo").textContent).toMatch(/100,00/);
+    await act(async () => {
+      fireEvent.click(within(d).getByRole("button", { name: "Registrar" }));
+    });
+    expect(api.crearMovimientoCaja).toHaveBeenCalledWith(
+      7,
+      expect.objectContaining({ monto: 100, sueldo: { personalId: 1, sueldoBs: 100, horasExtra: 0, horas: 8, tarifaBs: 12.5 } }),
+    );
   });
 
   it("sin elegir a nadie no manda nada", async () => {

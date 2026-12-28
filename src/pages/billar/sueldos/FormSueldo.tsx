@@ -3,11 +3,13 @@ import { Icon } from "../../../components/Icon";
 import InputMonto from "../../../components/InputMonto";
 import { Campo, ErrorMsg, Input } from "../../../components/ui";
 import { fmtMoney } from "../../../lib/format";
-import { montoParaEditar } from "../../../lib/montoTecleado";
+import { leerMonto, montoParaEditar } from "../../../lib/montoTecleado";
 import type { PersonaSueldo } from "./apiSueldos";
 import {
   MAX_HORAS,
+  BORRADOR_VACIO,
   PASO_HORAS,
+  avisoPagadoAparte,
   avisoPagadoHoy,
   filtrarPersonas,
   moverHoras,
@@ -28,9 +30,10 @@ import {
  *   - «Sueldo del día» arranca VACÍO. El de su ficha se propone con un chip
  *     que hay que tocar: si se rellenara solo, un pago se registraría sin que
  *     nadie haya mirado la cifra.
- *   - Las horas extra van de media en media y valen lo que dice su ficha (no
- *     se escribe el monto cada vez). Sin valor cargado el stepper queda apagado
- *     y dice dónde cargarlo.
+ *   - Las horas extra van de media en media. Su precio viene de la ficha y se
+ *     puede cambiar sólo para este pago (Kevin, 27-dic).
+ *   - A quien gana por hora se le piden las horas que trabajó, a su precio, en
+ *     vez del sueldo del día. Las extra son otro renglón.
  *   - Con más de ocho personas, buscador (regla del repo). Va DENTRO del mismo
  *     cuadro y no en otro diálogo encima: un selector sobre un cuadro apila
  *     dos hojas.
@@ -64,15 +67,18 @@ export default function FormSueldo({
 
   // Cambiar de persona NO arrastra lo tecleado: el sueldo de una no es el de la otra.
   const elegir = (p: PersonaSueldo) => {
-    onCambiar({ personalId: p.id, sueldo: "", horasExtra: 0 });
+    onCambiar({ ...BORRADOR_VACIO, personalId: p.id });
     setEligiendo(false);
     setBusqueda("");
   };
 
-  const sinValorExtra = persona != null && persona.horaExtraBs == null;
-  const chipSueldo = persona ? textoChipSueldo(persona.sueldoDiaBs) : null;
-  const aviso = persona ? avisoPagadoHoy(persona.pagadoHoy) : null;
-  const cuentaExtra = persona ? textoCuentaExtra(borrador.horasExtra, persona.horaExtraBs) : null;
+  const porHora = persona?.forma === "HORA";
+  const chipSueldo = persona?.forma === "DIA" ? textoChipSueldo(persona.montoBs) : null;
+  const aviso = persona ? (avisoPagadoHoy(persona.pagadoHoy) ?? avisoPagadoAparte(persona.pagadoAparte)) : null;
+  // Mientras nadie los toque, los precios son los de su ficha.
+  const deSuFicha = (monto: number | null | undefined) => (monto == null ? "" : montoParaEditar(monto));
+  const valorExtra = borrador.valorExtra ?? deSuFicha(persona?.horaExtraBs);
+  const cuentaExtra = textoCuentaExtra(borrador.horasExtra, leerMonto(valorExtra));
 
   const chip = (activo: boolean) =>
     `min-w-0 max-w-full truncate rounded-xl px-3 py-2 text-[13px] font-semibold transition-colors ${
@@ -168,25 +174,48 @@ export default function FormSueldo({
 
       {persona && (
         <>
-          <div>
-            <Campo label="Sueldo del día">
-              <InputMonto
-                value={borrador.sueldo}
-                onChange={(t) => onCambiar({ ...borrador, sueldo: t })}
-                placeholder="0,00"
-                className="font-bold"
-              />
-            </Campo>
-            {chipSueldo && (
-              <button
-                type="button"
-                onClick={() => onCambiar({ ...borrador, sueldo: montoParaEditar(persona.sueldoDiaBs ?? 0) })}
-                className="mt-2 max-w-full truncate rounded-xl border border-borde bg-white px-3 py-2 text-[13px] font-semibold text-texto-2 hover:bg-muted"
-              >
-                {chipSueldo}
-              </button>
-            )}
+          {porHora ? (
+            <div className="grid grid-cols-2 gap-3">
+              <Campo label="Horas trabajadas">
+                <Input
+                  inputMode="decimal"
+                  autoComplete="off"
+                  placeholder="0"
+                  className="font-bold"
+                  value={borrador.horas}
+                  onChange={(e) => onCambiar({ ...borrador, horas: e.target.value })}
+                />
+              </Campo>
+              <Campo label="Bs por hora">
+                <InputMonto
+                  value={borrador.tarifa ?? deSuFicha(persona.montoBs)}
+                  onChange={(t) => onCambiar({ ...borrador, tarifa: t })}
+                  placeholder="0,00"
+                  className="font-bold"
+                />
+              </Campo>
+            </div>
+          ) : (
+            <div>
+              <Campo label="Sueldo del día">
+                <InputMonto
+                  value={borrador.sueldo}
+                  onChange={(t) => onCambiar({ ...borrador, sueldo: t })}
+                  placeholder="0,00"
+                  className="font-bold"
+                />
+              </Campo>
+              {chipSueldo && (
+                <button
+                  type="button"
+                  onClick={() => onCambiar({ ...borrador, sueldo: montoParaEditar(persona.montoBs ?? 0) })}
+                  className="mt-2 max-w-full truncate rounded-xl border border-borde bg-white px-3 py-2 text-[13px] font-semibold text-texto-2 hover:bg-muted"
+                >
+                  {chipSueldo}
+                </button>
+              )}
           </div>
+          )}
 
           <div>
             <p className="mb-1.5 text-[13px] font-semibold text-texto-2">Horas extra</p>
@@ -195,7 +224,7 @@ export default function FormSueldo({
                 <button
                   type="button"
                   aria-label="Una media hora menos"
-                  disabled={sinValorExtra || borrador.horasExtra <= 0}
+                  disabled={borrador.horasExtra <= 0}
                   onClick={() => onCambiar({ ...borrador, horasExtra: moverHoras(borrador.horasExtra, -PASO_HORAS) })}
                   className="flex h-11 w-11 items-center justify-center rounded-xl border border-borde bg-white text-texto-2 hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
                 >
@@ -207,17 +236,29 @@ export default function FormSueldo({
                 <button
                   type="button"
                   aria-label="Una media hora más"
-                  disabled={sinValorExtra || borrador.horasExtra >= MAX_HORAS}
+                  disabled={borrador.horasExtra >= MAX_HORAS}
                   onClick={() => onCambiar({ ...borrador, horasExtra: moverHoras(borrador.horasExtra, PASO_HORAS) })}
                   className="flex h-11 w-11 items-center justify-center rounded-xl border border-borde bg-white text-texto-2 hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <Icon name="plus" size={18} />
                 </button>
               </div>
+              <span className="text-[13px] text-texto-3">a Bs</span>
+              <div className="w-24 shrink-0">
+                <InputMonto
+                  aria-label="Precio de la hora extra"
+                  value={valorExtra}
+                  onChange={(t) => onCambiar({ ...borrador, valorExtra: t })}
+                  placeholder="0,00"
+                  className="font-bold"
+                />
+              </div>
               {cuentaExtra && <span className="min-w-0 text-[13px] font-semibold tabular-nums text-texto-2">{cuentaExtra}</span>}
             </div>
-            {sinValorExtra && (
-              <p className="mt-1.5 text-[12px] text-texto-3">Cargá cuánto vale su hora extra en Mesas de billar → Personal.</p>
+            {persona.horaExtraBs == null && (
+              <p className="mt-1.5 text-[12px] text-texto-3">
+                Cargá su precio en Mesas de billar → Personal y la próxima viene puesto.
+              </p>
             )}
           </div>
 
@@ -231,7 +272,7 @@ export default function FormSueldo({
               dos lados, el Estado de resultado la restaría dos veces. */}
           <p className="text-[12px] text-texto-3">
             Es para pagar en el día con la plata de la caja: sale del cajón y resta de la ganancia. No lo cargues también en
-            Gastos operativos. Si pagás la semana con la plata guardada, va en Gastos operativos → Pagar la semana.
+            Gastos operativos. Si le pagás la semana o el mes con la plata guardada, va en Gastos operativos → Pagar al personal.
           </p>
         </>
       )}

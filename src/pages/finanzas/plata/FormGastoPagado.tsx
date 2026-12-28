@@ -16,7 +16,7 @@ import { NOMBRE_BOLSILLO } from "./plata.datos";
  * «Pagué un gasto» (hielo, vasos, luz) sin salir de Mi plata: crea el gasto
  * operativo ya pagado, el mismo que se cargaría en Gastos operativos. Es un
  * solo registro: resta de la plata y está en la ganancia. Los sueldos no se
- * ofrecen: van en «Pagar la semana», que anota quién y qué días.
+ * ofrecen: van en «Pagar al personal», que anota a quién y qué período.
  */
 export function FormGastoPagado({
   id,

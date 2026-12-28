@@ -11,7 +11,7 @@ import { usePeriodo } from "../../reportes/usePeriodo";
 import { apiPlata, type CuadrePlata, type EstadoPlata, type HechoPlata, type TipoHecho, type TotalPeriodo } from "./apiPlata";
 import { ComprasPorAnotar } from "./ComprasPorAnotar";
 import CuentasClaras from "./CuentasClaras";
-import { BotonPagarSemana } from "../../billar/sueldos/BotonPagarSemana";
+import { BotonPagarPersonal } from "../../billar/sueldos/BotonPagarPersonal";
 import { DialogoCuadre, DialogoFondo, DialogoMovimiento, type PrecargaMovimiento } from "./DialogosPlata";
 import { conSigno, cuandoDe, NOMBRE_BOLSILLO, partesDe, textoDiferencia } from "./plata.datos";
 import { AvisoTurno } from "./TurnoAbierto";
@@ -111,7 +111,7 @@ export default function MiPlata() {
             <Boton icono="plus" className="min-h-11" onClick={() => setDialogo({ tipo: "movimiento" })}>
               Anotar un movimiento
             </Boton>
-            <BotonPagarSemana
+            <BotonPagarPersonal
               className="min-h-11"
               onPagado={() => {
                 datos.recargar();
