@@ -1,16 +1,19 @@
 import { aCentavos } from "../../../lib/dinero";
-import { fmtPlata } from "../../../lib/format";
+import { fmtMoney, fmtPlata } from "../../../lib/format";
 import { normalizar } from "../../../lib/texto";
-import type { PersonaSueldo } from "./apiSueldos";
+import type { FormaSueldo, PersonaSueldo } from "./apiSueldos";
+import { leerHoras } from "./pagoPersonal.datos";
 
 /**
  * Las cuentas del bloque «Sueldo» del cuadro de movimiento (Kevin, 13-dic).
  * Sin pantalla: `FormSueldo.tsx` las dibuja, y acá viven con su prueba.
  *
- * Lo que se paga es el sueldo del día MÁS las horas extra a su valor fijo. El
- * servidor recalcula el total y lo compara con el que viaja: si el dueño le
- * cambió el valor de la hora con el cuadro abierto, contesta 409
- * `SUELDO_CAMBIO` en vez de pagar una cifra que nadie vio.
+ * Lo que se paga es el sueldo del día —o las horas trabajadas, a quien gana por
+ * hora— MÁS las horas extra. Los precios son los de su ficha y se pueden cambiar
+ * sólo para este pago (Kevin, 27-dic). El servidor recalcula el total y lo
+ * compara con el que viaja: si el dueño le cambió el valor de la hora con el
+ * cuadro abierto, contesta 409 `SUELDO_CAMBIO` en vez de pagar una cifra que
+ * nadie vio.
  */
 
 /** La hora extra se cuenta de media en media: «una hora y media», no «1,37». */
@@ -30,10 +33,26 @@ export interface BorradorSueldo {
   personalId: number | null;
   /** Lo tecleado en «Sueldo del día»: arranca VACÍO, aunque la ficha tenga el sueldo. */
   sueldo: string;
+  /** Quien gana por hora: cuántas, tal como se teclean. */
+  horas: string;
   horasExtra: number;
+  /** El precio de la hora y el de la extra escritos para este pago; null = los de su ficha. */
+  tarifa: string | null;
+  valorExtra: string | null;
 }
 
-export const BORRADOR_VACIO: BorradorSueldo = { personalId: null, sueldo: "", horasExtra: 0 };
+export const BORRADOR_VACIO: BorradorSueldo = {
+  personalId: null,
+  sueldo: "",
+  horas: "",
+  horasExtra: 0,
+  tarifa: null,
+  valorExtra: null,
+};
+
+/** Cómo gana HOY: quien gana según el día, lo que toca hoy; si hoy no le toca, el sueldo se escribe. */
+export const comoGanaHoy = (p: PersonaSueldo): { forma: FormaSueldo; montoBs: number | null } =>
+  p.forma === "SEGUN_DIA" ? (p.deHoy ?? { forma: "DIA", montoBs: null }) : p;
 
 /** Sube o baja las horas de media en media, sin salirse de 0..24. */
 export function moverHoras(actual: number, paso: number): number {
@@ -72,10 +91,15 @@ export function textoChipSueldo(sueldoDiaBs: number | null | undefined): string 
   return sueldoDiaBs != null && sueldoDiaBs > 0 ? `${fmtPlata(sueldoDiaBs)} · su sueldo del día` : null;
 }
 
-/** «× Bs 10 = Bs 20»: lo que suman las horas extra, dicho al lado del stepper. */
+/** «Lo de hoy ya está pagado…»: con «Pagar al personal», no con la caja. */
+export function avisoPagadoAparte(pagadoAparte: string | null | undefined): string | null {
+  return pagadoAparte ? `Lo de hoy ya está pagado con la plata guardada (${pagadoAparte})` : null;
+}
+
+/** «= Bs 20,00»: lo que suman las horas extra, dicho al lado de su precio. */
 export function textoCuentaExtra(horasExtra: number, valorHora: number | null | undefined): string | null {
-  if (valorHora == null) return null;
-  return `× ${fmtPlata(valorHora)} = ${fmtPlata(montoExtra(horasExtra, valorHora))}`;
+  if (valorHora == null || horasExtra <= 0) return null;
+  return `= ${fmtMoney(montoExtra(horasExtra, valorHora))}`;
 }
 
 /** La gente que se puede pagar: sólo activos, por nombre. */
@@ -98,34 +122,63 @@ export function pideBuscador(cantidad: number): boolean {
 /** Lo que `FormSueldo` entrega al cuadro: lo que se puede mandar, o por qué todavía no. */
 export interface CalculoSueldo {
   listo: boolean;
-  /** Los tres de abajo sólo valen con `listo`; sin él, ceros. */
-  personalId: number;
-  sueldoBs: number;
-  horasExtra: number;
+  /** Lo que viaja con el movimiento; null sin `listo`. */
+  pago: PagoDeSueldo | null;
   total: number;
   /** Por qué todavía no, dicho para la pantalla. Vacío con `listo`. */
   falta: string;
 }
 
-const NADA = { personalId: 0, sueldoBs: 0, horasExtra: 0 };
+export interface PagoDeSueldo {
+  personalId: number;
+  sueldoBs: number;
+  horasExtra: number;
+  /** Sólo si se cambió el de su ficha: sin esto el servidor usa (y compara) el suyo. */
+  valorHoraExtraBs?: number;
+  /** Quien gana por hora: cuántas y a cuánto (`sueldoBs` es esa cuenta). */
+  horas?: number;
+  tarifaBs?: number;
+}
+
+/** El precio que vale para este pago: el escrito, o el de su ficha si nadie lo tocó. */
+const precio = (escrito: string | null, deSuFicha: number | null, leer: (t: string) => number | null) =>
+  escrito === null ? deSuFicha : leer(escrito);
 
 /**
  * Si el borrador se puede registrar. `leer` es el `leerMonto` del campo (la
  * pantalla lo pasa: «1.500» son mil quinientos, no 1,5). Con horas extra y sin
- * valor de hora cargado no se deja: el servidor tampoco (`SIN_VALOR_HORA_EXTRA`).
+ * precio de la hora no se deja: el servidor tampoco (`SIN_VALOR_HORA_EXTRA`).
  */
 export function calcularSueldo(
   b: BorradorSueldo,
   persona: PersonaSueldo | null | undefined,
   leer: (texto: string) => number | null,
 ): CalculoSueldo {
-  if (b.personalId == null || !persona) return { ...NADA, listo: false, total: 0, falta: "Elegí a quién se le paga." };
-  const sueldo = b.sueldo.trim() === "" ? 0 : leer(b.sueldo);
-  if (sueldo == null || sueldo < 0) return { ...NADA, listo: false, total: 0, falta: "El sueldo del día no se entiende." };
-  if (b.horasExtra > 0 && persona.horaExtraBs == null) {
-    return { ...NADA, listo: false, total: aCentavos(sueldo), falta: "Cargá primero cuánto vale su hora extra." };
-  }
-  const total = totalSueldo(sueldo, b.horasExtra, persona.horaExtraBs);
-  if (total <= 0) return { ...NADA, listo: false, total, falta: "Poné un sueldo o al menos una hora extra." };
-  return { listo: true, personalId: persona.id, sueldoBs: aCentavos(sueldo), horasExtra: b.horasExtra, total, falta: "" };
+  const todavia = (falta: string, total = 0): CalculoSueldo => ({ listo: false, pago: null, total, falta });
+  if (b.personalId == null || !persona) return todavia("Elegí a quién se le paga.");
+  const hoy = comoGanaHoy(persona);
+  const porHora = hoy.forma === "HORA";
+  const horas = porHora ? leerHoras(b.horas) : 0;
+  if (horas == null || horas > MAX_HORAS) return todavia("Las horas trabajadas no se entienden.");
+  const tarifa = precio(b.tarifa, hoy.montoBs, leer) ?? 0;
+  if (horas > 0 && tarifa <= 0) return todavia("Poné a cuánto es la hora.");
+  const sueldo = porHora ? aCentavos(horas * tarifa) : b.sueldo.trim() === "" ? 0 : leer(b.sueldo);
+  if (sueldo == null || sueldo < 0) return todavia("El sueldo del día no se entiende.");
+  const valorExtra = precio(b.valorExtra, persona.horaExtraBs, leer);
+  if (b.horasExtra > 0 && !valorExtra) return todavia("Poné a cuánto es la hora extra.", aCentavos(sueldo));
+  const total = totalSueldo(sueldo, b.horasExtra, valorExtra);
+  if (total <= 0) return todavia(porHora ? "Poné las horas que trabajó." : "Poné un sueldo o al menos una hora extra.", total);
+  const cambiado = b.horasExtra > 0 && valorExtra != null && valorExtra !== persona.horaExtraBs;
+  return {
+    listo: true,
+    pago: {
+      personalId: persona.id,
+      sueldoBs: aCentavos(sueldo),
+      horasExtra: b.horasExtra,
+      ...(cambiado ? { valorHoraExtraBs: valorExtra } : {}),
+      ...(porHora ? { horas, tarifaBs: tarifa } : {}),
+    },
+    total,
+    falta: "",
+  };
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { Icon } from "../../components/Icon";
 import { AvisoOk, Boton, Confirmar, ErrorMsg, useAviso } from "../../components/ui";
 import { apiAgenda, mensajeDe } from "../../lib/agenda/apiAgenda";
@@ -83,7 +84,7 @@ export default function DetalleCita({
   /** Después de una acción: la lista de atrás se pone al día con esto. */
   onCambio: (cita: Cita) => void;
 }) {
-  const { negocio, usuario } = useAuth();
+  const { negocio, usuario, puede } = useAuth();
   const { aplica: conCupo, refrescarCupo } = useCupo();
   const cobrar = useCobrarCita();
   const profesional = modo === "profesional";
@@ -203,12 +204,18 @@ export default function DetalleCita({
         <header className="flex items-start gap-3 border-b border-borde-soft px-5 py-4">
           <div className="min-w-0 flex-1 space-y-1.5">
             <BadgeEstado estado={cita.estado} />
-            <h1 className="truncate text-xl font-bold text-texto">{cita.cliente.nombre}</h1>
+            <h1 className="line-clamp-2 break-words text-xl font-bold text-texto">{cita.cliente.nombre}</h1>
             <p className="text-[13px] text-texto-3">
               {fecha
                 ? `${capitalizar(fechaLarga(fecha))} · ${horaNegocio(cita.inicio)} – ${horaNegocio(cita.fin)}`
                 : "En la cola, sin hora todavía"}
-              {donde ? ` · ${donde}` : ""}
+              {/* En el celular va en su renglón: si no, el de arriba terminaba en un «·» suelto. */}
+              {donde && (
+                <>
+                  <span className="hidden sm:inline"> · </span>
+                  <span className="block sm:inline">{donde}</span>
+                </>
+              )}
             </p>
           </div>
           <button
@@ -228,13 +235,27 @@ export default function DetalleCita({
                 {iniciales(cita.cliente.nombre)}
               </span>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-bold text-texto">{cita.cliente.nombre}</p>
-                <p className="text-[13px] text-texto-2">
-                  {cita.cliente.telefono ? Telefono.paraMostrar(cita.cliente.telefono) : "Teléfono oculto"}
-                </p>
+                <p className="line-clamp-2 break-words text-sm font-bold text-texto">{cita.cliente.nombre}</p>
+                {cita.cliente.telefono ? (
+                  <a
+                    href={`tel:${cita.cliente.telefono.replace(/[^\d+]/g, "")}`}
+                    className="inline-block py-1 text-[13px] text-texto-2 underline decoration-borde underline-offset-4"
+                  >
+                    {Telefono.paraMostrar(cita.cliente.telefono)}
+                  </a>
+                ) : (
+                  <p className="text-[13px] text-texto-2">Teléfono oculto</p>
+                )}
               </div>
+              {/* «Nuevo» a secas no se entendía (26-dic): es quien todavía no
+                  tiene ninguna visita completada, aunque ya haya reservado. */}
               {cita.cliente.nuevo ? (
-                <span className="rounded-lg bg-primary-100 px-2 py-0.5 text-[11px] font-bold uppercase text-primary-700">Nuevo</span>
+                <span
+                  title="Todavía no tiene ninguna visita completada"
+                  className="shrink-0 rounded-lg bg-primary-100 px-2 py-0.5 text-[11px] font-bold uppercase text-primary-700"
+                >
+                  Primera vez
+                </span>
               ) : (
                 <span className="rounded-lg bg-primary-50 px-2 py-0.5 text-[11px] font-bold uppercase text-primary-700">Recurrente</span>
               )}
@@ -351,7 +372,7 @@ export default function DetalleCita({
                   href={whatsapp}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-borde bg-white px-3 text-sm text-texto-2 hover:bg-muted"
+                  className="flex h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-borde bg-white px-3 text-sm text-texto-2 hover:bg-muted"
                 >
                   <IconoWhatsApp /> Enviar por WhatsApp
                 </a>
@@ -383,6 +404,16 @@ export default function DetalleCita({
 
         <footer className="space-y-2.5 border-t border-borde-soft bg-muted px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <ErrorMsg>{error}</ErrorMsg>
+          {/* Una solicitud no tenía salida desde acá: había que cerrar, buscar
+              el aviso de arriba y encontrarla de nuevo en la bandeja. */}
+          {cita.estado === "SOLICITADA" && !profesional && puede?.("solicitudes") && (
+            <Link
+              to="/solicitudes"
+              className="flex w-full items-center justify-center rounded-xl bg-primary-boton px-4 py-3 text-base font-semibold text-white hover:bg-primary-boton-hover"
+            >
+              Aprobar o rechazar
+            </Link>
+          )}
           {principal?.accion === "COBRAR" ? (
             cobrar ? (
               // Abre el POS con los servicios y quién hizo cada uno; la venta
@@ -615,6 +646,9 @@ function lineaHistorial(ev: EventoCita): string {
           : // Resolver el anticipo no mueve la cita: sin esto se leía «Cancelada → Cancelada».
             ev.accion === "ANTICIPO_RESUELTO"
             ? "resolvió el anticipo"
+            : // Ni moverla: decía «Confirmada → Confirmada».
+              ev.accion === "MOVER"
+            ? "la cambió de horario o de servicio"
             : ev.de
             ? `${ETIQUETA_ESTADO[ev.de]} → ${ETIQUETA_ESTADO[ev.a]}`
             : `creó la cita (${ETIQUETA_ESTADO[ev.a]})`;

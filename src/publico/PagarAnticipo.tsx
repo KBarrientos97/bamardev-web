@@ -167,9 +167,9 @@ export function textoAnticipo(cita: CitaPublica): string | null {
     // La cita no se hizo: lo que pasa con la plata lo decide el negocio, y el
     // enlace no sabe cuánto devolvió (no viaja). Se manda a hablar con él.
     case "A_RESOLVER":
-      return `El negocio todavía tiene que resolver tu ${que} de ${bs(a.monto)}. Comunicate con él.`;
+      return `El negocio todavía tiene que resolver ${que} de ${bs(a.monto)}. Comunicate con él.`;
     case "DEVUELTO":
     case "RETENIDO":
-      return `El negocio ya resolvió tu ${que} de ${bs(a.monto)}. Si tenés dudas, comunicate con él.`;
+      return `El negocio ya resolvió ${que} de ${bs(a.monto)}. Si tenés dudas, comunicate con él.`;
   }
 }

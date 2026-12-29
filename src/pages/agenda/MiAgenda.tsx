@@ -8,6 +8,7 @@ import { apiAgenda } from "../../lib/agenda/apiAgenda";
 import { accionesRapidas, esTerminal } from "../../lib/agenda/estadosCita";
 import {
   capitalizar,
+  citaAgendada,
   diaCorto,
   duracionTexto,
   fechaLarga,
@@ -285,7 +286,7 @@ export default function MiAgenda() {
             setNueva(false);
             setLocalElegido(null);
             agenda.setDatos((d) => conCita(d, c));
-            setAviso(`Cita agendada: ${c.cliente.nombre} a las ${horaNegocio(c.inicio)}`);
+            setAviso(citaAgendada(c.cliente.nombre, c.inicio, dia));
           }}
         />
       )}

@@ -26,6 +26,7 @@ import Personal from "./pages/Personal";
 import Agenda from "./pages/agenda/Agenda";
 import Clientes from "./pages/agenda/Clientes";
 import MiAgenda from "./pages/agenda/MiAgenda";
+import Reservas from "./pages/agenda/Reservas";
 import Solicitudes from "./pages/agenda/Solicitudes";
 import Comisiones from "./pages/agenda/comisiones/Comisiones";
 import Almacenes from "./pages/inventario/Almacenes";
@@ -121,6 +122,8 @@ const ConfigMarcado = lazy(() => import("./pages/marcado/ConfigMarcado"));
 const Jaulas = lazy(() => import("./pages/jaulas/Jaulas"));
 const HistorialJaulas = lazy(() => import("./pages/jaulas/HistorialJaulas"));
 const ConfigJaulas = lazy(() => import("./pages/jaulas/ConfigJaulas"));
+// Traspaso de productos entre sucursales (27-dic-2026): rubros con agenda.
+const Traspasos = lazy(() => import("./pages/inventario/Traspasos"));
 // Reportes: veintipico de pantallas con sus gráficos; se bajan al entrar.
 const Reportes = lazy(() => import("./pages/reportes/Reportes"));
 // Educación (PLAN-ACADEMIAS-TECNICO §8): sólo se bajan en un instituto.
@@ -588,6 +591,16 @@ function Rutas() {
             </Protegida>
           }
         />
+        <Route
+          path="/inventario/traspasos"
+          element={
+            <Protegida seccion="traspasos">
+              <Suspense fallback={null}>
+                <Traspasos />
+              </Suspense>
+            </Protegida>
+          }
+        />
         <Route path="/sin-acceso" element={<SinAcceso />} />
         {/* Sin `Protegida`: son los avisos de quien está sentado, y la lista
             ya viene filtrada por el backend según su rol (PLAN-PUSH §10.2). */}
@@ -637,6 +650,15 @@ function Rutas() {
           element={
             <Protegida seccion="agenda">
               <Agenda />
+            </Protegida>
+          }
+        />
+        {/* Todas las reservas juntas, por día (26-dic). */}
+        <Route
+          path="/reservas"
+          element={
+            <Protegida seccion="agenda">
+              <Reservas />
             </Protegida>
           }
         />

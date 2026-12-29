@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -10,7 +10,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const estado = vi.hoisted(() => vi.fn());
 const movimientos = vi.hoisted(() => vi.fn());
 const dejarEnEfectivo = vi.hoisted(() => vi.fn());
-vi.mock("./apiPlata", () => ({ apiPlata: { estado, movimientos, dejarEnEfectivo } }));
+const pagarCompra = vi.hoisted(() => vi.fn());
+const cuadrar = vi.hoisted(() => vi.fn());
+const anotar = vi.hoisted(() => vi.fn());
+const ventasPorQr = vi.hoisted(() => vi.fn());
+vi.mock("./apiPlata", () => ({
+  apiPlata: { estado, movimientos, dejarEnEfectivo, pagarCompra, cuadrar, anotar, ventasPorQr },
+}));
+vi.mock("../../../store/AuthContext", () => ({ useAuth: () => ({ puede: () => true }) }));
 
 import MiPlata from "./MiPlata";
 
@@ -23,6 +30,9 @@ const ESTADO = {
   efectivo: { saldo: 55, guardado: 55, enCajas: 0, cuadre: { ...cuadre, saldo: 55 } },
   total: 794,
   cajasAbiertas: [],
+  turno: null,
+  comprasPorAnotar: [],
+  teDeben: [],
   aPasar: null,
   dejadoEnEfectivoEn: null,
   hechos: [],
@@ -40,6 +50,7 @@ const compra = {
   efectivo: 0,
   movimientoId: 1,
   anulado: false,
+  turnoAbierto: false,
 };
 
 const periodo = (hechos: unknown[], totales: unknown[]) => ({
@@ -89,6 +100,57 @@ describe("Mi plata: lo que movió la plata, por período", () => {
 });
 
 /**
+ * Con la caja abierta (Kevin, 27-dic): lo del turno se ve aparte y en gris, y
+ * el efectivo suma sólo el cambio con que se abrió.
+ */
+describe("Mi plata: con la caja abierta", () => {
+  const ABIERTA = {
+    ...ESTADO,
+    qr: { ...ESTADO.qr, saldo: 793 },
+    efectivo: { ...ESTADO.efectivo, saldo: 2010, guardado: 1910, enCajas: 100 },
+    total: 2803,
+    cajasAbiertas: [
+      { cajaId: 7, cajero: "Miguel", abiertaEn: "2026-12-27T20:00:00.000Z", cambio: 100, esperado: 175, qr: 190 },
+    ],
+    turno: { qr: 190, efectivo: 75 },
+  };
+  const turno = {
+    ...compra,
+    clave: "turno-7",
+    tipo: "TURNO",
+    titulo: "Turno de Miguel",
+    detalle: "Sigue abierto",
+    qr: 190,
+    efectivo: 75,
+    movimientoId: null,
+    turnoAbierto: true,
+  };
+
+  beforeEach(() => {
+    estado.mockResolvedValue(ABIERTA);
+    movimientos.mockResolvedValue(periodo([turno], []));
+  });
+
+  it("dice lo que lleva el turno sin sumarlo, y el cambio de la caja en el efectivo", async () => {
+    render(<MiPlata />);
+    expect(await screen.findByText("En el turno abierto: QR Bs 190,00 · efectivo Bs 75,00.")).toBeInTheDocument();
+    expect(screen.getByText(/Entra acá cuando cierren la caja/)).toBeInTheDocument();
+    expect(screen.getByText("Bs 2.803,00")).toBeInTheDocument();
+    expect(screen.getByText("Cambio en la caja · Miguel").nextElementSibling).toHaveTextContent("Bs 100,00");
+    expect(await screen.findByText("Entra al cerrar la caja")).toBeInTheDocument();
+    expect(screen.queryByText("En este período")).not.toBeInTheDocument();
+  });
+
+  it("sin caja abierta no hay nada del turno", async () => {
+    estado.mockResolvedValue(ESTADO);
+    movimientos.mockResolvedValue(periodo([compra], []));
+    render(<MiPlata />);
+    expect(await screen.findByText("Compra de mercadería")).toBeInTheDocument();
+    expect(screen.queryByText(/En el turno abierto/)).not.toBeInTheDocument();
+  });
+});
+
+/**
  * Lo que sobra del efectivo (Kevin, 20-dic): «Pasá Bs X al QR», o «Lo dejo
  * en efectivo» y queda un recordatorio con el botón para anotar el pase.
  */
@@ -116,5 +178,61 @@ describe("Mi plata: lo que sobra del efectivo", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Ya lo pasé al QR" }));
     expect(await screen.findByRole("button", { name: "Pasé efectivo al QR" })).toHaveAttribute("aria-pressed", "true");
     expect((screen.getByPlaceholderText("0,00") as HTMLInputElement).value).toBe("200,00");
+  });
+});
+
+/**
+ * Cuando el cuadre no da (Kevin, 27-dic): antes de guardar la diferencia, qué
+ * puede ser, y se anota ahí mismo.
+ */
+describe("Mi plata: un cuadre que no da", () => {
+  const compraSinAnotar = {
+    id: 5,
+    dia: "2026-12-26",
+    titulo: "24 Paceña",
+    total: 392,
+    falta: 392,
+    contada: { qr: false, efectivo: false },
+  };
+  const CON_COMPRA = { ...ESTADO, comprasPorAnotar: [compraSinAnotar] };
+  const real = () => screen.getByPlaceholderText("0,00") as HTMLInputElement;
+
+  beforeEach(() => {
+    movimientos.mockResolvedValue(periodo([], []));
+    estado.mockResolvedValue(CON_COMPRA);
+    ventasPorQr.mockReset();
+    ventasPorQr.mockResolvedValue([]);
+    anotar.mockReset();
+  });
+
+  it("la compra sin anotar se paga desde el cuadre y ahí mismo pasa a cuadrar", async () => {
+    pagarCompra.mockResolvedValue({ ...ESTADO, qr: { ...ESTADO.qr, saldo: 347 } });
+    render(<MiPlata />);
+    fireEvent.click(await screen.findByRole("button", { name: "Cuadrar con el banco" }));
+    fireEvent.change(real(), { target: { value: "347" } });
+    const pistas = within(await screen.findByRole("region", { name: "Qué puede ser" }));
+    expect(pistas.getByText("Es justo lo de esta compra sin anotar:")).toBeInTheDocument();
+    fireEvent.click(pistas.getByRole("button", { name: "QR" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Cuadra"));
+    expect(pagarCompra).toHaveBeenCalledWith(5, 0, 392);
+    expect(screen.queryByRole("region", { name: "Qué puede ser" })).not.toBeInTheDocument();
+    expect(real().value).toBe("347");
+  });
+
+  it("«Anotarlo» abre los movimientos y vuelve al cuadre con lo escrito", async () => {
+    estado.mockResolvedValue(ESTADO);
+    anotar.mockResolvedValue({ ...ESTADO, efectivo: { ...ESTADO.efectivo, guardado: 40 } });
+    render(<MiPlata />);
+    fireEvent.click(await screen.findByRole("button", { name: "Contar el efectivo" }));
+    fireEvent.change(real(), { target: { value: "40" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Anotarlo" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Saqué para mí" }));
+    fireEvent.click(screen.getByRole("button", { name: "Efectivo" }));
+    fireEvent.change(real(), { target: { value: "15" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(await screen.findByText("¿Cuánto efectivo contaste?")).toBeInTheDocument();
+    expect(anotar).toHaveBeenCalledWith({ tipo: "RETIRO", bolsillo: "EFECTIVO", monto: 15 });
+    expect(real().value).toBe("40");
+    expect(screen.getByRole("status")).toHaveTextContent("Cuadra");
   });
 });

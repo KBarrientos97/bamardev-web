@@ -200,7 +200,10 @@ export function TableroJaulas({ sucursalId, selector }: { sucursalId: number | n
                 </strong>
               )}
             </p>
-            <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {/* Las que entren de 17rem, y no tres fijas: con el menú abierto en
+                una portátil quedaban de 230 px, con el dueño cortado y «Lista
+                para retirar» en tres renglones. */}
+            <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-3">
               {jaulas.map((j) => (
                 <TarjetaJaula
                   key={j.id}
@@ -297,8 +300,8 @@ function TarjetaJaula({
       <div className="flex items-center gap-3">
         <IconoMascota especie={e.mascota.especie} />
         <div className="min-w-0">
-          <p className="truncate text-[16px] font-bold text-texto">{e.mascota.nombre}</p>
-          <p className="truncate text-[12px] text-texto-3">
+          <p className="break-words text-[16px] font-bold leading-tight text-texto">{e.mascota.nombre}</p>
+          <p className="mt-0.5 break-words text-[12px] text-texto-3">
             {[e.mascota.raza, textoTamanoMascota(e.mascota.tamano), e.cliente.nombre].filter(Boolean).join(" · ")}
           </p>
         </div>

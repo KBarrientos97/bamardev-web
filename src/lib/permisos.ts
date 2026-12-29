@@ -357,7 +357,9 @@ export type Seccion =
   /** El tablero de las jaulas, lo que llega hoy y el historial del día. */
   | "jaulas"
   /** Las jaulas de cada sucursal: cuántas hay, de qué tamaño, en qué orden. */
-  | "jaulas_config";
+  | "jaulas_config"
+  /** Pasar productos de una sucursal a otra en un paso (27-dic-2026, rubros con agenda). */
+  | "traspasos";
 
 /**
  * Qué pide cada sección: un permiso (o varios, con `tambien`: alcanza con
@@ -642,6 +644,9 @@ const REQUISITOS: Record<Seccion, Requisito> = {
   // retirar (`jaulas.gestionar`) se mira adentro, botón por botón.
   jaulas: { permiso: "jaulas.ver", feature: "jaulas" },
   jaulas_config: { permiso: "jaulas.configurar", feature: "jaulas" },
+  // Mandar a otra sucursal lo que allá falta (27-dic): permiso propio, para que
+  // lo tenga la recepción sin recibir también las entradas y los ajustes.
+  traspasos: { permiso: "inventario.traspasar", feature: "inventario" },
 };
 
 /**
@@ -829,6 +834,9 @@ const SOLO_EN_RUBRO: Partial<Record<Seccion, Rubro[]>> = {
   // cambien el rubro): con la feature prendida en el panel tienen que verlas.
   jaulas: RUBROS_BELLEZA,
   jaulas_config: RUBROS_BELLEZA,
+  // El permiso existe sólo en la vertical Belleza: los demás rubros traspasan
+  // como hasta ahora (la farmacia, con «Transferir mercadería»).
+  traspasos: RUBROS_BELLEZA,
 };
 
 /**
@@ -913,6 +921,11 @@ export interface ContextoPermisos {
    * `recetas`; sin el dato no se ve, y el menú queda como siempre.
    */
   produccion?: boolean;
+  /**
+   * `negocio.sucursalesActivas` del login. «Traspasos» no se ve cuando se sabe
+   * que hay un solo local (y el plan no trae depósitos): no hay a dónde mandar.
+   */
+  sucursalesActivas?: number;
 }
 
 type ConPermisos = Pick<SesionUsuario, "permisos" | "permisosPropios"> | null | undefined;
@@ -1045,6 +1058,15 @@ export function puedeVer(ctx: ContextoPermisos, seccion: Seccion): boolean {
   if (seccion === "produccion" && !(ctx.recetas === true && ctx.produccion === true)) return false;
   // Las mermas con motivo, con las recetas prendidas (sin depender de la producción).
   if (seccion === "mermas" && ctx.recetas !== true) return false;
+  // Traspasar, sólo si hay a dónde: otra sucursal, o el plan de varios almacenes
+  // (un local con su depósito). Una peluquería de un local no ve nada nuevo.
+  if (
+    seccion === "traspasos" &&
+    (ctx.sucursalesActivas ?? 0) < 2 &&
+    !ctx.features?.includes("multi_almacen")
+  ) {
+    return false;
+  }
 
   const req = REQUISITOS[seccion];
   // D9: «Mis clases» pide el alcance PROPIO, que el dueño no tiene (tiene todo
@@ -1306,6 +1328,7 @@ const ORDEN_INICIO: [Seccion, string][] = [
   // Un rol armado a mano que sólo mira o arma las jaulas entra ahí.
   ["jaulas", "/jaulas"],
   ["jaulas_config", "/configuracion/jaulas"],
+  ["traspasos", "/inventario/traspasos"],
   ["recetas_servicio", "/configuracion/insumos-servicio"],
   ["mesas", "/mesas"],
   ["mesas_billar", "/mesas-billar"],

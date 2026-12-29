@@ -356,7 +356,7 @@ function TarjetaSolicitud({
       )}
       <p className="flex flex-wrap items-center gap-2 text-sm text-texto">
         <span className="font-semibold">{cita.cliente.nombre}</span>
-        {cita.cliente.nuevo ? <Badge tono="marca">Nuevo</Badge> : <Badge tono="verde">Ya vino</Badge>}
+        {cita.cliente.nuevo ? <Badge tono="marca">Primera vez</Badge> : <Badge tono="verde">Ya vino</Badge>}
         {cita.cliente.noShows > 0 && (
           <Badge tono="rojo">
             {cita.cliente.noShows === 1 ? "1 vez no vino" : `${cita.cliente.noShows} veces no vino`}

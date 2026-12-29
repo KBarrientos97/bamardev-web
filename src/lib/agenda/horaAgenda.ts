@@ -152,6 +152,20 @@ export function correr(iso: string, min: number): string {
 }
 
 /**
+ * El aviso de que se agendó. Si la cita es de otro día que el que está a la
+ * vista, dice cuál: con sólo la hora, y «No hay citas este día» debajo, parecía
+ * que no se había guardado.
+ */
+export function citaAgendada(nombre: string, inicio: string | null | undefined, diaALaVista: string): string {
+  if (!inicio) return `Cita agendada: ${nombre}`;
+  const dia = fechaNegocio(inicio);
+  const hora = `a las ${horaNegocio(inicio)}`;
+  return dia === diaALaVista
+    ? `Cita agendada: ${nombre} ${hora}`
+    : `Cita agendada: ${nombre}, el ${fechaLarga(dia)} ${hora}`;
+}
+
+/**
  * Cuándo era la cita, para encontrarla en la agenda: "cita de las 10:30" si
  * es de hoy, "cita del 05/10 a las 10:30" si no (una caja puede quedar
  * abierta de un día para otro). Vacío si el backend no manda la hora.

@@ -7,7 +7,16 @@ import { leerMonto, montoParaEditar } from "../../../lib/montoTecleado";
 import { bajarPdf } from "../../../lib/pdf/tablaPdf";
 import { useApi } from "../../../lib/useApi";
 import { useAuth } from "../../../store/AuthContext";
-import { apiPlata, type CuentasClaras as Cuentas, type GastoPorVenir, type LineaCuentas, type ProductoAReponer } from "./apiPlata";
+import {
+  apiPlata,
+  type CompraPorAnotar,
+  type CuentasClaras as Cuentas,
+  type EstadoPlata,
+  type GastoPorVenir,
+  type LineaCuentas,
+  type ProductoAReponer,
+} from "./apiPlata";
+import { ComprasPorAnotar } from "./ComprasPorAnotar";
 import {
   diaLargo,
   documentoCuentas,
@@ -21,6 +30,7 @@ import {
   unidades,
 } from "./cuentas.datos";
 import { conSigno } from "./plata.datos";
+import { AvisoTurno } from "./TurnoAbierto";
 
 /**
  * Finanzas › Mi plata › «Cuentas claras» (billar, Kevin, 25-dic-2026): la
@@ -34,12 +44,14 @@ import { conSigno } from "./plata.datos";
  */
 export default function CuentasClaras({
   version,
-  onAnotarCompra,
+  compras,
+  onAnotada,
 }: {
   /** Cambia con cada cosa que se anota en Mi plata: se vuelve a pedir. */
   version: number;
-  /** «Anotarlo»: abre la compra de mercadería con ese monto. */
-  onAnotarCompra: (monto: number) => void;
+  /** Las compras sin anotar con qué se pagaron: mientras falten, la plata no da. */
+  compras: CompraPorAnotar[];
+  onAnotada: (e: EstadoPlata, texto: string) => void;
 }) {
   const datos = useApi(() => apiPlata.cuentas(), [version]);
   const [aviso, setAviso] = useAviso();
@@ -67,7 +79,8 @@ export default function CuentasClaras({
         <BotonPdf cuentas={c} />
       </div>
 
-      <LaPlata cuentas={c} onAnotarCompra={onAnotarCompra} />
+      <LaPlata cuentas={c} />
+      <ComprasPorAnotar compras={compras} onListo={onAnotada} />
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <DeDondeSale cuentas={c} />
         <ParaQueEs cuentas={c} />
@@ -99,7 +112,7 @@ const TONO_ESTADO = {
   sin: "bg-warning-bg text-warning-text",
 } as const;
 
-function LaPlata({ cuentas: c, onAnotarCompra }: { cuentas: Cuentas; onAnotarCompra: (monto: number) => void }) {
+function LaPlata({ cuentas: c }: { cuentas: Cuentas }) {
   const estado = estadoDe(c);
   return (
     <section className="card overflow-hidden">
@@ -120,17 +133,7 @@ function LaPlata({ cuentas: c, onAnotarCompra }: { cuentas: Cuentas; onAnotarCom
           <strong className="text-sm">{estado.titulo}.</strong> {estado.texto}
         </p>
       </div>
-      {c.sinAnotar > 0 && (
-        <div className="flex flex-col gap-3 border-t border-borde px-4 py-3 sm:flex-row sm:items-center sm:px-5">
-          <p className="flex-1 text-[13px] text-texto-2">
-            Entró mercadería por <strong className="text-texto">{fmtMoney(c.sinAnotar)}</strong> después de la última vez que
-            contaste la plata, y no está anotado de dónde se pagó.
-          </p>
-          <Boton variante="soft" icono="plus" className="min-h-11" onClick={() => onAnotarCompra(c.sinAnotar)}>
-            Anotar el pago
-          </Boton>
-        </div>
-      )}
+      <AvisoTurno turno={c.turno} className="border-t border-borde sm:px-5" />
       {c.sinCargar > 0 && (
         <p className="border-t border-borde px-4 py-3 text-[13px] text-texto-2 sm:px-5">
           Hay compras pagadas por <strong className="text-texto">{fmtMoney(c.sinCargar)}</strong> que no entraron al

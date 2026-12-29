@@ -26,6 +26,7 @@ export default function BarraInferior({
   return (
     <nav aria-label="Accesos rápidos" className="flex shrink-0 border-t border-borde bg-white sm:hidden print:hidden">
       {puede("agenda") && destino("/agenda", "Agenda", "calendar")}
+      {puede("agenda") && destino("/reservas", "Reservas", "lista")}
       {puede("pos") && destino("/pos", "Cobrar", "cart")}
       {puede("clientes") && destino("/clientes", "Clientes", "userHeart")}
       <button type="button" onClick={onMas} className={`${clases} text-texto-3`}>

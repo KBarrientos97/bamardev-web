@@ -10,20 +10,22 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const cuentas = vi.hoisted(() => vi.fn());
 const guardarInicio = vi.hoisted(() => vi.fn());
 const bajarPdf = vi.hoisted(() => vi.fn(async () => "descargado"));
-vi.mock("./apiPlata", () => ({ apiPlata: { cuentas, guardarInicio } }));
+const pagarCompra = vi.hoisted(() => vi.fn());
+vi.mock("./apiPlata", () => ({ apiPlata: { cuentas, guardarInicio, pagarCompra } }));
 vi.mock("../../../store/AuthContext", () => ({ useAuth: () => ({ negocio: { nombre: "La Tacada" } }) }));
 vi.mock("../../../lib/pdf/tablaPdf", async (original) => ({ ...(await original<object>()), bajarPdf }));
 
+import type { CompraPorAnotar } from "./apiPlata";
 import CuentasClaras from "./CuentasClaras";
 import { LA_TACADA } from "./cuentas.muestra";
 
-const anotar = vi.fn();
-const abrir = () => render(<CuentasClaras version={0} onAnotarCompra={anotar} />);
+const anotada = vi.fn();
+const abrir = (compras: CompraPorAnotar[] = []) => render(<CuentasClaras version={0} compras={compras} onAnotada={anotada} />);
 /** La tarjeta que lleva ese título. */
 const tarjeta = async (titulo: string) => within((await screen.findByRole("heading", { name: titulo })).closest("section")!);
 
 beforeEach(() => {
-  for (const f of [cuentas, guardarInicio, bajarPdf, anotar]) f.mockClear();
+  for (const f of [cuentas, guardarInicio, bajarPdf, anotada, pagarCompra]) f.mockClear();
   cuentas.mockResolvedValue(LA_TACADA);
 });
 
@@ -37,6 +39,14 @@ describe("Cuentas claras", () => {
     expect(sale.getByText("−Bs 190,00")).toBeInTheDocument();
     expect(sale.getByText("+Bs 1.837,00")).toBeInTheDocument();
     expect(sale.getByText("Debería haber")).toBeInTheDocument();
+  });
+
+  it("con la caja abierta, lo del turno va aparte y no en la cuenta", async () => {
+    cuentas.mockResolvedValue({ ...LA_TACADA, turno: { qr: 190, efectivo: 75 } });
+    abrir();
+    expect(await screen.findByText("En el turno abierto: QR Bs 190,00 · efectivo Bs 75,00.")).toBeInTheDocument();
+    expect(screen.getByText(/Entra acá cuando cierren la caja/)).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Cuadra");
   });
 
   it("dice para qué es, y cuánto falta juntar para lo que viene", async () => {
@@ -75,12 +85,14 @@ describe("Cuentas claras", () => {
     expect(screen.queryByRole("heading", { name: "Cómo cambiaron los costos" })).not.toBeInTheDocument();
   });
 
-  it("la compra sin anotar se avisa y se anota con su monto", async () => {
+  it("la compra sin anotar se ve acá también, y se anota de un toque", async () => {
     cuentas.mockResolvedValue({ ...LA_TACADA, diferencia: 14, sinAnotar: 14 });
-    abrir();
+    pagarCompra.mockResolvedValue({ iniciado: true });
+    abrir([{ id: 3, dia: "2026-12-24", titulo: "1 Coca", total: 14, falta: 14, contada: { qr: false, efectivo: false } }]);
     expect(await screen.findByRole("status")).toHaveTextContent("Sobran Bs 14,00");
-    fireEvent.click(screen.getByRole("button", { name: "Anotar el pago" }));
-    expect(anotar).toHaveBeenCalledWith(14);
+    fireEvent.click(screen.getByRole("button", { name: "Efectivo" }));
+    await waitFor(() => expect(anotada).toHaveBeenCalledWith({ iniciado: true }, expect.stringContaining("1 Coca")));
+    expect(pagarCompra).toHaveBeenCalledWith(3, 14, 0);
   });
 
   it("baja el PDF con el nombre del negocio", async () => {

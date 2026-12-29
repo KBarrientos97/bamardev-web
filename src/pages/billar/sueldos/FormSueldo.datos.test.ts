@@ -3,8 +3,10 @@ import { leerMonto } from "../../../lib/montoTecleado";
 import type { PersonaSueldo } from "./apiSueldos";
 import {
   BORRADOR_VACIO,
+  avisoPagadoAparte,
   avisoPagadoHoy,
   calcularSueldo,
+  comoGanaHoy,
   filtrarPersonas,
   montoExtra,
   moverHoras,
@@ -23,12 +25,40 @@ function persona(extra: Partial<PersonaSueldo> = {}): PersonaSueldo {
     cargo: null,
     conUsuario: true,
     activo: true,
-    sueldoDiaBs: 80,
+    forma: "DIA",
+    montoBs: 80,
+    porDia: [],
+    deHoy: null,
+    cada: "SEMANA",
     horaExtraBs: 10,
     pagadoHoy: 0,
+    pagadoAparte: null,
     ...extra,
   };
 }
+
+describe("quien gana según el día (Kevin, 28-dic)", () => {
+  const segunDia = (deHoy: PersonaSueldo["deHoy"]) => persona({ forma: "SEGUN_DIA", montoBs: null, porDia: deHoy ? [deHoy] : [], deHoy });
+
+  it("si hoy le toca por hora, se piden las horas a su precio", () => {
+    const lunes = segunDia({ dia: 0, forma: "HORA", montoBs: 15 });
+    const b = { ...BORRADOR_VACIO, personalId: 1 };
+    expect(calcularSueldo(b, lunes, leerMonto).falta).toBe("Poné las horas que trabajó.");
+    expect(calcularSueldo({ ...b, horas: "4" }, lunes, leerMonto).pago).toEqual({
+      personalId: 1,
+      sueldoBs: 60,
+      horasExtra: 0,
+      horas: 4,
+      tarifaBs: 15,
+    });
+  });
+
+  it("si hoy le toca por día, el sueldo del día; si no le toca, se escribe", () => {
+    expect(comoGanaHoy(segunDia({ dia: 4, forma: "DIA", montoBs: 100 }))).toMatchObject({ forma: "DIA", montoBs: 100 });
+    expect(comoGanaHoy(segunDia(null))).toEqual({ forma: "DIA", montoBs: null });
+    expect(calcularSueldo({ ...BORRADOR_VACIO, personalId: 1, sueldo: "50" }, segunDia(null), leerMonto).total).toBe(50);
+  });
+});
 
 describe("el total del sueldo (Kevin, 13-dic)", () => {
   it("suma el sueldo del día y las horas extra a su valor fijo", () => {
@@ -83,6 +113,13 @@ describe("el aviso de que hoy ya se le pagó", () => {
   });
 });
 
+describe("lo que ya se pagó con la plata guardada", () => {
+  it("dice con qué período", () => {
+    expect(avisoPagadoAparte("semana 21 al 27 dic")).toBe("Lo de hoy ya está pagado con la plata guardada (semana 21 al 27 dic)");
+    expect(avisoPagadoAparte(null)).toBeNull();
+  });
+});
+
 describe("el chip del sueldo de su ficha", () => {
   it("lo propone, no lo pone: sólo hay chip si lo tiene cargado", () => {
     expect(textoChipSueldo(80)).toBe("Bs 80 · su sueldo del día");
@@ -90,9 +127,9 @@ describe("el chip del sueldo de su ficha", () => {
     expect(textoChipSueldo(0)).toBeNull();
   });
 
-  it("la cuenta de las extras se lee al lado del stepper", () => {
-    expect(textoCuentaExtra(2, 10)).toBe("× Bs 10 = Bs 20");
-    expect(textoCuentaExtra(0, 10)).toBe("× Bs 10 = Bs 0");
+  it("lo que suman las extras se lee al lado de su precio", () => {
+    expect(textoCuentaExtra(2, 10)).toBe("= Bs 20,00");
+    expect(textoCuentaExtra(0, 10)).toBeNull();
     expect(textoCuentaExtra(2, null)).toBeNull();
   });
 });
@@ -125,28 +162,55 @@ describe("cuándo se puede registrar", () => {
   it("el sueldo arranca vacío: con la persona elegida y nada tecleado todavía no se puede", () => {
     // Un campo para cargar un dato arranca vacío (Kevin): el sueldo de la ficha
     // se propone con el chip, no se rellena solo.
-    const r = calcularSueldo({ personalId: 1, sueldo: "", horasExtra: 0 }, persona(), leerMonto);
+    const r = calcularSueldo({ ...BORRADOR_VACIO, personalId: 1, sueldo: "", horasExtra: 0 }, persona(), leerMonto);
     expect(r.listo).toBe(false);
   });
 
   it("sueldo más extras: manda lo que el servidor va a recalcular", () => {
-    const r = calcularSueldo({ personalId: 1, sueldo: "80", horasExtra: 2 }, persona(), leerMonto);
-    expect(r).toMatchObject({ listo: true, personalId: 1, sueldoBs: 80, horasExtra: 2, total: 100 });
+    const r = calcularSueldo({ ...BORRADOR_VACIO, personalId: 1, sueldo: "80", horasExtra: 2 }, persona(), leerMonto);
+    expect(r).toEqual({ listo: true, pago: { personalId: 1, sueldoBs: 80, horasExtra: 2 }, total: 100, falta: "" });
   });
 
   it("sólo horas extra, sin sueldo del día, también es un pago", () => {
-    const r = calcularSueldo({ personalId: 1, sueldo: "", horasExtra: 1 }, persona(), leerMonto);
-    expect(r).toMatchObject({ listo: true, sueldoBs: 0, total: 10 });
+    const r = calcularSueldo({ ...BORRADOR_VACIO, personalId: 1, sueldo: "", horasExtra: 1 }, persona(), leerMonto);
+    expect(r).toMatchObject({ listo: true, pago: { sueldoBs: 0 }, total: 10 });
   });
 
   it("horas extra sin valor de hora cargado no se dejan: el servidor contesta SIN_VALOR_HORA_EXTRA", () => {
-    const r = calcularSueldo({ personalId: 1, sueldo: "80", horasExtra: 1 }, persona({ horaExtraBs: null }), leerMonto);
+    const r = calcularSueldo({ ...BORRADOR_VACIO, personalId: 1, sueldo: "80", horasExtra: 1 }, persona({ horaExtraBs: null }), leerMonto);
     expect(r.listo).toBe(false);
     expect(r.falta).toMatch(/hora extra/);
   });
 
   it("«1.500» son mil quinientos, no 1,5 (el campo de plata del repo)", () => {
-    const r = calcularSueldo({ personalId: 1, sueldo: "1.500", horasExtra: 0 }, persona(), leerMonto);
+    const r = calcularSueldo({ ...BORRADOR_VACIO, personalId: 1, sueldo: "1.500", horasExtra: 0 }, persona(), leerMonto);
     expect(r).toMatchObject({ listo: true, total: 1500 });
+  });
+
+  it("el precio de la hora extra se puede cambiar para este pago, y sólo entonces viaja", () => {
+    const b = { ...BORRADOR_VACIO, personalId: 1, sueldo: "80", horasExtra: 5 };
+    expect(calcularSueldo({ ...b, valorExtra: "15" }, persona(), leerMonto)).toMatchObject({
+      pago: { sueldoBs: 80, horasExtra: 5, valorHoraExtraBs: 15 },
+      total: 155,
+    });
+    // El mismo de su ficha no viaja: el servidor compara con el suyo.
+    expect(calcularSueldo({ ...b, valorExtra: "10,00" }, persona(), leerMonto).pago).not.toHaveProperty("valorHoraExtraBs");
+    // Sin precio en su ficha, se escribe acá.
+    expect(calcularSueldo({ ...b, valorExtra: "15" }, persona({ horaExtraBs: null }), leerMonto).total).toBe(155);
+    expect(calcularSueldo({ ...b, valorExtra: "" }, persona(), leerMonto)).toMatchObject({ listo: false });
+  });
+
+  it("a quien gana por hora: horas por su precio, y las extra aparte", () => {
+    const beto = persona({ forma: "HORA", montoBs: 12.5, horaExtraBs: 15 });
+    const b = { ...BORRADOR_VACIO, personalId: 1, horas: "7,5", horasExtra: 1 };
+    expect(calcularSueldo(b, beto, leerMonto)).toMatchObject({
+      listo: true,
+      pago: { sueldoBs: 93.75, horasExtra: 1, horas: 7.5, tarifaBs: 12.5 },
+      total: 108.75,
+    });
+    expect(calcularSueldo({ ...b, tarifa: "10" }, beto, leerMonto).total).toBe(90);
+    expect(calcularSueldo({ ...b, horas: "", horasExtra: 0 }, beto, leerMonto).falta).toBe("Poné las horas que trabajó.");
+    expect(calcularSueldo({ ...b, horas: "25" }, beto, leerMonto).listo).toBe(false);
+    expect(calcularSueldo({ ...b, tarifa: "" }, beto, leerMonto).falta).toBe("Poné a cuánto es la hora.");
   });
 });

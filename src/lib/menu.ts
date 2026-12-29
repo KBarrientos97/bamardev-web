@@ -239,6 +239,8 @@ const ITEMS: (ItemNav & { bloque: Bloque })[] = [
     bloque: "agenda",
     hijos: [
       { a: "/agenda", label: "Agenda del día", icono: "calendar", seccion: "agenda", exacto: true },
+      // 26-dic: todas las reservas juntas, por día, sin ir de a una fecha.
+      { a: "/reservas", label: "Reservas", titulo: "Todas las reservas", icono: "lista", seccion: "agenda" },
       {
         a: "/configuracion/agenda",
         label: "Configuración",
@@ -471,6 +473,10 @@ const ITEMS: (ItemNav & { bloque: Bloque })[] = [
         seccion: "almacenes",
         termino: "almacenes",
       },
+      // Mandar a otra sucursal lo que allá falta (27-dic-2026): rubros con
+      // agenda y más de un local. La recepción, que no ve Inventario, lo
+      // encuentra suelto en el menú.
+      { a: "/inventario/traspasos", label: "Traspasos", icono: "truck", seccion: "traspasos" },
       // Sólo farmacia: a quién se le compra. Al lado de Movimientos, donde se elige.
       { a: "/inventario/proveedores", label: "Proveedores", icono: "truck", seccion: "proveedores" },
       {

@@ -703,6 +703,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             recetas: recetasActivas(negocio),
             // «Producción», además, con «Preparaciones y producción» (29-nov).
             produccion: produccionPrendida(negocio),
+            // «Traspasos» se ve sólo si hay otra sucursal a dónde mandar (27-dic).
+            sucursalesActivas: negocio?.sucursalesActivas,
           }
         : null,
     [usuario, negocio, dictaClases],

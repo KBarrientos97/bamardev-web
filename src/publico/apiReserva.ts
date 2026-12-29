@@ -140,6 +140,8 @@ export interface NegocioPublico {
 export interface DiaDisponible {
   fecha: string;
   inicios: string[];
+  /** Ese día no se atiende (no es que esté lleno). Un backend anterior no lo manda. */
+  cerrado?: boolean;
 }
 
 export type EstadoCitaPublica =

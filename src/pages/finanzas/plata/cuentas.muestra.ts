@@ -10,6 +10,7 @@ export const LA_TACADA: CuentasClaras = {
   plataInicial: 0,
   hoy: "2026-12-25",
   hay: { qr: 847, efectivo: 600, total: 1447 },
+  turno: null,
   lineas: [
     {
       clave: "VENTAS",

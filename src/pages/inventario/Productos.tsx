@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAtrasConCambios } from "../../lib/useAtrasConCambios";
 import { useAvisoAlCerrar } from "../../lib/useAvisoAlCerrar";
 import { contiene, normalizar } from "../../lib/texto";
@@ -935,7 +935,7 @@ function DetalleProducto({
   onEliminar: (p: Producto) => void;
   onRestaurar: (p: Producto) => void;
 }) {
-  const { rubro, vocabulario, incluye, negocio } = useAuth();
+  const { rubro, vocabulario, incluye, negocio, puede } = useAuth();
   const [viendoCostos, setViendoCostos] = useState(false);
   if (!p) return null;
   const tipo = TIPOS[p.tipoProducto];
@@ -989,6 +989,18 @@ function DetalleProducto({
             <span className="flex-1">Historial de costos</span>
             <Icon name="chevronRight" size={16} />
           </button>
+        )}
+
+        {/* Rubros con agenda y más de una sucursal (27-dic): mandar de éste a otra. */}
+        {!enPapelera && p.tipoProducto === "ALMACENABLE" && puede("traspasos") && (
+          <Link
+            to={`/inventario/traspasos?producto=${encodeURIComponent(p.nombre)}`}
+            className="flex w-full items-center gap-2 rounded-xl border border-borde px-3.5 py-2.5 text-left text-[13px] font-semibold text-texto-2 hover:bg-muted"
+          >
+            <Icon name="truck" size={17} />
+            <span className="flex-1">Mandar a otra sucursal</span>
+            <Icon name="chevronRight" size={16} />
+          </Link>
         )}
 
         {veCosto && viendoCostos && (

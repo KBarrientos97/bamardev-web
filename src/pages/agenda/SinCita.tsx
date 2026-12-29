@@ -123,7 +123,8 @@ export default function SinCita({
           ) : (
             <div className="flex flex-wrap gap-2">
               {(servicios.datos ?? [])
-                .filter((s) => s.activo !== false)
+                // Sin duración el servidor lo rechaza (ver NuevaCita).
+                .filter((s) => s.activo !== false && s.duracionMin != null)
                 .map((s) => {
                   const marcado = elegidos.includes(s.id);
                   return (

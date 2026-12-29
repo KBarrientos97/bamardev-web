@@ -1,5 +1,6 @@
 import { ApiError } from "../api";
 import type { NombreIcono } from "../../components/Icon";
+import { horaNegocio } from "../agenda/horaAgenda";
 import type { Especie, EstadoAbierto, EstadoEstadia, Tamano } from "./apiJaulas";
 
 /**
@@ -86,10 +87,11 @@ export function textoDuracion(minutos: number): string {
   return resto ? `${h} h ${resto} min` : `${h} h`;
 }
 
-/** La hora local de un instante en ms (`10:35`). */
+/** La hora del negocio de un instante en ms (`15:01`), escrita como en la agenda. */
 export function horaDe(ms: number | null | undefined): string {
   if (ms == null) return "—";
-  return new Date(ms).toLocaleTimeString("es-BO", { hour: "2-digit", minute: "2-digit" });
+  // `toLocaleTimeString("es-BO")` a secas decía «03:01 p. m.».
+  return horaNegocio(new Date(ms).toISOString());
 }
 
 /**

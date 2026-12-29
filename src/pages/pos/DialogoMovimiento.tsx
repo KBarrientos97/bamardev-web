@@ -151,9 +151,7 @@ export default function DialogoMovimiento({
         ...(elegido?.origen ? { origen: elegido.origen } : {}),
         // Un socio elegido y luego un motivo que no es retiro no viaja.
         ...(esRetiro && socioId ? { socioId: Number(socioId) } : {}),
-        ...(esSueldo && calculoSueldo.listo
-          ? { sueldo: { personalId: calculoSueldo.personalId, sueldoBs: calculoSueldo.sueldoBs, horasExtra: calculoSueldo.horasExtra } }
-          : {}),
+        ...(esSueldo && calculoSueldo.pago ? { sueldo: calculoSueldo.pago } : {}),
       });
       onGuardado(destino);
     } catch (err) {

@@ -1,4 +1,5 @@
 import { request } from "../api";
+import type { HorarioCompletado, HorarioLocal } from "./horarioLocal";
 import type { ModoAgenda, VistaCelular } from "./tiposAgenda";
 import type {
   Bloqueo,
@@ -89,6 +90,13 @@ export const apiConfigAgenda = {
       method: "PUT",
       body: json({ tramos }),
     }),
+
+  /** Qué horas abre cada local sin que nadie atienda (27-dic-2026). */
+  horarioLocal: (sucursalId?: number | null) =>
+    request<HorarioLocal[]>(`/agenda/horario-local${sucursalId != null ? `?sucursalId=${sucursalId}` : ""}`),
+  /** Se las suma al equipo. Nunca saca horas. */
+  completarHorario: (sucursalId: number, input: { dias?: number[]; recursoIds?: number[] }) =>
+    request<HorarioCompletado>(`/agenda/horario-local/${sucursalId}/completar`, { method: "POST", body: json(input) }),
 
   // ── Excepciones ───────────────────────────────────────────────────────────
   excepciones: (recursoId: number, desde?: string, hasta?: string) =>

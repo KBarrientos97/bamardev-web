@@ -84,6 +84,14 @@ describe("el PDF", () => {
     });
   });
 
+  it("con la caja abierta dice lo que lleva el turno, debajo de la plata que hay", () => {
+    expect(doc.grupos[0].nota).toBeUndefined();
+    const abierta = documentoCuentas({ ...LA_TACADA, turno: { qr: 190, efectivo: -20 } }, {});
+    expect(abierta.grupos[0].nota).toBe(
+      "En el turno abierto: QR Bs 190,00 · efectivo -Bs 20,00. Entra cuando cierren la caja",
+    );
+  });
+
   it("los gastos por pagar van en su renglón; con más de tres, en su lista", () => {
     const paraQue = doc.grupos.find((g) => g.titulo === "Para qué es")!;
     expect(paraQue.filas[1].detalle).toBe("Sueldo del miércoles Bs 100,00 · Sueldo del lunes Bs 50,00");

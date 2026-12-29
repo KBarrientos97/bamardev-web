@@ -1,6 +1,7 @@
 import { fmtCantidad, fmtCosto, fmtFecha, fmtMoney } from "../../../lib/format";
 import type { CeldaPdf, DocumentoPdf, FilaPdf, GrupoPdf } from "../../../lib/pdf/tablaPdf";
 import type { CuentasClaras, GastoPorVenir, ProductoAReponer } from "./apiPlata";
+import { textoTurno } from "./plata.datos";
 
 /**
  * «Cuentas claras» sin la pantalla: cómo se dice cada cosa y el PDF. Las
@@ -110,6 +111,7 @@ export function documentoCuentas(c: CuentasClaras, o: { negocio?: string | null 
   if (c.hay.total != null) {
     grupos.push({
       titulo: "La plata que hay",
+      ...(c.turno ? { nota: pdf(`${textoTurno(c.turno)}. Entra cuando cierren la caja`) } : {}),
       celdas: vacias(fmtMoney(c.hay.total)),
       filas: [fila("En el QR", fmtMoney(c.hay.qr)), fila("En efectivo", fmtMoney(c.hay.efectivo))],
     });
