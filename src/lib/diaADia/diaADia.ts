@@ -1,3 +1,4 @@
+import { mesDeDia, primerDiaDelMes } from "../cierreMes";
 import { fmtNum, fmtPlata } from "../format";
 import { leerMonto } from "../montoTecleado";
 import type {
@@ -114,12 +115,13 @@ export const PERIODOS_DIA_A_DIA: readonly (readonly [PeriodoDiaADia, string])[] 
 
 /**
  * Los días que pide cada chip, los dos incluidos: hoy y los 6 anteriores; hoy y
- * los 29 anteriores; del 1 a hoy. `hoy` es el del negocio (`hoyDelNegocio`).
+ * los 29 anteriores; desde que empezó el mes hasta hoy. `hoy` es el del negocio
+ * (`hoyDelNegocio`) y `cierre`, el día en que cierra su mes (`lib/cierreMes`).
  */
-export function rangoDelPeriodo(periodo: PeriodoDiaADia, hoy: string): { desde: string; hasta: string } {
+export function rangoDelPeriodo(periodo: PeriodoDiaADia, hoy: string, cierre = 0): { desde: string; hasta: string } {
   if (periodo === "SEMANA") return { desde: sumarDias(hoy, -6), hasta: hoy };
   if (periodo === "TREINTA") return { desde: sumarDias(hoy, -29), hasta: hoy };
-  return { desde: `${hoy.slice(0, 7)}-01`, hasta: hoy };
+  return { desde: primerDiaDelMes(mesDeDia(hoy, cierre), cierre), hasta: hoy };
 }
 
 // ── La plata y las cifras del día ───────────────────────────────────────────

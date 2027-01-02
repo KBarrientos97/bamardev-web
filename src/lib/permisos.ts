@@ -812,9 +812,9 @@ const SOLO_EN_RUBRO: Partial<Record<Seccion, Rubro[]>> = {
   // «Mi plata» (20-dic): la primera versión es del billar (el backend es
   // genérico). El restaurante y los demás siguen con el menú de siempre.
   mi_plata: ["BILLAR"],
-  // El cierre del mes (1-ene-2027) lo pidió el billar; el backend lo rechaza en
-  // los demás y `cierreMesDe` no lo lee.
-  cierre_mes: ["BILLAR"],
+  // El cierre del mes (1-ene-2027): el billar y el restaurante; el backend lo
+  // rechaza en los demás y `cierreMesDe` no lo lee.
+  cierre_mes: ["BILLAR", "RESTAURANTE"],
   config_tickets: ["RESTAURANTE"],
   // Personal existe sólo en los negocios con agenda (07-oct): Omar tiene su
   // gente cargada por el backfill, pero no ve la pantalla. El instituto sí:

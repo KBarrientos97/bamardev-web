@@ -87,6 +87,9 @@ describe("los días", () => {
     expect(rangoDelPeriodo("SEMANA", HOY)).toEqual({ desde: "2026-11-26", hasta: HOY });
     expect(rangoDelPeriodo("TREINTA", HOY)).toEqual({ desde: "2026-11-03", hasta: HOY });
     expect(rangoDelPeriodo("MES", HOY)).toEqual({ desde: "2026-12-01", hasta: HOY });
+    // Si cierra el 10, el mes que corre arrancó el 11 de noviembre; si cierra el 1, hoy es su primer día.
+    expect(rangoDelPeriodo("MES", HOY, 10)).toEqual({ desde: "2026-11-11", hasta: HOY });
+    expect(rangoDelPeriodo("MES", HOY, 1)).toEqual({ desde: HOY, hasta: HOY });
   });
 
   it("el día de la dirección: uno pasado y que existe; hoy, futuro o mal escrito es hoy (null)", () => {

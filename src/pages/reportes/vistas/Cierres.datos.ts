@@ -2,7 +2,8 @@ import { aCentavos, esCero } from "../../../lib/dinero";
 import { fmtFecha, fmtFechaHora } from "../../../lib/format";
 import type { HojaNueva } from "../../../lib/planilla";
 import type { CierreApi } from "../api";
-import { columnaSucursal, hoja } from "../contexto";
+import { textoSobras } from "../../../lib/sobras";
+import { columnaSi, columnaSucursal, hoja } from "../contexto";
 
 /**
  * Las cuentas de Cierres de caja (y de Ventas por cajero, que suma las mismas
@@ -143,6 +144,11 @@ export function hojaCierres(historial: CierreApi[], conLocal = false, rotulo = "
       ["Contado (Bs)", (c) => c.conteo],
       ["Diferencia (Bs)", (c) => diferenciaDe(c)],
       ["Estado", (c) => NOMBRE_ESTADO[estadoDe(diferenciaDe(c))]],
+      ...columnaSi<CierreApi>(
+        historial.some((c) => c.sobras),
+        "Comida que sobró",
+        (c) => (c.sobras ? textoSobras(c.sobras.items) : null),
+      ),
     ],
     historial,
   );

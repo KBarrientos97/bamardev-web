@@ -47,7 +47,7 @@ export default function PanelAyuda({ abierto, onClose }: { abierto: boolean; onC
   const vista = pila[pila.length - 1];
 
   const grupos = useMemo(
-    () => gruposVisibles({ rubro, features: negocio?.features, permisos: usuario?.permisos, puede, incluye }),
+    () => gruposVisibles({ rubro, features: negocio?.features, permisos: usuario?.permisos, puede, incluye, usaSobras: negocio?.usaSobras }),
     [rubro, negocio?.features, usuario?.permisos, puede, incluye],
   );
   const visibles = useMemo(() => {

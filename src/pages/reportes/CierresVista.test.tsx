@@ -93,3 +93,18 @@ describe("cierres de caja (web)", () => {
     expect(screen.queryByText("Por ventas modificadas")).not.toBeInTheDocument();
   });
 });
+
+describe("el arqueo con la comida que sobró (1-ene-2027)", () => {
+  it("la dice si se anotó; si no, el arqueo es el de siempre", () => {
+    const sobras = { items: [{ nombre: "Pierna", cantidad: 3 }, { nombre: "Ala", cantidad: 0 }], por: "Ana", en: 1 };
+    const { unmount } = render(<CierresVista historial={[cierre({ sobras })]} />);
+    fireEvent.click(screen.getByText(/24 sept 2026 · Administrador/));
+    const s = screen.getByRole("region", { name: "Comida que sobró" });
+    expect(s).toHaveTextContent("Pierna3");
+    expect(s).not.toHaveTextContent("Ala");
+    unmount();
+    render(<CierresVista historial={[cierre({})]} />);
+    fireEvent.click(screen.getByText(/24 sept 2026 · Administrador/));
+    expect(screen.queryByText("Comida que sobró")).not.toBeInTheDocument();
+  });
+});

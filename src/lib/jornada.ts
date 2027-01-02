@@ -1,4 +1,5 @@
 import { isoDia } from "./format";
+import { esBillar } from "./rubro";
 
 /**
  * La JORNADA del billar: el "día" de un negocio que abre a la tarde y cierra
@@ -15,6 +16,12 @@ import { isoDia } from "./format";
  * siguen viendo los demás rubros: el backend devuelve 0 si el negocio no es
  * un billar (`GET /reportes/jornada`, la fuente de verdad).
  */
+
+/**
+ * Los rubros que eligen a qué hora termina su día: el billar (Mesas › Jornada) y
+ * el restaurante (Configuración › Caja). A los demás ni se les pide.
+ */
+export const eligeJornada = (rubro: string | undefined): boolean => esBillar(rubro) || rubro === "RESTAURANTE";
 
 /** Lo que trae un billar que nunca tocó el ajuste: las 6 de la mañana. */
 export const CORTE_JORNADA_DEFECTO = 360;

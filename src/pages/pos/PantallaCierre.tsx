@@ -62,6 +62,8 @@ import {
 } from "./productosVendidos";
 import { abiertaDesde, turnoDeCaja } from "./turnoDeCaja";
 import ConteoDelTurno from "./ConteoDelTurno";
+import DialogoSobras from "../../components/sobras/DialogoSobras";
+import { BotonSobras, ListaSobras } from "../../components/sobras/Sobras";
 import { configPosDe } from "../../lib/configPos";
 import { filasDePedidosEnElCajon } from "../../lib/pasteleria/linea";
 import { AnticiposDelTurno, PedidosEntregados } from "../pasteleria/CierrePedidos";
@@ -135,6 +137,7 @@ export default function PantallaCierre({
     [conReparto, caja.id],
   );
   const [viendoRepartidores, setViendoRepartidores] = useState(false);
+  const [anotandoSobras, setAnotandoSobras] = useState(false);
   const verRepartidores = conReparto ? () => setViendoRepartidores(true) : undefined;
   /**
    * Ventas cobradas sin internet que no subieron (app del iPhone): no están
@@ -235,7 +238,10 @@ export default function PantallaCierre({
     setConfirmando(true);
   }
 
-  const textoConfirmacion = `Contaste ${fmtMoney(contadoNum ?? 0)} y el sistema espera ${fmtMoney(esperado)}: ${
+  // La comida que sobró no frena el cierre, pero después de cerrar el cajero ya
+  // no la puede anotar: es el último momento para acordarse.
+  const faltanSobras = r?.sobras != null && r.sobras.anotado == null;
+  const textoConfirmacion = `${faltanSobras ? "Todavía no anotaste la comida que sobró. " : ""}Contaste ${fmtMoney(contadoNum ?? 0)} y el sistema espera ${fmtMoney(esperado)}: ${
     esCero(diferencia)
       ? "la caja cuadra"
       : diferencia > 0
@@ -489,6 +495,8 @@ export default function PantallaCierre({
             <section className="card p-4 lg:sticky lg:top-0">
               {/* Los vasos de cada tamaño: lo que se vendió y lo que queda. Sólo con el conteo prendido. */}
               {r.conteo && r.conteo.items.length > 0 && <ConteoDelTurno conteo={r.conteo} className="mb-4" />}
+              {/* Lo cocido que quedó (1-ene-2027): primero la comida, después la plata. Sólo si está prendido. */}
+              {r.sobras && <BotonSobras sobras={r.sobras} className="mb-4" onClick={() => setAnotandoSobras(true)} />}
               <Campo
                 label="Efectivo contado"
                 hint="Contá los billetes y monedas que hay en la caja"
@@ -630,6 +638,19 @@ export default function PantallaCierre({
             resumen.recargar();
             if (nueva) rendicion.setDatos(nueva);
             else rendicion.recargar();
+          }}
+        />
+      )}
+
+      {anotandoSobras && r?.sobras && (
+        <DialogoSobras
+          cajaId={caja.id}
+          sobras={r.sobras}
+          onClose={() => setAnotandoSobras(false)}
+          onGuardado={(sobras) => {
+            setAnotandoSobras(false);
+            // Sin volver a pedir el arqueo: no cambió ni un número de la plata.
+            resumen.setDatos({ ...r, sobras });
           }}
         />
       )}
@@ -1405,6 +1426,17 @@ function ComprobanteCompleto({
 
           {r?.conteo && r.conteo.items.length > 0 && (
             <ConteoDelTurno conteo={r.conteo} className="border-t border-borde pt-3" />
+          )}
+
+          {r?.sobras && (
+            <section aria-label="Comida que sobró" className="border-t border-borde pt-3">
+              <h2 className={titulo}>Comida que sobró</h2>
+              {r.sobras.anotado ? (
+                <ListaSobras anotado={r.sobras.anotado} />
+              ) : (
+                <p className="text-[13px] text-texto-3">No se anotó. Tu encargado la puede anotar en Supervisión.</p>
+              )}
+            </section>
           )}
 
           {caja.notaCierre && (

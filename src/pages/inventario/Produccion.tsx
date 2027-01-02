@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Chips, EncabezadoPagina } from "../../components/filtros";
 import { AvisoOk, Badge, Boton, Cargando, Confirmar, ErrorMsg, Modal, useAviso } from "../../components/ui";
 import { api } from "../../lib/api";
+import { cierreMesDe } from "../../lib/cierreMes";
 import { fmtFechaHora, fmtMoney, isoDia } from "../../lib/format";
 import { tienePermiso } from "../../lib/permisos";
 import { apiProduccion } from "../../lib/recetas/apiProduccion";
@@ -105,13 +106,13 @@ function preparadoDeInsumo(i: Insumo): Preparado {
 }
 
 export default function Produccion() {
-  const { usuario } = useAuth();
+  const { usuario, negocio } = useAuth();
   // La plata, sólo para quien ve los costos (el backend la manda en null igual).
   const veCostos = tienePermiso(usuario, "costos.ver");
   const suc = useSucursales({ incluirDepositos: true });
   const lista = useApi(() => apiProduccion.preparados(), []);
   const [periodo, setPeriodo] = useState<PeriodoProduccion>("SEMANA");
-  const rango = rangoDelPeriodo(periodo, isoDia(new Date()));
+  const rango = rangoDelPeriodo(periodo, isoDia(new Date()), cierreMesDe(negocio));
   // La clave es el rango, no el chip: el día 1 «Hoy» y «Este mes» piden lo mismo
   // (y el día 7, «7 días» y «Este mes»), y con el chip de clave la lista se
   // quedaba esperando una respuesta que no se pedía.

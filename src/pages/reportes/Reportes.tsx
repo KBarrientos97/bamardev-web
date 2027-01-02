@@ -4,7 +4,8 @@ import { AyudaCalculo } from "../../components/AyudaCalculo";
 import { Icon } from "../../components/Icon";
 import { Cargando, ErrorMsg, Modal } from "../../components/ui";
 import { cierreMesDe } from "../../lib/cierreMes";
-import { conMayuscula, esBillar, termino } from "../../lib/rubro";
+import { eligeJornada } from "../../lib/jornada";
+import { conMayuscula, termino } from "../../lib/rubro";
 import { useApi } from "../../lib/useApi";
 import { useSucursales } from "../../lib/useSucursales";
 import { useAuth } from "../../store/AuthContext";
@@ -40,8 +41,9 @@ const EnviarResumen = lazy(() => import("./EnviarResumen"));
  * alguno suelto (la recepción con los de la agenda): ve sólo sus grupos, sin
  * el Resumen ni "Enviar resumen", que leen las ventas de todo el negocio.
  *
- * En un billar el día es la JORNADA (`lib/jornada.ts`, como el "closeoutHour"
- * de Toast): cierra a las 2 a. m., y "Hoy" a la 1:30 es la noche que corre.
+ * En un billar o un restaurante el día es la JORNADA (`lib/jornada.ts`, como el
+ * "closeoutHour" de Toast): cierra a las 2 a. m., y "Hoy" a la 1:30 es la noche
+ * que corre. El restaurante que no eligió su hora tiene corte 0: el calendario.
  * La hora del corte la decide el backend y se trae ANTES de armar el período:
  * con el período armado por el calendario y corregido después, cada reporte
  * se pediría dos veces y "Hoy" parpadearía vacío. Los demás rubros no la
@@ -50,9 +52,9 @@ const EnviarResumen = lazy(() => import("./EnviarResumen"));
 export default function Reportes() {
   const { rubro, puede, negocio } = useAuth();
   const cierre = cierreMesDe(negocio);
-  // Fuera del billar ni se pide: la pantalla es exactamente la de antes. Con
+  // En los demás rubros ni se pide: la pantalla es exactamente la de antes. Con
   // otro cierre del mes (lo cambiaron en otro equipo) se arma de nuevo.
-  return esBillar(rubro) && puede("reportes") ? (
+  return eligeJornada(rubro) && puede("reportes") ? (
     <ReportesPorJornada key={cierre} cierre={cierre} />
   ) : (
     <PantallaReportes key={cierre} corteMin={0} cierre={cierre} />
@@ -62,7 +64,7 @@ export default function Reportes() {
 function ReportesPorJornada({ cierre }: { cierre: number }) {
   const jornada = useApi(() => apiReportes.jornada(), []);
   if (!jornada.datos) {
-    // Si no llega, no se adivina: con el calendario, la noche del billar se
+    // Si no llega, no se adivina: con el calendario, la noche del local se
     // partiría en dos días sin que el dueño se entere.
     return jornada.error ? (
       <div className="p-6">
@@ -88,8 +90,8 @@ function PantallaReportes({ corteMin, cierre }: { corteMin: number; cierre: numb
   // una sede ve nada más la suya.
   const grupos = useMemo(
     () =>
-      gruposVisibles({ rubro, features: negocio?.features, permisos: usuario?.permisos, puede, incluye, variasSucursales: suc.elegir }),
-    [rubro, negocio?.features, usuario?.permisos, puede, incluye, suc.elegir],
+      gruposVisibles({ rubro, features: negocio?.features, permisos: usuario?.permisos, puede, incluye, variasSucursales: suc.elegir, usaSobras: negocio?.usaSobras }),
+    [rubro, negocio?.features, negocio?.usaSobras, usuario?.permisos, puede, incluye, suc.elegir],
   );
   // Las RUTAS no se filtran mientras llega la lista de locales: `suc.elegir` es
   // `false` hasta entonces y, con F5 o un enlace directo a «Comparar sucursales»,
@@ -99,10 +101,10 @@ function PantallaReportes({ corteMin, cierre }: { corteMin: number; cierre: numb
   const fichas = useMemo(
     () =>
       (suc.cargandoLocales
-        ? gruposVisibles({ rubro, features: negocio?.features, permisos: usuario?.permisos, puede, incluye, variasSucursales: true })
+        ? gruposVisibles({ rubro, features: negocio?.features, permisos: usuario?.permisos, puede, incluye, variasSucursales: true, usaSobras: negocio?.usaSobras })
         : grupos
       ).flatMap((g) => g.fichas),
-    [grupos, suc.cargandoLocales, rubro, negocio?.features, usuario?.permisos, puede, incluye],
+    [grupos, suc.cargandoLocales, rubro, negocio?.features, negocio?.usaSobras, usuario?.permisos, puede, incluye],
   );
   // El Resumen y "Enviar resumen" son del permiso general: leen las ventas.
   const conResumen = puede("reportes");

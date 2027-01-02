@@ -8,6 +8,7 @@ import { useApi } from "../../lib/useApi";
 import { useAuth } from "../../store/AuthContext";
 import { SiNo, Tarjeta } from "../tickets/piezas";
 import { TarjetaCierreDelDia } from "./TarjetaCierreDelDia";
+import { TarjetaSobras } from "./TarjetaSobras";
 
 /**
  * Configuración › Caja (17-nov): lo que se cuenta al abrir y al cerrar el turno.
@@ -88,6 +89,8 @@ export default function ConfigCaja() {
           </div>
         </Tarjeta>
       )}
+      {/* Lo cocido que quedó: el cajero lo anota al cerrar (1-ene-2027). */}
+      <TarjetaSobras />
       {/* A qué hora termina el día de los reportes (23-nov): el local que cierra de madrugada. */}
       <TarjetaCierreDelDia />
     </div>

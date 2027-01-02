@@ -56,6 +56,8 @@ export interface FichaReporte {
    * no se ve (PLAN-SUCURSAL-TOTAL §1).
    */
   soloConVariasSucursales?: boolean;
+  /** Sólo existe si el negocio anota la comida que sobró al cerrar la caja (`negocio.usaSobras`). */
+  soloSiAnotaSobras?: boolean;
   /**
    * Es una foto de HOY y no cambia con el período (lo que queda en stock, lo
    * que hay que pedir): el encabezado no muestra las fechas elegidas arriba,
@@ -105,6 +107,7 @@ const v = {
   categorias: lazy(() => import("./vistas/Categorias")),
   horas: lazy(() => import("./vistas/HorasDias")),
   cierres: lazy(() => import("./vistas/Cierres")),
+  sobras: lazy(() => import("./vistas/ComidaQueSobro")),
   cajeros: lazy(() => import("./vistas/Cajeros")),
   caja: lazy(() => import("./vistas/MovimientosCaja")),
   stock: lazy(() => import("./vistas/StockCritico")),
@@ -293,6 +296,8 @@ export function catalogo(rubro: string | undefined): FichaReporte[] {
     // ── Operación ──
     { id: "horas", titulo: "Horas y días", descripcion: "Cuándo vendés más", icono: "calendar", tono: "morado", grupo: "operacion", ...OPERACION, vista: v.horas },
     { id: "cierres", titulo: "Cierres de caja", descripcion: "Historial y diferencias", icono: "fileText", tono: "verde", grupo: "operacion", permiso: "reportes.ver", vista: v.cierres },
+    // Sale de los cierres: la ve quien los ve, si el negocio la anota.
+    { id: "comida-que-sobro", titulo: "Comida que sobró", descripcion: "Lo cocido que quedó sin vender", icono: "cubiertos", tono: "ambar", grupo: "operacion", permiso: "reportes.ver", soloSiAnotaSobras: true, vista: v.sobras },
     // Junta los cierres (quién cobró, sus turnos) con los descuentos y las
     // anulaciones de cada cajero: pide los dos niveles que leen esos datos.
     { id: "cajeros", titulo: "Ventas por cajero", descripcion: "Quién atendió, cuánto vendió y qué anuló", icono: "users", tono: "ambar", grupo: "operacion", ...OPERACION, vista: v.cajeros },
@@ -359,12 +364,15 @@ export interface ContextoCatalogo {
   incluye: (capacidad: Capacidad) => boolean;
   /** ¿El usuario es de organización y hay 2+ sucursales? (`useSucursales().elegir`). Ausente = no. */
   variasSucursales?: boolean;
+  /** ¿Se anota la comida que sobró? (`negocio.usaSobras`). Ausente = no. */
+  usaSobras?: boolean;
 }
 
 export function esVisible(f: FichaReporte, ctx: ContextoCatalogo): boolean {
   if (f.soloEnRubro && !f.soloEnRubro(ctx.rubro)) return false;
   if (f.fueraDeRubro && ctx.rubro && (f.fueraDeRubro as string[]).includes(ctx.rubro)) return false;
   if (f.soloConVariasSucursales && !ctx.variasSucursales) return false;
+  if (f.soloSiAnotaSobras && !ctx.usaSobras) return false;
   if (f.capacidad && !ctx.incluye(f.capacidad)) return false;
   if (f.permiso && !ctx.permisos?.includes(f.permiso)) return false;
   if (f.ademas && (!ctx.incluye(f.ademas.capacidad) || !ctx.permisos?.includes(f.ademas.permiso))) return false;

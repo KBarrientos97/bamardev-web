@@ -9,7 +9,7 @@ import type { SesionNegocio } from "../types";
  *
  * `cierre` es el último día del mes (1 a 28). **Con 0 todo es exactamente el
  * mes del calendario**: es lo que ve quien nunca lo tocó y todo rubro que no
- * sea el billar. Se elige en Configuración › Cierre del mes.
+ * sea el billar o el restaurante. Se elige en Configuración › Cierre del mes.
  *
  * El mes se nombra por donde CIERRA: con 10, `2027-01` va del 11 de diciembre
  * de 2026 al 10 de enero de 2027. Espejo de `common/cierre-mes.ts` y de
@@ -24,9 +24,12 @@ export function normalizarCierre(valor: unknown): number {
   return typeof valor === "number" && Number.isInteger(valor) && valor >= 1 && valor <= DIA_CIERRE_MAX ? valor : 0;
 }
 
-/** El cierre que rige en esta sesión. Sin el dato (sesión o backend viejo) o fuera del billar, 0. */
+/** Los rubros que eligen su cierre: espejo de `RUBROS_CON_CIERRE` del backend. */
+const RUBROS_CON_CIERRE: readonly string[] = ["BILLAR", "RESTAURANTE"];
+
+/** El cierre que rige en esta sesión. Sin el dato (sesión o backend viejo) o en otro rubro, 0. */
 export function cierreMesDe(negocio: Pick<SesionNegocio, "tipoNegocio" | "diaCierreMes"> | null | undefined): number {
-  return negocio?.tipoNegocio === "BILLAR" ? normalizarCierre(negocio.diaCierreMes) : 0;
+  return negocio?.tipoNegocio && RUBROS_CON_CIERRE.includes(negocio.tipoNegocio) ? normalizarCierre(negocio.diaCierreMes) : 0;
 }
 
 const dos = (n: number) => String(n).padStart(2, "0");

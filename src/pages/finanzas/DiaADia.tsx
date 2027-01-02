@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { Chips, EncabezadoPagina } from "../../components/filtros";
 import { AvisoOk, Cargando, ErrorMsg, useAviso } from "../../components/ui";
 import { api } from "../../lib/api";
+import { cierreMesDe } from "../../lib/cierreMes";
 import { apiDiaADia, apiMetas } from "../../lib/diaADia/api";
 import {
   comprasYGastosDelDia,
@@ -34,10 +35,15 @@ const PARAM_DIA = "dia";
  * no se sabe (el chip se tocó antes de la primera respuesta), se le pregunta
  * primero. Nunca con el reloj del equipo.
  */
-async function diasDelPeriodo(periodo: PeriodoDiaADia, hoy: string | null, sucursalId: number | null): Promise<ListaDiaADia> {
+async function diasDelPeriodo(
+  periodo: PeriodoDiaADia,
+  hoy: string | null,
+  sucursalId: number | null,
+  cierre: number,
+): Promise<ListaDiaADia> {
   if (periodo === "SEMANA") return apiDiaADia.dias({ sucursalId });
   const elHoy = hoy ?? (await apiDiaADia.dias({ sucursalId })).hoy;
-  return apiDiaADia.dias({ ...rangoDelPeriodo(periodo, elHoy), sucursalId });
+  return apiDiaADia.dias({ ...rangoDelPeriodo(periodo, elHoy, cierre), sucursalId });
 }
 
 /**
@@ -61,7 +67,8 @@ async function diasDelPeriodo(periodo: PeriodoDiaADia, hoy: string | null, sucur
  * el selector de siempre a quien ve más de una; las metas son del negocio.
  */
 export default function DiaADia() {
-  const { puede } = useAuth();
+  const { puede, negocio } = useAuth();
+  const cierre = cierreMesDe(negocio);
   const suc = useSucursales();
   const sucursalId = suc.elegirSucursal ? suc.sucursalId : null;
   const [params, setParams] = useSearchParams();
@@ -70,8 +77,8 @@ export default function DiaADia() {
   const [hoySabido, setHoySabido] = useState<string | null>(null);
 
   // «7 días» no depende de hoy; los otros sí (pasada la medianoche son otros días).
-  const claveDias = `${periodo}:${periodo === "SEMANA" ? "" : (hoySabido ?? "")}:${sucursalId ?? ""}`;
-  const porDia = useApi(() => diasDelPeriodo(periodo, hoySabido, sucursalId), [claveDias], { clave: claveDias });
+  const claveDias = `${periodo}:${periodo === "SEMANA" ? "" : (hoySabido ?? "")}:${sucursalId ?? ""}:${cierre}`;
+  const porDia = useApi(() => diasDelPeriodo(periodo, hoySabido, sucursalId, cierre), [claveDias], { clave: claveDias });
   const metas = useApi(() => apiMetas.listar(), []);
   // Null hasta la primera respuesta.
   const hoy = hoyDelNegocio(hoySabido, porDia.datos?.hoy, metas.datos?.hoy);

@@ -645,3 +645,22 @@ describe("Supervisión del local: Yango y PedidosYa del turno (PLAN-PEDIDOS-PLAT
     expect(bloques()).toHaveTextContent("Todavía no hay pedidos de Yango ni de PedidosYa");
   });
 });
+
+describe("Supervisión del local: comida que sobró (1-ene-2027)", () => {
+  it("prendida, sale la tarjeta de la caja que se mira", async () => {
+    ver.mockImplementation(async () => ({ ...respuesta(), sobras: { lista: ["Pierna"], anotado: null } }));
+    await montar();
+    expect(seccion("Comida que sobró")).toHaveTextContent("Todavía no se anotó en la caja de Rosa Quispe");
+  });
+
+  it("apagada, o con un backend anterior, no aparece nada", async () => {
+    for (const r of [{ ...respuesta(), sobras: null }, respuesta()]) {
+      ver.mockImplementation(async () => r);
+      const { unmount } = render(<Supervision />);
+      await act(async () => {});
+      expect(screen.getByRole("heading", { name: /Supervisión/ })).toBeInTheDocument();
+      expect(screen.queryByText("Comida que sobró")).toBeNull();
+      unmount();
+    }
+  });
+});

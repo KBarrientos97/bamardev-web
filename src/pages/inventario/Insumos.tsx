@@ -19,6 +19,7 @@ import {
 } from "../../components/ui";
 import { api } from "../../lib/api";
 import { fmtCantidad, fmtCosto, fmtFecha, fmtMoney } from "../../lib/format";
+import { cierreMesDe, mesDeDia, primerDiaDelMes, tramoCorto, ultimoDiaDelMes } from "../../lib/cierreMes";
 import { finDeMes, hoyIso, inicioDeMes } from "../../lib/gastos";
 import { produccionPrendida, recetasActivas } from "../../lib/recetas/donde";
 import type { InsumoSugerido } from "../../lib/recetas/sugeridos";
@@ -99,12 +100,13 @@ export default function Insumos() {
     () => api.getInsumos(enPapelera, suc.sucursalId),
     [enPapelera, suc.sucursalId],
   );
-  // El mes que corre, del 1 al 1 del siguiente (`hasta` exclusivo, como el mes
-  // de Gastos). No depende de la papelera: lo comprado de un insumo dado de
+  // El mes del negocio que corre (`lib/cierreMes`), con `hasta` exclusivo, como
+  // el mes de Gastos. No depende de la papelera: lo comprado de un insumo dado de
   // baja también se gastó. Fuera del restaurante no se pide nada.
-  const hoy = hoyIso();
-  const desdeMes = inicioDeMes(hoy);
-  const hastaMes = finDeMes(hoy);
+  const cierre = cierreMesDe(negocio);
+  const mes = mesDeDia(hoyIso(), cierre);
+  const desdeMes = inicioDeMes(mes, cierre);
+  const hastaMes = finDeMes(mes, cierre);
   const compras = useApi<ComprasInsumos | null>(
     () =>
       sinStock
@@ -130,10 +132,9 @@ export default function Insumos() {
     () => (comprasAlDia ? new Map(comprasAlDia.porInsumo.map((c) => [c.insumoId, c])) : null),
     [comprasAlDia],
   );
-  const nombreMes = new Date(Number(hoy.slice(0, 4)), Number(hoy.slice(5, 7)) - 1, 1).toLocaleDateString(
-    "es-BO",
-    { month: "long" },
-  );
+  const nombreMes =
+    new Date(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)) - 1, 1).toLocaleDateString("es-BO", { month: "long" }) +
+    (cierre > 0 ? ` (${tramoCorto(primerDiaDelMes(mes, cierre), ultimoDiaDelMes(mes, cierre))})` : "");
   // La compra se carga en Movimientos, como siempre: el botón lleva al
   // formulario de la entrada ya abierto. Sin permiso para mover inventario no
   // se ofrece, o terminaría en una pantalla que no puede abrir. Con las recetas

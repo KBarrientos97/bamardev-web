@@ -104,6 +104,7 @@ import type {
 } from "../types/salon";
 import type { CambioConfigAgregados, CatalogoAgregados, ConfigAgregados, GrupoAgregados, GuardarGrupoInput } from "./agregados/tipos";
 import type { CambiosMiConfigPos, ConfigPos } from "./configPos";
+import type { ConfigSobras, RenglonSobra, SobrasDeCaja } from "./sobras";
 import { reportarError } from "./telemetria";
 import { olvidarTokenDeSoporte, RUTA_SOPORTE, tokenDeSoporte } from "./armado";
 import { periodoParaApi, rangoParaApi, tzOffsetMin } from "./rangoApi";
@@ -1015,6 +1016,18 @@ export const api = {
         lineas: input.lineas,
       }),
     }),
+  // ── Comida que sobró (1-ene-2027) ──────────────────────────────────────────
+  /** El ajuste de Configuración › Caja (`negocio.configurar`). */
+  configSobras: () => request<ConfigSobras>("/sobras/config"),
+  /** Parcial. Prenderlo sin lista da 400. */
+  cambiarConfigSobras: (cambio: Partial<ConfigSobras>) =>
+    request<ConfigSobras>("/sobras/config", { method: "PATCH", body: JSON.stringify(cambio) }),
+  /**
+   * TODO lo que sobró en el turno de una caja: reemplaza lo anotado. El cajero,
+   * la suya y abierta; con `caja.ver_todas`, cualquiera de su local, también cerrada.
+   */
+  anotarSobras: (cajaId: number, items: RenglonSobra[]) =>
+    request<SobrasDeCaja>(`/caja/${cajaId}/sobras`, { method: "PUT", body: JSON.stringify({ items }) }),
   /** «Productos vendidos» del turno que mira la Supervisión: lo mismo que el del cierre. */
   productosDelTurnoSupervision: (cajaId: number, soloCaja = false) =>
     // Sin `soloCaja`, como siempre (el local en la ventana del turno). Con él, sólo

@@ -1,5 +1,6 @@
 import { api, qs, request } from "../../lib/api";
 import { rangoParaApi } from "../../lib/rangoApi";
+import type { SobrasAnotadas } from "../../lib/sobras";
 import type { CodigoMotivoEfectivo, RangoReporte, ReporteCierreProductos } from "../../types";
 import type { CobroApi } from "../billar/api";
 
@@ -379,6 +380,8 @@ export interface CierreApi {
   esperado: number;
   /** Si nunca se contó, = esperado. */
   conteo: number;
+  /** La comida que sobró en el turno; ausente si nadie la anotó (o el negocio no lo usa). */
+  sobras?: SobrasAnotadas;
 }
 
 export interface CierresApi {

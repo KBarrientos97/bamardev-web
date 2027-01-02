@@ -1,6 +1,7 @@
 import { request } from "../../lib/api";
 import type { EstadoConteoSucursal } from "../../types";
 import type { Plataforma } from "../../lib/pedidosPlataforma/tipos";
+import type { SobrasDeCaja } from "../../lib/sobras";
 
 /**
  * La ruta de Supervisión del local (`GET /supervision`, backend del 12-nov) y
@@ -285,6 +286,11 @@ export interface SupervisionRestaurante {
    * anterior. En los dos casos la pantalla no muestra nada nuevo.
    */
   conteo?: EstadoConteoSucursal | null;
+  /**
+   * La comida que sobró en la caja que se mira (`turno.cajaId`, 1-ene-2027).
+   * `null` si está apagado; AUSENTE con un backend anterior.
+   */
+  sobras?: SobrasDeCaja | null;
 }
 
 // ── Las rutas ───────────────────────────────────────────────────────────────

@@ -130,6 +130,15 @@ export function columnaSucursal<T>(
   return conLocal ? [[rotulo, (f) => valor(f) ?? null]] : [];
 }
 
+/** Una columna que va sólo si hace falta, como `columnaSucursal`: sin `va`, el Excel es el de siempre. */
+export function columnaSi<T>(
+  va: boolean,
+  rotulo: string,
+  valor: (fila: T) => string | number | null,
+): [string, (fila: T) => string | number | null][] {
+  return va ? [[rotulo, valor]] : [];
+}
+
 /**
  * Anota el "Exportar a Excel" del reporte. Con `armar` en null (todavía
  * cargando, o sin nada que bajar) el botón no se dibuja: un Exportar que baja

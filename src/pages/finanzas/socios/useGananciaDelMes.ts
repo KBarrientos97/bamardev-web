@@ -1,6 +1,6 @@
 import { cierreMesDe } from "../../../lib/cierreMes";
 import { useApi } from "../../../lib/useApi";
-import { esBillar } from "../../../lib/rubro";
+import { eligeJornada } from "../../../lib/jornada";
 import { useAuth } from "../../../store/AuthContext";
 import { apiReportes } from "../../reportes/api";
 import { cargarResultado, resultadoDeCarga } from "../../reportes/vistas/EstadoResultado.carga";
@@ -23,10 +23,10 @@ export function useGananciaDelMes(mes: string) {
   const perfil = perfilResultado(rubro);
   return useApi(
     async () => {
-      // El corte de la jornada, sólo en el billar (el resto no lo pide: corte 0,
-      // exactamente como en Reportes). Si no llega, falla: sin él la noche del
+      // El corte de la jornada, en los rubros que lo eligen (el resto no lo pide:
+      // corte 0, exactamente como en Reportes). Si no llega, falla: sin él la noche del
       // último día se partiría entre dos meses.
-      const corteMin = esBillar(rubro) ? (await apiReportes.jornada()).corteMin : 0;
+      const corteMin = eligeJornada(rubro) ? (await apiReportes.jornada()).corteMin : 0;
       const rango = rangoDelMes(mes, corteMin, cierre);
       const carga = await cargarResultado(rango, rango, perfil, { soloLaCuenta: true });
       return resultadoDeCarga(carga);

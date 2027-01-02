@@ -20,9 +20,11 @@ import type { PlantillaGasto } from "../types";
 
 describe("qué cierre rige", () => {
   it("sólo en un billar; los demás rubros siguen con el calendario aunque llegue el dato", () => {
-    expect(cierreMesDe({ tipoNegocio: "BILLAR", diaCierreMes: 10 })).toBe(10);
-    expect(cierreMesDe({ tipoNegocio: "BILLAR" })).toBe(0);
-    for (const tipoNegocio of ["RESTAURANTE", "FARMACIA", "ACADEMIA"]) expect(cierreMesDe({ tipoNegocio, diaCierreMes: 10 })).toBe(0);
+    for (const tipoNegocio of ["BILLAR", "RESTAURANTE"]) {
+      expect(cierreMesDe({ tipoNegocio, diaCierreMes: 10 })).toBe(10);
+      expect(cierreMesDe({ tipoNegocio })).toBe(0);
+    }
+    for (const tipoNegocio of ["FARMACIA", "ACADEMIA", "PASTELERIA"]) expect(cierreMesDe({ tipoNegocio, diaCierreMes: 10 })).toBe(0);
     expect(cierreMesDe(null)).toBe(0);
   });
 

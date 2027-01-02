@@ -9,6 +9,7 @@ import type { EntregaPedidosWeb, PedidoWebDeEntrega } from "./lib/pedidosWeb/tip
 import type { Plataforma } from "./lib/pedidosPlataforma/tipos";
 import type { AgregadoInput } from "./lib/agregados/tipos";
 import type { ConfigPos } from "./lib/configPos";
+import type { SobrasDeCaja } from "./lib/sobras";
 import type { PedidoDelRecibo, PedidosEnCierre, TamanosDeProducto } from "./lib/pasteleria/tipos";
 
 // ── Sesión y permisos ───────────────────────────────────────────────────────
@@ -174,6 +175,11 @@ export interface SesionNegocio {
    * viene: se lee SIEMPRE con `cierreMesDe` (`lib/cierreMes`).
    */
   diaCierreMes?: number;
+  /**
+   * Si los cajeros anotan la comida que sobró al cerrar (Configuración › Caja):
+   * con esto se ve su reporte. Ausente (sesión o backend viejo) = no.
+   */
+  usaSobras?: boolean;
   /** Features del PLAN, en minúsculas. */
   features?: Feature[];
   /**
@@ -1712,6 +1718,11 @@ export interface ResumenCaja {
    */
   conteo?: ConteoDeCaja;
   /**
+   * La comida que sobró en el turno (1-ene-2027): qué se pregunta y qué se
+   * anotó. Sin la clave (apagado, o un backend anterior) el cierre es el de siempre.
+   */
+  sobras?: SobrasDeCaja;
+  /**
    * Agenda (belleza): citas de la sucursal que terminaron y nadie cobró, y
    * citas que esta caja cobró y quedaron para revisar (cobro repetido o cita
    * ya cerrada). Opcionales: un backend anterior no los manda.
@@ -2684,6 +2695,8 @@ export interface EstadoLicencia {
   variante?: string | null;
   /** Lo mismo que `negocio.diaCierreMes` del login: si el dueño lo cambia en otro equipo, éste se entera. */
   diaCierreMes?: number;
+  /** Lo mismo que `negocio.usaSobras` del login. */
+  usaSobras?: boolean;
   /**
    * Paleta y perfil del negocio, por lo mismo que `features`: si el panel le
    * cambia la paleta, la pestaña abierta se repinta sola. `perfilVersion`
@@ -2927,6 +2940,9 @@ export interface ReporteVentasMensual {
   meses: {
     mes: number;
     nombre: string;
+    /** De qué día a qué día va, sólo si el mes del negocio no es el del calendario. */
+    desde?: string;
+    hasta?: string;
     ventas: number;
     total: number;
     estado: EstadoMesVentas;
@@ -2997,6 +3013,9 @@ export interface ReporteComprasMensual {
   meses: {
     mes: number;
     nombre: string;
+    /** De qué día a qué día va, sólo si el mes del negocio no es el del calendario. */
+    desde?: string;
+    hasta?: string;
     compras: number;
     total: number;
     estado: EstadoMesCompras;

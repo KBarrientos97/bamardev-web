@@ -1,4 +1,5 @@
 import type { ArticuloMovimiento, TipoMovimiento } from "../../types";
+import { mesDeDia, primerDiaDelMes } from "../cierreMes";
 import { baseDeRenglon, round2, round3 } from "./calculo";
 import type { LineaPreparado, ListaPreparados, Preparado } from "./tiposProduccion";
 
@@ -144,12 +145,13 @@ function sumarDias(dia: string, n: number): string {
 
 /**
  * Los días que pide cada chip (los dos incluidos, como los lee el backend):
- * hoy; hoy y los 6 días anteriores; del 1 del mes a hoy.
+ * hoy; hoy y los 6 días anteriores; desde que empezó el mes del negocio
+ * (`cierre`, ver `lib/cierreMes`) hasta hoy.
  */
-export function rangoDelPeriodo(periodo: PeriodoProduccion, hoy: string): { desde: string; hasta: string } {
+export function rangoDelPeriodo(periodo: PeriodoProduccion, hoy: string, cierre = 0): { desde: string; hasta: string } {
   if (periodo === "HOY") return { desde: hoy, hasta: hoy };
   if (periodo === "SEMANA") return { desde: sumarDias(hoy, -6), hasta: hoy };
-  return { desde: `${hoy.slice(0, 7)}-01`, hasta: hoy };
+  return { desde: primerDiaDelMes(mesDeDia(hoy, cierre), cierre), hasta: hoy };
 }
 
 // ── Movimientos ─────────────────────────────────────────────────────────────

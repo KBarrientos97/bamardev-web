@@ -450,7 +450,7 @@ function Mensual() {
                     inicio={<Sigla texto={m.sigla} apagado={!conVentas} />}
                     titulo={m.nombre}
                     chip={m.mejor ? <Chip tono="verde">Mejor mes</Chip> : undefined}
-                    linea={futuro ? "Todavía no llegó" : plural(m.ventas, "venta", "ventas")}
+                    linea={[m.tramo, futuro ? "Todavía no llegó" : plural(m.ventas, "venta", "ventas")].filter(Boolean).join(" · ")}
                     // Un mes que no llegó no es un cero: no se pinta como uno.
                     valor={futuro ? "—" : fmtMoney(m.total)}
                     tonoValor={conVentas ? "normal" : "apagado"}
@@ -463,7 +463,8 @@ function Mensual() {
               })}
             </Lista>
             <Nota>
-              El mensual no sigue el período de arriba: muestra el año elegido, con cada mes cortado en la hora del negocio.
+              El mensual no sigue el período de arriba: muestra el año elegido, con cada mes como lo cuenta el negocio (su día
+              de cierre y la hora en que termina el día).
               El promedio es sobre los meses con ventas: un negocio que abrió en julio no tuvo seis meses malos.
             </Nota>
           </>

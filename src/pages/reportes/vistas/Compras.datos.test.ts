@@ -6,6 +6,7 @@ import {
   filasComprasMensual,
   cantidadConUnidad,
   etiquetaOrigen,
+  hojaComprasMensual,
   hojaComprasPorArticulo,
   parteDe,
   resumenDocumentos,
@@ -129,6 +130,12 @@ describe("compras por mes", () => {
     expect(filas.map((f) => f.mayor)).toEqual([false, true, false]);
     expect(filas[0].fraccion).toBeCloseTo(0.5);
     expect(filas[0].sigla).toBe("ENE");
+  });
+
+  it("si el mes cierra otro día, dice de cuándo a cuándo va", () => {
+    const enero = { ...mes(1, 500, "CON_COMPRAS"), desde: "2025-12-11", hasta: "2026-01-10" };
+    expect(filasComprasMensual({ meses: [enero] })[0].tramo).toBe("11 dic – 10 ene");
+    expect(hojaComprasMensual({ anio: 2026, meses: [enero] }).filas[0]).toContain("Días");
   });
 
   it("un mes que todavía no llegó no se mide ni se marca", () => {

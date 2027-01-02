@@ -9,6 +9,7 @@ import {
   exportarDetalle,
   exportarVentas,
   filasMensual,
+  hojaMensual,
   hojaVentas,
   lineaVenta,
   metodoDeVenta,
@@ -182,6 +183,18 @@ describe("ventas: el mensual", () => {
     expect(filas.filter((f) => f.mejor).map((f) => f.nombre)).toEqual(["Marzo"]);
     expect(filas[2].fraccion).toBe(1);
     expect(filas[0].fraccion).toBeCloseTo(53_101.99 / 60_958.12);
+  });
+
+  it("si el mes cierra otro día, dice de cuándo a cuándo va, también en el Excel", () => {
+    const enero = { ...meses[0], desde: "2025-12-11", hasta: "2026-01-10" };
+    expect(filasMensual({ meses: [enero] })[0].tramo).toBe("11 dic – 10 ene");
+    expect(hojaMensual({ anio: 2026, meses: [enero] }).filas.map((f) => f.slice(0, 2))).toEqual([
+      ["Mes", "Días"],
+      ["Enero", "11 dic – 10 ene"],
+    ]);
+    // Con el mes del calendario no hay nada que aclarar.
+    expect(filasMensual({ meses })[0].tramo).toBeUndefined();
+    expect(hojaMensual({ anio: 2026, meses }).filas[0]).toEqual(["Mes", "Ventas", "Total (Bs)", "Estado"]);
   });
 
   it("un mes futuro no se mide como un cero", () => {

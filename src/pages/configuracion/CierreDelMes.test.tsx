@@ -1,11 +1,13 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render as renderizar, screen } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /** Configuración › Cierre del mes: se guarda al elegir y la sesión se entera en el momento. */
 
 const guardar = vi.hoisted(() => vi.fn());
 const fijar = vi.hoisted(() => vi.fn());
-const auth = vi.hoisted(() => ({ negocio: { tipoNegocio: "BILLAR", diaCierreMes: 0 } }));
+const auth = vi.hoisted(() => ({ rubro: "BILLAR", negocio: { tipoNegocio: "BILLAR", diaCierreMes: 0 } }));
 vi.mock("../reportes/api", () => ({ apiReportes: { guardarCierreMes: guardar } }));
 vi.mock("../../store/AuthContext", () => ({ useAuth: () => ({ ...auth, fijarDiaCierreMes: fijar }) }));
 
@@ -14,10 +16,23 @@ import CierreDelMes from "./CierreDelMes";
 beforeEach(() => {
   guardar.mockReset();
   fijar.mockReset();
+  auth.rubro = auth.negocio.tipoNegocio = "BILLAR";
   auth.negocio.diaCierreMes = 0;
 });
 
+const render = (ui: ReactElement) => renderizar(<MemoryRouter>{ui}</MemoryRouter>);
+
 describe("Cierre del mes", () => {
+  it("en el restaurante vuelve a la lista de Configuración y nombra sus pantallas", () => {
+    auth.rubro = auth.negocio.tipoNegocio = "RESTAURANTE";
+    auth.negocio.diaCierreMes = 10;
+    render(<CierreDelMes />);
+    expect((screen.getByLabelText("Día en que cierra el mes") as HTMLSelectElement).value).toBe("10");
+    expect(screen.getByLabelText("Volver a Configuración")).toBeInTheDocument();
+    expect(screen.getByText(/Gastos operativos, Día a día y el Reparto/)).toBeInTheDocument();
+    expect(screen.queryByText(/Mi plata/)).toBeNull();
+  });
+
   it("de fábrica cierra a fin de mes; elegir el 10 lo guarda y lo pone en la sesión", async () => {
     guardar.mockResolvedValue({ diaCierreMes: 10 });
     render(<CierreDelMes />);

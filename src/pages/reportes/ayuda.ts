@@ -247,6 +247,13 @@ export function ayudaDeReporte(id: string, rubro: string | undefined): TextoAyud
         deDonde: "Sale del arqueo de cada cierre del período. Faltante en rojo, sobrante en azul.",
         noIncluye: ["Las cajas que siguen abiertas."],
       };
+    case "comida-que-sobro":
+      return {
+        queMuestra: "Lo cocido que quedó sin vender: cuánto sobró de cada cosa en el período y en qué turno.",
+        deDonde:
+          "Suma lo que se anotó en cada cierre de caja del período, desde el cierre o desde Supervisión. Son cantidades: no cambia la plata, el stock ni la ganancia.",
+        noIncluye: ["Las cajas que siguen abiertas.", "Los turnos que nadie anotó: salen como «Sin anotar»."],
+      };
     case "pedidos-encargo":
       return {
         queMuestra: "La plata de los pedidos por encargo: los anticipos cobrados, lo que sigue sin entregar y lo retenido o devuelto de los cancelados.",

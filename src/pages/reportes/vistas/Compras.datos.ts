@@ -1,3 +1,4 @@
+import { tramoCorto } from "../../../lib/cierreMes";
 import { esPositivo } from "../../../lib/dinero";
 import { fmtCantidad, fmtMoney } from "../../../lib/format";
 import { tieneFeature } from "../../../lib/permisos";
@@ -6,7 +7,7 @@ import { esBelleza, esFarmacia } from "../../../lib/rubro";
 import type { HojaNueva } from "../../../lib/planilla";
 import type { EstadoMesCompras, Feature, OrigenCompra, ReporteComprasGeneral, ReporteComprasMensual } from "../../../types";
 import type { FinancieroApi } from "../api";
-import { hoja } from "../contexto";
+import { columnaSi, hoja } from "../contexto";
 import { plural, SIGLAS_MES } from "../formato";
 
 /**
@@ -133,6 +134,8 @@ export interface FilaMesCompra {
   mes: number;
   sigla: string;
   nombre: string;
+  /** «11 dic – 10 ene», sólo si el mes del negocio no es el del calendario. */
+  tramo?: string;
   compras: number;
   total: number;
   estado: EstadoMesCompras;
@@ -153,6 +156,7 @@ export function filasComprasMensual(d: Pick<ReporteComprasMensual, "meses">): Fi
     mes: m.mes,
     sigla: SIGLAS_MES[m.mes - 1] ?? m.nombre.slice(0, 3).toUpperCase(),
     nombre: m.nombre,
+    ...(m.desde && m.hasta ? { tramo: tramoCorto(m.desde, m.hasta) } : {}),
     compras: m.compras,
     total: m.total,
     estado: m.estado,
@@ -171,6 +175,12 @@ export function hojaComprasMensual(d: Pick<ReporteComprasMensual, "anio" | "mese
     `Compras ${d.anio}`,
     [
       ["Mes", (m) => m.nombre],
+      // Sólo si el mes del negocio no es el del calendario.
+      ...columnaSi<(typeof d.meses)[number]>(
+        d.meses.some((m) => m.desde),
+        "Días",
+        (m) => (m.desde && m.hasta ? tramoCorto(m.desde, m.hasta) : null),
+      ),
       ["Compras", (m) => (m.estado === "FUTURO" ? null : m.compras)],
       ["Total (Bs)", (m) => (m.estado === "FUTURO" ? null : m.total)],
       ["Estado", (m) => (m.estado === "FUTURO" ? "Todavía no llegó" : m.estado === "CON_COMPRAS" ? "Con compras" : "Sin compras")],

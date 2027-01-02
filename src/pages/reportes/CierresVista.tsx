@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { Icon } from "../../components/Icon";
 import { Boton, Modal, Vacio } from "../../components/ui";
+import { ListaSobras } from "../../components/sobras/Sobras";
 import { aCentavos, esCero } from "../../lib/dinero";
 import { fmtFechaHora, fmtMoney } from "../../lib/format";
+import type { SobrasAnotadas } from "../../lib/sobras";
 import { useAuth } from "../../store/AuthContext";
 import { esPasteleria } from "../../lib/rubro";
 import ArqueoPedidos from "../pasteleria/ArqueoPedidos";
@@ -29,6 +31,8 @@ export interface CierreFila {
   qr: number;
   esperado: number;
   conteo: number;
+  /** La comida que sobró (1-ene-2027): sólo si alguien la anotó en ese turno. */
+  sobras?: SobrasAnotadas;
 }
 
 /**
@@ -183,6 +187,13 @@ export function ArqueoDetalle({ cierre: c, sede, onCerrar }: { cierre: CierreFil
         <div className="flex justify-center">
           <Diferencia esperado={c.esperado} conteo={c.conteo} />
         </div>
+
+        {c.sobras && (
+          <section aria-label="Comida que sobró" className="border-t border-borde pt-3">
+            <h3 className="mb-2 text-[12px] font-bold uppercase tracking-wide text-texto-4">Comida que sobró</h3>
+            <ListaSobras anotado={c.sobras} />
+          </section>
+        )}
       </div>
 
       {viendoProductos && (

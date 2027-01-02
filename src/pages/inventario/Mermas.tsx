@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Chips, EncabezadoPagina } from "../../components/filtros";
 import { AvisoOk, Badge, Boton, Cargando, Confirmar, ErrorMsg, useAviso } from "../../components/ui";
+import { cierreMesDe } from "../../lib/cierreMes";
 import { apiComidaPersonal } from "../../lib/comidaPersonal/api";
 import { TEXTO_LISTO_COMIDA, textoDeLineas } from "../../lib/comidaPersonal/comidaPersonal";
 import type { ComidaPersonal } from "../../lib/comidaPersonal/tipos";
@@ -50,7 +51,8 @@ export default function Mermas() {
   const suc = useSucursales({ incluirDepositos: true });
   const sucursalId = suc.elegirSucursal ? suc.sucursalId : null;
   const [periodo, setPeriodo] = useState<PeriodoProduccion>("SEMANA");
-  const rango = rangoDelPeriodo(periodo, isoDia(new Date()));
+  const { negocio } = useAuth();
+  const rango = rangoDelPeriodo(periodo, isoDia(new Date()), cierreMesDe(negocio));
   const [registrando, setRegistrando] = useState(false);
   // El cartel de «Listo» y los errores de anular son de cada pestaña: se limpian al cambiar de una a otra.
   const [errorAccion, setErrorAccion] = useState("");

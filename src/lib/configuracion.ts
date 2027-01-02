@@ -63,6 +63,13 @@ export const OPCIONES_CONFIGURACION: readonly OpcionConfiguracion[] = [
     icono: "lock",
   },
   {
+    seccion: "cierre_mes",
+    a: "/configuracion/cierre-mes",
+    titulo: "Cierre del mes",
+    detalle: "Qué día termina tu mes: a fin de mes o el día en que hacés tus cuentas.",
+    icono: "calendar",
+  },
+  {
     seccion: "config_recibo",
     a: "/configuracion/recibo",
     titulo: "Ticket y recibo",

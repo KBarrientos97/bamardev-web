@@ -1171,7 +1171,7 @@ function Rutas() {
             </Protegida>
           }
         />
-        {/* Qué día termina el mes: sólo el dueño, sólo el billar (`cierre_mes`). */}
+        {/* Qué día termina el mes: sólo el dueño, en el billar y el restaurante (`cierre_mes`). */}
         <Route
           path="/configuracion/cierre-mes"
           element={

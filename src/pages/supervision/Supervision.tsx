@@ -12,6 +12,7 @@ import { BotonB, ChipFiltro, Circulo, Nota, SelectorSucursal, Tarjeta } from "..
 import { DialogoAnular, type VentaParaAnular } from "../pos/DialogoAnular";
 import { BotonProductosVendidos, ProductosDelTurno } from "../pos/PantallaCierre";
 import ConteoSupervision from "./ConteoSupervision";
+import SobrasSupervision from "./SobrasSupervision";
 import TarjetaAsistenciaHoy from "../marcado/TarjetaAsistenciaHoy";
 import { api } from "../../lib/api";
 import type { Actividad, CajaSupervision, SupervisionRestaurante, VentaSupervision } from "./api";
@@ -285,6 +286,18 @@ export default function Supervision() {
             )}
 
             {turno.caja && <TarjetaCajaDelTurno c={turno.caja} ahora={ahora} />}
+
+            {/* Lo cocido que quedó en esa caja: lo anota el cajero al cerrar, o el encargado acá. Apagado no viene. */}
+            {datos.sobras && turno.caja && t.cajaId === turno.caja.id && (
+              <SobrasSupervision
+                key={turno.caja.id}
+                sobras={datos.sobras}
+                cajaId={turno.caja.id}
+                cajero={turno.caja.cajero}
+                ahora={ahora}
+                onCambio={() => void recargar()}
+              />
+            )}
 
             {/* Quién entró y a qué hora (marcado de asistencia, 17-dic-2026): sólo con el módulo y `marcado.ver`. */}
             <TarjetaAsistenciaHoy sucursalId={datos.sucursal.id} />

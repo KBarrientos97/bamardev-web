@@ -1,4 +1,5 @@
 import type { NombreIcono } from "../../../components/Icon";
+import { tramoCorto } from "../../../lib/cierreMes";
 import { esPositivo } from "../../../lib/dinero";
 import { fmtCantidad, fmtFechaHora, fmtMoney } from "../../../lib/format";
 import type { HojaNueva } from "../../../lib/planilla";
@@ -10,7 +11,7 @@ import type {
   ReporteVentasGeneral,
   ReporteVentasMensual,
 } from "../../../types";
-import { hoja, type ExportacionCompleta } from "../contexto";
+import { columnaSi, hoja, type ExportacionCompleta } from "../contexto";
 import { SIGLAS_MES } from "../formato";
 import type { TonoR } from "../ui";
 import { avisoRecorte, nombreHojaPeriodo, traerTodoElPeriodo, type PedirPagina } from "./todoElPeriodo";
@@ -180,6 +181,8 @@ export interface FilaMes {
   mes: number;
   sigla: string;
   nombre: string;
+  /** «11 dic – 10 ene», sólo si el mes del negocio no es el del calendario. */
+  tramo?: string;
   ventas: number;
   total: number;
   estado: EstadoMesVentas;
@@ -200,6 +203,7 @@ export function filasMensual(d: Pick<ReporteVentasMensual, "meses">): FilaMes[] 
     mes: m.mes,
     sigla: SIGLAS_MES[m.mes - 1] ?? m.nombre.slice(0, 3).toUpperCase(),
     nombre: m.nombre,
+    ...(m.desde && m.hasta ? { tramo: tramoCorto(m.desde, m.hasta) } : {}),
     ventas: m.ventas,
     total: m.total,
     estado: m.estado,
@@ -291,6 +295,12 @@ export function hojaMensual(d: Pick<ReporteVentasMensual, "anio" | "meses">): Ho
     `Ventas ${d.anio}`,
     [
       ["Mes", (m) => m.nombre],
+      // Sólo si el mes del negocio no es el del calendario.
+      ...columnaSi<(typeof d.meses)[number]>(
+        d.meses.some((m) => m.desde),
+        "Días",
+        (m) => (m.desde && m.hasta ? tramoCorto(m.desde, m.hasta) : null),
+      ),
       ["Ventas", (m) => (m.estado === "FUTURO" ? null : m.ventas)],
       ["Total (Bs)", (m) => (m.estado === "FUTURO" ? null : m.total)],
       ["Estado", (m) => (m.estado === "FUTURO" ? "Todavía no llegó" : m.estado === "CON_VENTAS" ? "Con ventas" : "Sin ventas")],

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { fmtMoney, fmtNum } from "../../../lib/format";
+import { textoSobras } from "../../../lib/sobras";
 import { useApi } from "../../../lib/useApi";
 import { ArqueoDetalle } from "../CierresVista";
 import { apiReportes, type CierreApi } from "../api";
@@ -71,6 +72,7 @@ export default function Cierres() {
                     }
                     chip={conLocal && c.sucursal ? <Chip>{c.sucursal.nombre}</Chip> : undefined}
                     linea={`${c.cajero} · esperado ${fmtMoney(c.esperado)} · contado ${fmtMoney(c.conteo)}`}
+                    linea2={c.sobras && `Comida que sobró: ${textoSobras(c.sobras.items)}`}
                     // En el celular esa línea no entra y se cortaba justo en el
                     // dato: «Admin QA · esperado Bs 117,…» (13-nov). Baja de renglón.
                     ajustar
