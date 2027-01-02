@@ -192,7 +192,7 @@ function PantallaReportes({ corteMin, cierre }: { corteMin: number; cierre: numb
             </div>
           </header>
           {!ficha?.periodoPropio && (
-            <BarraPeriodo periodo={periodo} onCambio={setPeriodo} contra={comparacion.contra} corteMin={corteMin} />
+            <BarraPeriodo periodo={periodo} onCambio={setPeriodo} contra={comparacion.contra} corteMin={corteMin} cierre={cierre} />
           )}
         </div>
 
