@@ -3,6 +3,7 @@ import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-r
 import { AyudaCalculo } from "../../components/AyudaCalculo";
 import { Icon } from "../../components/Icon";
 import { Cargando, ErrorMsg, Modal } from "../../components/ui";
+import { cierreMesDe } from "../../lib/cierreMes";
 import { conMayuscula, esBillar, termino } from "../../lib/rubro";
 import { useApi } from "../../lib/useApi";
 import { useSucursales } from "../../lib/useSucursales";
@@ -47,12 +48,18 @@ const EnviarResumen = lazy(() => import("./EnviarResumen"));
  * piden (corte 0, exactamente como antes).
  */
 export default function Reportes() {
-  const { rubro, puede } = useAuth();
-  // Fuera del billar ni se pide: la pantalla es exactamente la de antes.
-  return esBillar(rubro) && puede("reportes") ? <ReportesPorJornada /> : <PantallaReportes corteMin={0} />;
+  const { rubro, puede, negocio } = useAuth();
+  const cierre = cierreMesDe(negocio);
+  // Fuera del billar ni se pide: la pantalla es exactamente la de antes. Con
+  // otro cierre del mes (lo cambiaron en otro equipo) se arma de nuevo.
+  return esBillar(rubro) && puede("reportes") ? (
+    <ReportesPorJornada key={cierre} cierre={cierre} />
+  ) : (
+    <PantallaReportes key={cierre} corteMin={0} cierre={cierre} />
+  );
 }
 
-function ReportesPorJornada() {
+function ReportesPorJornada({ cierre }: { cierre: number }) {
   const jornada = useApi(() => apiReportes.jornada(), []);
   if (!jornada.datos) {
     // Si no llega, no se adivina: con el calendario, la noche del billar se
@@ -65,12 +72,12 @@ function ReportesPorJornada() {
       <Cargando texto="Abriendo los reportes…" />
     );
   }
-  return <PantallaReportes corteMin={jornada.datos.corteMin} />;
+  return <PantallaReportes corteMin={jornada.datos.corteMin} cierre={cierre} />;
 }
 
-function PantallaReportes({ corteMin }: { corteMin: number }) {
+function PantallaReportes({ corteMin, cierre }: { corteMin: number; cierre: number }) {
   const { rubro, negocio, usuario, puede, incluye, vocabulario } = useAuth();
-  const [periodo, setPeriodo] = usePeriodo(corteMin);
+  const [periodo, setPeriodo] = usePeriodo(corteMin, undefined, cierre);
   const suc = useSucursales();
   const location = useLocation();
   const [exportacion, setExportacion] = useState<Exportacion | null>(null);

@@ -169,6 +169,11 @@ export interface SesionNegocio {
    * WhatsApp de un pedido.
    */
   variante?: string | null;
+  /**
+   * Qué día cierra el mes del negocio (0 o ausente = a fin de mes). Crudo, como
+   * viene: se lee SIEMPRE con `cierreMesDe` (`lib/cierreMes`).
+   */
+  diaCierreMes?: number;
   /** Features del PLAN, en minúsculas. */
   features?: Feature[];
   /**
@@ -2677,6 +2682,8 @@ export interface EstadoLicencia {
   servicioDeliveryExterno?: string | null;
   /** Lo mismo que `negocio.variante` del login: si el panel la cambia, la sesión abierta se entera. */
   variante?: string | null;
+  /** Lo mismo que `negocio.diaCierreMes` del login: si el dueño lo cambia en otro equipo, éste se entera. */
+  diaCierreMes?: number;
   /**
    * Paleta y perfil del negocio, por lo mismo que `features`: si el panel le
    * cambia la paleta, la pestaña abierta se repinta sola. `perfilVersion`

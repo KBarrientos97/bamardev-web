@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * «Lo que movió la plata» por período (Mi plata, Kevin, 20-dic): arranca en
@@ -17,7 +17,8 @@ const ventasPorQr = vi.hoisted(() => vi.fn());
 vi.mock("./apiPlata", () => ({
   apiPlata: { estado, movimientos, dejarEnEfectivo, pagarCompra, cuadrar, anotar, ventasPorQr },
 }));
-vi.mock("../../../store/AuthContext", () => ({ useAuth: () => ({ puede: () => true }) }));
+const negocio = vi.hoisted(() => ({ tipoNegocio: "BILLAR", diaCierreMes: 0 }));
+vi.mock("../../../store/AuthContext", () => ({ useAuth: () => ({ puede: () => true, negocio }) }));
 
 import MiPlata from "./MiPlata";
 
@@ -68,9 +69,23 @@ beforeEach(() => {
   movimientos.mockReset();
   dejarEnEfectivo.mockReset();
   estado.mockResolvedValue(ESTADO);
+  negocio.diaCierreMes = 0;
+  // Un día fijo: el 1 de cada mes «Mes» y «Hoy» son lo mismo y no se pide de nuevo.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 20, 12) });
+});
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("Mi plata: lo que movió la plata, por período", () => {
+  it("si el mes del negocio cierra el 10, arranca el 11", async () => {
+    negocio.diaCierreMes = 10;
+    movimientos.mockResolvedValue(periodo([], []));
+    render(<MiPlata />);
+    expect(await screen.findByText(/el mes cierra el 10 de enero/)).toBeInTheDocument();
+    expect(movimientos).toHaveBeenCalledWith("2026-12-11", "2026-12-20");
+  });
+
   it("arranca en el mes y muestra los totales y lo que se anotó", async () => {
     movimientos.mockResolvedValue(
       periodo(

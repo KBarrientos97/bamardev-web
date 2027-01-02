@@ -1,3 +1,4 @@
+import { mesAnterior, mesDeDia, primerDiaDelMes, tramoCorto, ultimoDiaDelMes } from "../../../lib/cierreMes";
 import { aCentavos, esCero, esPositivo } from "../../../lib/dinero";
 import type { RangoReporte } from "../../../types";
 import type { Socio, SocioInput } from "./apiSocios";
@@ -5,6 +6,9 @@ import type { Socio, SocioInput } from "./apiSocios";
 /**
  * Lo puro del Reparto entre socios: los meses, la suma de porcentajes y cómo se
  * dice el saldo de cada uno. Sin React ni red.
+ *
+ * `cierre`: qué día cierra el mes del negocio (`lib/cierreMes`). Con 10,
+ * «enero 2027» va del 11 de diciembre al 10 de enero; con 0, es el calendario.
  */
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
@@ -13,6 +17,11 @@ const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "
 export function etiquetaMes(mes: string): string {
   const [a, m] = mes.split("-").map(Number);
   return `${MESES[m - 1] ?? mes} ${a}`;
+}
+
+/** La opción del selector: con otro cierre, dice de qué día a qué día va. */
+export function opcionDeMes(mes: string, cierre = 0): string {
+  return cierre > 0 ? `${etiquetaMes(mes)} (${tramoCorto(primerDiaDelMes(mes, cierre), ultimoDiaDelMes(mes, cierre))})` : etiquetaMes(mes);
 }
 
 /** `2027-01` → «enero» (para frases donde el año sobra). */
@@ -27,27 +36,20 @@ export function hoyIso(ahora = new Date()): string {
   return `${ahora.getFullYear()}-${mm}-${dd}`;
 }
 
-export const mesDeDia = (dia: string) => dia.slice(0, 7);
-
-export function mesAnterior(mes: string): string {
-  const [a, m] = mes.split("-").map(Number);
-  return m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, "0")}`;
-}
-
 /** Un mes ya terminó cuando el día de hoy está en uno posterior: el mes en curso no se reparte. */
-export function mesTerminado(mes: string, hoy: string): boolean {
-  return mes < mesDeDia(hoy);
+export function mesTerminado(mes: string, hoy: string, cierre = 0): boolean {
+  return mes < mesDeDia(hoy, cierre);
 }
 
 /** El mes que se abre por defecto: el ANTERIOR, que es el que ya se puede repartir. */
-export function mesPorDefecto(hoy: string): string {
-  return mesAnterior(mesDeDia(hoy));
+export function mesPorDefecto(hoy: string, cierre = 0): string {
+  return mesAnterior(mesDeDia(hoy, cierre));
 }
 
 /** Los meses del selector: el en curso y los 11 de antes, del más nuevo al más viejo. */
-export function mesesParaElegir(hoy: string, cantidad = 12): string[] {
+export function mesesParaElegir(hoy: string, cantidad = 12, cierre = 0): string[] {
   const lista: string[] = [];
-  let m = mesDeDia(hoy);
+  let m = mesDeDia(hoy, cierre);
   for (let i = 0; i < cantidad; i++) {
     lista.push(m);
     m = mesAnterior(m);
@@ -55,18 +57,13 @@ export function mesesParaElegir(hoy: string, cantidad = 12): string[] {
   return lista;
 }
 
-export function ultimoDia(mes: string): string {
-  const [a, m] = mes.split("-").map(Number);
-  return `${mes}-${String(new Date(a, m, 0).getDate()).padStart(2, "0")}`;
-}
-
 /**
  * El rango del mes entero, de todas las sucursales (sin `sucursalId`), como lo
  * pide el Estado de resultado. Con `corteMin` (un billar) los días son
  * jornadas, igual que en el reporte.
  */
-export function rangoDelMes(mes: string, corteMin = 0): RangoReporte {
-  return { desde: `${mes}-01`, hasta: ultimoDia(mes), ...(corteMin > 0 ? { corteMin } : {}) };
+export function rangoDelMes(mes: string, corteMin = 0, cierre = 0): RangoReporte {
+  return { desde: primerDiaDelMes(mes, cierre), hasta: ultimoDiaDelMes(mes, cierre), ...(corteMin > 0 ? { corteMin } : {}) };
 }
 
 /** La suma de los porcentajes de los socios ACTIVOS. */

@@ -1,3 +1,4 @@
+import { mesDeDia, mesSiguiente, primerDiaDelMes } from "./cierreMes";
 import { esCero, esPositivo, excede } from "./dinero";
 import { fmtNum } from "./format";
 import { normalizar } from "./texto";
@@ -66,8 +67,13 @@ export function hoyIso(): string {
   return `${d.getFullYear()}-${mm}-${dd}`;
 }
 
-/** El primer día del mes que se está mirando. */
-export function inicioDeMes(iso: string): string {
+/**
+ * El primer día del mes que se está mirando (de `iso` se toma el `yyyy-MM`).
+ * Con `cierre` (`lib/cierreMes`), el del mes del negocio: si cierra el 10,
+ * enero arranca el 11 de diciembre.
+ */
+export function inicioDeMes(iso: string, cierre = 0): string {
+  if (cierre > 0) return primerDiaDelMes(iso.slice(0, 7), cierre);
   return `${iso.slice(0, 7)}-01`;
 }
 
@@ -80,7 +86,8 @@ export function inicioDeMes(iso: string): string {
  * cerraba con un gasto menos. Es el mismo par que arma la app para
  * "mes pasado": del primero de un mes al primero del siguiente.
  */
-export function finDeMes(iso: string): string {
+export function finDeMes(iso: string, cierre = 0): string {
+  if (cierre > 0) return primerDiaDelMes(mesSiguiente(iso.slice(0, 7)), cierre);
   const [a, m] = iso.split("-").map(Number);
   // `m` ya viene 1-based, así que esto es el mes siguiente. Diciembre rueda
   // solo a enero del año que viene.
@@ -185,12 +192,13 @@ export function proximosAutomaticos(
   plantillas: readonly PlantillaGasto[],
   mes: string,
   hoy: string = hoyIso(),
+  cierre = 0,
 ): PlantillaGasto[] {
-  const mesDeHoy = hoy.slice(0, 7);
+  const mesDeHoy = mesDeDia(hoy, cierre);
   if (mes < mesDeHoy) return [];
-  const desde = mes === mesDeHoy ? hoy : `${mes}-01`;
+  const desde = mes === mesDeHoy ? hoy : inicioDeMes(`${mes}-01`, cierre);
   // Hasta EXCLUSIVO, como `finDeMes`.
-  const hasta = mes === mesDeHoy ? sumarDias(hoy, 32) : finDeMes(`${mes}-01`);
+  const hasta = mes === mesDeHoy ? sumarDias(hoy, 32) : finDeMes(`${mes}-01`, cierre);
   return plantillas
     .filter((p) => p.activa && p.proximaCarga && p.proximaCarga >= desde && p.proximaCarga < hasta)
     .sort(

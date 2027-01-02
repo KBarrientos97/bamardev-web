@@ -1,3 +1,4 @@
+import { mesDeDia, mesEnPalabras } from "../../../lib/cierreMes";
 import { fmtCantidad, fmtMoney } from "../../../lib/format";
 import { leerMonto, montoParaEditar } from "../../../lib/montoTecleado";
 import type { CadaCuanto, FormaSueldo, PagoDeDia, PagoHecho, PagosDePersona, PatronDeDia, PersonaSueldo } from "./apiSueldos";
@@ -233,8 +234,13 @@ export function faltaEnDias(filas: FilaDeDia[]): string | null {
 /** «23 dic, de la caja: Bs 80,00» · «semana 21 al 27 dic: Bs 525,00 (todavía sin pagar)». */
 export const textoPagoHecho = (p: PagoHecho) => `${p.texto}: ${fmtMoney(p.monto)}${p.pendiente ? " (todavía sin pagar)" : ""}`;
 
-/** «Cruza de mes: cuenta entera en enero, que es cuando termina.» */
-export function avisoDeMes({ cada, desde, hasta }: Pick<PagosDePersona["periodo"], "cada" | "desde" | "hasta">): string | null {
-  if (cada !== "SEMANA" || desde.slice(0, 7) === hasta.slice(0, 7)) return null;
+/** «Cruza de mes: cuenta entera en enero, que es cuando termina.» Con `cierre`, el mes del negocio (`lib/cierreMes`). */
+export function avisoDeMes(
+  { cada, desde, hasta }: Pick<PagosDePersona["periodo"], "cada" | "desde" | "hasta">,
+  cierre = 0,
+): string | null {
+  const mes = mesDeDia(hasta, cierre);
+  if (cada !== "SEMANA" || mesDeDia(desde, cierre) === mes) return null;
+  if (cierre > 0) return `Esta semana cruza el cierre del mes: cuenta entera en el mes que va ${mesEnPalabras(mes, cierre)}.`;
   return `Esta semana cruza de mes: cuenta entera en ${MESES[Number(hasta.slice(5, 7)) - 1]}, que es cuando termina.`;
 }

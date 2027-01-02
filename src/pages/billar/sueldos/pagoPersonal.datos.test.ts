@@ -143,5 +143,8 @@ describe("lo que se lee", () => {
     expect(avisoDeMes({ cada: "SEMANA", desde: "2026-12-21", hasta: "2026-12-27" })).toBeNull();
     expect(avisoDeMes({ cada: "SEMANA", desde: "2026-12-28", hasta: "2027-01-03" })).toMatch(/cuenta entera en enero/);
     expect(avisoDeMes({ cada: "MES", desde: "2027-01-01", hasta: "2027-01-31" })).toBeNull();
+    // Con el mes que cierra el 10, la que cruza es la del 10 de enero y no la de fin de año.
+    expect(avisoDeMes({ cada: "SEMANA", desde: "2026-12-28", hasta: "2027-01-03" }, 10)).toBeNull();
+    expect(avisoDeMes({ cada: "SEMANA", desde: "2027-01-08", hasta: "2027-01-14" }, 10)).toMatch(/va del 11 de enero al 10 de febrero/);
   });
 });

@@ -1,3 +1,4 @@
+import { cierreMesDe } from "../../../lib/cierreMes";
 import { useApi } from "../../../lib/useApi";
 import { esBillar } from "../../../lib/rubro";
 import { useAuth } from "../../../store/AuthContext";
@@ -17,7 +18,8 @@ import { rangoDelMes } from "./socios.datos";
  * incompleta es repartir plata que no está.
  */
 export function useGananciaDelMes(mes: string) {
-  const { rubro } = useAuth();
+  const { rubro, negocio } = useAuth();
+  const cierre = cierreMesDe(negocio);
   const perfil = perfilResultado(rubro);
   return useApi(
     async () => {
@@ -25,11 +27,11 @@ export function useGananciaDelMes(mes: string) {
       // exactamente como en Reportes). Si no llega, falla: sin él la noche del
       // último día se partiría entre dos meses.
       const corteMin = esBillar(rubro) ? (await apiReportes.jornada()).corteMin : 0;
-      const rango = rangoDelMes(mes, corteMin);
+      const rango = rangoDelMes(mes, corteMin, cierre);
       const carga = await cargarResultado(rango, rango, perfil, { soloLaCuenta: true });
       return resultadoDeCarga(carga);
     },
-    [mes, rubro],
-    { clave: mes },
+    [mes, rubro, cierre],
+    { clave: `${mes}|${cierre}` },
   );
 }

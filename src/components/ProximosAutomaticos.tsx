@@ -33,11 +33,14 @@ function cuando(iso: string, hoy: string): string {
  */
 export function ProximosAutomaticos({
   mes,
+  cierre = 0,
   sucursalId,
   sinSucursal = false,
 }: {
   /** El mes que se está mirando, `yyyy-MM`. */
   mes: string;
+  /** Qué día cierra el mes del negocio; 0, a fin de mes (`lib/cierreMes`). */
+  cierre?: number;
   sucursalId: number | null;
   /** Se mira «General del negocio»: sólo las reglas que no son de ningún local. */
   sinSucursal?: boolean;
@@ -47,7 +50,7 @@ export function ProximosAutomaticos({
     [sucursalId, sinSucursal],
   );
   const hoy = hoyIso();
-  const proximos = proximosAutomaticos(reglas.datos ?? [], mes, hoy);
+  const proximos = proximosAutomaticos(reglas.datos ?? [], mes, hoy, cierre);
   if (proximos.length === 0) return null;
 
   const resto = proximos.length - MAXIMO;

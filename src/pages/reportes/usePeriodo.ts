@@ -12,9 +12,9 @@ export const CLAVE_PERIODO = "bamardev_reportes_periodo";
  *
  * Con `corteMin` (un billar) "hoy" es la jornada que corre (ver `periodoDe`).
  * `clave` separa lo guardado de cada pantalla (los reportes del instituto
- * recuerdan el suyo).
+ * recuerdan el suyo). `cierre`: qué día cierra el mes del negocio (`lib/cierreMes`).
  */
-export function usePeriodo(corteMin: number, clave = CLAVE_PERIODO): [Periodo, (p: Periodo) => void] {
+export function usePeriodo(corteMin: number, clave = CLAVE_PERIODO, cierre = 0): [Periodo, (p: Periodo) => void] {
   const [periodo, setPeriodo] = useState<Periodo>(() => {
     try {
       const guardado = JSON.parse(sessionStorage.getItem(clave) ?? "null") as Periodo | null;
@@ -24,12 +24,12 @@ export function usePeriodo(corteMin: number, clave = CLAVE_PERIODO): [Periodo, (
         return rangoElegido(guardado.desde, guardado.hasta);
       }
       if (guardado?.preset && guardado.preset !== "rango" && guardado.preset in NOMBRE_PRESET) {
-        return periodoDe(guardado.preset as Exclude<Preset, "rango">, new Date(), corteMin);
+        return periodoDe(guardado.preset as Exclude<Preset, "rango">, new Date(), corteMin, cierre);
       }
     } catch {
       // Sin almacenamiento (ventana privada, bloqueado): arranca en el mes.
     }
-    return periodoDe("mes", new Date(), corteMin);
+    return periodoDe("mes", new Date(), corteMin, cierre);
   });
   const cambiar = useCallback((p: Periodo) => {
     setPeriodo(p);

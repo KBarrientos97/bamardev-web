@@ -766,6 +766,13 @@ export const apiReportes = {
    */
   guardarJornada: (corteMin: number) =>
     request<{ corteMin: number }>("/reportes/jornada", { method: "PATCH", body: JSON.stringify({ corteMin }) }),
+  /**
+   * Qué día cierra el mes del negocio (Configuración › Cierre del mes, billar):
+   * 0 = a fin de mes. Se lee de la sesión (`negocio.diaCierreMes`). Con un mes
+   * ya repartido entre los socios responde 409.
+   */
+  guardarCierreMes: (dia: number) =>
+    request<{ diaCierreMes: number }>("/reportes/cierre-mes", { method: "PATCH", body: JSON.stringify({ dia }) }),
   resumen: (r: RangoReporte, ant?: RangoReporte) => api.reporte<ResumenApi>("resumen", r, anterior(ant)),
   financiero: (r: RangoReporte, ant?: RangoReporte) => api.reporte<FinancieroApi>("financiero", r, anterior(ant)),
   insumos: (r: RangoReporte, ant?: RangoReporte) => api.reporte<InsumosApi>("insumos", r, anterior(ant)),

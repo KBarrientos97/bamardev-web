@@ -24,6 +24,7 @@ function cual(p: Periodo): string {
       return "de los últimos 30 días";
     case "mes":
     case "mesPasado":
+      if (p.cierre) return p.preset === "mes" ? "de este mes" : "del mes pasado";
       return `de ${mes}`;
     case "dias90":
       return "de los últimos 3 meses";

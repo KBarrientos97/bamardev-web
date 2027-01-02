@@ -5,7 +5,7 @@ import { apiReportes, type CenasReporteApi } from "../../api";
 import { hoja, useExportar, useReporte } from "../../contexto";
 import { plural, variacion } from "../../formato";
 import { BarrasVerticales } from "../../graficos";
-import { aDia, diasDelMes, esMesEnCurso, mesDe } from "../../periodo";
+import { diasDe, diasDelMes, esMesEnCurso, mesDe } from "../../periodo";
 import { Cargador, Chip, CifraClara, DeltaClaro, Destacado, FilaLista, KpiR, Lista, Nota, Tarjeta } from "../../ui";
 import { barrasPorDia, etiquetaDia, nochesConCenaTexto, nochesSinCena, proyeccionDelMes } from "./Cenas.datos";
 
@@ -98,7 +98,7 @@ function Contenido({ r }: { r: CenasReporteApi }) {
   const delta = r.anterior ? variacion(r.total, r.anterior.total) : null;
   // "A este ritmo": sólo con el mes en curso, que es cuando falta lo que predecir.
   const enCurso = esMesEnCurso(periodo, new Date(), corteMin ?? 0);
-  const proyeccion = enCurso ? proyeccionDelMes(r.total, aDia(periodo.hasta).getDate(), diasDelMes(periodo)) : null;
+  const proyeccion = enCurso ? proyeccionDelMes(r.total, diasDe(periodo.desde, periodo.hasta), diasDelMes(periodo)) : null;
   const barras = barrasPorDia(r);
   const mayor = r.porCajera[0]?.monto ?? 0;
   const sinCena = nochesSinCena(r);

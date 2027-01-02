@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Cargando, ErrorMsg, Input, Kpi } from "../../../components/ui";
+import { cierreMesDe, mesDeDia, primerDiaDelMes } from "../../../lib/cierreMes";
 import { fmtMoney } from "../../../lib/format";
+import { useAuth } from "../../../store/AuthContext";
 import { apiClub, type ReporteClubApi } from "./apiClub";
 import { fmtTiempoClub } from "./calculoClub";
 
@@ -12,8 +14,12 @@ const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
  * arranca en el mes en curso.
  */
 export default function ReporteClub() {
+  const { negocio } = useAuth();
   const hoy = new Date();
-  const [desde, setDesde] = useState(iso(new Date(hoy.getFullYear(), hoy.getMonth(), 1)));
+  const [desde, setDesde] = useState(() => {
+    const cierre = cierreMesDe(negocio);
+    return primerDiaDelMes(mesDeDia(iso(hoy), cierre), cierre);
+  });
   const [hasta, setHasta] = useState(iso(hoy));
   const [r, setR] = useState<ReporteClubApi | null>(null);
   const [error, setError] = useState("");

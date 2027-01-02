@@ -100,6 +100,7 @@ const ConfigRecibo = lazy(() => import("./pages/menu-digital/ConfigRecibo"));
 const Configuracion = lazy(() => import("./pages/configuracion/Configuracion"));
 const ConfigPuntoDeVenta = lazy(() => import("./pages/configuracion/ConfigPuntoDeVenta"));
 const ConfigCaja = lazy(() => import("./pages/configuracion/ConfigCaja"));
+const CierreDelMes = lazy(() => import("./pages/configuracion/CierreDelMes"));
 const ConfigInventario = lazy(() => import("./pages/inventario/ConfigInventario"));
 const Agregados = lazy(() => import("./pages/inventario/Agregados"));
 // «Costos de platos» (recetas del plato, 27-nov): sólo con las recetas prendidas.
@@ -1166,6 +1167,17 @@ function Rutas() {
             <Protegida seccion="qr_cobro">
               <Suspense fallback={null}>
                 <QrDeCobro />
+              </Suspense>
+            </Protegida>
+          }
+        />
+        {/* Qué día termina el mes: sólo el dueño, sólo el billar (`cierre_mes`). */}
+        <Route
+          path="/configuracion/cierre-mes"
+          element={
+            <Protegida seccion="cierre_mes">
+              <Suspense fallback={null}>
+                <CierreDelMes />
               </Suspense>
             </Protegida>
           }

@@ -6,6 +6,7 @@ import { Buscador, Chips, EncabezadoPagina } from "../components/filtros";
 import { AvisoGastosAtrasados } from "../components/AvisoGastosAtrasados";
 import { BotonPagarPersonal } from "./billar/sueldos/BotonPagarPersonal";
 import { CampoCategoria, PanelCategorias } from "../components/CategoriasGasto";
+import { MesDelNegocio } from "../components/MesDelNegocio";
 import { ProximosAutomaticos } from "../components/ProximosAutomaticos";
 import {
   CampoSucursalGasto,
@@ -29,6 +30,7 @@ import {
 } from "../components/ui";
 import { api } from "../lib/api";
 import { usePalabras } from "../lib/academia/usePalabras";
+import { cierreMesDe, mesDeDia } from "../lib/cierreMes";
 import { cubre, esPositivo, excede } from "../lib/dinero";
 import { leerMonto, montoParaEditar } from "../lib/montoTecleado";
 import { enfocaSolo } from "../lib/nutricion/foco";
@@ -50,6 +52,7 @@ import {
 } from "../lib/gastos";
 import { fmtFecha, fmtMoney } from "../lib/format";
 import { useApi } from "../lib/useApi";
+import { useAuth } from "../store/AuthContext";
 import { useFiltroSucursalGasto, useSucursalDelGasto } from "../lib/useSucursalGasto";
 import type {
   CategoriaGasto,
@@ -82,7 +85,9 @@ const DEBOUNCE_MS = 350;
 export default function Gastos() {
   // «Sede» en el instituto, «sucursal» en los demás rubros (Lista 2 #9).
   const pal = usePalabras();
-  const [mes, setMes] = useState(() => hoyIso().slice(0, 7));
+  // El billar que cierra el mes otro día (el 10) mira su mes, del 11 al 10.
+  const cierre = cierreMesDe(useAuth().negocio);
+  const [mes, setMes] = useState(() => mesDeDia(hoyIso(), cierre));
   const [filtro, setFiltro] = useState<FiltroGasto>("TODOS");
   /** Lo que se está tecleando. */
   const [q, setQ] = useState("");
@@ -112,8 +117,8 @@ export default function Gastos() {
   const [borrando, setBorrando] = useState<Gasto | null>(null);
   const [aviso, mostrarAviso] = useAviso();
 
-  const desde = inicioDeMes(`${mes}-01`);
-  const hasta = finDeMes(`${mes}-01`);
+  const desde = inicioDeMes(`${mes}-01`, cierre);
+  const hasta = finDeMes(`${mes}-01`, cierre);
 
   const resumen = useApi(
     () => api.getResumenGastos({ desde, hasta, sucursalId, sinSucursal }),
@@ -225,9 +230,13 @@ export default function Gastos() {
       <NotaGastosGenerales generales={r?.generales} unLocalElegido={sucursalId != null} />
 
       <div className="flex flex-wrap items-center gap-3">
-        <Campo label="Mes">
-          <Input type="month" value={mes} onChange={(e) => setMes(e.target.value)} />
-        </Campo>
+        {cierre > 0 ? (
+          <MesDelNegocio mes={mes} cierre={cierre} hoy={hoyIso()} onCambio={setMes} />
+        ) : (
+          <Campo label="Mes">
+            <Input type="month" value={mes} onChange={(e) => setMes(e.target.value)} />
+          </Campo>
+        )}
         {suc.elegir && (
           <Campo label={pal.Sede}>
             <SelectFiltroSucursal filtro={filtroSuc} />
@@ -268,7 +277,7 @@ export default function Gastos() {
         </span>
       </Link>
 
-      <ProximosAutomaticos mes={mes} sucursalId={sucursalId} sinSucursal={sinSucursal} />
+      <ProximosAutomaticos mes={mes} cierre={cierre} sucursalId={sucursalId} sinSucursal={sinSucursal} />
 
       {lista.cargando ? (
         <Cargando />

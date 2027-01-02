@@ -1,3 +1,4 @@
+import { mesAnterior, mesDeDia, primerDiaDelMes, tramoCorto, ultimoDiaDelMes } from "../../lib/cierreMes";
 import { isoDia } from "../../lib/format";
 import { fechaDeJornada, horaDeCorte } from "../../lib/jornada";
 import { MAX_DIAS_REPORTE } from "../../lib/topeReportes";
@@ -26,6 +27,13 @@ export interface Periodo {
   preset: Preset;
   desde: string;
   hasta: string;
+  /**
+   * Sólo en «mes» y «mesPasado» de un negocio cuyo mes no cierra a fin de mes:
+   * qué día cierra (`lib/cierreMes`). Va en el período para que la comparación
+   * y los nombres salgan bien sin pasarlo por cada reporte. Ausente = el mes del
+   * calendario, lo de siempre.
+   */
+  cierre?: number;
 }
 
 export interface Comparacion {
@@ -80,9 +88,19 @@ function soloHoy(hoy: Date, corteMin = 0): Date {
   return aDia(fechaDeJornada(hoy, corteMin));
 }
 
-/** El período de un preset, al día (o la jornada, con `corteMin`) de `hoy`. */
-export function periodoDe(preset: Exclude<Preset, "rango">, hoy = new Date(), corteMin = 0): Periodo {
+/**
+ * El período de un preset, al día (o la jornada, con `corteMin`) de `hoy`. Con
+ * `cierre`, el mes del negocio: si cierra el 10, el 1 de enero «Mes» va desde
+ * el 11 de diciembre.
+ */
+export function periodoDe(preset: Exclude<Preset, "rango">, hoy = new Date(), corteMin = 0, cierre = 0): Periodo {
   const h = soloHoy(hoy, corteMin);
+  if (cierre > 0 && (preset === "mes" || preset === "mesPasado")) {
+    const mes = mesDeDia(isoDia(h), cierre);
+    if (preset === "mes") return { preset, desde: primerDiaDelMes(mes, cierre), hasta: isoDia(h), cierre };
+    const pasado = mesAnterior(mes);
+    return { preset, desde: primerDiaDelMes(pasado, cierre), hasta: ultimoDiaDelMes(pasado, cierre), cierre };
+  }
   const y = h.getFullYear();
   const m = h.getMonth();
   switch (preset) {
@@ -159,6 +177,16 @@ export function comparacionDe(p: Periodo): Comparacion {
       return { desde: isoDia(sumarDias(desde, -dias)), hasta: isoDia(sumarDias(desde, -1)), contra, leyenda };
     }
     case "mes": {
+      if (p.cierre) {
+        // Los mismos días del mes anterior del negocio: los primeros 22 contra
+        // los primeros 22, sin pasarse de su cierre.
+        const anterior = mesAnterior(mesDeDia(p.desde, p.cierre));
+        const inicio = primerDiaDelMes(anterior, p.cierre);
+        const igual = isoDia(sumarDias(aDia(inicio), diasDe(p.desde, p.hasta) - 1));
+        const ultimo = ultimoDiaDelMes(anterior, p.cierre);
+        const fin = igual < ultimo ? igual : ultimo;
+        return { desde: inicio, hasta: fin, contra: tramoCorto(inicio, fin), leyenda: tramoCorto(inicio, fin) };
+      }
       // El mismo tramo del mes anterior: del 1 al 12 contra del 1 al 12. Si el
       // mes anterior es más corto (31 de marzo → febrero), hasta su último día.
       const inicio = new Date(desde.getFullYear(), desde.getMonth() - 1, 1);
@@ -168,6 +196,12 @@ export function comparacionDe(p: Periodo): Comparacion {
       return { desde: isoDia(inicio), hasta: isoDia(fin), contra: tramo, leyenda: capital(tramo.replace(/^el /, "")) };
     }
     case "mesPasado": {
+      if (p.cierre) {
+        const anterior = mesAnterior(mesDeDia(p.desde, p.cierre));
+        const inicio = primerDiaDelMes(anterior, p.cierre);
+        const fin = ultimoDiaDelMes(anterior, p.cierre);
+        return { desde: inicio, hasta: fin, contra: tramoCorto(inicio, fin), leyenda: tramoCorto(inicio, fin) };
+      }
       const inicio = new Date(desde.getFullYear(), desde.getMonth() - 1, 1);
       const fin = new Date(desde.getFullYear(), desde.getMonth(), 0);
       return { desde: isoDia(inicio), hasta: isoDia(fin), contra: nombreMes(inicio), leyenda: capital(nombreMes(inicio)) };
@@ -190,7 +224,10 @@ function capital(t: string): string {
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
-/** "en la semana", "de hoy", "en septiembre": lo que va después de "Ventas". */
+/**
+ * "en la semana", "de hoy", "en septiembre": lo que va después de "Ventas". Un
+ * mes que va del 11 al 10 no es "diciembre" ni "enero": se dice "de este mes".
+ */
 export function enElPeriodo(p: Periodo): string {
   switch (p.preset) {
     case "hoy":
@@ -202,9 +239,9 @@ export function enElPeriodo(p: Periodo): string {
     case "dias30":
       return "en los últimos 30 días";
     case "mes":
-      return `en ${nombreMes(aDia(p.desde))}`;
+      return p.cierre ? "de este mes" : `en ${nombreMes(aDia(p.desde))}`;
     case "mesPasado":
-      return `en ${nombreMes(aDia(p.desde))}`;
+      return p.cierre ? "del mes pasado" : `en ${nombreMes(aDia(p.desde))}`;
     case "dias90":
       return "en los últimos 3 meses";
     case "rango":
@@ -226,7 +263,7 @@ export function leyendaDe(p: Periodo): string {
     case "mes":
       return "Este mes";
     case "mesPasado":
-      return capital(nombreMes(aDia(p.desde)));
+      return p.cierre ? "Mes pasado" : capital(nombreMes(aDia(p.desde)));
     case "dias90":
       return "Últimos 3 meses";
     case "rango":
@@ -252,12 +289,13 @@ export const NOMBRE_PRESET: Record<Preset, string> = {
  * es cuánto falta vender, no la pérdida a mitad de camino.
  */
 export function esMesEnCurso(p: Periodo, hoy = new Date(), corteMin = 0): boolean {
-  const h = soloHoy(hoy, corteMin);
-  return p.preset === "mes" && p.hasta === isoDia(h) && p.desde === isoDia(new Date(h.getFullYear(), h.getMonth(), 1));
+  const actual = periodoDe("mes", hoy, corteMin, p.cierre);
+  return p.preset === "mes" && p.hasta === actual.hasta && p.desde === actual.desde;
 }
 
 /** Los días del mes del período (para "Día 12 de 31"). */
 export function diasDelMes(p: Periodo): number {
+  if (p.cierre) return diasDe(p.desde, ultimoDiaDelMes(mesDeDia(p.desde, p.cierre), p.cierre));
   const d = aDia(p.desde);
   return new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
 }
@@ -272,9 +310,19 @@ export function prosaRango(desde: string, hasta: string): string {
   return `Del ${a.getDate()} de ${nombreMes(a)}${anio(a)} al ${b.getDate()} de ${nombreMes(b)}${anio(b)}`;
 }
 
-/** El mes del período por su nombre ("octubre"), para "los gastos de octubre". */
+/**
+ * El mes del período por su nombre ("octubre"), para "los gastos de octubre".
+ * Si el mes no cierra a fin de mes no tiene un solo nombre: "este mes".
+ */
 export function mesDe(p: Periodo): string {
+  if (p.cierre) return p.preset === "mesPasado" ? "el mes pasado" : "este mes";
   return nombreMes(aDia(p.desde));
+}
+
+/** Hasta qué día del mes llega el período ("al 12 de octubre"). */
+export function diaYMesDe(iso: string): string {
+  const d = aDia(iso);
+  return `${d.getDate()} de ${nombreMes(d)}`;
 }
 
 /** Cada día del período, en orden: las fechas del eje del gráfico. */

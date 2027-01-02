@@ -21,7 +21,7 @@ import { bsConSigno, bsEntero, bsResta, bsSubtotal } from "../formato";
 import { ProgresoMeta } from "../graficos";
 import { NotaGenerales } from "../NotaGenerales";
 import { useGastosGenerales } from "../useGastosGenerales";
-import { aDia, diasDelMes, esMesEnCurso, mesDe, prosaRango, type Periodo } from "../periodo";
+import { diasDe, diasDelMes, diaYMesDe, esMesEnCurso, mesDe, prosaRango, type Periodo } from "../periodo";
 import { Cargador, Chip, Delta, Nota, Tarjeta } from "../ui";
 import {
   conceptosDeCaja,
@@ -224,13 +224,14 @@ function Contenido({
   // "Este mes" de un billar a la 1 a. m. del día 1 todavía es el mes que se
   // está cerrando: el de la jornada que corre.
   const enCurso = esMesEnCurso(periodo, new Date(), corteMin);
-  const hoy = aDia(periodo.hasta);
+  // Qué día del mes es hoy: el 12 de octubre, el 12; en un mes que arranca el 11, el 2.
+  const diaHoy = diasDe(periodo.desde, periodo.hasta);
   // La meta cubre también las mermas: son plata que se fue, igual que un gasto.
   // Del billar, las cenas salen cada noche y la meta las lleva al mes entero;
   // lo pagado de la caja (un arreglo, hielo) cuenta una vez (ver `mesEnCurso`).
   const mes = enCurso
     ? mesEnCurso({
-        diaActual: hoy.getDate(),
+        diaActual: diaHoy,
         diasDelMes: diasDelMes(periodo),
         ventas: er.ventas,
         utilidadBruta: er.utilidadBruta,
@@ -243,7 +244,7 @@ function Contenido({
   // Once días de ventas contra el alquiler del mes entero: se dice, para que la
   // pérdida de mitad de mes no se lea como la del mes. Con o sin la tarjeta de
   // arriba (que no sale sin gastos o sin ventas).
-  const parcial = enCurso && hoy.getDate() < diasDelMes(periodo) && !er.vacio ? hoy.getDate() : null;
+  const parcial = enCurso && diaHoy < diasDelMes(periodo) && !er.vacio ? diaHoy : null;
   const sospechosos = gastos.filter(pareceDeBanco);
   // Academia: la planilla docente pagada sale de los gastos del local y va en
   // su propia línea. La cuenta es la misma (`er` tiene todos los gastos): sólo
@@ -898,12 +899,13 @@ function CajaResultado({
   explicacion: string | null;
 }) {
   const cero = esCero(er.utilidadNeta);
-  const hasta = aDia(periodo.hasta);
   const cuando =
     periodo.preset === "mes"
-      ? ` al ${hasta.getDate()} de ${mesDe(periodo)}`
+      ? ` al ${diaYMesDe(periodo.hasta)}`
       : periodo.preset === "mesPasado"
-        ? ` de ${mesDe(periodo)}`
+        ? periodo.cierre
+          ? " del mes pasado"
+          : ` de ${mesDe(periodo)}`
         : periodo.preset === "hoy"
           ? " de hoy"
           : periodo.preset === "ayer"

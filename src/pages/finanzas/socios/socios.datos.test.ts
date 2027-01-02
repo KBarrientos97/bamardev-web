@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cambioDesdeElCierre, estadoSuma, etiquetaMes, mesesParaElegir, mesPorDefecto, mesTerminado, rangoDelMes, sumaActivos, tonoDelSaldo, ultimoDia } from "./socios.datos";
+import { cambioDesdeElCierre, estadoSuma, etiquetaMes, mesesParaElegir, mesPorDefecto, mesTerminado, opcionDeMes, rangoDelMes, sumaActivos, tonoDelSaldo } from "./socios.datos";
 
 describe("meses del reparto", () => {
   it("el mes por defecto es el anterior, que ya se puede repartir", () => {
@@ -19,7 +19,7 @@ describe("meses del reparto", () => {
   });
 
   it("el rango del mes llega al último día (también en febrero bisiesto)", () => {
-    expect(ultimoDia("2028-02")).toBe("2028-02-29");
+    expect(rangoDelMes("2028-02").hasta).toBe("2028-02-29");
     expect(rangoDelMes("2027-02")).toEqual({ desde: "2027-02-01", hasta: "2027-02-28" });
   });
 
@@ -30,6 +30,17 @@ describe("meses del reparto", () => {
 
   it("nombra el mes en español", () => {
     expect(etiquetaMes("2027-01")).toBe("enero 2027");
+    expect(opcionDeMes("2027-01")).toBe("enero 2027");
+  });
+
+  it("con el mes que cierra el 10, enero se reparte desde el 11 de enero", () => {
+    expect(rangoDelMes("2027-01", 360, 10)).toEqual({ desde: "2026-12-11", hasta: "2027-01-10", corteMin: 360 });
+    expect(mesTerminado("2027-01", "2027-01-10", 10)).toBe(false);
+    expect(mesTerminado("2027-01", "2027-01-11", 10)).toBe(true);
+    // El 1 de enero el mes por defecto es diciembre (11 nov – 10 dic), que ya cerró.
+    expect(mesPorDefecto("2027-01-01", 10)).toBe("2026-12");
+    expect(mesesParaElegir("2027-01-11", 2, 10)).toEqual(["2027-02", "2027-01"]);
+    expect(opcionDeMes("2027-01", 10)).toBe("enero 2027 (11 dic – 10 ene)");
   });
 });
 

@@ -3,10 +3,12 @@ import { Icon } from "../../../components/Icon";
 import InputMonto from "../../../components/InputMonto";
 import { CampoSucursalGasto } from "../../../components/SucursalGasto";
 import { AvisoOk, Boton, Campo, Cargando, ErrorMsg, Input, Modal, useAviso } from "../../../components/ui";
+import { cierreMesDe } from "../../../lib/cierreMes";
 import { fmtFecha, fmtMoney } from "../../../lib/format";
 import { leerMonto, montoParaEditar } from "../../../lib/montoTecleado";
 import { useApi } from "../../../lib/useApi";
 import { useSucursalDelGasto } from "../../../lib/useSucursalGasto";
+import { useAuth } from "../../../store/AuthContext";
 import { Chip } from "../../finanzas/plata/Chip";
 import { Casilla } from "../admin/piezas";
 import { apiSueldos, type PagosDePersona, type PersonaSueldo } from "./apiSueldos";
@@ -119,13 +121,14 @@ export default function PagarPersonal({
 
 /** El período de esa persona (con el anterior y el que sigue) y su pago. */
 function DePersona({ persona, onPagado }: { persona: PersonaSueldo; onPagado: (texto: string) => void }) {
+  const { negocio } = useAuth();
   const [dia, setDia] = useState<string | undefined>(undefined);
   const datos = useApi(() => apiSueldos.pagos(persona.id, dia), [persona.id, dia]);
   const d = datos.datos;
   if (datos.error && !d) return <ErrorMsg onReintentar={datos.recargar}>{datos.error}</ErrorMsg>;
   if (!d) return <Cargando />;
   const { periodo } = d;
-  const mes = avisoDeMes(periodo);
+  const mes = avisoDeMes(periodo, cierreMesDe(negocio));
   const boton =
     "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-borde bg-white text-texto-2 hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40";
   return (

@@ -2,10 +2,12 @@ import { useState } from "react";
 import { FILA_DESLIZABLE } from "../../components/filtros";
 import { Icon } from "../../components/Icon";
 import { Boton, Input, Modal } from "../../components/ui";
+import { mesDeDia, ultimoDiaDelMes } from "../../lib/cierreMes";
 import { horaDeCorte } from "../../lib/jornada";
 import { correrDia } from "../../lib/topeReportes";
 import {
   diasDe,
+  diaYMesDe,
   excedeTope,
   MAX_DIAS_REPORTE,
   MENSAJE_TOPE,
@@ -34,6 +36,7 @@ export function BarraPeriodo({
   onCambio,
   contra,
   corteMin,
+  cierre = 0,
   enGrilla = false,
 }: {
   periodo: Periodo;
@@ -41,6 +44,8 @@ export function BarraPeriodo({
   /** Contra qué comparan las flechas. Sin él (un reporte sin flechas) no se dice. */
   contra?: string;
   corteMin: number;
+  /** Qué día cierra el mes del negocio; 0, a fin de mes (`lib/cierreMes`). */
+  cierre?: number;
   /**
    * En el teléfono, los chips en una grilla de 4 columnas, todos a la vista, en
    * vez de la fila que se desliza: en los reportes del consultorio había que
@@ -97,7 +102,7 @@ export function BarraPeriodo({
           <button
             key={p}
             type="button"
-            onClick={() => onCambio(periodoDe(p, new Date(), corteMin))}
+            onClick={() => onCambio(periodoDe(p, new Date(), corteMin, cierre))}
             className={`${chip(periodo.preset === p)} ${enCelda} ${enGrilla && p === "dias90" ? "col-span-2" : ""}`}
           >
             {NOMBRE_PRESET[p]}
@@ -110,6 +115,10 @@ export function BarraPeriodo({
       </div>
       <p className="ml-auto text-[12px] text-texto-3">
         <span className="font-semibold text-texto-2">{rango}</span>
+        {/* El mes que va del 11 al 10: se dice cuándo cierra, o el rango parece un error. */}
+        {periodo.preset === "mes" && periodo.cierre ? (
+          <> · el mes cierra el {diaYMesDe(ultimoDiaDelMes(mesDeDia(periodo.desde, periodo.cierre), periodo.cierre))}</>
+        ) : null}
         {jornada && (
           <span title={`Lo que se cobra antes de las ${horaDeCorte(corteMin)} cuenta para el día anterior.`}>
             {" "}
@@ -121,6 +130,7 @@ export function BarraPeriodo({
       {eligiendo && (
         <DialogoPeriodo
           corteMin={corteMin}
+          cierre={cierre}
           periodo={periodo}
           onElegir={(p) => {
             onCambio(p);
@@ -146,11 +156,13 @@ const PRESETS_DIALOGO: [Exclude<Preset, "rango">, string][] = [
 function DialogoPeriodo({
   periodo,
   corteMin,
+  cierre,
   onElegir,
   onCerrar,
 }: {
   periodo: Periodo;
   corteMin: number;
+  cierre: number;
   onElegir: (p: Periodo) => void;
   onCerrar: () => void;
 }) {
@@ -185,7 +197,7 @@ function DialogoPeriodo({
           <button
             key={p}
             type="button"
-            onClick={() => onElegir(periodoDe(p, new Date(), corteMin))}
+            onClick={() => onElegir(periodoDe(p, new Date(), corteMin, cierre))}
             className={`rounded-full px-3.5 py-1.5 text-[13px] font-semibold transition-colors ${
               periodo.preset === p ? "bg-primary-boton text-white" : "border border-borde bg-white text-texto-2 hover:bg-muted"
             }`}

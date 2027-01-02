@@ -117,6 +117,8 @@ interface AuthValue {
    * quien lo cambió lo muestran (o dejan de mostrarlo) sin volver a entrar.
    */
   fijarConteo: (conteo: ConfigConteo) => void;
+  /** El día de cierre del mes recién guardado (Configuración › Cierre del mes). */
+  fijarDiaCierreMes: (dia: number) => void;
   /**
    * Pisa `negocio.recetas` con lo recién guardado en Configuración › Inventario
    * y stock › Recetas y costo por plato (27-nov): Insumos, Movimientos,
@@ -435,6 +437,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  /** Qué día cierra el mes (`negocio.diaCierreMes`): sigue a `/licencia/estado` como la variante. */
+  const fijarDiaCierreMes = useCallback((dia: number) => {
+    setNegocio((previo) => {
+      if (!previo || (previo.diaCierreMes ?? 0) === dia) return previo;
+      const actualizado = { ...previo, diaCierreMes: dia };
+      localStorage.setItem(NEGOCIO_KEY, JSON.stringify(actualizado));
+      return actualizado;
+    });
+  }, []);
+
   const fijarPedidosWeb = useCallback((recibe: boolean) => {
     setNegocio((previo) => {
       if (!previo || previo.pedidosWeb === recibe) return previo;
@@ -600,6 +612,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             fijarEntregaPedidos(estado.entregaPedidosWeb ?? "PROPIO", estado.servicioDeliveryExterno ?? null);
           }
           if (estado.variante !== undefined) fijarVariante(estado.variante);
+          if (typeof estado.diaCierreMes === "number") fijarDiaCierreMes(estado.diaCierreMes);
           refrescarPermisos(estado.permisosVersion);
           // El contador viaja en este mismo estado: cada 15 min y al volver a
           // la pestaña llega el del día, aunque nadie haya vendido acá.
@@ -640,6 +653,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     fijarRecetas,
     fijarEntregaPedidos,
     fijarVariante,
+    fijarDiaCierreMes,
     refrescarPermisos,
     pedirTurnoCupo,
     aplicarConsulta,
@@ -742,6 +756,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       fijarUsaAgregados,
       fijarConfigPos,
       fijarConteo,
+      fijarDiaCierreMes,
       fijarRecetas,
       refrescarFeatures,
       fijarPedidosWeb,
@@ -766,6 +781,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       fijarUsaAgregados,
       fijarConfigPos,
       fijarConteo,
+      fijarDiaCierreMes,
       fijarRecetas,
       refrescarFeatures,
       fijarPedidosWeb,

@@ -3,9 +3,11 @@ import { Chips, EncabezadoPagina } from "../../../components/filtros";
 import { Icon, type NombreIcono } from "../../../components/Icon";
 import InputMonto from "../../../components/InputMonto";
 import { AvisoOk, Boton, Campo, Cargando, Confirmar, ErrorMsg, useAviso } from "../../../components/ui";
+import { cierreMesDe } from "../../../lib/cierreMes";
 import { fmtFecha, fmtFechaHora, fmtMoney } from "../../../lib/format";
 import { leerMonto } from "../../../lib/montoTecleado";
 import { useApi } from "../../../lib/useApi";
+import { useAuth } from "../../../store/AuthContext";
 import { BarraPeriodo } from "../../reportes/BarraPeriodo";
 import { usePeriodo } from "../../reportes/usePeriodo";
 import { apiPlata, type CuadrePlata, type EstadoPlata, type HechoPlata, type TipoHecho, type TotalPeriodo } from "./apiPlata";
@@ -479,7 +481,9 @@ function ListaPeriodo({
   version: number;
   onAnulado: (e: EstadoPlata) => void;
 }) {
-  const [periodo, setPeriodo] = usePeriodo(corteMin, CLAVE_PERIODO_PLATA);
+  // El mes de «Lo que movió la plata» es el del negocio, como en Reportes.
+  const cierre = cierreMesDe(useAuth().negocio);
+  const [periodo, setPeriodo] = usePeriodo(corteMin, CLAVE_PERIODO_PLATA, cierre);
   // Con otro período lo anterior no se muestra como si fuera lo nuevo (`clave`);
   // después de anotar algo, sí, mientras llega la lista nueva.
   const lista = useApi(() => apiPlata.movimientos(periodo.desde, periodo.hasta), [periodo.desde, periodo.hasta, version], {
@@ -507,7 +511,7 @@ function ListaPeriodo({
   return (
     <section className="card overflow-hidden">
       <h2 className="px-4 pb-2 pt-3 text-sm font-bold text-texto sm:px-6">Lo que movió la plata</h2>
-      <BarraPeriodo periodo={periodo} onCambio={setPeriodo} corteMin={corteMin} enGrilla />
+      <BarraPeriodo periodo={periodo} onCambio={setPeriodo} corteMin={corteMin} cierre={cierre} enGrilla />
       <ErrorMsg>{error}</ErrorMsg>
       {lista.error && !lista.datos ? (
         <div className="px-4 pb-4 sm:px-6">

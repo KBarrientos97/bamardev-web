@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { EncabezadoPagina } from "../../../components/filtros";
 import { AvisoOk, Boton, Campo, Cargando, Confirmar, ErrorMsg, Select, useAviso, Vacio } from "../../../components/ui";
+import { cierreMesDe, primerDiaDelMes, ultimoDiaDelMes } from "../../../lib/cierreMes";
 import { esCero, esPositivo } from "../../../lib/dinero";
 import { fmtMoney } from "../../../lib/format";
 import { useApi } from "../../../lib/useApi";
@@ -11,7 +12,7 @@ import { apiSocios, type MesSocios } from "./apiSocios";
 import { ConfigSocios } from "./ConfigSocios";
 import { repartir, type FilaSocio } from "./reparto";
 import { RetirosSocio, type PrecargaRetiro } from "./RetirosSocio";
-import { cambioDesdeElCierre, estadoSuma, etiquetaMes, hoyIso, mesesParaElegir, mesPorDefecto, mesTerminado, sumaActivos, tonoDelSaldo, ultimoDia } from "./socios.datos";
+import { cambioDesdeElCierre, estadoSuma, etiquetaMes, hoyIso, mesesParaElegir, mesPorDefecto, mesTerminado, opcionDeMes, sumaActivos, tonoDelSaldo } from "./socios.datos";
 import { useGananciaDelMes } from "./useGananciaDelMes";
 
 /** Lo que se dibuja del reparto, venga de un mes cerrado (la foto) o del cálculo de hoy. */
@@ -40,9 +41,10 @@ interface VistaReparto {
  * guarda la foto de lo que el dueño vio; sólo el último cerrado se reabre.
  */
 export default function Socios() {
-  const { puede } = useAuth();
+  const { puede, negocio } = useAuth();
   const hoy = hoyIso();
-  const [mes, setMes] = useState(() => mesPorDefecto(hoy));
+  const cierreMes = cierreMesDe(negocio);
+  const [mes, setMes] = useState(() => mesPorDefecto(hoy, cierreMes));
   const [configurando, setConfigurando] = useState(false);
   const [confirmando, setConfirmando] = useState<"cerrar" | "reabrir" | null>(null);
   const [procesando, setProcesando] = useState(false);
@@ -56,7 +58,7 @@ export default function Socios() {
   const conRetiros = config.datos?.ajustes.registrarRetiros ?? false;
   const retiros = useApi(() => (conRetiros ? apiSocios.retiros(mes) : Promise.resolve([])), [mes, conRetiros], { clave: mes });
 
-  const terminado = mesTerminado(mes, hoy);
+  const terminado = mesTerminado(mes, hoy, cierreMes);
 
   if (config.error && !config.datos) {
     return (
@@ -152,7 +154,7 @@ export default function Socios() {
     // El reporte recuerda su período en la pestaña: se lo dejamos en este mes
     // para que el link muestre el número que se está repartiendo.
     try {
-      sessionStorage.setItem(CLAVE_PERIODO, JSON.stringify({ preset: "rango", desde: `${mes}-01`, hasta: ultimoDia(mes) }));
+      sessionStorage.setItem(CLAVE_PERIODO, JSON.stringify({ preset: "rango", desde: primerDiaDelMes(mes, cierreMes), hasta: ultimoDiaDelMes(mes, cierreMes) }));
     } catch {
       // Sin almacenamiento: el reporte abre en su mes de siempre.
     }
@@ -170,9 +172,9 @@ export default function Socios() {
       <div className="max-w-xs">
         <Campo label="Mes">
           <Select value={mes} onChange={(e) => setMes(e.target.value)}>
-            {mesesParaElegir(hoy).map((m) => (
+            {mesesParaElegir(hoy, 12, cierreMes).map((m) => (
               <option key={m} value={m}>
-                {etiquetaMes(m)}
+                {opcionDeMes(m, cierreMes)}
               </option>
             ))}
           </Select>

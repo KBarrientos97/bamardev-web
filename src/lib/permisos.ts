@@ -213,6 +213,8 @@ export type Seccion =
    * primera versión, sólo en el billar.
    */
   | "mi_plata"
+  /** Configuración › «Cierre del mes» (billar, 1-ene-2027): qué día termina el mes del negocio. */
+  | "cierre_mes"
   /** El QR de cobro del negocio, la cuenta a la que entra la plata (18-oct). */
   | "qr_cobro"
   // ── Agenda de belleza: configuración ──
@@ -507,6 +509,8 @@ const REQUISITOS: Record<Seccion, Requisito> = {
   socios: { permiso: "socios.gestionar", ademas: "reportes.rentabilidad", feature: "reportes_rentabilidad" },
   // El mismo permiso y la misma feature que el backend (`PlataController`).
   mi_plata: { permiso: "plata.gestionar", feature: "billar" },
+  // Lo mismo que pide el backend en `PATCH /reportes/cierre-mes`.
+  cierre_mes: { permiso: "negocio.configurar", feature: null },
   // El mismo permiso que pide el backend para cambiarlo (de fábrica, sólo el
   // Administrador desde el 16-oct) y la feature de los cobros por QR.
   qr_cobro: { permiso: "qr.configurar", feature: "pago_qr_mixto" },
@@ -808,6 +812,9 @@ const SOLO_EN_RUBRO: Partial<Record<Seccion, Rubro[]>> = {
   // «Mi plata» (20-dic): la primera versión es del billar (el backend es
   // genérico). El restaurante y los demás siguen con el menú de siempre.
   mi_plata: ["BILLAR"],
+  // El cierre del mes (1-ene-2027) lo pidió el billar; el backend lo rechaza en
+  // los demás y `cierreMesDe` no lo lee.
+  cierre_mes: ["BILLAR"],
   config_tickets: ["RESTAURANTE"],
   // Personal existe sólo en los negocios con agenda (07-oct): Omar tiene su
   // gente cargada por el backfill, pero no ve la pantalla. El instituto sí:
@@ -1344,6 +1351,7 @@ const ORDEN_INICIO: [Seccion, string][] = [
   ["config_tickets", "/configuracion/tickets"],
   ["config_negocio", "/configuracion/negocio"],
   ["config_sucursales", "/configuracion/sucursales"],
+  ["cierre_mes", "/configuracion/cierre-mes"],
   ["mi_pagina", "/mi-pagina"],
   ["mis_enlaces", "/mis-enlaces"],
   ["mi_asistente", "/mi-asistente"],

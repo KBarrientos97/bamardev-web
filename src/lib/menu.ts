@@ -152,6 +152,9 @@ const GRUPO_CONFIGURACION: ItemNav & { bloque: Bloque } = {
     // para todos los rubros (el instituto, que no tiene este grupo, la lleva
     // en "Mi negocio").
     { a: "/configuracion/qr-cobro", label: "QR de cobro", icono: "qr", seccion: "qr_cobro" },
+    // Qué día termina el mes del negocio (1-ene-2027). Por ahora, sólo el
+    // billar: ver `cierre_mes` en permisos.ts.
+    { a: "/configuracion/cierre-mes", label: "Cierre del mes", icono: "calendar", seccion: "cierre_mes" },
     // Qué se marca, el resumen del día y los equipos de cada sucursal (extra
     // `marcado_qr`).
     {
